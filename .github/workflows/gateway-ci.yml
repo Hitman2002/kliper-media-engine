@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Build pinned native gateway image
         run: docker build -t kliper-gateway:phase1a1-test gateway
-      - name: Check FFmpeg SRT capability
-        run: ffmpeg -protocols | grep -E '^  srt$'
+      - name: Check pinned FFmpeg SRT capability
+        run: docker run --rm --entrypoint ffmpeg bluenviron/mediamtx:1.21.2-ffmpeg@sha256:c0feb4acc548d5f410d57d9046f62dfa355e2abc4098f5243de9e86430c77a95 -protocols | grep srt
       - name: Run gateway integration tests on ephemeral runner
         run: python3 -m unittest discover -s gateway/tests -v

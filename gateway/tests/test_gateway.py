@@ -9,6 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE = "kliper-gateway:phase1a1-test"
+MEDIA_IMAGE = "bluenviron/mediamtx:1.21.2-ffmpeg@sha256:c0feb4acc548d5f410d57d9046f62dfa355e2abc4098f5243de9e86430c77a95"
 PORT = 11020
 
 
@@ -23,7 +24,8 @@ def ffmpeg_sender(port, streamid=None, passphrase=None, seconds=2):
         url += f"&streamid={streamid}"
     if passphrase:
         url += f"&passphrase={passphrase}&pbkeylen=16"
-    return run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-re",
+    return run(["docker", "run", "--rm", "--network", "host", "--entrypoint", "ffmpeg",
+                MEDIA_IMAGE, "-hide_banner", "-loglevel", "error", "-re",
                 "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=10",
                 "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
                 "-t", str(seconds), "-c:v", "mpeg2video", "-c:a", "mp2",
@@ -94,8 +96,9 @@ class GatewayTest(unittest.TestCase):
                 break
             time.sleep(.1)
         self.assertGreater((self.path / "pilot.ts").stat().st_size, 10000)
-        probe = run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type",
-                     "-of", "json", str(self.path / "pilot.ts")])
+        probe = run(["docker", "run", "--rm", "-v", f"{self.path}:/probe:ro",
+                     "--entrypoint", "ffprobe", MEDIA_IMAGE, "-v", "error",
+                     "-show_entries", "stream=codec_type", "-of", "json", "/probe/pilot.ts"])
         self.assertEqual(probe.returncode, 0, probe.stderr)
         kinds = {s["codec_type"] for s in json.loads(probe.stdout)["streams"]}
         self.assertEqual(kinds, {"video", "audio"})
