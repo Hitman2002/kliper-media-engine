@@ -64,7 +64,6 @@ services:
 networks:
   media:
     driver: bridge
-    internal: true
   backend:
     driver: bridge
     internal: true

@@ -17,7 +17,7 @@ assert model["name"] == "kliper-engine-staging"
 assert set(model["services"]) == {"mediamtx", "postgres"}
 assert set(model["volumes"]) == {"db_data"}
 assert model["networks"]["backend"]["internal"] is True
-assert model["networks"]["media"]["internal"] is True
+assert model["networks"]["media"].get("internal", False) is False
 assert sum(float(s["cpus"]) for s in model["services"].values()) == 2
 assert sum(int(s["mem_limit"]) for s in model["services"].values()) == 3 * 1024**3
 for name, service in model["services"].items():
