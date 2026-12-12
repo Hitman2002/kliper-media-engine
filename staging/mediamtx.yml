@@ -1,0 +1,18 @@
+# INFRA-1 loopback-only pilot; no production sources or credentials.
+logLevel: info
+logDestinations: [stdout]
+api: no
+metrics: no
+playback: no
+rtsp: no
+rtmp: no
+webrtc: no
+hls: yes
+hlsAddress: :8888
+srt: yes
+srtAddress: :8890
+pathDefaults:
+  record: no
+paths:
+  pilot:
+    source: publisher

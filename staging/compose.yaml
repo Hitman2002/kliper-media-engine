@@ -1,0 +1,113 @@
+name: kliper-engine-staging
+
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:1.21.2@sha256:c7540465f868a02652118bea5a0daab12a29ac0f6cb8485abd535939ecddf886
+    platform: linux/amd64
+    command: ["/mediamtx.yml"]
+    user: "20050:20050"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 1.0
+    mem_limit: 1g
+    pids_limit: 128
+    volumes:
+      - type: bind
+        source: ./mediamtx.yml
+        target: /mediamtx.yml
+        read_only: true
+      - type: volume
+        source: dvr_data
+        target: /dvr
+    ports:
+      - "127.0.0.1:11020:8890/udp"
+      - "127.0.0.1:18888:8888/tcp"
+    networks: [media]
+    logging: *logs
+    healthcheck:
+      test: ["CMD", "/mediamtx", "--validate-conf=/mediamtx.yml"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: "no"
+
+  postgres:
+    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    platform: linux/amd64
+    environment:
+      POSTGRES_DB: kliper_stage
+      POSTGRES_USER: kliper_stage
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes:
+      - type: volume
+        source: db_data
+        target: /var/lib/postgresql
+    networks: [backend]
+    cpus: 1.0
+    mem_limit: 2g
+    pids_limit: 128
+    security_opt: ["no-new-privileges:true"]
+    logging: *logs
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kliper_stage -d kliper_stage"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: "no"
+
+  gpu-probe:
+    profiles: [gpu]
+    image: nvidia/cuda:12.8.1-base-ubuntu22.04@sha256:001469ea0f3dec85a1ca929aeea3b58ae369d4c11228b10aec1f642bb6ca7a6f
+    platform: linux/amd64
+    command: ["sleep", "infinity"]
+    user: "20050:20050"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: none
+    devices: ["nvidia.com/gpu=0"]
+    environment:
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility,video
+    cpus: 1.0
+    mem_limit: 2g
+    pids_limit: 64
+    logging: *logs
+    healthcheck:
+      test: ["CMD", "nvidia-smi", "-L"]
+      interval: 30s
+      timeout: 5s
+      retries: 2
+    restart: "no"
+
+networks:
+  media:
+    driver: bridge
+  backend:
+    driver: bridge
+    internal: true
+
+volumes:
+  db_data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${KLIPER_STAGING_ROOT:-/srv/kliper-engine-staging}/db
+  dvr_data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${KLIPER_STAGING_ROOT:-/srv/kliper-engine-staging}/dvr
+
+secrets:
+  postgres_password:
+    file: ${KLIPER_STAGING_ROOT:-/srv/kliper-engine-staging}/config/secrets/postgres_password

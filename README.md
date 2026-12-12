@@ -11,3 +11,7 @@ python -m unittest discover -s tests -v
 ```
 
 PoC koristi isključivo `127.0.0.1`, privremeni UDP port i sintetički MPEG-TS signal. Matrica i ograničenja su u [docs/poc.md](docs/poc.md).
+
+## INFRA-1 staging foundation
+
+Read-only nalazi i predlog izolovanog staging-a su u [docs/staging-deployment.md](docs/staging-deployment.md), [docs/resource-limits.md](docs/resource-limits.md), [docs/staging-smoke-tests.md](docs/staging-smoke-tests.md) i [docs/rollback.md](docs/rollback.md). `staging/compose.yaml` je statički proveren; na serveru ništa nije deployovano.
