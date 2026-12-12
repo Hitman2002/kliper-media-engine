@@ -155,8 +155,12 @@ static int on_listen(void *opaque, SRTSOCKET ns, int version, const struct socka
     else if ((!strcmp(cfg.policy, "disabled") && len) ||
              (!strcmp(cfg.policy, "optional") && len && strcmp(id, cfg.expected)) ||
              (!strcmp(cfg.policy, "required") && (!len || strcmp(id, cfg.expected)))) reason = "stream_id_denied";
-    if (reason) { rejected++; log_event("rejected", reason); return -1; }
-    active = 1;
+    if (reason) {
+        rejected++;
+        log_event("rejected", reason);
+        health_write(SRT_INVALID_SOCK);
+        return -1;
+    }
     return 0;
 }
 static int address(const char *host, int port, int passive, struct addrinfo **out) {
@@ -223,6 +227,7 @@ static int run_listener(void) {
     while (!stopping) {
         SRTSOCKET peer = srt_accept(listener, NULL, NULL);
         if (peer == SRT_INVALID_SOCK) { struct timespec t = {0, 100000000}; nanosleep(&t, NULL); continue; }
+        active = 1;
         receive_stream(peer); srt_close(peer); active = 0;
         if (!stopping) { set_state("Listening", "source_lost"); health_write(SRT_INVALID_SOCK); }
     }
