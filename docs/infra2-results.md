@@ -12,6 +12,22 @@ Datum: 2026-12-12. Grana: `infra2/first-staging-deployment`, osnova `542f813a799
 
 ## Testovi — stvarno izvršeni
 
+Glavne komande izvršene na serveru (putanja je stvarna staging putanja; `scp` je izvršen sa lokalnog računara):
+
+```bash
+bash /srv/kliper-engine-staging/source/smoke-preflight.sh
+docker compose -p kliper-engine-staging -f /srv/kliper-engine-staging/source/compose.smoke.yaml config --quiet
+docker compose -p kliper-engine-staging -f /srv/kliper-engine-staging/source/compose.smoke.yaml pull mediamtx postgres
+docker compose -p kliper-engine-staging -f /srv/kliper-engine-staging/source/compose.smoke.yaml up -d mediamtx postgres
+docker compose -p kliper-engine-staging -f /srv/kliper-engine-staging/source/compose.smoke.yaml restart mediamtx
+bash /srv/kliper-engine-staging/source/smoke-media.sh
+bash /srv/kliper-engine-staging/source/smoke-db.sh
+docker compose -p kliper-engine-staging -f /srv/kliper-engine-staging/source/compose.smoke.yaml ps
+docker stats --no-stream kliper-engine-staging-mediamtx-1 kliper-engine-staging-postgres-1
+```
+
+`smoke-media.sh` pokreće privremeni, pinovani FFmpeg kontejner samo na Kliper media mreži i uklanja ga po završetku. `smoke-db.sh` koristi `psql` u našem DB kontejneru, upisuje i čita probni red i izvršava samo `docker compose ... restart postgres`. Pre i posle su dodatno izvršeni read-only `df`, `ss`, `nvidia-smi`, `docker ps`, `docker inspect`, `docker network ls`, `docker volume ls`, `du` i SHA-256 provere. Fajlovi su preneti komandom `scp staging/<ime-fajla> root@<server>:/srv/kliper-engine-staging/source/`; adresa servera je ovde redigovana.
+
 | Test | Rezultat |
 | --- | --- |
 | Lokalna statička Compose provera (`python staging/validate_smoke.py`) | Prošla: 2 CPU, 3 GiB RAM, pinovani digest-i, loopback portovi, bez DVR/GPU. |
@@ -28,6 +44,7 @@ Prvi pokušaj media testa nije prošao jer host FFmpeg 7.1.5 nema libsrt protoko
 
 - MediaMTX je restartovan samo u okviru Kliper Compose projekta radi nove HLS konfiguracije; PostgreSQL samo radi testa perzistencije. Nisu restartovani Docker daemon ni postojeći servisi. GPU nije korišćen; posle testa `nvidia-smi` je pokazao oko 4182 MiB zauzeća, ali taj podatak sam ne dokazuje odsustvo svakog trenutnog uticaja na Triton.
 - Ovo je pilot sa jednim `pilot` path-om i SRT Stream ID-om; deset kanala, SRT bez Stream ID-a, automatski DVR, API i administrativni panel nisu implementirani.
+- MediaMTX test potvrđuje samo ovaj ingest/playback put; ne dokazuje funkcionalnost budućeg native libsrt gateway-a.
 - `hlsAlwaysRemux` povećava stalni rad servisa kada postoji publisher; treba meriti uticaj pri većem broju kanala pre širenja. Nema load ili GPU benchmarka.
 - Nema 100 GiB DVR image-a ni tvrde DVR kvote u ovom deployment-u, jer DVR nije aktivan. Pre uključivanja snimanja potreban je zaseban storage limit i zaštita minimuma od 300 GiB slobodnog prostora.
 - `restart: "no"` zahteva ručni oporavak posle reboot-a. Trenutni DB volume mora se sačuvati pri rollback-u; ne koristiti `down -v`.
