@@ -18,6 +18,7 @@ assert set(model["services"]) == {"mediamtx", "postgres"}
 assert set(model["volumes"]) == {"db_data"}
 assert model["networks"]["backend"]["internal"] is True
 assert model["networks"]["media"].get("internal", False) is False
+assert model["networks"]["media"]["ipam"]["config"][0]["subnet"] == "172.20.0.0/16"
 assert sum(float(s["cpus"]) for s in model["services"].values()) == 2
 assert sum(int(s["mem_limit"]) for s in model["services"].values()) == 3 * 1024**3
 for name, service in model["services"].items():

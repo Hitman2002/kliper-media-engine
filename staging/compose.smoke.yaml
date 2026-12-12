@@ -64,6 +64,9 @@ services:
 networks:
   media:
     driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
   backend:
     driver: bridge
     internal: true
