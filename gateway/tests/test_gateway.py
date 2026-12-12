@@ -18,18 +18,22 @@ def run(cmd, timeout=15):
                           text=True, timeout=timeout)
 
 
-def ffmpeg_sender(port, streamid=None, passphrase=None, seconds=2):
+def ffmpeg_sender_cmd(port, streamid=None, passphrase=None, seconds=2):
     url = f"srt://127.0.0.1:{port}?mode=caller&latency=120000"
     if streamid is not None:
         url += f"&streamid={streamid}"
     if passphrase:
         url += f"&passphrase={passphrase}&pbkeylen=16"
-    return run(["docker", "run", "--rm", "--network", "host", "--entrypoint", "ffmpeg",
-                MEDIA_IMAGE, "-hide_banner", "-loglevel", "error", "-re",
+    return ["docker", "run", "--rm", "--network", "host", "--entrypoint", "ffmpeg",
+            MEDIA_IMAGE, "-hide_banner", "-loglevel", "error", "-re",
                 "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=10",
                 "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
                 "-t", str(seconds), "-c:v", "mpeg2video", "-c:a", "mp2",
-                "-f", "mpegts", url], timeout=seconds + 12)
+                "-f", "mpegts", url]
+
+
+def ffmpeg_sender(port, streamid=None, passphrase=None, seconds=2):
+    return run(ffmpeg_sender_cmd(port, streamid, passphrase, seconds), timeout=seconds + 12)
 
 
 class GatewayTest(unittest.TestCase):
@@ -168,6 +172,56 @@ class GatewayTest(unittest.TestCase):
                       f"{self.path / 'config.json'}:/config/channel.json:ro", IMAGE,
                       "--config", "/config/channel.json"])
         self.assertEqual(result.returncode, 2)
+
+    def test_second_caller_rejected(self):
+        self.start_gateway()
+        first = subprocess.Popen(ffmpeg_sender_cmd(self.port, seconds=5),
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            for _ in range(50):
+                if self.health()["state"] == "Connected":
+                    break
+                time.sleep(.1)
+            self.assertEqual(self.health()["state"], "Connected")
+            second = ffmpeg_sender(self.port, seconds=1)
+            self.assertNotEqual(second.returncode, 0)
+            self.assertGreaterEqual(self.health()["rejected"], 1)
+            self.assertEqual(first.wait(timeout=10), 0)
+        finally:
+            if first.poll() is None:
+                first.terminate(); first.communicate(timeout=5)
+
+    def test_caller_with_and_without_id(self):
+        for outgoing in (None, "arbitrary-pilot-id"):
+            with self.subTest(outgoing=outgoing):
+                source = self.path / "source.ts"
+                make = run(["docker", "run", "--rm", "-v", f"{self.path}:/output",
+                            "--entrypoint", "ffmpeg", MEDIA_IMAGE, "-hide_banner",
+                            "-loglevel", "error", "-f", "lavfi", "-i",
+                            "testsrc2=size=160x120:rate=10", "-f", "lavfi", "-i",
+                            "sine=frequency=440", "-t", "2", "-c:v", "mpeg2video",
+                            "-c:a", "mp2", "-f", "mpegts", "/output/source.ts"])
+                self.assertEqual(make.returncode, 0, make.stderr)
+                peer = subprocess.Popen(["docker", "run", "--rm", "--network", "host",
+                                         "-v", f"{self.path}:/media:ro",
+                                         "kliper-srt-peer:phase1a1-test", str(self.port),
+                                         outgoing or "-", "/media/source.ts"],
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                try:
+                    self.assertIn("peer listening", peer.stdout.readline())
+                    self.config.update(mode="caller", bind_port=0, remote_host="127.0.0.1",
+                                       remote_port=self.port, allowed_cidrs=[], outgoing_stream_id=outgoing)
+                    self.start_gateway()
+                    out, err = peer.communicate(timeout=12)
+                    self.assertEqual(peer.returncode, 0, out + err)
+                    self.assert_received()
+                finally:
+                    if peer.poll() is None:
+                        peer.terminate(); peer.communicate(timeout=5)
+                    if self.proc:
+                        self.proc.terminate(); self.proc.communicate(timeout=5); self.proc = None
+                    for p in (self.path / "pilot.ts", self.path / "health.json", source):
+                        p.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
