@@ -24,20 +24,26 @@ Primer konfiguracije kanala:
   "input": {
     "protocol": "srt",
     "mode": "listener",
-    "bind_address": "0.0.0.0",
-    "local_port": 11020,
+    "bind_host": "127.0.0.1",
+    "bind_port": 11020,
     "remote_host": null,
     "remote_port": null,
     "stream_id_policy": "disabled",
     "expected_stream_id": null,
-    "latency_ms": 120
+    "outgoing_stream_id": null,
+    "latency_ms": 120,
+    "encryption": false,
+    "passphrase_ref": null,
+    "allowed_cidrs": ["127.0.0.1/32"],
+    "reconnect_policy": {"initial_ms": 500, "max_ms": 5000},
+    "configuration_revision": 1
   },
   "recording_override": "inherit",
   "storage_profile_id": "uuid"
 }
 ```
 
-`mode=caller` zahteva remote host/port; `listener` zahteva local port. Caller `stream_id_policy=disabled` izostavlja ID; `required` šalje konfigurisan ID. Listener `required` zahteva tačnu vrednost; `optional` prihvata prazan ili očekivani ID, nikad bilo koji proizvoljan. Passphrase se čuva kao secret reference i nikada se ne vraća API-jem. Odgovor razlikuje `desired_state`, `observed_state`, `signal_state`, `recording_state`, `outputs[]`, `last_error` i `revision`.
+`mode=caller` zahteva remote host/port; `listener` zahteva bind port. Caller koristi zaseban `outgoing_stream_id` i ne koristi listener politiku. Listener `disabled` prihvata efektivno prazan ID, `optional` prazan ili tačno očekivani, a `required` samo tačno očekivani. Najviše 512 UTF-8 bajtova; prazan i odsutan ID se ne razlikuju. Passphrase se čuva kao secret reference i nikada se ne vraća API-jem; runtime dobija samo putanju montiranog secret fajla. Odgovor razlikuje `desired_state`, `observed_state`, `signal_state`, `recording_state`, `outputs[]`, `last_error` i `configuration_revision`.
 
 ## Relacioni model (PostgreSQL)
 

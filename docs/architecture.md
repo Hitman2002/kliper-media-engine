@@ -2,13 +2,12 @@
 
 ## Granice i topologija
 
-Trello [EPIC](https://trello.com/c/edCc9KGI) traži samostalan Engine sa 10 nezavisnih kanala. Predlog je **jedan control plane + jedan media proces/supervisor + PostgreSQL**, bez queue servisa u početku. MediaMTX obezbeđuje protokolarni fan-out i HLS preview tamo gde je podržan. FFmpeg/libsrt adapter obezbeđuje namenski SRT port za kanale bez Stream ID-a, Caller ulaze/izlaze i po potrebi remux. Recorder supervisor je odvojen od API procesa da restart API-ja ne prekine DVR. Worker za arhivu i klipove može biti poseban proces iste aplikacije, uz poslove u PostgreSQL bazi; queue se uvodi tek kada merenje pokaže potrebu.
+Trello [EPIC](https://trello.com/c/edCc9KGI) traži samostalan Engine sa 10 nezavisnih kanala. Predlog je **FastAPI control plane + PostgreSQL + jedan native SRT gateway worker po kanalu + interni MediaMTX**, bez queue servisa u početku. Svi spoljni SRT ulazi prolaze kroz gateway. Gateway proverava Stream ID i izvor, pa deli MPEG-TS u dva nezavisna izlazna toka: DVR i MediaMTX. MediaMTX obezbeđuje internu distribuciju i HLS preview. Recorder supervisor je odvojen od API procesa da restart API-ja ne prekine DVR.
 
 ```text
-enkoderi/udaljeni izvori -> SRT adapter ili MediaMTX -> interni path po kanalu
-                                                   |-> HLS preview
-                                                   |-> nezavisni izlazi
-                                                   `-> recorder -> session storage -> archive worker
+enkoderi/udaljeni izvori -> native SRT gateway (1 worker/kanal)
+                                  |-> DVR sink -> session storage -> archive worker
+                                  `-> MediaMTX sink -> interni path -> HLS/izlazi
 admin / opcioni Laravel -> /api/v1 -> PostgreSQL -> reconciler -> media/recorder
 ```
 
@@ -18,9 +17,9 @@ Control plane čuva željeno stanje i konfiguraciju. Reconciler ima ekskluzivni 
 
 **INFRA-2.1 odluka za zajednički server:** budući native gateway listener portovi su 11020–11029/UDP, po jedan po kanalu i tek posle provere konflikata. Raniji predlog 10020–10029 ispod je istorijski i ne važi za ovaj server: 10020–10022 koristi drugi projekat. MediaMTX SRT 8890 nije objavljen na hostu, već je dostupan samo na projektnoj `kliper-engine-staging_media` mreži. Ta bridge mreža nije označena Docker opcijom `internal`, jer na ovom hostu ta opcija nije aktivirala potrebni HLS loopback bind `127.0.0.1:18888`.
 
-Kanali imaju stabilne UUID i slot 1–10. Podrazumevani listener portovi 10020–10029/UDP su predlog, ne hardkodirano pravilo. Svaki listener rezerviše jedinstven `(bind_address, udp_port)`; wildcard bind se sukobljava sa konkretnom adresom na istom portu. Caller koristi `remote_host:remote_port`; lokalni port je opcioni i obično ga bira OS. Deset nezavisnih FFmpeg adaptera daju po jedan port za deset listener kanala bez ID-a. ID-kanali mogu koristiti zajednički MediaMTX SRT port uz njegov `publish:<path>` format ili namenski adapter kada treba doslovna/obavezna vrednost ID-a. Mešoviti režimi se konfigurišu po kanalu. SRT izlazi imaju svoju konekciju i retry stanje.
+Kanali imaju stabilne UUID i slot 1–10. Na ovom serveru predloženi listener portovi su 11020–11029/UDP, po jedan worker/kanal; nisu hardkodirano pravilo. Svaki listener rezerviše jedinstven `(bind_address, udp_port)`; wildcard bind se sukobljava sa konkretnom adresom na istom portu. Caller koristi `remote_host:remote_port`; lokalni port je nezavisan i može biti nula za izbor OS-a. Stream ID je proizvoljna vrednost koju šalje Caller, bez MediaMTX sintakse. Listener politike su disabled (samo efektivno prazno), optional (prazno ili tačno) i required (samo tačno). Provera se vrši u libsrt listen callback-u pre prihvatanja. SRT izlazi imaju svoju konekciju i retry stanje.
 
-Bez-ID listener je **isključivo jedan kanal po portu**. FFmpeg listener po ovom PoC-u prima jednu vezu, ali ne potvrđuje identitet pozivaoca; mrežni allowlist i SRT passphrase su obavezni za nezaštićenu mrežu. `optional` ID zahteva adapter koji može pročitati ID i proveriti njegovu vrednost (libsrt listen callback); običan FFmpeg CLI to ne sprovodi. Do tada `optional` i `required` sa proizvoljnom vrednošću ostaju plan, ne implementirana funkcija.
+Bez-ID listener je **isključivo jedan kanal po portu**. Phase 0 FFmpeg PoC potvrđuje samo transport, a ne identitet pozivaoca ili proveru ID-a. Gateway odbija drugog aktivnog izvora i primenjuje CIDR allowlist. SRT passphrase je zasebna zaštita, učitana iz fajla. Odsutan i prazan ID mogu biti nerazlučivi u libsrt callback-u i tretiraju se kao efektivno prazni.
 
 ## DVR i oporavak
 
