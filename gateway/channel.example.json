@@ -1,0 +1,21 @@
+{
+  "channel_id": "pilot-1",
+  "enabled": true,
+  "mode": "listener",
+  "bind_host": "0.0.0.0",
+  "bind_port": 11020,
+  "remote_host": null,
+  "remote_port": null,
+  "stream_id_policy": "optional",
+  "expected_stream_id": "pilot-feed",
+  "outgoing_stream_id": null,
+  "latency_ms": 120,
+  "encryption": false,
+  "passphrase_file": null,
+  "allowed_cidrs": ["127.0.0.1/32"],
+  "reconnect_policy": {"initial_ms": 500, "max_ms": 5000},
+  "configuration_revision": 1,
+  "test_output_path": "/output/pilot.ts",
+  "max_output_bytes": 33554432,
+  "health_path": "/run/kliper/health.json"
+}

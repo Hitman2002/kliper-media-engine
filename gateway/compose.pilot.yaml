@@ -1,0 +1,36 @@
+name: kliper-engine-staging
+services:
+  gateway-pilot:
+    profiles: [gateway-pilot]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: kliper-gateway:phase1a1-local
+    user: "20051:20051"
+    read_only: true
+    tmpfs:
+      - /run/kliper:uid=20051,gid=20051,mode=0700,size=1048576
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 0.5
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 64
+    restart: "no"
+    ports:
+      - "127.0.0.1:11020:11020/udp"
+    volumes:
+      - type: bind
+        source: /srv/kliper-engine-staging/config/gateway-pilot.json
+        target: /config/channel.json
+        read_only: true
+      - type: bind
+        source: /srv/kliper-engine-staging/tmp/gateway-pilot
+        target: /output
+    networks: [pilot]
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+networks:
+  pilot:
+    driver: bridge

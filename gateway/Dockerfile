@@ -1,0 +1,13 @@
+FROM alpine:3.20.3@sha256:1e42bbe2508154c9126d48c2b8a75420c3544343bf86fd041fb7527e017a4b4a AS build
+RUN apk add --no-cache build-base=0.5-r3 libsrt-dev=1.5.3-r0 jansson-dev=2.14-r4
+COPY gateway.c /src/gateway.c
+RUN cc -std=c11 -O2 -Wall -Wextra -Werror -o /gateway /src/gateway.c -lsrt -ljansson
+
+FROM alpine:3.20.3@sha256:1e42bbe2508154c9126d48c2b8a75420c3544343bf86fd041fb7527e017a4b4a
+RUN apk add --no-cache libsrt=1.5.3-r0 jansson=2.14-r4 && \
+    addgroup -g 20051 kliper && adduser -D -u 20051 -G kliper kliper
+COPY --from=build /gateway /usr/local/bin/kliper-gateway
+USER 20051:20051
+ENTRYPOINT ["/usr/local/bin/kliper-gateway"]
+CMD ["--config", "/config/channel.json"]
+HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD ["/usr/local/bin/kliper-gateway", "--check-health", "/run/kliper/health.json"]
