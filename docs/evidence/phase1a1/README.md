@@ -1,3 +1,3 @@
 # Evidencija Phase 1A.1
 
-Ovaj direktorijum služi za redigovane CI logove, SHA image-a i izveštaj integracionih testova. Nema server deployment-a niti poverljivih podataka. Do završetka CI provere nema dokaza o runtime prijemu/odbijanju konekcija.
+Redigovani rezultat izolovanog CI build-a i integracionih testova je u `ci-summary.md`. Nema server deployment-a niti poverljivih podataka. Lokalni CI image ID nije registry digest za deployment.

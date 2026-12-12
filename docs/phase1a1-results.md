@@ -8,11 +8,11 @@ Native C/libsrt gateway, JSON konfiguracija, pre-accept Stream ID i IPv4 CIDR pr
 
 ## Izvršene i planirane provere
 
-Lokalni Windows host nema pokrenut Docker daemon. WSL Ubuntu je instaliran ali se ne pokreće jer nije aktivna virtualizaciona platforma. Zbog toga lokalno **nisu izvršeni** Docker build ni SRT integracioni testovi. GitHub Actions na privremenom Linux runner-u pokreće build i testove nakon push-a. Broj uspešnih/neuspešnih/preskočenih testova i CI URL uneti po stvarnom rezultatu. Do tada: uspešnih 0, neuspešnih 0, neizvršenih 5 test metoda (11 Stream ID podslučajeva plus 4 druga testa). Nema dokaza prijema ili odbijanja dok CI ne završi.
+Lokalni Windows host nema pokrenut Docker daemon. WSL Ubuntu je instaliran ali se ne pokreće jer nije aktivna virtualizaciona platforma. Lokalno **nisu izvršeni** Docker build ni SRT integracioni testovi. Na izolovanom GitHub Linux runner-u [CI run #6](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49041277754) je uspešno izgradio gateway i testni peer image, proverio FFmpeg SRT podršku i izvršio 7 test metoda: **7 uspešnih, 0 neuspešnih, 0 preskočenih**, uključujući 11 Stream ID podslučajeva. Testovi potvrđuju primljene bajtove i video/audio tokove kroz `ffprobe`, kao i odbijanje pogrešnog ID-a, CIDR-a, passphrase-a i drugog pozivaoca. CI run #6 se odnosi na commit `dbbe50367c329e09f80ce8c9e725f779a9659c4c`; dodatni test Caller reconnect-a zahteva novu proveru. Redigovana evidencija je u `docs/evidence/phase1a1/ci-summary.md`.
 
 ## Otvoreni rizici
 
-Druga nezavisna revizija Phase 0.1 nije bila dostupna u priloženim fajlovima ili granama; pročitana je dostupna INFRA-2 revizija i tekuća INFRA-2.1 dokumentacija. Nisu dokazani drugi Caller, Caller ID/no-ID, potpun Caller reconnect, disk quota, zasebni DVR/MediaMTX sink i dekodiranje H.264/AAC. Postojeći testovi koriste MPEG-2 video/MP2 audio za proveru transporta. CI dodatno treba proširiti za ove slučajeve pre nezavisne revizije i pilota.
+Druga nezavisna revizija Phase 0.1 nije bila dostupna u priloženim fajlovima ili granama; pročitana je dostupna INFRA-2 revizija i tekuća INFRA-2.1 dokumentacija. Nisu dokazani disk quota, zasebni DVR/MediaMTX sink i dekodiranje H.264/AAC. Testovi koriste MPEG-2 video/MP2 audio za proveru transporta. Caller reconnect se dodatno proverava. Potrebna je revizija konkurentnih handshake-ova i callback/health sinhronizacije pre pilota.
 
 ## Pilot plan
 

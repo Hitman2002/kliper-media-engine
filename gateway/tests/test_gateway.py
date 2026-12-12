@@ -100,6 +100,8 @@ class GatewayTest(unittest.TestCase):
                 break
             time.sleep(.1)
         self.assertGreater((self.path / "pilot.ts").stat().st_size, 10000)
+        self.assertGreater(self.health()["received_bytes"], 10000)
+        self.assertGreater(self.health()["last_packet_epoch"], 0)
         probe = run(["docker", "run", "--rm", "-v", f"{self.path}:/probe:ro",
                      "--entrypoint", "ffprobe", MEDIA_IMAGE, "-v", "error",
                      "-show_entries", "stream=codec_type", "-of", "json", "/probe/pilot.ts"])
@@ -216,6 +218,22 @@ class GatewayTest(unittest.TestCase):
                     out, err = peer.communicate(timeout=12)
                     self.assertEqual(peer.returncode, 0, out + err)
                     self.assert_received()
+                    if outgoing is None:
+                        first_size = (self.path / "pilot.ts").stat().st_size
+                        for _ in range(50):
+                            if self.health()["reconnect_attempts"] > 0:
+                                break
+                            time.sleep(.1)
+                        self.assertGreater(self.health()["reconnect_attempts"], 0)
+                        second = subprocess.Popen(["docker", "run", "--rm", "--network", "host",
+                                                   "-v", f"{self.path}:/media:ro",
+                                                   "kliper-srt-peer:phase1a1-test", str(self.port),
+                                                   "-", "/media/source.ts"],
+                                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                        self.assertIn("peer listening", second.stdout.readline())
+                        out2, err2 = second.communicate(timeout=12)
+                        self.assertEqual(second.returncode, 0, out2 + err2)
+                        self.assertGreater((self.path / "pilot.ts").stat().st_size, first_size)
                 finally:
                     if peer.poll() is None:
                         peer.terminate(); peer.communicate(timeout=5)
