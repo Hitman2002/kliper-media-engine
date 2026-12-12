@@ -1,0 +1,55 @@
+# Predloženi API ugovor i model baze
+
+Ovo je dizajn `/api/v1`, još nije implementiran. JSON, UUID identifikatori, RFC 3339 UTC vreme, OpenAPI specifikacija u narednoj fazi. Mutacije koriste `Idempotency-Key`, `If-Match`/verziju resursa i transakcioni lock po kanalu. Dupli zahtev vraća isti operation ID; konflikt konfiguracije `409`, nevalidan zahtev `422`, neautorizovan `401/403`.
+
+| Metod i ruta | Svrha |
+|---|---|
+| `GET/POST /channels`, `GET/PATCH /channels/{id}` | Deset slotova, konfiguracija i opaženo stanje. |
+| `POST /channels/{id}/activate|deactivate|restart|test-connection` | Asinhrona operacija; `202 {operation_id}`. |
+| `POST /channels/actions` | Grupna akcija sa listom ID, `dry_run`, `confirm_token` za destruktivne akcije. |
+| `GET/POST /channels/{id}/outputs`, `PATCH/DELETE /outputs/{id}` | Odvojena output konfiguracija. |
+| `POST /outputs/{id}/start|stop` | Output lifecycle. |
+| `GET/POST /assignments`, `POST /assignments/{id}/close` | Event veza i generacija; jedan aktivan assignment po kanalu. |
+| `GET /sessions`, `GET /sessions/{id}`, `POST /channels/{id}/recording/start|stop` | DVR stanje i sesije. |
+| `GET/POST /storage-profiles`, `GET/POST /clips`, `GET /clips/{id}` | Odobreni mount-ovi i poslovi klipovanja. |
+| `GET /health/live`, `GET /health/ready`, `GET /metrics`, `GET /operations/{id}` | Opažanje i status. |
+
+Primer konfiguracije kanala:
+
+```json
+{
+  "slot": 1,
+  "name": "Pilot",
+  "enabled": true,
+  "input": {
+    "protocol": "srt",
+    "mode": "listener",
+    "bind_address": "0.0.0.0",
+    "local_port": 10020,
+    "remote_host": null,
+    "remote_port": null,
+    "stream_id_policy": "disabled",
+    "expected_stream_id": null,
+    "latency_ms": 120
+  },
+  "recording_override": "inherit",
+  "storage_profile_id": "uuid"
+}
+```
+
+`mode=caller` zahteva remote host/port; `listener` zahteva local port. Caller `stream_id_policy=disabled` izostavlja ID; `required` šalje konfigurisan ID. Listener `required` zahteva tačnu vrednost; `optional` prihvata prazan ili očekivani ID, nikad bilo koji proizvoljan. Passphrase se čuva kao secret reference i nikada se ne vraća API-jem. Odgovor razlikuje `desired_state`, `observed_state`, `signal_state`, `recording_state`, `outputs[]`, `last_error` i `revision`.
+
+## Relacioni model (PostgreSQL)
+
+| Tabela | Ključna polja i ograničenja |
+|---|---|
+| `channels` | `id UUID PK`, `slot smallint UNIQUE CHECK 1..10`, name, enabled, input JSONB uz schema validaciju, desired/observed state, recording_override, revision. |
+| `outputs` | `id UUID PK`, channel_id FK, protocol, mode, endpoint, enabled, desired/observed state, retry metadata. |
+| `assignments` | `id UUID PK`, channel_id FK, external_event_id text, generation bigint, start/end; partial UNIQUE active per channel. |
+| `recording_sessions` | `id UUID PK`, assignment_id FK, storage_profile_id FK, state, started/ended, generation, last_segment_at; UNIQUE active per assignment. |
+| `segments` | `id UUID PK`, session_id FK, sequence bigint, relative_path, start/end, bytes, sha256, discontinuity, archive_state; UNIQUE(session_id, sequence). |
+| `storage_profiles` | `id UUID PK`, kind, approved_mount, quota, min_free, retention, archive_secret_ref, enabled. |
+| `clips`, `archive_jobs` | session_id FK, time range/status/retries/checksum; idempotent job key. |
+| `operations`, `idempotency_keys`, `audit_events` | actor, target, request hash, result/state, timestamps; unique actor+key. |
+
+Port rezervacije su posebna tabela `listener_bindings` sa `transport`, `bind_address`, `port`, channel/output owner i partial unique aktivnim ključem; wildcard konflikte proverava aplikacija pod transakcionim lock-om. Baza je izvor desired stanja, ne dokaz da proces zaista radi. Webhook događaji imaju event ID, potpis i retry; Laravel može i da poll-uje. Video nikada ne prolazi kroz Laravel/PHP.
