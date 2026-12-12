@@ -257,7 +257,8 @@ int main(int argc, char **argv) {
         json_error_t err; json_t *h = json_load_file(argv[2], 0, &err);
         const char *s = h ? str(h, "state") : NULL;
         int ok = s && (!strcmp(s, "Listening") || !strcmp(s, "Connected") || !strcmp(s, "Reconnecting"));
-        if (h) json_decref(h); return ok ? 0 : 1;
+        if (h) json_decref(h);
+        return ok ? 0 : 1;
     }
     if (argc != 3 || strcmp(argv[1], "--config")) return 2;
     if (load_config(argv[2])) { fputs("invalid gateway configuration\n", stderr); return 2; }
