@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 static const char *expected;
 static int callback(void *opaque, SRTSOCKET ns, int version, const struct sockaddr *addr, const char *id) {
@@ -31,7 +32,9 @@ int main(int argc, char **argv) {
     char buf[1316]; size_t count;
     while ((count = fread(buf, 1, sizeof buf, input)) > 0) {
         if (srt_sendmsg2(peer, buf, (int)count, NULL) < 0) return 5;
+        struct timespec pace = {0, 2000000}; nanosleep(&pace, NULL);
     }
+    struct timespec drain = {1, 0}; nanosleep(&drain, NULL);
     fclose(input); srt_close(peer); srt_close(listener); srt_cleanup();
     puts("peer sent MPEG-TS"); return 0;
 }

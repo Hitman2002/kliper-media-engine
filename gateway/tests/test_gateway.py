@@ -187,6 +187,7 @@ class GatewayTest(unittest.TestCase):
             self.assertNotEqual(second.returncode, 0)
             self.assertGreaterEqual(self.health()["rejected"], 1)
             self.assertEqual(first.wait(timeout=10), 0)
+            first.communicate()
         finally:
             if first.poll() is None:
                 first.terminate(); first.communicate(timeout=5)
