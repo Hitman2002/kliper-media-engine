@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path('/srv/kliper-engine-staging')
-SOURCE = ROOT / 'source' / 'mediamtx.yml'
+SOURCE = ROOT / 'source' / 'mediamtx.auth.template.yml'
 SECRETS = ROOT / 'config' / 'secrets'
 OUTPUT = ROOT / 'config' / 'mediamtx.yml'
 
@@ -50,8 +50,8 @@ def main() -> None:
     if network.version != 4 or not network.is_private:
         raise RuntimeError('Media network must be private IPv4')
     template = SOURCE.read_text(encoding='utf-8')
-    expected = ('__PUBLISH_HASH__', '__READ_HASH__', '__MEDIA_SUBNET__')
-    if any(template.count(item) != 1 for item in expected):
+    expected = {'__PUBLISH_HASH__': 1, '__READ_HASH__': 1, '__MEDIA_SUBNET__': 2}
+    if any(template.count(item) != count for item, count in expected.items()):
         raise RuntimeError('Invalid MediaMTX template')
     rendered = (template.replace('__PUBLISH_HASH__', hashed(secret('gateway_publish_password')))
                 .replace('__READ_HASH__', hashed(secret('preview_read_password')))
