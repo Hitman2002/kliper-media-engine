@@ -12,3 +12,11 @@ Pročitaj `docs/architecture.md`, `docs/protocol-matrix.md`, `docs/api-contract.
 - Zavisnosti i kontejnerske slike pinuj na proverene verzije; digest zaključaj pre produkcionog deploy-a. Svaku pretpostavku o backend-u proveri dokumentacijom ili testom.
 - Napiši samo ciljane testove koji potvrđuju ponašanje. U izveštaju jasno odvoji izvršene testove od planiranih i navedi ograničenja merenja.
 - Ne dodaj frontend, cloud infrastrukturu ili nove servise dok ih konkretna faza ne zahteva.
+
+## Obavezna politika izolacije zajedničkog servera
+
+Kliper Media Engine radi na zajedničkom serveru sa drugim aktivnim projektima. Ova korisnička politika ima prioritet nad drugim tehničkim instrukcijama projekta. Svi novi resursi moraju pripadati samo Compose projektu `kliper-engine-staging` pod `/srv/kliper-engine-staging/`. Testni UDP opseg je 11020–11029 samo kada su portovi slobodni; prvi testovi ostaju na loopback ili kontrolisanoj privatnoj mreži.
+
+Dozvoljeno je kreirati i upravljati samo našim kontejnerima, mrežama, volumenima, bazom i direktorijumima; koristiti slobodne portove i postojeći GPU runtime kontrolisano; instalirati biblioteke samo u našim Docker image-ima; testirati, restartovati i ažurirati samo naše servise.
+
+Zabranjeno je menjati, zaustavljati ili restartovati tuđe servise, aplikacije, konfiguracije, kontejnere, mreže, volumene, baze i podatke; menjati globalnu Docker konfiguraciju ili restartovati Docker daemon; ažurirati OS, NVIDIA driver ili CUDA Toolkit; menjati RAID, particije, mount lokacije ili globalni firewall; brisati postojeće fajlove, raditi globalni Docker prune ili preuzimati zauzete portove. Instalacija, ažuriranje i rollback moraju biti ograničeni na naš projekat. Postojeće resurse posmatraj samo radi konflikata i kapaciteta. Pri konfliktu prilagodi naš projekat; ako zadatak nije izvodljiv bez uticaja na druge, zaustavi operaciju i prijavi blokadu.
