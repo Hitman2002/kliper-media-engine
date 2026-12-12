@@ -9,8 +9,11 @@ rtmp: no
 webrtc: no
 hls: yes
 hlsAddress: :8888
+hlsVariant: mpegts
+hlsAlwaysRemux: yes
 srt: yes
 srtAddress: :8890
+moq: no
 pathDefaults:
   record: no
 paths:
