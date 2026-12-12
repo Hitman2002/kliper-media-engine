@@ -1,6 +1,20 @@
-# INFRA-1 loopback-only pilot; no production sources or credentials.
+# INFRA-2.1 template; render-mediamtx-auth.py writes runtime config outside Git.
 logLevel: info
 logDestinations: [stdout]
+authMethod: internal
+authInternalUsers:
+  - user: gateway_publish
+    pass: __PUBLISH_HASH__
+    ips: [__MEDIA_SUBNET__]
+    permissions:
+      - action: publish
+        path: pilot
+  - user: preview_read
+    pass: __READ_HASH__
+    ips: [__MEDIA_SUBNET__]
+    permissions:
+      - action: read
+        path: pilot
 api: no
 metrics: no
 playback: no

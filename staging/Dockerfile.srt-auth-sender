@@ -1,0 +1,5 @@
+FROM bluenviron/mediamtx:1.21.2-ffmpeg@sha256:c0feb4acc548d5f410d57d9046f62dfa355e2abc4098f5243de9e86430c77a95
+RUN apk add --no-cache build-base=0.5-r4 libsrt-dev=1.5.3-r1
+COPY srt-auth-sender.c /tmp/srt-auth-sender.c
+RUN cc -O2 -Wall -Wextra -Werror -o /usr/local/bin/srt-auth-sender /tmp/srt-auth-sender.c -lsrt && \
+    rm /tmp/srt-auth-sender.c && apk del build-base libsrt-dev
