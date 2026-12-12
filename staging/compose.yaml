@@ -1,3 +1,4 @@
+# Historical INFRA-1 DVR/GPU proposal. Do not deploy: DVR mount is not provisioned.
 name: kliper-engine-staging
 
 x-logs: &logs
@@ -17,17 +18,17 @@ services:
     security_opt: ["no-new-privileges:true"]
     cpus: 1.0
     mem_limit: 1g
+    memswap_limit: 1g
     pids_limit: 128
     volumes:
       - type: bind
-        source: ./mediamtx.yml
+        source: /srv/kliper-engine-staging/config/mediamtx.yml
         target: /mediamtx.yml
         read_only: true
       - type: volume
         source: dvr_data
         target: /dvr
     ports:
-      - "127.0.0.1:11020:8890/udp"
       - "127.0.0.1:18888:8888/tcp"
     networks: [media]
     logging: *logs
@@ -53,6 +54,7 @@ services:
     networks: [backend]
     cpus: 1.0
     mem_limit: 2g
+    memswap_limit: 2g
     pids_limit: 128
     security_opt: ["no-new-privileges:true"]
     logging: *logs
@@ -78,6 +80,7 @@ services:
       NVIDIA_DRIVER_CAPABILITIES: compute,utility,video
     cpus: 1.0
     mem_limit: 2g
+    memswap_limit: 2g
     pids_limit: 64
     logging: *logs
     healthcheck:

@@ -23,6 +23,10 @@ if ss -H -ltn | awk '{print $4}' | grep -Eq '(^|:)18888$'; then
   echo 'TCP 18888 occupied' >&2
   exit 1
 fi
+if docker ps --format '{{.Ports}}' | grep -Eq ':(11020|18888)->'; then
+  echo 'Requested staging port appears in an existing Docker publish map' >&2
+  exit 1
+fi
 test -z "$(docker ps -aq --filter label=com.docker.compose.project=kliper-engine-staging)"
 for name in kliper-engine-staging_media kliper-engine-staging_backend; do
   if docker network inspect "$name" >/dev/null 2>&1; then

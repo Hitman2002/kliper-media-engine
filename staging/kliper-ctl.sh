@@ -71,6 +71,18 @@ case "$action" in
   up|recreate-mediamtx|recreate-postgres) bash "$root/source/check-space.sh" ;;
 esac
 case "$action" in
+  up|recreate-mediamtx)
+    auth_file=$root/config/mediamtx.yml
+    test -f "$auth_file" && test ! -L "$auth_file"
+    test "$(stat -c '%u:%g:%a' "$auth_file")" = '0:20050:440'
+    test "$(grep -Fc 'ips: [172.20.0.0/16]' "$auth_file")" = 2
+    if grep -Eq '__[A-Z_]+__' "$auth_file"; then
+      echo 'Unrendered MediaMTX auth template' >&2
+      exit 1
+    fi
+    ;;
+esac
+case "$action" in
   config) "${compose[@]}" config --quiet ;;
   ps) "${compose[@]}" ps ;;
   up) "${compose[@]}" up -d --no-build mediamtx postgres ;;

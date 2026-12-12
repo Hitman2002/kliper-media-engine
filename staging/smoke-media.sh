@@ -50,11 +50,13 @@ unauth_code=$(curl --noproxy '*' -LsS --max-time 3 -o /dev/null -w '%{http_code}
 case "$unauth_code" in 401|403) ;; *) echo "Unauthorized HLS returned $unauth_code" >&2; exit 1 ;; esac
 
 media=$(grep -v '^#' "$work/master.m3u8" | grep -v '^$' | head -n 1)
-case "$media" in *[!A-Za-z0-9._/-]*|'') echo 'Unexpected HLS media path' >&2; exit 1 ;; esac
+media_path=${media%%\?*}
+case "$media_path" in *[!A-Za-z0-9._/-]*|'') echo 'Unexpected HLS media path' >&2; exit 1 ;; esac
 curl --config "$work/curl.conf" --noproxy '*' -fLsS --max-time 4 \
   "http://127.0.0.1:18888/pilot/$media" >"$work/media.m3u8"
 segment=$(grep -v '^#' "$work/media.m3u8" | grep -v '^$' | tail -n 1)
-case "$segment" in *[!A-Za-z0-9._/-]*|'') echo 'Unexpected HLS segment path' >&2; exit 1 ;; esac
+segment_path=${segment%%\?*}
+case "$segment_path" in *[!A-Za-z0-9._/-]*|'') echo 'Unexpected HLS segment path' >&2; exit 1 ;; esac
 curl --config "$work/curl.conf" --noproxy '*' -fLsS --max-time 4 \
   "http://127.0.0.1:18888/pilot/$segment" >"$work/segment.ts"
 test "$(stat -c %s "$work/segment.ts")" -le 5000000

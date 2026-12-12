@@ -40,12 +40,14 @@ def main() -> None:
         assert service["restart"] == "no", name
         assert service["logging"]["options"]["max-size"] == "10m", name
         assert service["healthcheck"], name
+        assert parse_bytes(service["memswap_limit"]) == parse_bytes(service["mem_limit"]), name
         assert "/var/run/docker.sock" not in json.dumps(service), name
         for port in service.get("ports", []):
             assert port["host_ip"] == "127.0.0.1", f"Public port in {name}: {port}"
     assert "gpu" in services["gpu-probe"]["profiles"]
     assert services["gpu-probe"]["network_mode"] == "none"
     assert config["networks"]["backend"]["internal"] is True
+    assert all(port["target"] != 8890 for port in services["mediamtx"].get("ports", []))
     assert config["volumes"]["dvr_data"]["driver_opts"]["device"].endswith("/dvr")
     print(f"Static Compose checks passed: {cpu:g} CPUs, {ram / 1024**3:g} GiB RAM, loopback ports only.")
 
