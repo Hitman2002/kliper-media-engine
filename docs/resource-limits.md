@@ -1,5 +1,7 @@
 # INFRA-1 — stvarne granice resursa
 
+**Aktuelni INFRA-2.1 smoke profil:** `staging/compose.smoke.yaml` pokreće samo MediaMTX i PostgreSQL, ukupno 2 CPU i 3 GiB RAM, sa `memswap_limit` jednakim `mem_limit`. DVR image/volume i GPU profil nisu aktivni. `staging/check-space.sh` je read-only guard pre `up` i recreate: minimum host 300 GiB, budžet DB 5 GiB, tmp 1 GiB i pojedinačni aktivni log 12 MiB; to nisu tvrde filesystem kvote. Ostatak dokumenta je INFRA-1 plan za budući DVR i GPU.
+
 ## CPU i RAM
 
 U pripremljenom Compose-u `cpus` i `mem_limit` postavljaju Docker/cgroup v2 limite po servisu. Trenutni staging skelet: MediaMTX 1 CPU/1 GiB, PostgreSQL 1 CPU/2 GiB, opcion GPU probe 1 CPU/2 GiB. Zbir čak i sa opcionim profilom je **3 CPU i 5 GiB**, ispod ukupnog budžeta 8 logičkih CPU i 12 GiB. Pre dodavanja API-ja/recorder-a ponoviti statičku proveru ukupnog zbira. `pids_limit` je 128/128/64; logovi su `json-file` sa 10 MiB × 3 fajla po servisu. Ove granice ne rezervišu fizičke resurse i ne štite od I/O contention-a.

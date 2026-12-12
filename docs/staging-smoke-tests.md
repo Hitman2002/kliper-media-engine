@@ -1,5 +1,7 @@
 # INFRA-1 — statičke provere i plan kratkih smoke testova
 
+**Istorijski plan iz INFRA-1.** Za stvarno izvršene INFRA-2 i INFRA-2.1 testove i aktuelni Compose path pogledati [infra2.1-results.md](infra2.1-results.md). GPU testovi ispod i dalje nisu izvršeni.
+
 ## Izvršeno lokalno
 
 - `python staging/validate_compose.py`: prolazi; sa opcionim GPU profilom ukupno 3 CPU i 5 GiB RAM, sve host port mape su `127.0.0.1`, image reference imaju digest, nema Docker socket mount-a.

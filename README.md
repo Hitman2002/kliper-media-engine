@@ -1,6 +1,6 @@
 # Kliper Media Engine — Phase 0
 
-Tehnička osnova za samostalni streaming, ingest i DVR servis. Ova faza sadrži arhitektonski predlog, API i model podataka, minimalni Compose primer i lokalni SRT PoC. Kompletan Engine, panel i produkcioni deploy nisu implementirani.
+Tehnička osnova za samostalni streaming, ingest i DVR servis. Repozitorijum sadrži arhitektonski predlog, API i model podataka, lokalni SRT PoC i izolovani staging Compose. Kompletan Engine, panel i produkcioni deploy nisu implementirani.
 
 ## Lokalni PoC
 
@@ -12,6 +12,6 @@ python -m unittest discover -s tests -v
 
 PoC koristi isključivo `127.0.0.1`, privremeni UDP port i sintetički MPEG-TS signal. Matrica i ograničenja su u [docs/poc.md](docs/poc.md).
 
-## INFRA-1 staging foundation
+## INFRA-2.1 staging
 
-Read-only nalazi i predlog izolovanog staging-a su u [docs/staging-deployment.md](docs/staging-deployment.md), [docs/resource-limits.md](docs/resource-limits.md), [docs/staging-smoke-tests.md](docs/staging-smoke-tests.md) i [docs/rollback.md](docs/rollback.md). `staging/compose.yaml` je statički proveren; na serveru ništa nije deployovano.
+Na zajedničkom serveru rade isključivo izolovani Kliper MediaMTX i PostgreSQL iz `staging/compose.smoke.yaml`. Aktuelni status, provereni testovi i ograničenja su u [docs/infra2.1-results.md](docs/infra2.1-results.md). Korenski Phase 0 Compose primer je uklonjen da se izbegne slučajno pokretanje drugačijih MediaMTX/PostgreSQL verzija. `staging/compose.yaml` je istorijski INFRA-1 plan sa DVR/GPU profilom i **ne koristi se za deployment**. Svim aktivnim staging operacijama upravlja `staging/kliper-ctl.sh`.

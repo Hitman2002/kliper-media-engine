@@ -25,7 +25,7 @@ Primer konfiguracije kanala:
     "protocol": "srt",
     "mode": "listener",
     "bind_address": "0.0.0.0",
-    "local_port": 10020,
+    "local_port": 11020,
     "remote_host": null,
     "remote_port": null,
     "stream_id_policy": "disabled",

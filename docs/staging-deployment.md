@@ -1,5 +1,7 @@
 # INFRA-1 — staging foundation: priprema i plan primene
 
+**Istorijski INFRA-1 plan.** Njegove komande za DVR, GPU i `source/staging/compose.yaml` nisu korišćene za aktivni staging. Aktuelni operativni fajl je `/srv/kliper-engine-staging/source/compose.smoke.yaml`; trenutno stanje i testovi su u [infra2.1-results.md](infra2.1-results.md). Ne izvršavati komande iz ovog istorijskog plana nad aktivnim serverom.
+
 Status: **konfiguracija pripremljena lokalno; ništa iz ovog plana nije izvršeno na serveru**. Osnova je INFRA-0 commit `1077f0f62d9cb26db81ba965d8419be42210f892`. Projekat je `kliper-engine-staging`; predloženi root je `/srv/kliper-engine-staging`. Nikakav postojeći kontejner, daemon, firewall, RAID ili particija se ne menja.
 
 ## Ponovna read-only provera

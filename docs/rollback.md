@@ -1,24 +1,19 @@
-# INFRA-1 — rollback plan za budući staging start
+# INFRA-2.1 — bezbedan staging rollback
 
-Status: plan; na serveru nema novog staging korisnika, direktorijuma, volume-a, mreže ni kontejnera. Nema potrebe za rollback-om sada. Koraci važe samo ako vlasnik odobri primenu.
-
-## Prekid pre starta
-
-Ako preflight, port, free-space ili UID/GID provera ne prođe: **ne pokretati Compose**. Ne uklanjati niti menjati postojeće kontejnere. Dokumentovati razlog i ponovo pregledati plan. Ako je novi loop image već pripremljen, ostaviti ga netaknutim do potvrde da nema korisnih podataka i odvojenog odobrenja za uklanjanje.
-
-## Zaustavljanje samo staging-a
+Aktivan je samo Compose project `kliper-engine-staging`, fajl `/srv/kliper-engine-staging/source/compose.smoke.yaml`. Rollback znači ciljano zaustavljanje naših servisa uz očuvan DB volume i secret fajlove. Povratak na INFRA-2 konfiguraciju nije automatski rollback: ona je imala anoniman MediaMTX publish i host SRT mapu.
 
 ```bash
-docker compose -p kliper-engine-staging -f /srv/kliper-engine-staging/source/staging/compose.yaml --profile gpu down
+bash /srv/kliper-engine-staging/source/kliper-ctl.sh ps
+bash /srv/kliper-engine-staging/source/check-space.sh
+bash /srv/kliper-engine-staging/source/kliper-rollback.sh
 docker ps -a --filter label=com.docker.compose.project=kliper-engine-staging
-docker network ls
-findmnt /srv/kliper-engine-staging/dvr
+docker volume inspect kliper-engine-staging_db_data
 ```
 
-`down` ne koristi `-v` i ne briše persistentne volume-e. Pokreće se samo nad preciznim Compose project name-om. Ne koristiti `docker system prune`, `docker volume prune`, `docker network prune` ili globalni Docker restart. Postojeće produkcione projekate ne dirati.
+`kliper-rollback.sh` prihvata **nula argumenata** i poziva `kliper-ctl.sh down` sa fiksnim project name-om i apsolutnom Compose putanjom. `down` je bez `-v`, bez `--remove-orphans` i bez globalnog prune-a. Skripta prvo proverava oznake i imena projektnih kontejnera, mreža i volumena. Ako ih ne prepozna, staje. DB volume, `/srv/kliper-engine-staging/db`, tajne, izvorni fajlovi i `DEPLOYED_SHA` ostaju sačuvani.
 
-Ako je mount zdrav i nakon zaustavljanja nema procesa koji ga koriste, `umount /srv/kliper-engine-staging/dvr` je zasebna promena stanja koja zahteva proveru i odobrenje. Ne brisati DVR image, DB, logove, backup ili tajnu tokom inicijalnog rollback-a. Sačuvati Git SHA, image digest-e, `docker compose ps`, greške i `df`/`findmnt` rezultat za analizu. Ponovni start tek nakon uklanjanja uzroka i novog preflight-a.
+Po zaustavljanju proveriti da su portovi oslobođeni, da DB volume postoji i da se nijedan drugi kontejner nije promenio. Ne brisati image-e, volume-e, mreže drugih projekata ili podatke. Eventualno uklanjanje samo naših neupotrebljenih image digest-a zahteva zasebnu proveru da ih ne koristi nijedan kontejner; nije automatizovano. Nema DVR loop image-a ni mount-a za uklanjanje.
 
-## Oporavak posle reboot-a
+Za ponovni start prvo proveriti `/srv/kliper-engine-staging/source/DEPLOYED_SHA`, SHA-256 operativnih fajlova, runtime auth config, host prostor i konfliktnost portova. Zatim koristiti samo `bash /srv/kliper-engine-staging/source/kliper-ctl.sh up`. `restart: "no"` znači da se servisi nakon reboot-a ne podižu sami. PostgreSQL verziju ili data format ne menjati bez posebnog plana migracije, backup-a i restore testa.
 
-Compose servisi imaju `restart: "no"`, pa neće automatski pisati u nenamontiran DVR direktorijum. Vlasnik prvo proverava RAID i root free space, zatim loop image/mount, pa read-only preflight i tek onda ručno pokreće staging. Trajan systemd mount dependency i restore test su sledeći, posebno odobreni koraci.
+Wrapper štiti od greške operatera, ali **nije potpuna sigurnosna granica dok se koristi root pristup**. Budući deploy nalog treba da bude bez Docker grupe i bez opšteg sudo pristupa; zasebno odobren sudoers entry sme da dozvoli samo root-owned wrapper sa kontrolisanim `secure_path` i bez izmenljivih argumenata. U INFRA-2.1 nisu menjani sistemski korisnici, sudoers ni globalne dozvole.

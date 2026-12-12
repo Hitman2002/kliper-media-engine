@@ -16,6 +16,8 @@ Control plane čuva željeno stanje i konfiguraciju. Reconciler ima ekskluzivni 
 
 ## Deset kanala
 
+**INFRA-2.1 odluka za zajednički server:** budući native gateway listener portovi su 11020–11029/UDP, po jedan po kanalu i tek posle provere konflikata. Raniji predlog 10020–10029 ispod je istorijski i ne važi za ovaj server: 10020–10022 koristi drugi projekat. MediaMTX SRT 8890 nije objavljen na hostu, već je dostupan samo na projektnoj `kliper-engine-staging_media` mreži. Ta bridge mreža nije označena Docker opcijom `internal`, jer na ovom hostu ta opcija nije aktivirala potrebni HLS loopback bind `127.0.0.1:18888`.
+
 Kanali imaju stabilne UUID i slot 1–10. Podrazumevani listener portovi 10020–10029/UDP su predlog, ne hardkodirano pravilo. Svaki listener rezerviše jedinstven `(bind_address, udp_port)`; wildcard bind se sukobljava sa konkretnom adresom na istom portu. Caller koristi `remote_host:remote_port`; lokalni port je opcioni i obično ga bira OS. Deset nezavisnih FFmpeg adaptera daju po jedan port za deset listener kanala bez ID-a. ID-kanali mogu koristiti zajednički MediaMTX SRT port uz njegov `publish:<path>` format ili namenski adapter kada treba doslovna/obavezna vrednost ID-a. Mešoviti režimi se konfigurišu po kanalu. SRT izlazi imaju svoju konekciju i retry stanje.
 
 Bez-ID listener je **isključivo jedan kanal po portu**. FFmpeg listener po ovom PoC-u prima jednu vezu, ali ne potvrđuje identitet pozivaoca; mrežni allowlist i SRT passphrase su obavezni za nezaštićenu mrežu. `optional` ID zahteva adapter koji može pročitati ID i proveriti njegovu vrednost (libsrt listen callback); običan FFmpeg CLI to ne sprovodi. Do tada `optional` i `required` sa proizvoljnom vrednošću ostaju plan, ne implementirana funkcija.
