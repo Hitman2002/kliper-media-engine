@@ -1,3 +1,4 @@
+#define _GNU_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #include <arpa/inet.h>
 #include <errno.h>
@@ -13,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/mman.h>
 #include <syslog.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -26,14 +28,14 @@ typedef struct {
     char output[512], health[512];
     int enabled, bind_port, remote_port, latency, encryption, revision;
     int retry_initial, retry_max, cidr_count;
-    int test_output_delay_ms, test_write_chunk_bytes;
+    int test_output_delay_ms, test_write_chunk_bytes, output_queue_bytes;
     uint64_t max_output_bytes;
     Cidr cidrs[32];
 } Config;
 static Config cfg;
 static volatile sig_atomic_t stopping;
 static pthread_mutex_t owner_lock = PTHREAD_MUTEX_INITIALIZER;
-enum owner_phase { IDLE, RESERVED, CONNECTED, RELEASING };
+enum owner_phase { IDLE, RESERVED, CONNECTED };
 static enum owner_phase owner_phase = IDLE;
 static SRTSOCKET owner_socket = SRT_INVALID_SOCK;
 static int64_t reserved_at_ms;
@@ -42,19 +44,35 @@ static const char *last_reject = "none";
 static uint64_t received_bytes, reconnect_attempts;
 static time_t connected_at, last_packet;
 static char state[24] = "Starting";
-static int output_pipe = -1, output_status = -1;
+typedef struct {
+    pthread_mutex_t lock;
+    pthread_cond_t available;
+    size_t cap, head, tail, size, high_water;
+    uint64_t written_bytes, dropped_bytes, dropped_packets, discontinuities;
+    int stop;
+    unsigned char data[];
+} OutputQueue;
+static OutputQueue *output_queue;
+static int output_status = -1, writer_alive;
 static pid_t output_pid = -1;
-static int output_failed;
+static int output_failed, process_alive = 1;
+static int output_dropping;
+static int64_t last_output_check_ms;
 
 static int64_t mono_ms(void) {
     struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
     return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
+static void queue_lock(void) {
+    int rc = pthread_mutex_lock(&output_queue->lock);
+    if (rc == EOWNERDEAD) pthread_mutex_consistent(&output_queue->lock);
+    else if (rc) _exit(5);
+}
+static void queue_unlock(void) { pthread_mutex_unlock(&output_queue->lock); }
 
 static void owner_release(SRTSOCKET socket) {
     pthread_mutex_lock(&owner_lock);
     if (owner_socket == socket) {
-        owner_phase = RELEASING;
         owner_socket = SRT_INVALID_SOCK;
         owner_phase = IDLE;
     }
@@ -98,7 +116,7 @@ static void health_write(SRTSOCKET sock) {
     if (!cfg.health[0]) return;
     static time_t last_written;
     time_t now = time(NULL);
-    if (now == last_written && !stopping && strcmp(state, "Error")) return;
+    if (now == last_written && process_alive && !stopping && strcmp(state, "Error")) return;
     last_written = now;
     char tmp[550];
     if (snprintf(tmp, sizeof tmp, "%s.tmp", cfg.health) >= (int)sizeof tmp) return;
@@ -120,6 +138,22 @@ static void health_write(SRTSOCKET sock) {
         "rejected", (int)count, "last_reject_reason", reason,
         "signal_present", last_packet && now - last_packet <= 3);
     if (!h) return;
+    uint64_t dropped = 0;
+    if (output_queue) {
+        queue_lock();
+        dropped = output_queue->dropped_bytes;
+        json_object_set_new(h, "queue_capacity_bytes", json_integer((json_int_t)output_queue->cap));
+        json_object_set_new(h, "queue_occupancy_bytes", json_integer((json_int_t)output_queue->size));
+        json_object_set_new(h, "queue_high_water_bytes", json_integer((json_int_t)output_queue->high_water));
+        json_object_set_new(h, "output_written_bytes", json_integer((json_int_t)output_queue->written_bytes));
+        json_object_set_new(h, "output_dropped_bytes", json_integer((json_int_t)output_queue->dropped_bytes));
+        json_object_set_new(h, "output_dropped_packets", json_integer((json_int_t)output_queue->dropped_packets));
+        json_object_set_new(h, "output_discontinuities", json_integer((json_int_t)output_queue->discontinuities));
+        queue_unlock();
+    }
+    json_object_set_new(h, "process_alive", json_boolean(process_alive));
+    json_object_set_new(h, "writer_alive", json_boolean(writer_alive));
+    json_object_set_new(h, "sink_health", json_string(output_failed ? "Error" : dropped ? "Degraded" : "Healthy"));
     if (json_dump_file(h, tmp, JSON_COMPACT) == 0) rename(tmp, cfg.health);
     json_decref(h);
 }
@@ -152,6 +186,9 @@ static int parse_cidr(const char *text, Cidr *out) {
     char ip[64]; const char *slash = strchr(text, '/');
     if (!slash || (size_t)(slash - text) >= sizeof ip) return -1;
     memcpy(ip, text, (size_t)(slash - text)); ip[slash - text] = 0;
+    const char *prefix = slash + 1;
+    if (!*prefix || (prefix[0] == '0' && prefix[1])) return -1;
+    for (const char *p = prefix; *p; ++p) if (*p < '0' || *p > '9') return -1;
     char *end = NULL; long bits = strtol(slash + 1, &end, 10);
     if (!end || end == slash + 1 || *end || bits < 0 || bits > 32 || inet_pton(AF_INET, ip, &out->network) != 1) return -1;
     out->prefix = (int)bits;
@@ -187,6 +224,9 @@ static int load_config(const char *path) {
     }
     cfg.enabled = boolean(root, "enabled", -1);
     cfg.encryption = boolean(root, "encryption", -1);
+    int allow_public_cidr = boolean(root, "allow_public_cidr", 0);
+    json_t *public_value = json_object_get(root, "allow_public_cidr");
+    if (public_value && !json_is_boolean(public_value)) bad = 1;
     cfg.bind_port = integer(root, "bind_port", -1);
     cfg.remote_port = integer(root, "remote_port", -1);
     cfg.latency = integer(root, "latency_ms", -1);
@@ -199,6 +239,7 @@ static int load_config(const char *path) {
     cfg.retry_max = integer(retry, "max_ms", -1);
     cfg.test_output_delay_ms = integer(root, "test_output_delay_ms", 0);
     cfg.test_write_chunk_bytes = integer(root, "test_write_chunk_bytes", 1456);
+    cfg.output_queue_bytes = integer(root, "output_queue_bytes", 4194304);
     json_t *cidrs = json_object_get(root, "allowed_cidrs");
     if (!json_is_array(cidrs) || json_array_size(cidrs) > 32) bad = 1;
     else for (size_t i = 0; i < json_array_size(cidrs); ++i) {
@@ -206,18 +247,28 @@ static int load_config(const char *path) {
         if (!json_is_string(entry) ||
             json_string_length(entry) != strlen(json_string_value(entry)) ||
             parse_cidr(json_string_value(entry), &cfg.cidrs[cfg.cidr_count])) bad = 1;
-        else ++cfg.cidr_count;
+        else {
+            if (cfg.cidrs[cfg.cidr_count].prefix == 0 && !allow_public_cidr) bad = 1;
+            ++cfg.cidr_count;
+        }
     }
     if (cfg.enabled < 0 || cfg.encryption < 0 || !json_is_object(retry) ||
         cfg.latency < 20 || cfg.latency > 8000 ||
         cfg.revision < 1 || cfg.retry_initial < 100 || cfg.retry_max < cfg.retry_initial || cfg.retry_max > 60000 ||
-        cfg.bind_port < 0 || cfg.bind_port > 65535 || cfg.max_output_bytes < 188 || cfg.max_output_bytes > 1073741824ULL ||
+        cfg.bind_port < 0 || cfg.bind_port > 65535 || cfg.max_output_bytes < 188 || cfg.max_output_bytes > 2147483648ULL ||
         cfg.test_output_delay_ms < 0 || cfg.test_output_delay_ms > 1000 ||
-        cfg.test_write_chunk_bytes < 1 || cfg.test_write_chunk_bytes > 1456) bad = 1;
+        cfg.test_write_chunk_bytes < 1 || cfg.test_write_chunk_bytes > 1456 ||
+        (cfg.output_queue_bytes != 1048576 && cfg.output_queue_bytes != 4194304 &&
+         cfg.output_queue_bytes != 8388608)) bad = 1;
     json_t *delay_value = json_object_get(root, "test_output_delay_ms");
     json_t *chunk_value = json_object_get(root, "test_write_chunk_bytes");
+#ifndef KLIPER_TEST_HOOKS
+    if (delay_value || chunk_value) bad = 1;
+#endif
+    json_t *queue_value = json_object_get(root, "output_queue_bytes");
     if ((delay_value && !json_is_integer(delay_value)) ||
-        (chunk_value && !json_is_integer(chunk_value))) bad = 1;
+        (chunk_value && !json_is_integer(chunk_value)) ||
+        (queue_value && !json_is_integer(queue_value))) bad = 1;
     if (!strcmp(cfg.mode, "listener")) {
         if (cfg.bind_port == 0 || cfg.remote_host[0] || cfg.remote_port != -1 || cfg.outgoing[0] ||
             (!strcmp(cfg.policy, "disabled") && cfg.expected[0]) ||
@@ -234,6 +285,25 @@ static int load_config(const char *path) {
         !json_is_boolean(json_object_get(root, "encryption"))) bad = 1;
     if (!json_is_integer(json_object_get(retry, "initial_ms")) ||
         !json_is_integer(json_object_get(retry, "max_ms"))) bad = 1;
+    if (cfg.health[0] != '/' || cfg.output[0] != '/') bad = 1;
+    const char *allowed_keys[] = {
+        "channel_id", "enabled", "mode", "bind_host", "bind_port", "remote_host", "remote_port",
+        "stream_id_policy", "expected_stream_id", "outgoing_stream_id", "latency_ms", "encryption",
+        "passphrase_file", "allowed_cidrs", "allow_public_cidr", "reconnect_policy",
+        "configuration_revision", "test_output_path", "max_output_bytes", "health_path",
+        "output_queue_bytes", "test_output_delay_ms", "test_write_chunk_bytes"
+    };
+    const char *key; json_t *value;
+    json_object_foreach(root, key, value) {
+        int known = 0;
+        for (size_t i = 0; i < sizeof allowed_keys / sizeof allowed_keys[0]; ++i)
+            if (!strcmp(key, allowed_keys[i])) known = 1;
+        if (!known) bad = 1;
+    }
+    if (json_is_object(retry)) {
+        json_object_foreach(retry, key, value)
+            if (strcmp(key, "initial_ms") && strcmp(key, "max_ms")) bad = 1;
+    }
     json_decref(root);
     return bad ? -1 : 0;
 }
@@ -298,30 +368,46 @@ static int options(SRTSOCKET sock, int listener) {
     return 0;
 }
 
-/* A separate process absorbs blocking regular-file I/O. The nonblocking pipe
- * has a kernel-bounded queue. Overflow is a hard connection error, never a drop. */
-static void output_child(int read_fd, int status_fd) {
+/* One producer and one writer share a fixed-size queue. A distribution overflow
+ * drops the new message and records a discontinuity; it never stops ingest. */
+static void notify_status(int fd, char code) {
+    if (write(fd, &code, 1) != 1) _exit(6);
+}
+static void output_child(int status_fd) {
     signal(SIGTERM, SIG_DFL);
     int fd = open(cfg.output, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_CLOEXEC, 0600);
     struct stat st;
     if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) ||
         st.st_size < 0 || (uint64_t)st.st_size > cfg.max_output_bytes) {
-        (void)write(status_fd, "E", 1); _exit(3);
+        notify_status(status_fd, 'E'); _exit(3);
     }
     uint64_t used = (uint64_t)st.st_size;
-    (void)write(status_fd, "R", 1);
-    char buf[1456]; ssize_t n;
-    while ((n = read(read_fd, buf, sizeof buf)) > 0) {
+    notify_status(status_fd, 'R');
+    unsigned char buf[1456];
+    for (;;) {
+        queue_lock();
+        while (!output_queue->size && !output_queue->stop)
+            pthread_cond_wait(&output_queue->available, &output_queue->lock);
+        if (!output_queue->size && output_queue->stop) { queue_unlock(); break; }
+        size_t n = output_queue->size < sizeof buf ? output_queue->size : sizeof buf;
+        size_t first = output_queue->cap - output_queue->head;
+        if (first > n) first = n;
+        memcpy(buf, output_queue->data + output_queue->head, first);
+        memcpy(buf + first, output_queue->data, n - first);
+        output_queue->head = (output_queue->head + n) % output_queue->cap;
+        output_queue->size -= n;
+        queue_unlock();
         if (used + (uint64_t)n > cfg.max_output_bytes) {
-            (void)write(status_fd, "L", 1); _exit(4);
+            notify_status(status_fd, 'L'); _exit(4);
         }
-        for (ssize_t off = 0; off < n;) {
-            size_t amount = (size_t)(n - off);
+        for (size_t off = 0; off < n;) {
+            size_t amount = n - off;
             if (amount > (size_t)cfg.test_write_chunk_bytes) amount = (size_t)cfg.test_write_chunk_bytes;
             ssize_t written = write(fd, buf + off, amount);
             if (written < 0 && errno == EINTR) continue;
-            if (written <= 0) { (void)write(status_fd, "E", 1); _exit(5); }
-            off += written; used += (uint64_t)written;
+            if (written <= 0) { notify_status(status_fd, 'E'); _exit(5); }
+            off += (size_t)written; used += (uint64_t)written;
+            queue_lock(); output_queue->written_bytes += (uint64_t)written; queue_unlock();
         }
         if (cfg.test_output_delay_ms) {
             struct timespec delay = {cfg.test_output_delay_ms / 1000,
@@ -329,55 +415,132 @@ static void output_child(int read_fd, int status_fd) {
             nanosleep(&delay, NULL);
         }
     }
-    close(fd); _exit(n < 0 ? 5 : 0);
+    close(fd); _exit(0);
 }
 static int output_start(void) {
-    int data[2], status[2];
-    if (pipe(data) || pipe(status)) return -1;
+    size_t bytes = sizeof *output_queue + (size_t)cfg.output_queue_bytes;
+    output_queue = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    if (output_queue == MAP_FAILED) { output_queue = NULL; return -1; }
+    memset(output_queue, 0, sizeof *output_queue);
+    output_queue->cap = (size_t)cfg.output_queue_bytes;
+    pthread_mutexattr_t ma; pthread_condattr_t ca;
+    pthread_mutexattr_init(&ma); pthread_mutexattr_setpshared(&ma, PTHREAD_PROCESS_SHARED);
+    pthread_mutexattr_setrobust(&ma, PTHREAD_MUTEX_ROBUST);
+    pthread_mutex_init(&output_queue->lock, &ma); pthread_mutexattr_destroy(&ma);
+    pthread_condattr_init(&ca); pthread_condattr_setpshared(&ca, PTHREAD_PROCESS_SHARED);
+    pthread_cond_init(&output_queue->available, &ca); pthread_condattr_destroy(&ca);
+    int status[2];
+    if (pipe(status)) return -1;
     output_pid = fork();
     if (output_pid < 0) return -1;
     if (output_pid == 0) {
-        close(data[1]); close(status[0]);
-        output_child(data[0], status[1]);
+        close(status[0]); output_child(status[1]);
     }
-    close(data[0]); close(status[1]);
+    close(status[1]);
     char ready = 0;
     if (read(status[0], &ready, 1) != 1 || ready != 'R') {
-        close(data[1]); close(status[0]); waitpid(output_pid, NULL, 0); return -1;
+        close(status[0]); waitpid(output_pid, NULL, 0); output_pid = -1; return -1;
     }
-    output_pipe = data[1]; output_status = status[0];
-    fcntl(output_pipe, F_SETFL, fcntl(output_pipe, F_GETFL) | O_NONBLOCK);
+    writer_alive = 1;
+    output_status = status[0];
     fcntl(output_status, F_SETFL, fcntl(output_status, F_GETFL) | O_NONBLOCK);
     return 0;
 }
+static int output_enqueue(const unsigned char *data, size_t n) {
+    queue_lock();
+    if (n > output_queue->cap - output_queue->size) {
+        output_queue->dropped_bytes += n;
+        output_queue->dropped_packets++;
+        if (!output_dropping) output_queue->discontinuities++;
+        queue_unlock();
+        if (!output_dropping) log_event("output_discontinuity", "queue_overflow");
+        output_dropping = 1;
+        return 1;
+    }
+    int wake = output_queue->size == 0;
+    size_t first = output_queue->cap - output_queue->tail;
+    if (first > n) first = n;
+    memcpy(output_queue->data + output_queue->tail, data, first);
+    memcpy(output_queue->data, data + first, n - first);
+    output_queue->tail = (output_queue->tail + n) % output_queue->cap;
+    output_queue->size += n;
+    if (output_queue->size > output_queue->high_water) output_queue->high_water = output_queue->size;
+    if (wake) pthread_cond_signal(&output_queue->available);
+    queue_unlock();
+    if (output_dropping) log_event("output_recovered", "queue_draining");
+    output_dropping = 0;
+    return 0;
+}
 static const char *output_check(void) {
+    if (output_failed) return "output_failed";
     char code = 0;
     if (read(output_status, &code, 1) == 1) {
-        output_failed = 1;
+        output_failed = 1; writer_alive = 0;
         return code == 'L' ? "output_limit" : "output_write_failed";
     }
-    if (code == 0 && output_pid > 0 && kill(output_pid, 0) != 0) {
-        output_failed = 1; return "output_process_exited";
+    if (output_pid > 0 && waitpid(output_pid, NULL, WNOHANG) == output_pid) {
+        output_pid = -1; writer_alive = 0; output_failed = 1;
+        return "output_process_exited";
     }
     return NULL;
 }
-static void output_stop(void) {
-    if (output_pipe >= 0) close(output_pipe);
+static int output_stop(void) {
     if (output_status >= 0) close(output_status);
-    if (output_pid <= 0) return;
-    for (int i = 0; i < 10; ++i) {
-        if (waitpid(output_pid, NULL, WNOHANG) == output_pid) return;
-        struct timespec t = {0, 50000000}; nanosleep(&t, NULL);
+    if (output_queue) {
+        queue_lock(); output_queue->stop = 1;
+        pthread_cond_signal(&output_queue->available); queue_unlock();
     }
-    kill(output_pid, SIGKILL); waitpid(output_pid, NULL, 0);
+    if (output_pid > 0) {
+        int exited = 0, status = 0;
+        for (int i = 0; i < 60; ++i) {
+            pid_t result = waitpid(output_pid, &status, WNOHANG);
+            if (result == output_pid) {
+                exited = 1;
+                if (!WIFEXITED(status) || WEXITSTATUS(status)) output_failed = 1;
+                break;
+            }
+            if (result < 0 && errno == ECHILD) { exited = 1; output_failed = 1; break; }
+            struct timespec t = {0, 50000000}; nanosleep(&t, NULL);
+        }
+        if (!exited) {
+            kill(output_pid, SIGKILL);
+            waitpid(output_pid, NULL, 0);
+            output_failed = 1;
+            log_event("output_discontinuity", "writer_shutdown_timeout");
+        }
+    }
+    writer_alive = 0;
+    if (output_queue) {
+        queue_lock();
+        uint64_t accepted = received_bytes - output_queue->dropped_bytes;
+        uint64_t missing = accepted > output_queue->written_bytes ?
+                           accepted - output_queue->written_bytes : 0;
+        if (missing) {
+            output_queue->dropped_bytes += missing;
+            output_queue->discontinuities++;
+            output_queue->size = 0;
+            output_failed = 1;
+        }
+        queue_unlock();
+        if (missing) log_event("output_discontinuity", "shutdown_unwritten_bytes");
+    }
+    if (output_failed) set_state("Error", "output_incomplete");
+    health_write(SRT_INVALID_SOCK);
+    if (output_queue) munmap(output_queue, sizeof *output_queue + (size_t)cfg.output_queue_bytes);
+    output_queue = NULL;
+    return output_failed ? -1 : 0;
 }
 static int receive_stream(SRTSOCKET sock) {
     char buf[1456];
+    output_dropping = 0;
     connected_at = time(NULL);
     set_state("Connected", "accepted");
     while (!stopping) {
-        const char *output_error = output_check();
-        if (output_error) { set_state("Error", output_error); break; }
+        if (mono_ms() - last_output_check_ms >= 500) {
+            last_output_check_ms = mono_ms();
+            const char *output_error = output_check();
+            if (output_error) { set_state("Error", output_error); break; }
+        }
         int n = srt_recvmsg2(sock, buf, sizeof buf, NULL);
         if (n < 0) {
             if (srt_getsockstate(sock) == SRTS_CONNECTED) { health_write(sock); continue; }
@@ -385,12 +548,7 @@ static int receive_stream(SRTSOCKET sock) {
         }
         if (!n) continue;
         received_bytes += (uint64_t)n; last_packet = time(NULL);
-        ssize_t written = write(output_pipe, buf, (size_t)n);
-        if (written != n) {
-            output_failed = 1;
-            set_state("Error", written < 0 && errno == EAGAIN ? "output_queue_full" : "output_pipe_failed");
-            break;
-        }
+        output_enqueue((const unsigned char *)buf, (size_t)n);
         health_write(sock);
     }
     connected_at = 0;
@@ -412,6 +570,8 @@ static int run_listener(void) {
     set_state("Listening", "bound"); health_write(SRT_INVALID_SOCK);
     unsigned reported_rejections = 0;
     while (!stopping) {
+        const char *output_error = output_check();
+        if (output_error) { set_state("Error", output_error); health_write(SRT_INVALID_SOCK); break; }
         reservation_expire();
         pthread_mutex_lock(&owner_lock);
         unsigned current_rejections = rejected;
@@ -429,6 +589,11 @@ static int run_listener(void) {
         if (owned) owner_phase = CONNECTED;
         pthread_mutex_unlock(&owner_lock);
         if (!owned) { srt_close(peer); log_event("rejected", "stale_accept"); continue; }
+        int yes = 1, timeout = 500;
+        if (srt_setsockflag(peer, SRTO_RCVSYN, &yes, sizeof yes) ||
+            srt_setsockflag(peer, SRTO_RCVTIMEO, &timeout, sizeof timeout)) {
+            srt_close(peer); owner_release(peer); set_state("Error", "socket_options_failed"); break;
+        }
         int stream_result = receive_stream(peer);
         srt_close(peer);
         owner_release(peer);
@@ -440,6 +605,8 @@ static int run_listener(void) {
 static int run_caller(void) {
     int delay = cfg.retry_initial;
     while (!stopping) {
+        const char *output_error = output_check();
+        if (output_error) { set_state("Error", output_error); health_write(SRT_INVALID_SOCK); break; }
         SRTSOCKET sock = srt_create_socket(); struct addrinfo *remote = NULL, *bind_addr = NULL;
         if (sock == SRT_INVALID_SOCK || options(sock, 0)) { if (sock != SRT_INVALID_SOCK) srt_close(sock); return -1; }
         int resolve_error = address(cfg.remote_host, cfg.remote_port, 0, &remote) ||
@@ -457,6 +624,9 @@ static int run_caller(void) {
         set_state("Reconnecting", "retry_wait"); health_write(SRT_INVALID_SOCK);
         for (int elapsed = 0; elapsed < delay && !stopping; elapsed += 100) {
             struct timespec t = {0, 100000000}; nanosleep(&t, NULL);
+            output_error = output_check();
+            if (output_error) { set_state("Error", output_error); stopping = 1; }
+            health_write(SRT_INVALID_SOCK);
         }
         if (delay < cfg.retry_max / 2) delay *= 2; else delay = cfg.retry_max;
     }
@@ -484,6 +654,7 @@ int main(int argc, char **argv) {
     srt_setloglevel(LOG_CRIT);
     int rc = !strcmp(cfg.mode, "listener") ? run_listener() : run_caller();
     set_state(rc ? "Error" : "Stopping", rc ? "runtime_failed" : "shutdown");
-    health_write(SRT_INVALID_SOCK); srt_cleanup(); output_stop();
+    process_alive = 0;
+    srt_cleanup(); if (output_stop()) rc = -1;
     return rc ? 3 : 0;
 }

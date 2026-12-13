@@ -6,7 +6,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     rm -rf /var/lib/apt/lists/*
 COPY gateway.c /src/gateway.c
 ARG SANITIZERS=address,undefined
-RUN gcc -std=c11 -O1 -g -Wall -Wextra -pthread -fsanitize=${SANITIZERS} -fno-omit-frame-pointer -o /usr/local/bin/kliper-gateway /src/gateway.c -lsrt -ljansson
+ARG EXTRA_LDFLAGS=
+RUN gcc -std=c11 -O1 -g -Wall -Wextra -Werror -pthread -fsanitize=${SANITIZERS} -fno-omit-frame-pointer ${EXTRA_LDFLAGS} -o /usr/local/bin/kliper-gateway /src/gateway.c -lsrt -ljansson
 RUN groupadd -g 20051 kliper && useradd -u 20051 -g 20051 -M -s /usr/sbin/nologin kliper
 USER 20051:20051
 ENTRYPOINT ["/usr/local/bin/kliper-gateway"]

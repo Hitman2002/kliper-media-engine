@@ -11,7 +11,7 @@ enkoderi/udaljeni izvori -> native SRT gateway (1 worker/kanal)
 admin / opcioni Laravel -> /api/v1 -> PostgreSQL -> reconciler -> media/recorder
 ```
 
-Control plane čuva željeno stanje i konfiguraciju. Reconciler ima ekskluzivni lock po kanalu, poredi željeno i opaženo stanje i pokreće/zaustavlja adaptere bez shell interpolacije. MediaMTX Control API je samo na privatnoj mreži. Nema Docker socket-a u API kontejneru. Za izolaciju procesa u narednoj fazi supervisor može pokretati FFmpeg kao child procese sa argument listom i ograničenjima resursa; treba izmeriti CPU, RAM i ponašanje pri padu.
+Control plane čuva željeno stanje i konfiguraciju. Reconciler ima ekskluzivni lock po kanalu, poredi željeno i opaženo stanje i pokreće/zaustavlja adaptere bez shell interpolacije. MediaMTX Control API je samo na privatnoj mreži. Nema Docker socket-a u API kontejneru. Native gateway već radi kao zaseban proces po kanalu; budući supervisor upravlja njegovim životnim ciklusom. FFmpeg ostaje alat za ciljane transcode ili adapter poslove tek kada faza to zahteva, uz zasebna CPU/RAM merenja.
 
 ## Deset kanala
 

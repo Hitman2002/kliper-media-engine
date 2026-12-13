@@ -38,6 +38,19 @@ def ffmpeg_sender(port, network, streamid=None, passphrase=None, seconds=2):
     return run(ffmpeg_sender_cmd(port, network, streamid, passphrase, seconds), timeout=seconds + 12)
 
 
+def broadcast_sender_cmd(port, network, seconds=8, mbps=8):
+    target = mbps * 1000000
+    return ["docker", "run", "--rm", "--network", network, "--entrypoint", "ffmpeg",
+            MEDIA_IMAGE, "-hide_banner", "-loglevel", "error", "-re",
+            "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=50",
+            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+            "-t", str(seconds), "-c:v", "libx264", "-preset", "ultrafast",
+            "-b:v", str(target), "-minrate", str(target), "-maxrate", str(target),
+            "-bufsize", str(target), "-c:a", "aac", "-b:a", "128k",
+            "-f", "mpegts", "-muxrate", str(target + 1000000),
+            f"srt://gateway:{port}?mode=caller&latency=120000"]
+
+
 class GatewayTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -57,6 +70,7 @@ class GatewayTest(unittest.TestCase):
             "outgoing_stream_id": None, "latency_ms": 120,
             "encryption": False, "passphrase_file": None,
             "allowed_cidrs": ["0.0.0.0/0"],
+            "allow_public_cidr": True,
             "reconnect_policy": {"initial_ms": 200, "max_ms": 1000},
             "configuration_revision": 1,
             "test_output_path": "/output/pilot.ts",
@@ -177,6 +191,27 @@ class GatewayTest(unittest.TestCase):
         self.wait_rejected()
         self.assertGreaterEqual(self.health()["rejected"], 1)
 
+    def test_bridge_peer_address_matches_allowlist(self):
+        peer_name = self.network + "-ip-peer"
+        launched = run(["docker", "run", "-d", "--name", peer_name, "--network", self.network,
+                        ALPINE_IMAGE, "sleep", "60"])
+        self.assertEqual(launched.returncode, 0, launched.stderr)
+        try:
+            inspected = run(["docker", "inspect", peer_name])
+            self.assertEqual(inspected.returncode, 0, inspected.stderr)
+            ip = json.loads(inspected.stdout)[0]["NetworkSettings"]["Networks"][self.network]["IPAddress"]
+            self.assertNotEqual(ip, "127.0.0.1")
+            self.config["allowed_cidrs"] = [ip + "/32"]
+            self.config["allow_public_cidr"] = False
+            self.start_gateway()
+            command = ffmpeg_sender_cmd(self.port, self.network, seconds=1)
+            command[command.index(self.network)] = "container:" + peer_name
+            sent = run(command, timeout=15)
+            self.assertEqual(sent.returncode, 0, sent.stderr)
+            self.assert_received()
+        finally:
+            run(["docker", "rm", "-f", peer_name])
+
     def test_wrong_passphrase_and_secret_redaction(self):
         secret = "test-secret-12345"
         (self.path / "secret").write_text(secret + "\n")
@@ -212,6 +247,13 @@ class GatewayTest(unittest.TestCase):
             {"allowed_cidrs": ["127.0.0.1/"]},
             {"allowed_cidrs": ["127.0.0.1/32\u0000hidden"]},
             {"stream_id_policy": "required", "expected_stream_id": "x" * 513},
+            {"allowed_cidrs": ["10.0.0.1/ 8"]},
+            {"allowed_cidrs": ["10.0.0.1/+8"]},
+            {"allowed_cidrs": ["10.0.0.1/08"]},
+            {"health_path": ""},
+            {"unexpected_key": 1},
+            {"allow_public_cidr": False},
+            {"test_output_delay_ms": 100},
         ]
         for changes in variants:
             with self.subTest(changes=changes):
@@ -245,6 +287,7 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(result.returncode, 3)
         self.assertIn("output unavailable", result.stderr)
 
+    @unittest.skipUnless(os.environ.get("KLIPER_TEST_HOOKS") == "1", "requires test-only image")
     def test_partial_disk_writes_preserve_media(self):
         self.config["test_write_chunk_bytes"] = 37
         self.start_gateway()
@@ -252,12 +295,86 @@ class GatewayTest(unittest.TestCase):
         self.assert_received()
 
     def test_slow_disk_has_bounded_queue(self):
-        self.config["test_output_delay_ms"] = 500
+        self.config["output_queue_bytes"] = 1048576
         self.start_gateway()
-        ffmpeg_sender(self.port, self.network, seconds=3)
-        out, err = self.proc.communicate(timeout=8)
-        self.proc = None
-        self.assertIn("output_queue_full", out + err)
+        sender = subprocess.Popen(broadcast_sender_cmd(self.port, self.network, seconds=8),
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            for _ in range(40):
+                if self.health()["state"] == "Connected":
+                    break
+                time.sleep(.1)
+            writer = run(["docker", "exec", self.container_name, "cat", "/proc/1/task/1/children"]).stdout.strip().split()[0]
+            run(["docker", "exec", self.container_name, "kill", "-STOP", writer])
+            time.sleep(2)
+            run(["docker", "exec", self.container_name, "kill", "-CONT", writer])
+            out, err = sender.communicate(timeout=15)
+            self.assertEqual(sender.returncode, 0, out + err)
+            for _ in range(50):
+                if self.health()["output_dropped_bytes"]:
+                    break
+                time.sleep(.1)
+            health = self.health()
+            self.assertGreater(health["output_dropped_bytes"], 0)
+            self.assertGreater(health["output_discontinuities"], 0)
+            self.assertLessEqual(health["queue_high_water_bytes"], 1048576)
+            self.assertEqual(health["sink_health"], "Degraded")
+            self.assertIsNone(self.proc.poll(), "distribution overflow stopped ingest")
+        finally:
+            if sender.poll() is None:
+                sender.terminate(); sender.communicate(timeout=5)
+
+    def test_shutdown_accounts_for_stalled_writer(self):
+        self.start_gateway()
+        sender = subprocess.Popen(broadcast_sender_cmd(self.port, self.network, seconds=3),
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            for _ in range(40):
+                if self.health()["state"] == "Connected":
+                    break
+                time.sleep(.1)
+            writer = run(["docker", "exec", self.container_name, "cat", "/proc/1/task/1/children"]).stdout.strip().split()[0]
+            run(["docker", "exec", self.container_name, "kill", "-STOP", writer])
+            sender.communicate(timeout=12)
+            self.assertEqual(sender.returncode, 0)
+            stopped = run(["docker", "stop", "-t", "5", self.container_name], timeout=10)
+            self.assertEqual(stopped.returncode, 0, stopped.stderr)
+            out, err = self.proc.communicate(timeout=5)
+            self.assertNotEqual(self.proc.returncode, 0, out + err)
+            self.proc = None
+            health = self.health()
+            self.assertEqual(health["state"], "Error")
+            self.assertFalse(health["process_alive"])
+            self.assertFalse(health["writer_alive"])
+            self.assertGreater(health["output_dropped_bytes"], 0)
+            self.assertGreater(health["output_discontinuities"], 0)
+            self.assertEqual(health["received_bytes"],
+                             health["output_written_bytes"] + health["output_dropped_bytes"])
+        finally:
+            if sender.poll() is None:
+                sender.terminate(); sender.communicate(timeout=5)
+
+    def test_200ms_writer_pause_preserves_stream(self):
+        self.start_gateway()
+        sender = subprocess.Popen(broadcast_sender_cmd(self.port, self.network, seconds=8),
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            for _ in range(40):
+                if self.health()["state"] == "Connected":
+                    break
+                time.sleep(.1)
+            writer = run(["docker", "exec", self.container_name, "cat", "/proc/1/task/1/children"]).stdout.strip().split()[0]
+            run(["docker", "exec", self.container_name, "kill", "-STOP", writer])
+            time.sleep(.2)
+            run(["docker", "exec", self.container_name, "kill", "-CONT", writer])
+            out, err = sender.communicate(timeout=15)
+            self.assertEqual(sender.returncode, 0, out + err)
+            self.assert_received()
+            self.assertEqual(self.health()["output_dropped_bytes"], 0)
+            self.assertIsNone(self.proc.poll())
+        finally:
+            if sender.poll() is None:
+                sender.terminate(); sender.communicate(timeout=5)
 
     def test_full_disk_fails_closed(self):
         self.config["health_path"] = "/health/health.json"
@@ -286,6 +403,58 @@ class GatewayTest(unittest.TestCase):
         result = run(["docker", "run", "--rm", "-v", f"{self.path}:/probe:ro",
                       IMAGE, "--check-health", "/probe/health.json"])
         self.assertEqual(result.returncode, 1)
+
+    def test_writer_crash_while_listening(self):
+        self.start_gateway()
+        children = run(["docker", "exec", self.container_name, "cat", "/proc/1/task/1/children"])
+        self.assertEqual(children.returncode, 0, children.stderr)
+        writer = children.stdout.strip().split()[0]
+        killed = run(["docker", "exec", self.container_name, "kill", "-KILL", writer])
+        self.assertEqual(killed.returncode, 0, killed.stderr)
+        start = time.monotonic()
+        while time.monotonic() - start < 3 and self.proc.poll() is None:
+            time.sleep(.1)
+        self.assertIsNotNone(self.proc.poll(), "writer death was not detected within 3 seconds")
+        self.assertEqual(self.health()["state"], "Error")
+        self.assertFalse(self.health()["writer_alive"])
+
+    def test_writer_crash_during_signal(self):
+        self.start_gateway()
+        sender = subprocess.Popen(broadcast_sender_cmd(self.port, self.network, seconds=8),
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            for _ in range(50):
+                if self.health()["state"] == "Connected" and self.health()["received_bytes"]:
+                    break
+                time.sleep(.1)
+            self.assertEqual(self.health()["state"], "Connected")
+            writer = run(["docker", "exec", self.container_name, "cat", "/proc/1/task/1/children"]).stdout.strip().split()[0]
+            run(["docker", "exec", self.container_name, "kill", "-KILL", writer])
+            start = time.monotonic()
+            while time.monotonic() - start < 3 and self.proc.poll() is None:
+                time.sleep(.1)
+            self.assertIsNotNone(self.proc.poll(), "active writer death was not detected")
+            self.assertEqual(self.health()["state"], "Error")
+        finally:
+            if sender.poll() is None:
+                sender.terminate(); sender.communicate(timeout=5)
+
+    def test_caller_heartbeat_during_sixty_second_backoff(self):
+        self.config.update(mode="caller", bind_port=0, remote_host="127.0.0.1",
+                           remote_port=11029, allowed_cidrs=[],
+                           reconnect_policy={"initial_ms": 60000, "max_ms": 60000})
+        self.start_gateway()
+        start = time.monotonic()
+        while time.monotonic() - start < 120:
+            health = self.health()
+            self.assertLessEqual(time.time() - health["heartbeat_epoch"], 3)
+            self.assertIn(health["state"], ("Connecting", "Reconnecting"))
+            self.assertTrue(health["process_alive"])
+            self.assertTrue(health["writer_alive"])
+            time.sleep(1)
+        result = run(["docker", "run", "--rm", "-v", f"{self.path}:/probe:ro",
+                      IMAGE, "--check-health", "/probe/health.json"])
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_second_caller_rejected(self):
         self.start_gateway()

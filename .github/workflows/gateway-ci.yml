@@ -1,7 +1,7 @@
 name: Native gateway isolated CI
 on:
   push:
-    branches: [feature/native-srt-gateway, fix/native-srt-gateway-hardening]
+    branches: [feature/native-srt-gateway, fix/native-srt-gateway-hardening, fix/gateway-broadcast-reliability]
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,7 +15,11 @@ jobs:
         run: docker build -t kliper-gateway:phase1a1-test gateway
       - name: Build test-only libsrt peer
         run: docker build -f gateway/tests/Dockerfile.peer -t kliper-srt-peer:phase1a1-test gateway/tests
+      - name: Build isolated output-hook image
+        run: docker build --build-arg ENABLE_TEST_HOOKS=1 -t kliper-gateway:output-hooks-test gateway
       - name: Check pinned FFmpeg SRT capability
         run: docker run --rm --entrypoint ffmpeg bluenviron/mediamtx:1.21.2-ffmpeg@sha256:c0feb4acc548d5f410d57d9046f62dfa355e2abc4098f5243de9e86430c77a95 -protocols | grep srt
       - name: Run gateway integration tests on ephemeral runner
         run: python3 -m unittest discover -s gateway/tests -v
+      - name: Verify partial-write path in test-only image
+        run: KLIPER_TEST_HOOKS=1 KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:output-hooks-test python3 -m unittest discover -s gateway/tests -p test_gateway.py -k partial_disk_writes -v
