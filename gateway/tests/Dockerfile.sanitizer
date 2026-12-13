@@ -1,0 +1,12 @@
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc=4:13.2.0-7ubuntu1 libc6-dev=2.39-0ubuntu8.13 \
+    libsrt-openssl-dev=1.5.3-1build2 libjansson-dev=2.14-2build2 && \
+    rm -rf /var/lib/apt/lists/*
+COPY gateway.c /src/gateway.c
+ARG SANITIZERS=address,undefined
+RUN gcc -std=c11 -O1 -g -Wall -Wextra -pthread -fsanitize=${SANITIZERS} -fno-omit-frame-pointer -o /usr/local/bin/kliper-gateway /src/gateway.c -lsrt -ljansson
+RUN groupadd -g 20051 kliper && useradd -u 20051 -g 20051 -M -s /usr/sbin/nologin kliper
+USER 20051:20051
+ENTRYPOINT ["/usr/local/bin/kliper-gateway"]

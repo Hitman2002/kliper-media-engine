@@ -125,8 +125,11 @@ class GatewayTest(unittest.TestCase):
         self.fail("rejection was not published in health")
 
     def assert_received(self):
-        for _ in range(30):
-            if (self.path / "pilot.ts").exists() and (self.path / "pilot.ts").stat().st_size > 10000:
+        for _ in range(40):
+            if ((self.path / "pilot.ts").exists() and
+                    (self.path / "pilot.ts").stat().st_size > 10000 and
+                    (self.path / "health.json").exists() and
+                    self.health()["received_bytes"] > 10000):
                 break
             time.sleep(.1)
         self.assertGreater((self.path / "pilot.ts").stat().st_size, 10000)

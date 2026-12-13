@@ -19,12 +19,16 @@ Environment: Windows Docker Desktop `desktop-linux`, WSL Ubuntu 24.04, Docker En
 | Stale health, missing output directory, invalid configuration | Pass |
 | Ten aborted handshakes and ten immediate connect/disconnect cycles, then valid H.264/AAC ingest | Pass; 25.182 s |
 
-The 100-attempt test used the same gateway binary as the candidate image. The final full suite repeated three attempts to avoid duplicating the seven-minute race load: **15 tests passed in 159.165 seconds**. The separate abort/disconnect test passed after the peer test tool gained those modes; CI will run all 16 tests together. The Alpine ASan/UBSan build attempt failed at link time because Alpine 3.20 does not provide `libasan` and `libubsan` in the configured repositories; this is a tooling limitation, not a passing sanitizer result.
+The 100-attempt test used the same gateway binary as the candidate image. The final full suite repeated three attempts to avoid duplicating the seven-minute race load: **15 tests passed in 159.165 seconds**. The separate abort/disconnect test passed after the peer test tool gained those modes; CI will run all 16 tests together. The Alpine ASan/UBSan build attempt failed at link time because Alpine 3.20 does not provide `libasan` and `libubsan` in the configured repositories. A separate digest-pinned Ubuntu 24.04 test image compiled the gateway with ASan/UBSan; the three selected integration tests (three synchronized pairs, ten aborted plus ten quick disconnects, wrong then correct passphrase) passed in 48.976 seconds with no sanitizer report.
+
+TSan compiled in that Ubuntu test image, but the runtime exited before `main` with `FATAL: ThreadSanitizer: unexpected memory mapping` under local Docker Desktop. There is no TSan runtime result.
+
+The first GitHub Actions run on commit `22d062e681872548b7b9c93bf1cfc0540137d26c` built both images and passed 15 of 16 integration tests. The abort/disconnect test observed output bytes before the next one-second health publication and asserted the old health snapshot. The test now waits for both output and the published health count. This was a test timing failure; the first CI run is recorded as failed, and a new run is required.
 
 ## Not executed / limits
 
 - No shared server tests, public network test, deployment, GPU test, or production change.
-- No passing ASan/UBSan or TSan result yet. Their status stays open until an instrumented build and runtime test passes, potentially using a separate pinned glibc test image.
+- ASan/UBSan covered three selected integration tests, not the entire suite or a prolonged soak. TSan remains blocked by the local container runtime memory mapping failure.
 - No multi-CPU saturation, prolonged soak, true DVR, MediaMTX output, or ten-channel test.
 - The pilot file limit is not a filesystem quota. Root remains capable of operating any Docker project despite the pilot wrapper.
 - Docker Desktop bridge tests do not prove a Linux host loopback UDP mapping or production network ACL behavior.
