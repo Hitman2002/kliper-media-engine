@@ -1,14 +1,14 @@
 name: Native gateway isolated CI
 on:
   push:
-    branches: [feature/native-srt-gateway]
+    branches: [feature/native-srt-gateway, fix/native-srt-gateway-hardening]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   integration:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Build pinned native gateway image

@@ -1,7 +1,7 @@
 FROM alpine:3.20.3@sha256:1e42bbe2508154c9126d48c2b8a75420c3544343bf86fd041fb7527e017a4b4a AS build
 RUN apk add --no-cache build-base=0.5-r3 libsrt-dev=1.5.3-r0 jansson-dev=2.14-r4
 COPY gateway.c /src/gateway.c
-RUN cc -std=c11 -O2 -Wall -Wextra -Werror -o /gateway /src/gateway.c -lsrt -ljansson
+RUN cc -std=c11 -O2 -Wall -Wextra -Werror -pthread -o /gateway /src/gateway.c -lsrt -ljansson
 
 FROM alpine:3.20.3@sha256:1e42bbe2508154c9126d48c2b8a75420c3544343bf86fd041fb7527e017a4b4a
 RUN apk add --no-cache libsrt=1.5.3-r0 jansson=2.14-r4 && \

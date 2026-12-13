@@ -1,11 +1,11 @@
-name: kliper-engine-staging
+name: kliper-engine-gateway-pilot
 services:
   gateway-pilot:
     profiles: [gateway-pilot]
     build:
       context: .
       dockerfile: Dockerfile
-    image: kliper-gateway:phase1a1-local
+    image: ${KLIPER_GATEWAY_IMAGE:?set pilot candidate image}
     user: "20051:20051"
     read_only: true
     tmpfs:
@@ -18,14 +18,14 @@ services:
     pids_limit: 64
     restart: "no"
     ports:
-      - "127.0.0.1:11020:11020/udp"
+      - "127.0.0.1:${KLIPER_PILOT_HOST_PORT:-11020}:11020/udp"
     volumes:
       - type: bind
-        source: /srv/kliper-engine-staging/config/gateway-pilot.json
+        source: ${KLIPER_GATEWAY_PILOT_ROOT:?set separate pilot root}/config/channel.json
         target: /config/channel.json
         read_only: true
       - type: bind
-        source: /srv/kliper-engine-staging/tmp/gateway-pilot
+        source: ${KLIPER_GATEWAY_PILOT_ROOT:?set separate pilot root}/output
         target: /output
     networks: [pilot]
     logging:

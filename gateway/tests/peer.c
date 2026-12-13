@@ -21,7 +21,7 @@ int main(int argc, char **argv) {
     SRTSOCKET listener = srt_create_socket();
     int live = SRTT_LIVE;
     struct sockaddr_in addr = {.sin_family = AF_INET, .sin_port = htons((unsigned short)port)};
-    inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
     if (listener == SRT_INVALID_SOCK ||
         srt_setsockflag(listener, SRTO_TRANSTYPE, &live, sizeof live) ||
         srt_listen_callback(listener, callback, NULL) ||
