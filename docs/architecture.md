@@ -13,6 +13,8 @@ admin / opcioni Laravel -> /api/v1 -> PostgreSQL -> reconciler -> media/recorder
 
 Control plane čuva željeno stanje i konfiguraciju. Reconciler ima ekskluzivni lock po kanalu, poredi željeno i opaženo stanje i pokreće/zaustavlja adaptere bez shell interpolacije. MediaMTX Control API je samo na privatnoj mreži. Nema Docker socket-a u API kontejneru. Native gateway već radi kao zaseban proces po kanalu; budući supervisor upravlja njegovim životnim ciklusom. FFmpeg ostaje alat za ciljane transcode ili adapter poslove tek kada faza to zahteva, uz zasebna CPU/RAM merenja.
 
+**Phase 1A.2 lokalna realizacija:** jedan native gateway prosleđuje originalne MPEG-TS poruke u dva nezavisna bounded reda: testni File Sink i autentifikovani MediaMTX SRT publish. Svaki izlaz ima svoj writer i svoje brojače. File Sink služi samo testu i nije DVR. Na početku sledećeg izvora gateway resetuje MediaMTX publish konekciju, da se tokovi sa resetovanim vremenskim oznakama ne spajaju u istu HLS sesiju. Lokalni Compose projekat `kliper-engine-dev` i loopback HLS preview opisani su u [local-media-pipeline.md](local-media-pipeline.md); nema produkcionog deploy-a.
+
 ## Deset kanala
 
 **INFRA-2.1 odluka za zajednički server:** budući native gateway listener portovi su 11020–11029/UDP, po jedan po kanalu i tek posle provere konflikata. Raniji predlog 10020–10029 ispod je istorijski i ne važi za ovaj server: 10020–10022 koristi drugi projekat. MediaMTX SRT 8890 nije objavljen na hostu, već je dostupan samo na projektnoj `kliper-engine-staging_media` mreži. Ta bridge mreža nije označena Docker opcijom `internal`, jer na ovom hostu ta opcija nije aktivirala potrebni HLS loopback bind `127.0.0.1:18888`.

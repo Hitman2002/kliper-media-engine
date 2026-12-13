@@ -1,7 +1,7 @@
 name: Native gateway isolated CI
 on:
   push:
-    branches: [feature/native-srt-gateway, fix/native-srt-gateway-hardening, fix/gateway-broadcast-reliability]
+    branches: [feature/native-srt-gateway, fix/native-srt-gateway-hardening, fix/gateway-broadcast-reliability, feature/local-media-pipeline]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,3 +23,10 @@ jobs:
         run: python3 -m unittest discover -s gateway/tests -v
       - name: Verify partial-write path in test-only image
         run: KLIPER_TEST_HOOKS=1 KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:output-hooks-test python3 -m unittest discover -s gateway/tests -p test_gateway.py -k partial_disk_writes -v
+      - name: Build glibc ASan and UBSan gateway
+        run: docker build -f gateway/tests/Dockerfile.sanitizer -t kliper-gateway:asan-ubsan-test gateway
+      - name: Run targeted sanitizer regressions
+        run: |
+          KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:asan-ubsan-test python3 -m unittest discover -s gateway/tests -p test_gateway.py -k r4_stalled_required_writer -v
+          KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:asan-ubsan-test python3 -m unittest discover -s gateway/tests -p test_gateway.py -k r5_active_transport_stats -v
+          KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:asan-ubsan-test python3 -m unittest discover -s gateway/tests -p test_gateway.py -k shutdown_accounts_for_stalled_writer -v

@@ -1,0 +1,3 @@
+FROM bluenviron/mediamtx:1.21.2-ffmpeg@sha256:c0feb4acc548d5f410d57d9046f62dfa355e2abc4098f5243de9e86430c77a95
+RUN apk add --no-cache iproute2=7.0.0-r0
+ENTRYPOINT ["/bin/sh"]

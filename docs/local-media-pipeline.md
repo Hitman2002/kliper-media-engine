@@ -1,0 +1,50 @@
+# Phase 1A.2 local media pipeline
+
+This development stack is local to WSL/Docker Desktop. It does not deploy to the shared server. Its Compose project is fixed to `kliper-engine-dev`; the HLS listener is bound to `127.0.0.1:18889`, and SRT sockets remain inside its private bridge network.
+
+## Run
+
+From WSL in the repository:
+
+```sh
+bash dev/kliper-dev.sh up
+bash dev/kliper-dev.sh ps
+bash dev/kliper-dev.sh send 8 60
+python3 dev/probe_hls.py
+bash dev/kliper-dev.sh down
+```
+
+The local MediaMTX player is at <http://127.0.0.1:18889/pilot/>; this is the [built-in HLS page in MediaMTX 1.21.2](https://github.com/bluenviron/mediamtx/blob/v1.21.2/docs/4-read/06-hls.md). It requires the local `preview_read` credential generated in `/tmp/kliper-engine-dev/secrets/`. The secrets are generated locally with mode 0600, never committed, and mounted read-only. The gateway publish secret is mounted separately. `dev/probe_hls.py` reads the preview credential from the file without putting it in a process argument.
+
+`dev/kliper-dev.sh` accepts only fixed actions and checks that Docker context is `default` and daemon name is `docker-desktop`. The local gateway image is built for development. MediaMTX 1.21.2 and its FFmpeg image are pinned by registry digest in `dev/compose.yaml`. The gateway and MediaMTX run without root, with read-only root filesystems, dropped capabilities, CPU and memory limits, and bounded logs. This is not a shared-server deployment recipe.
+
+## Data path
+
+```mermaid
+flowchart LR
+  A[SRT sender] --> B[Native gateway]
+  B --> C[File queue 4 MiB]
+  B --> D[Media queue 4 MiB]
+  C --> E[Local test MPEG-TS file]
+  D --> F[Authenticated SRT publish]
+  F --> G[MediaMTX]
+  G --> H[HLS preview]
+```
+
+The gateway forwards original MPEG-TS bytes; no transcode occurs in the gateway or MediaMTX. Each sink owns its process, bounded queue, counters, and lifecycle. The file sink is optional in the local config; MediaMTX is required for readiness. Queue overflow drops an entire SRT receive message, increments dropped bytes and discontinuities, and does not terminate ingest. A stalled required sink makes `overall_ready` false and fails `--check-health`; a stalled optional sink remains visible in `sinks.file.health` while ingest and the other sink continue. Historical discontinuities remain visible even after recovery.
+
+`sinks.media.reconnects` counts both recovery reconnects and the deliberate publish reopen at each new source boundary. Use `errors`, `dropped_bytes`, `discontinuities`, and `continuity_ok` to interpret whether that reconnect interrupted media. A new SRT source may restart MPEG-TS timestamps; the media publish connection is therefore closed before its new bytes are sent. The test File Sink appends across sources and must never be treated as a DVR session file.
+
+MediaMTX publish uses its SRT Stream ID authentication grammar and a dedicated `gateway_publish` user scoped to `pilot`. HLS read uses a separate `preview_read` user. The authorization model follows [MediaMTX authentication documentation](https://mediamtx.org/docs/usage/authentication). The local sender connects only to the gateway on the private bridge. HLS is the only host-mapped port, on loopback.
+
+This is a local distribution and preview pipeline. It does not implement a DVR session, channel manager, production credential handling, or a public endpoint.
+
+## Failure behavior
+
+If MediaMTX stops, the media writer retries independently while the file writer and SRT ingest continue. Pending media data are bounded by the media queue. On reconnect, stale queued bytes are recorded as dropped and the publisher resumes from the live stream. Any resulting HLS discontinuity is a failure of continuity, even if playback later resumes. File stalls likewise do not block MediaMTX. For a future DVR sink, a drop must mark its recording session incomplete.
+
+The ring uses a process-shared robust mutex. If a writer dies while holding it, the parent treats the queue as damaged, clears it, accounts for queued bytes as lost, then calls `pthread_mutex_consistent`. The parent does not try to reinterpret partially updated ring indices as valid data. Writer children request `PR_SET_PDEATHSIG` to avoid surviving a killed parent on Linux.
+
+## Measurement boundaries
+
+The 8 and 15 profiles use FFmpeg MPEG-TS `-muxrate`; measured transport bitrate includes stuffing and audio. `dev/probe_hls.py` checks the live playlist, downloads one complete segment, verifies H.264 and AAC with ffprobe, and decodes the segment with FFmpeg `-xerror`. That establishes video/audio decode for the sampled segment, not whole-session continuity. See [results](phase1a2-results.md) for executed and pending measurements.

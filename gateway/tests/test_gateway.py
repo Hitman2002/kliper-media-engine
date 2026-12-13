@@ -324,6 +324,73 @@ class GatewayTest(unittest.TestCase):
             if sender.poll() is None:
                 sender.terminate(); sender.communicate(timeout=5)
 
+    def test_r4_stalled_required_writer_fails_health(self):
+        self.start_gateway()
+        sender = subprocess.Popen(broadcast_sender_cmd(self.port, self.network, seconds=12),
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        writer = None
+        try:
+            for _ in range(50):
+                if self.health()["received_bytes"] > 10000:
+                    break
+                time.sleep(.1)
+            writer = run(["docker", "exec", self.container_name, "cat",
+                          "/proc/1/task/1/children"]).stdout.strip().split()[0]
+            run(["docker", "exec", self.container_name, "kill", "-STOP", writer])
+            start = time.monotonic()
+            stalled = None
+            while time.monotonic() - start < 5:
+                observed = self.health()
+                if observed["sinks"]["file"]["stalled"]:
+                    stalled = observed
+                    break
+                time.sleep(.1)
+            self.assertIsNotNone(stalled, "required file writer stall was not detected within 5s")
+            self.assertFalse(stalled["overall_ready"])
+            checked = run(["docker", "exec", self.container_name, "/usr/local/bin/kliper-gateway",
+                           "--check-health", "/output/health.json"])
+            self.assertEqual(checked.returncode, 1)
+        finally:
+            if writer is not None:
+                run(["docker", "exec", self.container_name, "kill", "-CONT", writer])
+            if sender.poll() is None:
+                sender.communicate(timeout=20)
+
+    def test_r5_active_transport_stats_separate_from_sink_drop(self):
+        self.start_gateway()
+        sender = subprocess.Popen(broadcast_sender_cmd(self.port, self.network, seconds=5),
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            stats = None
+            for _ in range(60):
+                current = self.health()
+                transport = current.get("srt_transport", {})
+                if transport.get("active") and transport.get("connection_received_packets", 0) > 0:
+                    stats = current
+                    break
+                time.sleep(.1)
+            self.assertIsNotNone(stats, "active libsrt statistics were absent")
+            transport = stats["srt_transport"]
+            self.assertGreater(transport["connection_received_wire_bytes"], 0)
+            self.assertGreaterEqual(transport["connection_detected_loss_packets"], 0)
+            self.assertGreaterEqual(transport["connection_unrecoverable_drop_packets"], 0)
+            self.assertGreaterEqual(transport["connection_retransmitted_packets"], 0)
+            self.assertEqual(stats["output_dropped_bytes"], 0)
+            self.assertGreaterEqual(transport["connection_duration_ms"], 0)
+        finally:
+            if sender.poll() is None:
+                sender.communicate(timeout=12)
+
+    def test_file_sink_can_be_disabled_without_disabling_ingest(self):
+        self.config["file_sink_enabled"] = False
+        self.config["file_sink_required"] = False
+        self.start_gateway()
+        self.assertEqual(ffmpeg_sender(self.port, self.network, seconds=1).returncode, 0)
+        self.assertGreater(self.health()["received_bytes"], 0)
+        self.assertEqual(self.health()["sinks"]["file"]["health"], "Disabled")
+        self.assertTrue(self.health()["overall_ready"])
+        self.assertFalse((self.path / "pilot.ts").exists())
+
     def test_shutdown_accounts_for_stalled_writer(self):
         self.start_gateway()
         sender = subprocess.Popen(broadcast_sender_cmd(self.port, self.network, seconds=3),

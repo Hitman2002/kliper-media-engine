@@ -1,0 +1,74 @@
+name: kliper-engine-dev
+
+x-logs: &logs
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:1.21.2@sha256:c7540465f868a02652118bea5a0daab12a29ac0f6cb8485abd535939ecddf886
+    user: "${KLIPER_DEV_UID:?}:${KLIPER_DEV_GID:?}"
+    command: ["/mediamtx.yml"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 0.5
+    mem_limit: 768m
+    memswap_limit: 768m
+    pids_limit: 64
+    volumes:
+      - ${KLIPER_DEV_ROOT:?}/config/mediamtx.yml:/mediamtx.yml:ro
+    ports:
+      - "127.0.0.1:${KLIPER_DEV_HLS_PORT:-18889}:8888/tcp"
+    networks: [dev]
+    logging: *logs
+    healthcheck:
+      test: ["CMD", "/mediamtx", "--validate-conf=/mediamtx.yml"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: "no"
+
+  gateway:
+    image: kliper-gateway:phase1a2-local
+    user: "${KLIPER_DEV_UID:?}:${KLIPER_DEV_GID:?}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 0.5
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 64
+    volumes:
+      - ${KLIPER_DEV_ROOT:?}/config/gateway.json:/config/channel.json:ro
+      - ${KLIPER_DEV_ROOT:?}/secrets/publish_password:/run/secrets/publish_password:ro
+      - ${KLIPER_DEV_ROOT:?}/output:/output
+    depends_on:
+      mediamtx: {condition: service_healthy}
+    networks: [dev]
+    logging: *logs
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/kliper-gateway", "--check-health", "/output/health.json"]
+      interval: 5s
+      timeout: 3s
+      retries: 2
+    stop_grace_period: 7s
+    restart: "no"
+
+  sender:
+    profiles: [tools]
+    image: bluenviron/mediamtx:1.21.2-ffmpeg@sha256:c0feb4acc548d5f410d57d9046f62dfa355e2abc4098f5243de9e86430c77a95
+    entrypoint: ["ffmpeg"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 2.0
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 128
+    networks: [dev]
+    logging: *logs
+
+networks:
+  dev:
+    driver: bridge

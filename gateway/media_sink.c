@@ -1,0 +1,343 @@
+#define _POSIX_C_SOURCE 200809L
+#include "media_sink.h"
+
+#include <arpa/inet.h>
+#include <errno.h>
+#include <netdb.h>
+#include <pthread.h>
+#include <signal.h>
+#include <srt/srt.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/prctl.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+struct MediaSink {
+    pthread_mutex_t lock;
+    pthread_cond_t available;
+    MediaSinkConfig config;
+    pid_t pid;
+    size_t head, tail, size, high_water;
+    uint64_t offered, enqueued, sent, dropped, dropped_packets, discontinuities, reconnects, errors;
+    uint64_t source_generation;
+    int connected, alive, stop, overflow_active;
+    int64_t last_progress_ms;
+    unsigned char data[];
+};
+
+static int64_t clock_ms(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
+/* The previous owner can die midway through a ring mutation. Treat every
+ * queued byte as lost and reset indices before making the mutex consistent. */
+static void lock_queue(MediaSink *sink) {
+    int result = pthread_mutex_lock(&sink->lock);
+    if (result == EOWNERDEAD) {
+        size_t recoverable = sink->size <= (size_t)sink->config.queue_bytes ? sink->size :
+                             (size_t)sink->config.queue_bytes;
+        sink->dropped += recoverable;
+        sink->discontinuities++;
+        sink->errors++;
+        sink->head = sink->tail = sink->size = 0;
+        pthread_mutex_consistent(&sink->lock);
+    } else if (result) {
+        _exit(6);
+    }
+}
+static void unlock_queue(MediaSink *sink) { pthread_mutex_unlock(&sink->lock); }
+
+static void sleep_ms(int ms) {
+    struct timespec delay = {ms / 1000, (ms % 1000) * 1000000L};
+    while (nanosleep(&delay, &delay) && errno == EINTR) {}
+}
+
+static int read_password(const char *path, char *password, size_t capacity) {
+    FILE *file = fopen(path, "rb");
+    if (!file) return -1;
+    size_t size = fread(password, 1, capacity, file);
+    int extra = !feof(file);
+    fclose(file);
+    if (extra) return -1;
+    while (size && (password[size - 1] == '\r' || password[size - 1] == '\n')) --size;
+    if (size < 10 || size > 79) return -1;
+    for (size_t i = 0; i < size; ++i)
+        if (!((password[i] >= 'A' && password[i] <= 'Z') ||
+              (password[i] >= 'a' && password[i] <= 'z') ||
+              (password[i] >= '0' && password[i] <= '9'))) return -1;
+    password[size] = 0;
+    return 0;
+}
+
+static SRTSOCKET connect_publisher(MediaSink *sink) {
+    char password[82] = {0}, stream_id[512] = {0};
+    if (read_password(sink->config.password_file, password, sizeof password - 1)) return SRT_INVALID_SOCK;
+    int length = snprintf(stream_id, sizeof stream_id, "publish:%s:%s:%s",
+                          sink->config.path, sink->config.user, password);
+    memset(password, 0, sizeof password);
+    if (length < 0 || length >= (int)sizeof stream_id) return SRT_INVALID_SOCK;
+    SRTSOCKET socket = srt_create_socket();
+    int live = SRTT_LIVE, timeout = 1000, send_timeout = 500, idle_timeout = 3000;
+    if (socket == SRT_INVALID_SOCK ||
+        srt_setsockflag(socket, SRTO_TRANSTYPE, &live, sizeof live) ||
+        srt_setsockflag(socket, SRTO_LATENCY, &sink->config.latency_ms, sizeof sink->config.latency_ms) ||
+        srt_setsockflag(socket, SRTO_CONNTIMEO, &timeout, sizeof timeout) ||
+        srt_setsockflag(socket, SRTO_SNDTIMEO, &send_timeout, sizeof send_timeout) ||
+        srt_setsockflag(socket, SRTO_PEERIDLETIMEO, &idle_timeout, sizeof idle_timeout) ||
+        srt_setsockflag(socket, SRTO_STREAMID, stream_id, length)) {
+        memset(stream_id, 0, sizeof stream_id);
+        if (socket != SRT_INVALID_SOCK) srt_close(socket);
+        return SRT_INVALID_SOCK;
+    }
+    memset(stream_id, 0, sizeof stream_id);
+    char port[8];
+    snprintf(port, sizeof port, "%d", sink->config.port);
+    struct addrinfo hints = {.ai_family = AF_INET, .ai_socktype = SOCK_DGRAM};
+    struct addrinfo *address = NULL;
+    if (getaddrinfo(sink->config.host, port, &hints, &address)) {
+        srt_close(socket);
+        return SRT_INVALID_SOCK;
+    }
+    int result = srt_connect(socket, address->ai_addr, (int)address->ai_addrlen);
+    freeaddrinfo(address);
+    if (result) { srt_close(socket); return SRT_INVALID_SOCK; }
+    return socket;
+}
+
+static void drop_buffer(MediaSink *sink, size_t in_flight, uint64_t generation) {
+    lock_queue(sink);
+    size_t queued = sink->source_generation == generation ? sink->size : 0;
+    size_t lost = queued + in_flight;
+    if (lost) {
+        sink->dropped += lost;
+        sink->dropped_packets++;
+        sink->discontinuities++;
+    }
+    if (queued) sink->head = sink->tail = sink->size = 0;
+    sink->connected = 0;
+    sink->errors++;
+    unlock_queue(sink);
+}
+
+static void worker(MediaSink *sink, pid_t parent_pid) {
+    signal(SIGTERM, SIG_DFL);
+    if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != parent_pid) _exit(4);
+    if (srt_startup()) _exit(4);
+    srt_setloglevel(LOG_CRIT);
+    SRTSOCKET socket = SRT_INVALID_SOCK;
+    int retry_ms = 200, ever_connected = 0;
+    int boundary_reconnect = 0;
+    uint64_t generation = 0;
+    unsigned char buffer[1316];
+    for (;;) {
+        lock_queue(sink);
+        int done = sink->stop;
+        int changed = sink->source_generation != generation;
+        if (changed) generation = sink->source_generation;
+        unlock_queue(sink);
+        if (done) break;
+        if (changed) {
+            if (socket != SRT_INVALID_SOCK) srt_close(socket);
+            socket = SRT_INVALID_SOCK;
+            lock_queue(sink); sink->connected = 0; unlock_queue(sink);
+            boundary_reconnect = 1;
+        }
+        if (socket == SRT_INVALID_SOCK) {
+            socket = connect_publisher(sink);
+            if (socket == SRT_INVALID_SOCK) {
+                lock_queue(sink); sink->errors++; sink->reconnects++; unlock_queue(sink);
+                sleep_ms(retry_ms);
+                if (retry_ms < 2000) retry_ms *= 2;
+                continue;
+            }
+            lock_queue(sink);
+            if (ever_connected && !boundary_reconnect && sink->size) {
+                sink->dropped += sink->size;
+                sink->dropped_packets++;
+                sink->discontinuities++;
+                sink->head = sink->tail = sink->size = 0;
+            }
+            sink->connected = 1;
+            sink->reconnects += ever_connected != 0;
+            unlock_queue(sink);
+            ever_connected = 1;
+            boundary_reconnect = 0;
+            retry_ms = 200;
+        }
+        lock_queue(sink);
+        while (!sink->size && !sink->stop && generation == sink->source_generation) {
+            int waited = pthread_cond_wait(&sink->available, &sink->lock);
+            if (waited) _exit(6);
+        }
+        if (generation != sink->source_generation) { unlock_queue(sink); continue; }
+        if (!sink->size && sink->stop) { unlock_queue(sink); break; }
+        size_t amount = sink->size < sizeof buffer ? sink->size : sizeof buffer;
+        size_t first = (size_t)sink->config.queue_bytes - sink->head;
+        if (first > amount) first = amount;
+        memcpy(buffer, sink->data + sink->head, first);
+        memcpy(buffer + first, sink->data, amount - first);
+        sink->head = (sink->head + amount) % (size_t)sink->config.queue_bytes;
+        sink->size -= amount;
+        unlock_queue(sink);
+        int sent = srt_sendmsg2(socket, (const char *)buffer, (int)amount, NULL);
+        if (sent != (int)amount) {
+            drop_buffer(sink, amount, generation);
+            srt_close(socket);
+            socket = SRT_INVALID_SOCK;
+            continue;
+        }
+        lock_queue(sink);
+        sink->sent += amount;
+        sink->last_progress_ms = clock_ms();
+        unlock_queue(sink);
+    }
+    if (socket != SRT_INVALID_SOCK) srt_close(socket);
+    lock_queue(sink); sink->connected = 0; sink->alive = 0; unlock_queue(sink);
+    srt_cleanup();
+    _exit(0);
+}
+
+int media_sink_start(MediaSink **out, const MediaSinkConfig *config) {
+    size_t bytes = sizeof(MediaSink) + (size_t)config->queue_bytes;
+    MediaSink *sink = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    if (sink == MAP_FAILED) return -1;
+    memset(sink, 0, sizeof *sink);
+    sink->config = *config;
+    sink->alive = 1;
+    sink->last_progress_ms = clock_ms();
+    pthread_mutexattr_t mutex_attrs;
+    pthread_condattr_t cond_attrs;
+    pthread_mutexattr_init(&mutex_attrs);
+    pthread_mutexattr_setpshared(&mutex_attrs, PTHREAD_PROCESS_SHARED);
+    pthread_mutexattr_setrobust(&mutex_attrs, PTHREAD_MUTEX_ROBUST);
+    pthread_mutex_init(&sink->lock, &mutex_attrs);
+    pthread_mutexattr_destroy(&mutex_attrs);
+    pthread_condattr_init(&cond_attrs);
+    pthread_condattr_setpshared(&cond_attrs, PTHREAD_PROCESS_SHARED);
+    pthread_cond_init(&sink->available, &cond_attrs);
+    pthread_condattr_destroy(&cond_attrs);
+    pid_t parent_pid = getpid();
+    sink->pid = fork();
+    if (sink->pid < 0) { munmap(sink, bytes); return -1; }
+    if (!sink->pid) worker(sink, parent_pid);
+    *out = sink;
+    return 0;
+}
+
+int media_sink_enqueue(MediaSink *sink, const unsigned char *data, size_t len) {
+    lock_queue(sink);
+    sink->offered += len;
+    if (!sink->alive || len > (size_t)sink->config.queue_bytes - sink->size) {
+        sink->dropped += len;
+        sink->dropped_packets++;
+        int first_drop = !sink->overflow_active;
+        if (first_drop) sink->discontinuities++;
+        sink->overflow_active = 1;
+        unlock_queue(sink);
+        return first_drop ? 1 : -1;
+    }
+    int wake = sink->size == 0;
+    size_t first = (size_t)sink->config.queue_bytes - sink->tail;
+    if (first > len) first = len;
+    memcpy(sink->data + sink->tail, data, first);
+    memcpy(sink->data, data + first, len - first);
+    sink->tail = (sink->tail + len) % (size_t)sink->config.queue_bytes;
+    sink->size += len;
+    sink->enqueued += len;
+    if (sink->size > sink->high_water) sink->high_water = sink->size;
+    int recovered = sink->overflow_active && sink->size < (size_t)sink->config.queue_bytes / 2;
+    if (recovered) sink->overflow_active = 0;
+    if (wake) pthread_cond_signal(&sink->available);
+    unlock_queue(sink);
+    return recovered ? 2 : 0;
+}
+
+void media_sink_source_boundary(MediaSink *sink) {
+    if (!sink) return;
+    lock_queue(sink);
+    if (sink->size) {
+        sink->dropped += sink->size;
+        sink->dropped_packets++;
+        sink->discontinuities++;
+        sink->head = sink->tail = sink->size = 0;
+    }
+    sink->source_generation++;
+    sink->connected = 0;
+    pthread_cond_signal(&sink->available);
+    unlock_queue(sink);
+}
+
+void media_sink_snapshot(MediaSink *sink, MediaSinkStats *stats) {
+    memset(stats, 0, sizeof *stats);
+    if (!sink) return;
+    lock_queue(sink);
+    stats->offered_bytes = sink->offered;
+    stats->enqueued_bytes = sink->enqueued;
+    stats->sent_bytes = sink->sent;
+    stats->dropped_bytes = sink->dropped;
+    stats->dropped_packets = sink->dropped_packets;
+    stats->discontinuities = sink->discontinuities;
+    stats->reconnects = sink->reconnects;
+    stats->errors = sink->errors;
+    stats->capacity_bytes = (size_t)sink->config.queue_bytes;
+    stats->occupancy_bytes = sink->size;
+    stats->high_water_bytes = sink->high_water;
+    stats->connected = sink->connected;
+    stats->process_alive = sink->alive;
+    stats->last_progress_ms = sink->last_progress_ms;
+    unlock_queue(sink);
+}
+
+int media_sink_check(MediaSink *sink) {
+    if (!sink || sink->pid <= 0) return -1;
+    int status = 0;
+    pid_t result = waitpid(sink->pid, &status, WNOHANG);
+    if (!result) return 0;
+    if (result < 0 && errno != ECHILD) return 0;
+    sink->pid = -1;
+    lock_queue(sink);
+    sink->alive = sink->connected = 0;
+    if (!WIFEXITED(status) || WEXITSTATUS(status)) sink->errors++;
+    unlock_queue(sink);
+    return -1;
+}
+
+int media_sink_stop(MediaSink *sink, MediaSinkStats *final_stats) {
+    if (!sink) return 0;
+    lock_queue(sink);
+    sink->stop = 1;
+    pthread_cond_signal(&sink->available);
+    unlock_queue(sink);
+    if (sink->pid > 0) {
+        int exited = 0;
+        for (int i = 0; i < 60; ++i) {
+            if (waitpid(sink->pid, NULL, WNOHANG) == sink->pid) { exited = 1; break; }
+            sleep_ms(50);
+        }
+        if (!exited) {
+            kill(sink->pid, SIGKILL);
+            waitpid(sink->pid, NULL, 0);
+            lock_queue(sink); sink->errors++; unlock_queue(sink);
+        }
+    }
+    lock_queue(sink);
+    uint64_t missing = sink->offered > sink->sent + sink->dropped ?
+                       sink->offered - sink->sent - sink->dropped : 0;
+    if (missing) {
+        sink->dropped += missing;
+        sink->discontinuities++;
+    }
+    sink->size = 0;
+    sink->alive = sink->connected = 0;
+    unlock_queue(sink);
+    media_sink_snapshot(sink, final_stats);
+    int failed = final_stats->errors || final_stats->dropped_bytes;
+    munmap(sink, sizeof *sink + (size_t)final_stats->capacity_bytes);
+    return failed ? -1 : 0;
+}
