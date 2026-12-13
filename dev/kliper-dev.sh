@@ -7,14 +7,8 @@ case "$action" in prepare|config|up|down|ps|logs|stop-mediamtx|start-mediamtx|re
   exit 2 ;;
 esac
 if [[ "$action" != send && $# -ne 1 ]]; then exit 2; fi
-if [[ -n ${DOCKER_HOST:-} || -n ${DOCKER_CONTEXT:-} ]]; then
-  echo 'remote Docker endpoint rejected' >&2; exit 2
-fi
-[[ $(docker context show) == default ]] || { echo 'local default Docker context required' >&2; exit 2; }
-[[ $(docker info --format '{{.Name}}') == docker-desktop ]] || {
-  echo 'local Docker Desktop daemon required' >&2; exit 2;
-}
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
+python3 "$repo/dev/local_docker.py"
 export KLIPER_DEV_ROOT=/tmp/kliper-engine-dev
 export KLIPER_DEV_UID=$(id -u)
 export KLIPER_DEV_GID=$(id -g)
@@ -25,13 +19,15 @@ case "$action" in
   config) "${compose[@]}" config ;;
   up)
     python3 "$repo/dev/prepare.py"
-    docker --host unix:///var/run/docker.sock build -t kliper-gateway:phase1a2-local "$repo/gateway"
+    docker --host unix:///var/run/docker.sock build --builder default -t kliper-gateway:phase1a2-local "$repo/gateway"
     "${compose[@]}" pull mediamtx sender
     "${compose[@]}" up -d --no-build --pull never mediamtx gateway
     ;;
   down) "${compose[@]}" down ;;
   ps) "${compose[@]}" ps --all ;;
-  logs) "${compose[@]}" logs --tail 80 mediamtx gateway ;;
+  logs)
+    for service in mediamtx gateway; do python3 "$repo/dev/redacted_logs.py" "$service"; done
+    ;;
   stop-mediamtx) "${compose[@]}" stop mediamtx ;;
   start-mediamtx) "${compose[@]}" start mediamtx ;;
   restart-gateway) "${compose[@]}" restart gateway ;;

@@ -5,6 +5,8 @@ import subprocess
 import time
 from pathlib import Path
 
+from local_docker import DOCKER, require_local
+
 ROOT = Path(__file__).resolve().parent
 HEALTH = Path('/tmp/kliper-engine-dev/output/health.json')
 
@@ -14,11 +16,9 @@ def run(*args):
 
 
 if __name__ == '__main__':
-    if run('docker', 'context', 'show') != 'default' or \
-            run('docker', 'info', '--format', '{{.Name}}') != 'docker-desktop':
-        raise SystemExit('local Docker Desktop required')
+    require_local()
     before = json.loads(HEALTH.read_text())
-    command = ['docker', 'run', '--rm', '--name', 'kliper-engine-dev-netem-sender',
+    command = [*DOCKER, 'run', '--rm', '--name', 'kliper-engine-dev-netem-sender',
                '--network', 'kliper-engine-dev_dev', '--cap-drop', 'ALL',
                '--cap-add', 'NET_ADMIN', '--cpus', '2', '--memory', '1g',
                '--memory-swap', '1g', '-v', f'{ROOT / "netem-send.sh"}:/netem-send.sh:ro',

@@ -5,6 +5,8 @@ import subprocess
 import time
 from pathlib import Path
 
+from local_docker import DOCKER, require_local
+
 ROOT = Path(__file__).resolve().parent
 HEALTH = Path('/tmp/kliper-engine-dev/output/health.json')
 
@@ -14,11 +16,9 @@ def run(*args):
 
 
 if __name__ == '__main__':
-    if run('docker', 'context', 'show').stdout.strip() != 'default' or \
-            run('docker', 'info', '--format', '{{.Name}}').stdout.strip() != 'docker-desktop':
-        raise SystemExit('local Docker Desktop required')
+    require_local()
     before = json.loads(HEALTH.read_text())
-    prior_logs = run('docker', 'logs', 'kliper-engine-dev-mediamtx-1')
+    prior_logs = run(*DOCKER, 'logs', 'kliper-engine-dev-mediamtx-1')
     baseline = (prior_logs.stdout + prior_logs.stderr).count('muxer instance crashed')
     results = []
     for profile in ('8', '15'):
@@ -29,7 +29,7 @@ if __name__ == '__main__':
         results.append({'profile': profile, 'source_exit': sender.returncode,
                         'state': json.loads(HEALTH.read_text())['state']})
     after = json.loads(HEALTH.read_text())
-    current_logs = run('docker', 'logs', 'kliper-engine-dev-mediamtx-1')
+    current_logs = run(*DOCKER, 'logs', 'kliper-engine-dev-mediamtx-1')
     crashes = (current_logs.stdout + current_logs.stderr).count('muxer instance crashed') - baseline
     result = {'sources': results, 'connection_index_delta': after['srt_transport']['connection_index'] -
               before['srt_transport']['connection_index'],

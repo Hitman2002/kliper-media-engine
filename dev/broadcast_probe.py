@@ -11,6 +11,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 
+from local_docker import DOCKER, require_local
+
 ROOT = Path(__file__).resolve().parent
 STATE = Path('/tmp/kliper-engine-dev')
 HEALTH = STATE / 'output/health.json'
@@ -26,16 +28,16 @@ def health():
 
 
 def cgroup(container):
-    cpu = run('docker', 'exec', container, 'cat',
+    cpu = run(*DOCKER, 'exec', container, 'cat',
               '/sys/fs/cgroup/cpu.stat').stdout
-    memory = run('docker', 'exec', container, 'cat',
+    memory = run(*DOCKER, 'exec', container, 'cat',
                  '/sys/fs/cgroup/memory.peak').stdout
     usage = int(next(line.split()[1] for line in cpu.splitlines() if line.startswith('usage_usec ')))
     return usage, int(memory.strip())
 
 
 def mediamtx_stats():
-    data = json.loads(run('docker', 'stats', '--no-stream', '--format', '{{json .}}',
+    data = json.loads(run(*DOCKER, 'stats', '--no-stream', '--format', '{{json .}}',
                           'kliper-engine-dev-mediamtx-1').stdout)
     cpu = float(data['CPUPerc'].rstrip('%')) / 100
     value = data['MemUsage'].split('/')[0].strip()
@@ -66,10 +68,7 @@ def playlist(auth, media_url, opener):
 
 
 def main(profile, duration):
-    if run('docker', 'context', 'show').stdout.strip() != 'default':
-        raise SystemExit('local Docker context required')
-    if run('docker', 'info', '--format', '{{.Name}}').stdout.strip() != 'docker-desktop':
-        raise SystemExit('local Docker Desktop required')
+    require_local()
     password = (STATE / 'secrets/read_password').read_text().strip()
     auth = 'Basic ' + base64.b64encode(f'preview_read:{password}'.encode()).decode()
     opener = build_opener(HTTPCookieProcessor(CookieJar()))

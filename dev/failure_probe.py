@@ -5,6 +5,8 @@ import subprocess
 import time
 from pathlib import Path
 
+from local_docker import require_local
+
 ROOT = Path(__file__).resolve().parent
 HEALTH = Path('/tmp/kliper-engine-dev/output/health.json')
 
@@ -32,10 +34,7 @@ def action(name):
 
 
 if __name__ == '__main__':
-    if run('docker', 'context', 'show').stdout.strip() != 'default':
-        raise SystemExit('local Docker context required')
-    if run('docker', 'info', '--format', '{{.Name}}').stdout.strip() != 'docker-desktop':
-        raise SystemExit('local Docker Desktop required')
+    require_local()
     sender = subprocess.Popen(['bash', str(ROOT / 'kliper-dev.sh'), 'send', '8', '100'],
                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     stopped = False

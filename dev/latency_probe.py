@@ -10,6 +10,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 
+from local_docker import require_local
+
 ROOT = Path(__file__).resolve().parent
 STATE = Path('/tmp/kliper-engine-dev')
 URL = 'http://127.0.0.1:18889/pilot/index.m3u8'
@@ -39,14 +41,8 @@ def last_video_pts_seconds(segment):
     return max(values) if values else None
 
 
-def docker(*args):
-    return subprocess.run(('docker',) + args, capture_output=True, text=True, check=True).stdout.strip()
-
-
 if __name__ == '__main__':
-    if docker('context', 'show') != 'default' or \
-            docker('info', '--format', '{{.Name}}') != 'docker-desktop':
-        raise SystemExit('local Docker Desktop required')
+    require_local()
     baseline_health = json.loads((STATE / 'output/health.json').read_text())
     baseline = baseline_health['received_bytes']
     baseline_media_sent = baseline_health['sinks']['media']['sent_bytes']

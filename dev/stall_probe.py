@@ -5,6 +5,8 @@ import subprocess
 import time
 from pathlib import Path
 
+from local_docker import DOCKER, require_local
+
 ROOT = Path(__file__).resolve().parent
 HEALTH = Path('/tmp/kliper-engine-dev/output/health.json')
 CONTAINER = 'kliper-engine-dev-gateway-1'
@@ -29,7 +31,7 @@ def wait_for(predicate, timeout):
 
 
 def child_pids():
-    result = run('docker', 'exec', CONTAINER, 'cat', '/proc/1/task/1/children')
+    result = run(*DOCKER, 'exec', CONTAINER, 'cat', '/proc/1/task/1/children')
     pids = sorted(int(pid) for pid in result.stdout.split())
     if len(pids) != 2:
         raise RuntimeError(f'expected exactly two Kliper sink children, got {len(pids)}')
@@ -37,7 +39,7 @@ def child_pids():
 
 
 def signal(pid, name):
-    run('docker', 'exec', CONTAINER, 'sh', '-c', f'kill -{name} {pid}')
+    run(*DOCKER, 'exec', CONTAINER, 'sh', '-c', f'kill -{name} {pid}')
 
 
 def probe(index, sink_name, required):
@@ -53,7 +55,7 @@ def probe(index, sink_name, required):
         elapsed = time.monotonic() - start
         if elapsed > 5:
             raise AssertionError(f'{sink_name} stall detected after {elapsed:.2f}s')
-        code = run('docker', 'exec', CONTAINER, '/usr/local/bin/kliper-gateway',
+        code = run(*DOCKER, 'exec', CONTAINER, '/usr/local/bin/kliper-gateway',
                    '--check-health', '/output/health.json', check=False).returncode
         if required and (code == 0 or stalled['overall_ready']):
             raise AssertionError('required stalled sink remained ready')
@@ -84,9 +86,6 @@ def probe(index, sink_name, required):
 
 
 if __name__ == '__main__':
-    if run('docker', 'context', 'show').stdout.strip() != 'default':
-        raise SystemExit('local default Docker context required')
-    if run('docker', 'info', '--format', '{{.Name}}').stdout.strip() != 'docker-desktop':
-        raise SystemExit('local Docker Desktop required')
+    require_local()
     probe(0, 'file', False)
     probe(1, 'media', True)

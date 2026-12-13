@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
@@ -30,7 +31,9 @@ def main():
     ap.add_argument("--low-source", action="store_true")
     args = ap.parse_args()
     if not os.environ.get("GITHUB_ACTIONS"):
-        assert run("docker", "info", "--format", "{{.Name}}").stdout.strip() == "docker-desktop"
+        guard = Path(__file__).resolve().parents[2] / "dev" / "local_docker.py"
+        subprocess.run([sys.executable, str(guard)], check=True)
+        os.environ["DOCKER_HOST"] = "unix:///var/run/docker.sock"
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         os.chmod(root, 0o777)

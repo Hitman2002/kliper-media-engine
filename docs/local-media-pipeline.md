@@ -1,10 +1,10 @@
 # Phase 1A.2 local media pipeline
 
-This development stack is local to WSL/Docker Desktop. It does not deploy to the shared server. Its Compose project is fixed to `kliper-engine-dev`; the HLS listener is bound to `127.0.0.1:18889`, and SRT sockets remain inside its private bridge network.
+This development stack runs on Ubuntu or Zorin with native Docker Engine and on WSL with Docker Desktop. It does not deploy to the shared server. Its Compose project is fixed to `kliper-engine-dev`; the HLS listener is bound to `127.0.0.1:18889`, and SRT sockets remain inside its private bridge network.
 
 ## Run
 
-From WSL in the repository:
+From the repository root:
 
 ```sh
 bash dev/kliper-dev.sh up
@@ -16,7 +16,7 @@ bash dev/kliper-dev.sh down
 
 The local MediaMTX player is at <http://127.0.0.1:18889/pilot/>; this is the [built-in HLS page in MediaMTX 1.21.2](https://github.com/bluenviron/mediamtx/blob/v1.21.2/docs/4-read/06-hls.md). It requires the local `preview_read` credential generated in `/tmp/kliper-engine-dev/secrets/`. The secrets are generated locally with mode 0600, never committed, and mounted read-only. The gateway publish secret is mounted separately. `dev/probe_hls.py` reads the preview credential from the file without putting it in a process argument.
 
-`dev/kliper-dev.sh` accepts only fixed actions and checks that Docker context is `default` and daemon name is `docker-desktop`. The local gateway image is built for development. MediaMTX 1.21.2 and its FFmpeg image are pinned by registry digest in `dev/compose.yaml`. The gateway and MediaMTX run without root, with read-only root filesystems, dropped capabilities, CPU and memory limits, and bounded logs. This is not a shared-server deployment recipe.
+`dev/kliper-dev.sh` accepts only fixed actions and requires the `default` context and a local Linux engine on `unix:///var/run/docker.sock`. Endpoint and builder overrides are rejected. See [Zorin setup](zorin-development-setup.md). The local gateway image is built for development. MediaMTX 1.21.2 and its FFmpeg image are pinned by registry digest in `dev/compose.yaml`. The gateway and MediaMTX run without root, with read-only root filesystems, dropped capabilities, CPU and memory limits, and bounded logs. This is not a shared-server deployment recipe.
 
 ## Data path
 
