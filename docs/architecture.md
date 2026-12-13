@@ -1,6 +1,10 @@
-# Arhitektura — Phase 0
+# Arhitektura Kliper Media Engine-a
 
-## Granice i topologija
+Engine samostalno upravlja kanalima, portovima, procesima i protokolima za prijem i distribuciju. Prikuplja statistiku signala i upravlja snimanjem, lokacijama snimaka i arhivom. Njegov administrativni panel i glavna Kliper aplikacija koriste isti [REST API](api-contract.md). Panel mora ostati funkcionalan bez glavne aplikacije.
+
+Glavna Kliper aplikacija dobija Live i DVR HLS URL-ove preko API-ja. Njen player učitava plejliste i segmente direktno sa autorizovanog HLS endpointa. Izdvajanje i eksport klipova, sečenje, montaža, video editor i korisnički video projekti u potpunosti pripadaju glavnoj aplikaciji. [Razvojni plan](roadmap.md) odvaja postojeći lokalni pipeline od ciljne arhitekture.
+
+## Ciljna topologija
 
 Trello [EPIC](https://trello.com/c/edCc9KGI) traži samostalan Engine sa 10 nezavisnih kanala. Predlog je **FastAPI control plane + PostgreSQL + jedan native SRT gateway worker po kanalu + interni MediaMTX**, bez queue servisa u početku. Svi spoljni SRT ulazi prolaze kroz gateway. Gateway proverava Stream ID i izvor, pa deli MPEG-TS u dva nezavisna izlazna toka: DVR i MediaMTX. MediaMTX obezbeđuje internu distribuciju i HLS preview. Recorder supervisor je odvojen od API procesa da restart API-ja ne prekine DVR.
 
@@ -8,7 +12,9 @@ Trello [EPIC](https://trello.com/c/edCc9KGI) traži samostalan Engine sa 10 neza
 enkoderi/udaljeni izvori -> native SRT gateway (1 worker/kanal)
                                   |-> DVR sink -> session storage -> archive worker
                                   `-> MediaMTX sink -> interni path -> HLS/izlazi
-admin / opcioni Laravel -> /api/v1 -> PostgreSQL -> reconciler -> media/recorder
+panel Engine-a / glavna Kliper aplikacija -> /api/v1 -> PostgreSQL -> reconciler -> media/recorder
+player -> Live HLS po kanalu -> MediaMTX
+player -> DVR HLS po sesiji -> finalizovani segmenti te sesije
 ```
 
 Control plane čuva željeno stanje i konfiguraciju. Reconciler ima ekskluzivni lock po kanalu, poredi željeno i opaženo stanje i pokreće/zaustavlja adaptere bez shell interpolacije. MediaMTX Control API je samo na privatnoj mreži. Nema Docker socket-a u API kontejneru. Native gateway već radi kao zaseban proces po kanalu; budući supervisor upravlja njegovim životnim ciklusom. FFmpeg ostaje alat za ciljane transcode ili adapter poslove tek kada faza to zahteva, uz zasebna CPU/RAM merenja.
@@ -22,6 +28,17 @@ Control plane čuva željeno stanje i konfiguraciju. Reconciler ima ekskluzivni 
 Kanali imaju stabilne UUID i slot 1–10. Na ovom serveru predloženi listener portovi su 11020–11029/UDP, po jedan worker/kanal; nisu hardkodirano pravilo. Svaki listener rezerviše jedinstven `(bind_address, udp_port)`; wildcard bind se sukobljava sa konkretnom adresom na istom portu. Caller koristi `remote_host:remote_port`; lokalni port je nezavisan i može biti nula za izbor OS-a. Stream ID je proizvoljna vrednost koju šalje Caller, bez MediaMTX sintakse. Listener politike su disabled (samo efektivno prazno), optional (prazno ili tačno) i required (samo tačno). Provera se vrši u libsrt listen callback-u pre prihvatanja. SRT izlazi imaju svoju konekciju i retry stanje.
 
 Bez-ID listener je **isključivo jedan kanal po portu**. Phase 0 FFmpeg PoC potvrđuje samo transport, a ne identitet pozivaoca ili proveru ID-a. Gateway odbija drugog aktivnog izvora i primenjuje CIDR allowlist. SRT passphrase je zasebna zaštita, učitana iz fajla. Odsutan i prazan ID mogu biti nerazlučivi u libsrt callback-u i tretiraju se kao efektivno prazni.
+
+## Live i DVR tokom istog prenosa
+
+Live URL prati aktuelni signal kanala. DVR URL ostaje vezan za jedan `session_id` čak i kada kanal dobije novu dodelu. Gledalac koji se vrati na početak utakmice dok traje drugo poluvreme čita već snimljene segmente. Snimanje i Live preview se za to vreme nastavljaju nezavisno.
+
+Za pouzdanu DVR reprodukciju važe sledeća pravila.
+
+1. Plejlista uključuje samo završene i čitljive segmente tražene sesije, uređene po rednom broju. Svako osvežavanje mora vratiti konzistentnu verziju plejliste. Segment koji se još upisuje ostaje nevidljiv.
+2. Tokom snimanja plejlista raste u okviru raspoloživog perioda čuvanja. Redni brojevi segmenata ostaju stabilni. Privremeni prekid izvora ne zatvara plejlistu. Nastavak posle prekida označava se sa `#EXT-X-DISCONTINUITY`.
+3. Tek po završetku sesije i obradi poslednjeg dostupnog segmenta dodaje se `#EXT-X-ENDLIST`. Ako je deo snimka izgubljen, stanje sesije mora prikazati gubitak.
+4. Pristup se proverava i za plejlistu i za segmente. Posle promene događaja ili isteka čuvanja nema preusmeravanja na drugi snimak ili Live sadržaj. Ova pravila važe i pri čitanju iz arhive.
 
 ## DVR i oporavak
 

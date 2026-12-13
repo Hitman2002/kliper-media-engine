@@ -4,7 +4,7 @@ Ovo je **predlog**, ništa iz ovog plana nije deployovano. Zasniva se na [prover
 
 ## Topologija
 
-Jedan namenski Compose project, na primer `kliper-engine-staging`, sa privatnom bridge mrežom i odvojenim imenima volume-a. Minimalni budući servisi: API/control plane, PostgreSQL, MediaMTX, recorder/FFmpeg supervisor i opcioni archive/clip worker iz iste aplikacije. GPU worker je opcion i podrazumevano isključen. Ne dodavati Redis ili druge mikroservise dok operativno merenje ne pokaže potrebu. Nema Docker socket-a u API kontejneru. Management API i PostgreSQL bez javnog bind-a; HLS samo preko autorizovanog reverse proxy-ja kada se odobri. SRT testni UDP portovi 11020–11029 tek nakon posebne mrežne provere i odobrenog otvaranja; trenutno nema javnih portova za novi project.
+Jedan namenski Compose project, na primer `kliper-engine-staging`, sa privatnom bridge mrežom i odvojenim imenima volume-a. Minimalni budući servisi: API/control plane, PostgreSQL, MediaMTX, recorder/FFmpeg supervisor i opcioni archive worker iz iste aplikacije. GPU worker je opcion i podrazumevano isključen. Ne dodavati Redis ili druge mikroservise dok operativno merenje ne pokaže potrebu. Nema Docker socket-a u API kontejneru. Management API i PostgreSQL bez javnog bind-a; HLS samo preko autorizovanog reverse proxy-ja kada se odobri. SRT testni UDP portovi 11020–11029 tek nakon posebne mrežne provere i odobrenog otvaranja; trenutno nema javnih portova za novi project.
 
 ## Direktorijumi i storage profili
 
