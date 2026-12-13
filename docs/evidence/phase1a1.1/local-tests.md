@@ -25,7 +25,12 @@ exit 66 — FATAL: ThreadSanitizer: unexpected memory mapping
 First GitHub Actions run, commit 22d062e681872548b7b9c93bf1cfc0540137d26c:
 15/16 integration tests passed. The abort/disconnect test asserted health.received_bytes
 before the next one-second health publication; output media had already arrived.
-The test assertion now waits for the health publication. A new CI run is required.
+The test assertion now waits for the health publication; the following run verified it.
+
+GitHub Actions run #10, commit 92277fefd254dfd089fc5c5c12b3c2cb761ac4c1:
+Ran 16 tests in 268.964s — OK
+100 synchronized handshake pairs — OK
+8 pilot operations preserved the staging fixture — OK
 ```
 
 The local candidate gateway was built from `gateway/Dockerfile`; the instrumented image from `gateway/tests/Dockerfile.sanitizer`. These observations do not establish a shared-server result.

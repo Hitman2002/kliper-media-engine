@@ -23,7 +23,7 @@ The 100-attempt test used the same gateway binary as the candidate image. The fi
 
 TSan compiled in that Ubuntu test image, but the runtime exited before `main` with `FATAL: ThreadSanitizer: unexpected memory mapping` under local Docker Desktop. There is no TSan runtime result.
 
-The first GitHub Actions run on commit `22d062e681872548b7b9c93bf1cfc0540137d26c` built both images and passed 15 of 16 integration tests. The abort/disconnect test observed output bytes before the next one-second health publication and asserted the old health snapshot. The test now waits for both output and the published health count. This was a test timing failure; the first CI run is recorded as failed, and a new run is required.
+The first GitHub Actions run on commit `22d062e681872548b7b9c93bf1cfc0540137d26c` built both images and passed 15 of 16 integration tests. The abort/disconnect test observed output bytes before the next one-second health publication and asserted the old health snapshot. The test now waits for both output and the published health count. This was a test timing failure; the first CI run remains recorded as failed. [GitHub Actions run #10](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49104131349) on `92277fefd254dfd089fc5c5c12b3c2cb761ac4c1` passed **all 16 tests in 268.964 seconds**, including 100 synchronized handshake pairs and the eight-action pilot isolation fixture.
 
 ## Not executed / limits
 
