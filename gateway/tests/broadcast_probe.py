@@ -30,10 +30,9 @@ def main():
     ap.add_argument("--max-output-bytes", type=int, default=2147483648)
     ap.add_argument("--low-source", action="store_true")
     args = ap.parse_args()
-    if not os.environ.get("GITHUB_ACTIONS"):
-        guard = Path(__file__).resolve().parents[2] / "dev" / "local_docker.py"
-        subprocess.run([sys.executable, str(guard)], check=True)
-        os.environ["DOCKER_HOST"] = "unix:///var/run/docker.sock"
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dev"))
+    import local_docker
+    local_docker.require_test_host()
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         os.chmod(root, 0o777)

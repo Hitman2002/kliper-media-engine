@@ -1,7 +1,9 @@
 """Preflight for local test files: per-file cap, total budget and free space.
 
 The gateway enforces the per-file cap and free-space reserve while running. The
-total budget holds because every channel's cap is admitted here up front.
+total budget holds because every channel's cap is admitted here up front. Free
+space is checked per filesystem. This is a preflight, not a reservation: only a
+filesystem quota limits other writers.
 """
 import shutil
 
@@ -18,7 +20,12 @@ def check(files, per_file, budget, reserve):
     total = sum(max(per_file, size) for size in sizes)
     if total > budget:
         raise SystemExit(f"test files may reach {total} bytes, over the {budget} byte budget")
-    needed = sum(max(per_file - size, 0) for size in sizes) + reserve
-    free = shutil.disk_usage(files[0].parent).free
-    if free < needed:
-        raise SystemExit(f"not enough free space for test files: need {needed} bytes, have {free}")
+    filesystems = {}  # device: [directory, bytes still to be written]
+    for path, size in zip(files, sizes):
+        entry = filesystems.setdefault(path.parent.stat().st_dev, [path.parent, 0])
+        entry[1] += max(per_file - size, 0)
+    for directory, growth in filesystems.values():
+        free = shutil.disk_usage(directory).free
+        if free < growth + reserve:
+            raise SystemExit(f"not enough free space for test files on {directory}: "
+                             f"need {growth + reserve} bytes, have {free}")

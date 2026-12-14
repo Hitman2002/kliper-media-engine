@@ -108,8 +108,13 @@ class WriterLockTest(unittest.TestCase):
             sink = self.sink(name)
             self.assertEqual(sink["health"], "Stalled", sink)
             self.assertEqual(sink["lock"]["timeouts"], 1, "more than one bounded wait")
-            self.assertGreaterEqual(sink["lock"]["wait_max_us"], 20000)
-            self.assertLess(sink["lock"]["wait_max_us"], 500000)
+            lock = sink["lock"]
+            self.assertIs(lock["blocked"], True, lock)
+            # The first stuck queue of a step gets the whole 20 ms, a second one
+            # only the 2 ms floor. Time above that is scheduling delay.
+            self.assertGreaterEqual(lock["wait_max_us"], 2000)
+            self.assertLessEqual(lock["wait_max_us"] - lock["wait_overrun_max_us"], 20000, lock)
+            self.assertLess(lock["wait_overrun_max_us"], 500000, lock)
             self.assertGreater(sink["lock"]["dropped_bytes"], 1_500_000)
         self.assertFalse(health["overall_ready"])
         self.assertFalse(health["continuity_ok"])

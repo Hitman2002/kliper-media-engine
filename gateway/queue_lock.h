@@ -17,19 +17,30 @@
 #include <time.h>
 #include <unistd.h>
 
+/* Longest programmed wait of one ingest step, shared by all queues. It bounds
+ * what this code asks for, not wall-clock time: without real-time scheduling a
+ * throttled or descheduled process can wake long after the deadline. */
 #define QUEUE_LOCK_TIMEOUT_US 20000
-/* Throttling can freeze the whole container past the deadline; also require the
- * producer to have yielded this many times so the writer could run. */
-#define QUEUE_LOCK_MIN_ATTEMPTS 20
+/* A queue reached after the shared budget is spent still gets this long, so one
+ * stuck writer cannot cause loss on a healthy, momentarily busy queue. */
+#define QUEUE_LOCK_FLOOR_US 2000
+#define QUEUE_LOCK_PAUSE_US 200
 /* A queue that stays locked this long is reported as stalled. */
 #define QUEUE_LOCK_STALL_MS 3800
 
+/* Deadline shared by the queues of one ingest step; 0 until a lock is busy. */
+typedef struct {
+    int64_t deadline_us;
+} LockBudget;
+
 /* Producer-private state of one queue; the writer never touches it. */
 typedef struct {
+    LockBudget *budget; /* NULL: the queue has the whole budget to itself. */
     int blocked;    /* The last wait expired; try once, without waiting. */
     int dropping;   /* Inside one run of packets lost to the lock. */
     int64_t blocked_since_ms;
     uint64_t timeouts, max_wait_us;
+    uint64_t max_overrun_us; /* Wake-up later than the deadline (scheduling). */
     uint64_t dropped_bytes, dropped_packets, discontinuities;
 } LockGuard;
 
@@ -44,15 +55,28 @@ static inline int64_t lock_clock_us(void) {
 static inline int bounded_lock(pthread_mutex_t *mutex, LockGuard *guard) {
     int result = pthread_mutex_trylock(mutex);
     if (result == EBUSY && !guard->blocked) {
-        int64_t start = lock_clock_us(), waited = 0;
-        for (int attempts = 0; result == EBUSY &&
-             (attempts < QUEUE_LOCK_MIN_ATTEMPTS || waited < QUEUE_LOCK_TIMEOUT_US); ++attempts) {
-            struct timespec pause = {0, 200000};
+        int64_t start = lock_clock_us(), now = start;
+        int64_t deadline = start + QUEUE_LOCK_TIMEOUT_US;
+        LockBudget *budget = guard->budget;
+        if (budget && !budget->deadline_us) budget->deadline_us = deadline;
+        else if (budget) {
+            deadline = budget->deadline_us;
+            if (deadline < start + QUEUE_LOCK_FLOOR_US) deadline = start + QUEUE_LOCK_FLOOR_US;
+        }
+        /* One nonblocking try follows every wake-up; no further sleep once the
+         * deadline has passed. */
+        while (result == EBUSY && now < deadline) {
+            int64_t left = deadline - now;
+            struct timespec pause = {0, (long)(left < QUEUE_LOCK_PAUSE_US ?
+                                               left : QUEUE_LOCK_PAUSE_US) * 1000};
             nanosleep(&pause, NULL);
             result = pthread_mutex_trylock(mutex);
-            waited = lock_clock_us() - start;
+            now = lock_clock_us();
         }
-        if ((uint64_t)waited > guard->max_wait_us) guard->max_wait_us = (uint64_t)waited;
+        if ((uint64_t)(now - start) > guard->max_wait_us)
+            guard->max_wait_us = (uint64_t)(now - start);
+        if (now > deadline && (uint64_t)(now - deadline) > guard->max_overrun_us)
+            guard->max_overrun_us = (uint64_t)(now - deadline);
     }
     if (result == EBUSY) {
         if (!guard->blocked) {
@@ -90,9 +114,9 @@ static inline void writer_wait(int fd, int timeout_ms) {
     }
 }
 
-/* Test-only fault injection, called by a writer while it owns its queue mutex:
- * the writer stops itself if the trigger file exists. */
-static inline void test_stop_while_locked(const char *trigger) {
+/* Test-only fault injection: a writer stops itself if the trigger file exists.
+ * Called while it owns its queue mutex, or while it has a block in flight. */
+static inline void test_stop_here(const char *trigger) {
 #ifdef KLIPER_TEST_HOOKS
     if (!unlink(trigger)) raise(SIGSTOP);
 #else

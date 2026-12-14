@@ -44,7 +44,7 @@ bash dev/kliper-dev.sh logs
 ```
 
 Za gašenje prekinuti aktivni foreground sender sa Ctrl+C, pa pokrenuti
-`bash dev/kliper-dev.sh down`. Fajl `/tmp/kliper-engine-dev/output/pilot.ts`
+`bash dev/kliper-dev.sh down` (radi i bez development opt-in-a; `stop` samo zaustavlja). Fajl `/tmp/kliper-engine-dev/output/pilot.ts`
 ostaje na disku i dopunjuje se između sesija. Limit je 8 GiB, uz rezervu od 2 GiB slobodnog prostora. Pre dužeg testa proveriti
 `du -h /tmp/kliper-engine-dev/output/pilot.ts`. Kada nema dovoljno mesta do limita,
 posle gašenja premestiti taj testni fajl na drugu lokaciju. File Sink služi samo testiranju.

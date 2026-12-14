@@ -186,7 +186,8 @@ class AcceptanceTest(unittest.TestCase):
     def test_release_image_has_no_fault_injection(self):
         self.with_media()
         self.start_gateway()
-        triggers = [self.path / "fault-stop-file", self.path / "fault-stop-media"]
+        triggers = [self.path / f"fault-stop-{name}" for name in
+                    ("file", "media", "file-inflight", "media-inflight")]
         for trigger in triggers:
             trigger.touch()
         self.send_all(2)
@@ -236,7 +237,7 @@ class AcceptanceTest(unittest.TestCase):
 
     def test_missing_free_space_keeps_ingest_and_media(self):
         self.config["min_free_bytes"] = 1 << 40
-        self.assert_file_stopped_but_media_runs("output_no_space")
+        self.assert_file_stopped_but_media_runs("output_reserve")
         self.assertEqual((self.path / "pilot.ts").stat().st_size, 0)
 
     def test_file_sink_writes_past_two_gib(self):

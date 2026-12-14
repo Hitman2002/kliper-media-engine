@@ -1,4 +1,5 @@
 """Run with python3 -m unittest discover -s dev."""
+import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -43,6 +44,24 @@ class OutputBudgetTests(unittest.TestCase):
         with self.files[0].open("wb") as handle:
             handle.truncate(9 * GIB)
         self.assert_rejected("budget", self.files[:1], 8 * GIB, 8 * GIB, 0)
+
+    def test_every_filesystem_is_checked(self):
+        first, second = self.root / "a", self.root / "b"
+        first.mkdir()
+        second.mkdir()
+        real_stat = Path.stat
+
+        def stat(path, *args, **kwargs):
+            result = real_stat(path, *args, **kwargs)
+            if path != second:
+                return result
+            fields = list(result)
+            fields[2] = result.st_dev + 1  # st_dev
+            return os.stat_result(fields)
+
+        self.usage.side_effect = lambda path: type("U", (), {"free": (9 if path == first else 7) * GIB})
+        with patch.object(Path, "stat", stat):
+            self.assert_rejected(str(second), [first / "x.ts", second / "y.ts"], 8 * GIB, 16 * GIB, 0)
 
     def test_per_file_bounds(self):
         for value in (0, 187, output_budget.MAX_FILE_BYTES + 1):

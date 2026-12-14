@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "queue_lock.h"
+
 typedef struct {
     char host[256];
     char path[128];
@@ -29,6 +31,9 @@ typedef struct {
     int connected;
     int process_alive;
     int writer_failed;
+    /* offered = sent + occupancy + in_flight + dropped + unknown. */
+    uint64_t in_flight_bytes;
+    uint64_t unknown_bytes;
     int64_t last_progress_ms;
     /* Publisher socket statistics, summed over all publish connections.
      * Sender drops were accepted by srt_sendmsg2 and later discarded by libsrt.
@@ -53,13 +58,14 @@ typedef struct {
     int lock_stalled;
     uint64_t lock_timeouts;
     uint64_t lock_wait_max_us;
+    uint64_t lock_wait_overrun_max_us;
     uint64_t lock_dropped_bytes;
     uint64_t lock_dropped_packets;
 } MediaSinkStats;
 
 typedef struct MediaSink MediaSink;
 
-int media_sink_start(MediaSink **sink, const MediaSinkConfig *config);
+int media_sink_start(MediaSink **sink, const MediaSinkConfig *config, LockBudget *budget);
 int media_sink_enqueue(MediaSink *sink, const unsigned char *data, size_t len);
 void media_sink_source_boundary(MediaSink *sink);
 void media_sink_snapshot(MediaSink *sink, MediaSinkStats *stats);

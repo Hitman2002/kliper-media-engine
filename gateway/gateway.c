@@ -30,10 +30,10 @@
 #define MAX_OUTPUT_LIMIT (16ULL << 30)
 #define MAX_MIN_FREE (1ULL << 40)
 #define DEFAULT_MIN_FREE (512ULL << 20)
-#define FREE_SPACE_INTERVAL (8ULL << 20)
 #define EXIT_OUTPUT_LIMIT 4
 #define EXIT_OUTPUT_WRITE 5
 #define EXIT_OUTPUT_SPACE 7
+#define EXIT_OUTPUT_RESERVE 8
 _Static_assert(sizeof(off_t) == 8, "64-bit file offsets required");
 
 /* One process owns one channel. The callback executes before srt_accept. */
@@ -67,15 +67,20 @@ typedef struct {
     atomic_int stop; /* Set without the mutex so shutdown cannot block on it. */
     size_t cap, head, tail, size, high_water;
     uint64_t written_bytes, dropped_bytes, dropped_packets, discontinuities, errors;
+    /* Taken from the ring but not yet written; unknown: the writer was killed
+     * with them in flight, so they may or may not be in the file. */
+    uint64_t in_flight, unknown_bytes;
     int64_t last_progress_ms;
     unsigned char data[];
 } OutputQueue;
 static OutputQueue *output_queue;
 /* Main process only: lock guard and the last values that could be read. */
-static LockGuard output_guard;
+static LockBudget lock_budget; /* Reset at the start of every ingest step. */
+static LockGuard output_guard = {.budget = &lock_budget};
 static struct {
     size_t cap, size, high_water;
     uint64_t written_bytes, dropped_bytes, dropped_packets, discontinuities, errors;
+    uint64_t in_flight, unknown_bytes;
     int64_t last_progress_ms;
 } output_view;
 static int output_wake_fd = -1;
@@ -169,6 +174,30 @@ static void set_state(const char *value, const char *reason) {
     snprintf(state, sizeof state, "%s", value);
     log_event("state", reason);
 }
+/* The writer is reaped, so nothing queued or in flight will be written. Counting
+ * what is missing from the received total is safe to repeat and does not trust a
+ * ring that the writer may have left half updated. */
+static void output_settle(int killed, const char *reason) {
+    /* The mutex is now free or has a dead owner. */
+    output_guard.blocked = 0;
+    if (!output_queue || !producer_lock()) return;
+    uint64_t counted = output_queue->written_bytes + output_queue->dropped_bytes +
+                       output_queue->unknown_bytes + output_guard.dropped_bytes;
+    uint64_t missing = received_bytes > counted ? received_bytes - counted : 0;
+    if (missing) {
+        uint64_t unknown = !killed ? 0 :
+            output_queue->in_flight < missing ? output_queue->in_flight : missing;
+        output_queue->unknown_bytes += unknown;
+        output_queue->dropped_bytes += missing - unknown;
+        output_queue->discontinuities++;
+        output_failed = 1;
+    }
+    output_queue->head = output_queue->tail = output_queue->size = 0;
+    output_queue->in_flight = 0;
+    queue_unlock();
+    if (missing) log_event("output_discontinuity", reason);
+}
+
 static void health_write(SRTSOCKET sock) {
     if (!cfg.health[0]) return;
     static int64_t last_written_ms;
@@ -200,6 +229,7 @@ static void health_write(SRTSOCKET sock) {
     uint64_t dropped = 0, file_written = 0, file_errors = 0;
     int64_t file_progress_ms = 0;
     size_t file_occupancy = 0;
+    uint64_t file_in_flight = 0, file_unknown = 0;
     if (output_queue) {
         if (producer_lock()) {
             output_view.cap = output_queue->cap;
@@ -210,6 +240,8 @@ static void health_write(SRTSOCKET sock) {
             output_view.dropped_packets = output_queue->dropped_packets;
             output_view.discontinuities = output_queue->discontinuities;
             output_view.errors = output_queue->errors;
+            output_view.in_flight = output_queue->in_flight;
+            output_view.unknown_bytes = output_queue->unknown_bytes;
             output_view.last_progress_ms = output_queue->last_progress_ms;
             queue_unlock();
         }
@@ -218,6 +250,8 @@ static void health_write(SRTSOCKET sock) {
         file_errors = output_view.errors;
         file_progress_ms = output_view.last_progress_ms;
         file_occupancy = output_view.size;
+        file_in_flight = output_view.in_flight;
+        file_unknown = output_view.unknown_bytes;
         json_object_set_new(h, "queue_capacity_bytes", json_integer((json_int_t)output_view.cap));
         json_object_set_new(h, "queue_occupancy_bytes", json_integer((json_int_t)output_view.size));
         json_object_set_new(h, "queue_high_water_bytes", json_integer((json_int_t)output_view.high_water));
@@ -247,6 +281,15 @@ static void health_write(SRTSOCKET sock) {
     watch_media_sent = media.sent_bytes;
     int media_stalled = media.lock_stalled ||
         (watch_media_since_ms && now_ms - watch_media_since_ms >= 3800);
+    /* Every received byte is in exactly one category per enabled sink. Unobserved
+     * is non-zero only while a writer holds its queue mutex. */
+    uint64_t file_counted = file_written + file_occupancy + file_in_flight + dropped + file_unknown;
+    uint64_t file_unobserved = cfg.file_sink_enabled && received_bytes > file_counted ?
+                               received_bytes - file_counted : 0;
+    uint64_t media_counted = media.sent_bytes + media.occupancy_bytes + media.in_flight_bytes +
+                             media.dropped_bytes + media.unknown_bytes;
+    uint64_t media_unobserved = cfg.media_sink_enabled && received_bytes > media_counted ?
+                                received_bytes - media_counted : 0;
     const char *file_health = !cfg.file_sink_enabled ? "Disabled" :
         output_failed || file_errors || !writer_alive ? "Error" :
         file_stalled ? "Stalled" : dropped || output_guard.blocked ? "Degraded" : "Healthy";
@@ -264,6 +307,7 @@ static void health_write(SRTSOCKET sock) {
     json_object_set_new(h, "continuity_ok", json_boolean(!dropped && !media.dropped_bytes &&
                                                         !media.sender_drop_events &&
                                                         !media.incomplete_closes && !media.writer_failed &&
+                                                        !file_unknown && !media.unknown_bytes &&
                                                         !(valid && stats.pktRcvDropTotal) &&
                                                         !session_dropped_packets));
     json_t *sinks = json_object();
@@ -276,10 +320,21 @@ static void health_write(SRTSOCKET sock) {
     if (file) json_object_set_new(file, "last_progress_age_ms",
                                   json_integer(file_progress_ms ? (json_int_t)(now_ms - file_progress_ms) : 0));
     if (file) json_object_set_new(file, "stop_reason", json_string(output_reason));
-    if (file) json_object_set_new(file, "lock", json_pack("{s:b,s:I,s:I,s:I,s:I}",
+    if (file) {
+        struct statvfs fs;
+        uint64_t free_bytes = cfg.file_sink_enabled && !statvfs(cfg.output, &fs) ?
+                              (uint64_t)fs.f_bavail * (uint64_t)fs.f_frsize : 0;
+        json_object_set_new(file, "in_flight_bytes", json_integer((json_int_t)file_in_flight));
+        json_object_set_new(file, "unknown_bytes", json_integer((json_int_t)file_unknown));
+        json_object_set_new(file, "unobserved_bytes", json_integer((json_int_t)file_unobserved));
+        json_object_set_new(file, "min_free_bytes", json_integer((json_int_t)cfg.min_free_bytes));
+        json_object_set_new(file, "filesystem_free_bytes", json_integer((json_int_t)free_bytes));
+    }
+    if (file) json_object_set_new(file, "lock", json_pack("{s:b,s:I,s:I,s:I,s:I,s:I}",
         "blocked", output_guard.blocked,
         "timeouts", (json_int_t)output_guard.timeouts,
         "wait_max_us", (json_int_t)output_guard.max_wait_us,
+        "wait_overrun_max_us", (json_int_t)output_guard.max_overrun_us,
         "dropped_bytes", (json_int_t)output_guard.dropped_bytes,
         "dropped_packets", (json_int_t)output_guard.dropped_packets));
     json_t *media_json = json_pack("{s:b,s:b,s:s,s:b,s:b,s:b,s:I,s:I,s:I,s:I,s:I,s:I,s:I,s:I,s:I}",
@@ -302,10 +357,14 @@ static void health_write(SRTSOCKET sock) {
                             json_integer(media.last_progress_ms ?
                                          (json_int_t)(now_ms - media.last_progress_ms) : 0));
         json_object_set_new(media_json, "writer_failed", json_boolean(media.writer_failed));
-        json_object_set_new(media_json, "lock", json_pack("{s:b,s:I,s:I,s:I,s:I}",
+        json_object_set_new(media_json, "in_flight_bytes", json_integer((json_int_t)media.in_flight_bytes));
+        json_object_set_new(media_json, "unknown_bytes", json_integer((json_int_t)media.unknown_bytes));
+        json_object_set_new(media_json, "unobserved_bytes", json_integer((json_int_t)media_unobserved));
+        json_object_set_new(media_json, "lock", json_pack("{s:b,s:I,s:I,s:I,s:I,s:I}",
             "blocked", media.lock_blocked,
             "timeouts", (json_int_t)media.lock_timeouts,
             "wait_max_us", (json_int_t)media.lock_wait_max_us,
+            "wait_overrun_max_us", (json_int_t)media.lock_wait_overrun_max_us,
             "dropped_bytes", (json_int_t)media.lock_dropped_bytes,
             "dropped_packets", (json_int_t)media.lock_dropped_packets));
         /* sent_bytes counts hand-over to the local SRT send buffer only. */
@@ -626,12 +685,18 @@ static int options(SRTSOCKET sock, int listener) {
 static void notify_status(int fd, char code) {
     if (write(fd, &code, 1) != 1) _exit(6);
 }
-/* True while `needed` more bytes still leave the configured reserve free. */
-static int free_space_for(int fd, uint64_t needed) {
+/* Returns 0 if `needed` more bytes fit and still leave the configured reserve
+ * free on the file's own filesystem, counting whole blocks; otherwise the writer
+ * exit code. Other writers can take space between this check and the write:
+ * this is not a quota. */
+static int space_refusal(int fd, uint64_t needed) {
     struct statvfs fs;
-    if (fstatvfs(fd, &fs)) return 0;
-    uint64_t available = (uint64_t)fs.f_bavail * (uint64_t)fs.f_frsize;
-    return available >= cfg.min_free_bytes && available - cfg.min_free_bytes >= needed;
+    if (fstatvfs(fd, &fs)) return EXIT_OUTPUT_RESERVE; /* Unreadable: do not write. */
+    uint64_t block = fs.f_frsize ? (uint64_t)fs.f_frsize : 1;
+    uint64_t available = (uint64_t)fs.f_bavail * block;
+    needed = (needed + block - 1) / block * block;
+    if (available < needed) return EXIT_OUTPUT_SPACE;
+    return available - needed < cfg.min_free_bytes ? EXIT_OUTPUT_RESERVE : 0;
 }
 static void output_child(int status_fd, pid_t parent_pid) {
     signal(SIGTERM, SIG_DFL);
@@ -641,14 +706,14 @@ static void output_child(int status_fd, pid_t parent_pid) {
     if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0) {
         notify_status(status_fd, 'E'); _exit(3);
     }
-    uint64_t used = (uint64_t)st.st_size, checked = 0;
+    uint64_t used = (uint64_t)st.st_size;
     if (used > cfg.max_output_bytes) { notify_status(status_fd, 'L'); _exit(EXIT_OUTPUT_LIMIT); }
-    if (!free_space_for(fd, 0)) { notify_status(status_fd, 'S'); _exit(EXIT_OUTPUT_SPACE); }
+    if (space_refusal(fd, 0)) { notify_status(status_fd, 'S'); _exit(EXIT_OUTPUT_RESERVE); }
     notify_status(status_fd, 'R');
     unsigned char buf[1456];
     for (;;) {
         queue_lock();
-        test_stop_while_locked("/output/fault-stop-file");
+        test_stop_here("/output/fault-stop-file");
         if (!output_queue->size) {
             int stop = atomic_load(&output_queue->stop);
             queue_unlock();
@@ -657,18 +722,22 @@ static void output_child(int status_fd, pid_t parent_pid) {
             continue;
         }
         size_t n = output_queue->size < sizeof buf ? output_queue->size : sizeof buf;
+        queue_unlock();
+        /* Decide before taking the block, so a refused block stays queued and
+         * is counted by the parent. The producer only ever adds to the ring. */
+        if ((uint64_t)n > cfg.max_output_bytes - used) _exit(EXIT_OUTPUT_LIMIT);
+        int refusal = space_refusal(fd, n);
+        if (refusal) _exit(refusal);
+        queue_lock();
         size_t first = output_queue->cap - output_queue->head;
         if (first > n) first = n;
         memcpy(buf, output_queue->data + output_queue->head, first);
         memcpy(buf + first, output_queue->data, n - first);
         output_queue->head = (output_queue->head + n) % output_queue->cap;
         output_queue->size -= n;
+        output_queue->in_flight = n;
         queue_unlock();
-        if ((uint64_t)n > cfg.max_output_bytes - used) _exit(EXIT_OUTPUT_LIMIT);
-        if ((checked += n) >= FREE_SPACE_INTERVAL) {
-            checked = 0;
-            if (!free_space_for(fd, FREE_SPACE_INTERVAL)) _exit(EXIT_OUTPUT_SPACE);
-        }
+        test_stop_here("/output/fault-stop-file-inflight");
         for (size_t off = 0; off < n;) {
             size_t amount = n - off;
             if (amount > (size_t)cfg.test_write_chunk_bytes) amount = (size_t)cfg.test_write_chunk_bytes;
@@ -680,6 +749,7 @@ static void output_child(int status_fd, pid_t parent_pid) {
             off += (size_t)written; used += (uint64_t)written;
             queue_lock();
             output_queue->written_bytes += (uint64_t)written;
+            output_queue->in_flight -= (uint64_t)written;
             output_queue->last_progress_ms = mono_ms();
             queue_unlock();
         }
@@ -721,7 +791,7 @@ static int output_start(void) {
         /* No room for the test file: keep ingest and distribution running. */
         close(status[0]); waitpid(output_pid, NULL, 0); output_pid = -1;
         output_failed = 1;
-        output_reason = ready == 'L' ? "output_limit" : "output_no_space";
+        output_reason = ready == 'L' ? "output_limit" : "output_reserve";
         log_event("file_sink_stopped", output_reason);
         return 0;
     }
@@ -782,7 +852,10 @@ static const char *output_check(void) {
     int code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
     output_reason = code == EXIT_OUTPUT_LIMIT ? "output_limit" :
                     code == EXIT_OUTPUT_SPACE ? "output_no_space" :
+                    code == EXIT_OUTPUT_RESERVE ? "output_reserve" :
                     code == EXIT_OUTPUT_WRITE ? "output_write_failed" : "output_process_exited";
+    /* A writer that exited by itself left an exact in-flight count. */
+    output_settle(!WIFEXITED(status), "writer_exited_unwritten_bytes");
     return output_reason;
 }
 /* Returns an error only when the whole gateway has to stop. Running out of the
@@ -792,7 +865,8 @@ static const char *active_output_check(void) {
     if (media_sink && media_sink_check(media_sink)) log_event("media_sink_failed", "writer_exited");
     if (!file_error) return NULL;
     log_event("file_sink_stopped", file_error);
-    int capacity = !strcmp(file_error, "output_limit") || !strcmp(file_error, "output_no_space");
+    int capacity = !strcmp(file_error, "output_limit") || !strcmp(file_error, "output_no_space") ||
+                   !strcmp(file_error, "output_reserve");
     if (capacity || !cfg.file_sink_required) return NULL;
     output_fatal = 1;
     return file_error;
@@ -803,6 +877,7 @@ static int output_stop(void) {
         atomic_store(&output_queue->stop, 1);
         writer_wake(output_wake_fd);
     }
+    int killed = 0;
     if (output_pid > 0) {
         int exited = 0, status = 0;
         for (int i = 0; i < 60; ++i) {
@@ -810,34 +885,21 @@ static int output_stop(void) {
             if (result == output_pid) {
                 exited = 1;
                 if (!WIFEXITED(status) || WEXITSTATUS(status)) output_failed = 1;
+                killed = !WIFEXITED(status);
                 break;
             }
-            if (result < 0 && errno == ECHILD) { exited = 1; output_failed = 1; break; }
+            if (result < 0 && errno == ECHILD) { exited = killed = 1; output_failed = 1; break; }
             struct timespec t = {0, 50000000}; nanosleep(&t, NULL);
         }
         if (!exited) {
             kill(output_pid, SIGKILL);
             waitpid(output_pid, NULL, 0);
-            output_failed = 1;
+            killed = output_failed = 1;
             log_event("output_discontinuity", "writer_shutdown_timeout");
         }
     }
     writer_alive = 0;
-    /* The writer is reaped, so the mutex is free or has a dead owner. */
-    output_guard.blocked = 0;
-    if (output_queue && producer_lock()) {
-        uint64_t accepted = received_bytes - output_queue->dropped_bytes - output_guard.dropped_bytes;
-        uint64_t missing = accepted > output_queue->written_bytes ?
-                           accepted - output_queue->written_bytes : 0;
-        if (missing) {
-            output_queue->dropped_bytes += missing;
-            output_queue->discontinuities++;
-            output_queue->size = 0;
-            output_failed = 1;
-        }
-        queue_unlock();
-        if (missing) log_event("output_discontinuity", "shutdown_unwritten_bytes");
-    }
+    output_settle(killed, "shutdown_unwritten_bytes");
     if (output_failed) set_state("Error", "output_incomplete");
     health_write(SRT_INVALID_SOCK);
     if (output_queue) munmap(output_queue, sizeof *output_queue + (size_t)cfg.output_queue_bytes);
@@ -855,6 +917,7 @@ static int receive_stream(SRTSOCKET sock) {
     connected_at = time(NULL);
     set_state("Connected", "accepted");
     while (!stopping) {
+        lock_budget.deadline_us = 0;
         if (mono_ms() - last_output_check_ms >= 500) {
             last_output_check_ms = mono_ms();
             const char *output_error = active_output_check();
@@ -866,6 +929,7 @@ static int receive_stream(SRTSOCKET sock) {
             break;
         }
         if (!n) continue;
+        lock_budget.deadline_us = 0;
         received_bytes += (uint64_t)n; last_packet = time(NULL);
         if (cfg.file_sink_enabled) output_enqueue((const unsigned char *)buf, (size_t)n);
         if (media_sink) {
@@ -909,6 +973,7 @@ static int run_listener(void) {
     set_state("Listening", "bound"); health_write(SRT_INVALID_SOCK);
     unsigned reported_rejections = 0;
     while (!stopping) {
+        lock_budget.deadline_us = 0;
         const char *output_error = active_output_check();
         if (output_error) { set_state("Error", output_error); health_write(SRT_INVALID_SOCK); break; }
         reservation_expire();
@@ -944,6 +1009,7 @@ static int run_listener(void) {
 static int run_caller(void) {
     int delay = cfg.retry_initial;
     while (!stopping) {
+        lock_budget.deadline_us = 0;
         const char *output_error = active_output_check();
         if (output_error) { set_state("Error", output_error); health_write(SRT_INVALID_SOCK); break; }
         SRTSOCKET sock = srt_create_socket(); struct addrinfo *remote = NULL, *bind_addr = NULL;
@@ -963,6 +1029,7 @@ static int run_caller(void) {
         set_state("Reconnecting", "retry_wait"); health_write(SRT_INVALID_SOCK);
         for (int elapsed = 0; elapsed < delay && !stopping; elapsed += 100) {
             struct timespec t = {0, 100000000}; nanosleep(&t, NULL);
+            lock_budget.deadline_us = 0;
             output_error = active_output_check();
             if (output_error) { set_state("Error", output_error); stopping = 1; }
             health_write(SRT_INVALID_SOCK);
@@ -993,7 +1060,7 @@ int main(int argc, char **argv) {
     if (cfg.file_sink_enabled && output_start()) {
         fputs("gateway file output unavailable\n", stderr); return 3;
     }
-    if (cfg.media_sink_enabled && media_sink_start(&media_sink, &cfg.media)) {
+    if (cfg.media_sink_enabled && media_sink_start(&media_sink, &cfg.media, &lock_budget)) {
         fputs("gateway media output unavailable\n", stderr);
         if (cfg.file_sink_enabled) output_stop();
         return 3;

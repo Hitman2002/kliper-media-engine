@@ -2,12 +2,17 @@
 # Operates only the local kliper-engine-dev Compose project.
 set -euo pipefail
 action=${1:-}
-case "$action" in prepare|config|up|down|ps|logs|stop-mediamtx|start-mediamtx|restart-gateway|send) ;; *)
-  echo 'Usage: kliper-dev.sh {prepare|config|up|down|ps|logs|stop-mediamtx|start-mediamtx|restart-gateway|send [8|15|vbr] [seconds]}' >&2
+case "$action" in prepare|config|up|down|stop|ps|logs|stop-mediamtx|start-mediamtx|restart-gateway|send) ;; *)
+  echo 'Usage: kliper-dev.sh {prepare|config|up|down|stop|ps|logs|stop-mediamtx|start-mediamtx|restart-gateway|send [8|15|vbr] [seconds]}' >&2
   exit 2 ;;
 esac
 if [[ "$action" != send && $# -ne 1 ]]; then exit 2; fi
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
+# Stopping must work without the opt-in and with a broken Compose file; it has
+# its own endpoint and ownership checks and cannot create or start anything.
+if [[ "$action" == down || "$action" == stop ]]; then
+  exec python3 "$repo/dev/local_docker.py" "$action"
+fi
 python3 "$repo/dev/local_docker.py"
 export KLIPER_DEV_ROOT=/tmp/kliper-engine-dev
 export KLIPER_DEV_UID=$(id -u)
@@ -23,7 +28,6 @@ case "$action" in
     "${compose[@]}" pull mediamtx sender
     "${compose[@]}" up -d --no-build --pull never mediamtx gateway
     ;;
-  down) "${compose[@]}" down ;;
   ps) "${compose[@]}" ps --all ;;
   logs)
     for service in mediamtx gateway; do python3 "$repo/dev/redacted_logs.py" "$service"; done

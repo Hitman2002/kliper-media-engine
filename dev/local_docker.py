@@ -2,6 +2,9 @@
 
 A native Linux daemon alone does not identify a development machine, so each
 machine needs an explicit opt-in:  python3 dev/local_docker.py authorize
+
+Stopping what this checkout started needs no opt-in (`stop` keeps containers,
+`down` removes them and the project network; neither touches volumes).
 """
 import hashlib
 import json
@@ -20,6 +23,9 @@ MARKER = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".config/kliper-engine/dev-hos
 MACHINE_ID = Path("/etc/machine-id")
 SERVER_ROOTS = (Path("/srv/kliper-engine-staging"), Path("/srv/kliper-engine-gateway-pilot"))
 SERVER_PROJECTS = ("kliper-engine-staging", "kliper-engine-gateway-pilot")
+DEV_PROJECT = "kliper-engine-dev"
+DEV_DIR = Path(__file__).resolve().parent
+DEV_SERVICES = ("mediamtx", "gateway", "sender")
 
 
 def output(*args):
@@ -30,7 +36,9 @@ def require_local_engine():
     """Reject remote endpoints and builder overrides; return the socket target."""
     for key in ("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_TLS", "DOCKER_TLS_VERIFY",
                 "BUILDKIT_HOST", "BUILDX_BUILDER"):
-        if os.environ.get(key):
+        value = os.environ.get(key)
+        # Exactly our own endpoint is what require_test_host() pins.
+        if value and not (key == "DOCKER_HOST" and value == HOST):
             raise SystemExit(f"local Docker required: unset {key}")
     if output("docker", "context", "show") != "default":
         raise SystemExit("local default Docker context required")
@@ -93,6 +101,77 @@ def require_local():
     reject_server_environment()
 
 
+def require_test_host():
+    """Guard for test runs, then pin every later Docker call to the socket.
+
+    Endpoint and server checks always apply. Only the per-machine opt-in is
+    waived on an ephemeral CI runner, which cannot have one.
+    """
+    target = require_local_engine()
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        require_opt_in(target)
+    reject_server_environment()
+    os.environ["DOCKER_HOST"] = HOST
+
+
+def inspect(*args):
+    return json.loads(output(*DOCKER, *args))
+
+
+def owned_resources():
+    """The containers and networks of this checkout's development stack.
+
+    Refuses as a whole if anything carrying the project label cannot be proven
+    to belong to it. Nothing is read from the Compose file.
+    """
+    label = f"label=com.docker.compose.project={DEV_PROJECT}"
+    ids = output(*DOCKER, "ps", "-aq", "--no-trunc", "--filter", label).split()
+    containers = inspect("inspect", *ids) if ids else []
+    for item in containers:
+        labels = item["Config"]["Labels"] or {}
+        service = labels.get("com.docker.compose.service")
+        proven = (labels.get("com.docker.compose.project") == DEV_PROJECT and
+                  service in DEV_SERVICES and
+                  labels.get("com.docker.compose.project.working_dir") == str(DEV_DIR) and
+                  labels.get("com.docker.compose.project.config_files") ==
+                  str(DEV_DIR / "compose.yaml") and
+                  item["Name"].startswith(f"/{DEV_PROJECT}-{service}-"))
+        if not proven:
+            raise SystemExit(f"ownership not provable, nothing changed: container {item['Name']}")
+    network_ids = output(*DOCKER, "network", "ls", "-q", "--no-trunc", "--filter", label).split()
+    for item in inspect("network", "inspect", *network_ids) if network_ids else []:
+        labels = item.get("Labels") or {}
+        if (item["Name"] != f"{DEV_PROJECT}_dev" or
+                labels.get("com.docker.compose.network") != "dev" or
+                set(item.get("Containers") or {}) - set(ids)):
+            raise SystemExit(f"ownership not provable, nothing changed: network {item['Name']}")
+    return containers, network_ids
+
+
+def safe_stop(remove):
+    """Stop, and with `remove` delete, only proven own resources. Never starts,
+    builds or pulls anything and never touches a volume."""
+    require_local_engine()
+    reject_server_environment()
+    containers, network_ids = owned_resources()
+    if not containers and not (remove and network_ids):
+        print("Nothing of the development stack to stop.")
+        return
+
+    def change(*args):  # By ID, so only what was verified above is affected.
+        subprocess.run([*DOCKER, *args], check=True, timeout=90, stdout=subprocess.DEVNULL)
+
+    ids = [item["Id"] for item in containers]
+    if ids:
+        change("stop", "-t", "7", *ids)
+        if remove:
+            change("rm", *ids)
+    if remove and network_ids:
+        change("network", "rm", *network_ids)
+    names = ", ".join(sorted(item["Name"].lstrip("/") for item in containers))
+    print(f"{'Removed' if remove else 'Stopped'}: {names or 'project network'}")
+
+
 def authorize():
     target = require_local_engine()
     reject_server_environment()
@@ -111,7 +190,9 @@ if __name__ == "__main__":
         authorize()
     elif sys.argv[1:] == ["revoke"]:
         MARKER.unlink(missing_ok=True)
+    elif sys.argv[1:] in (["stop"], ["down"]):
+        safe_stop(remove=sys.argv[1] == "down")
     elif not sys.argv[1:]:
         require_local()
     else:
-        raise SystemExit("usage: local_docker.py [authorize|revoke]")
+        raise SystemExit("usage: local_docker.py [authorize|revoke|stop|down]")

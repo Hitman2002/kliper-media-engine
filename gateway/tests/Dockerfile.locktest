@@ -1,0 +1,7 @@
+# Deterministic unit checks of queue_lock.h; the build fails if one fails.
+# docker build -f gateway/tests/Dockerfile.locktest gateway
+FROM alpine:3.20.3@sha256:1e42bbe2508154c9126d48c2b8a75420c3544343bf86fd041fb7527e017a4b4a
+RUN apk add --no-cache build-base=0.5-r3
+COPY queue_lock.h tests/lock_deadline_test.c /src/
+RUN cc -std=c11 -O2 -Wall -Wextra -Werror -pthread -I/src -Wl,--wrap=nanosleep,--wrap=clock_gettime \
+    -o /usr/local/bin/lock-deadline-test /src/lock_deadline_test.c && /usr/local/bin/lock-deadline-test

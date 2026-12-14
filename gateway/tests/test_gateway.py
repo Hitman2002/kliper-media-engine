@@ -53,10 +53,9 @@ def broadcast_sender_cmd(port, network, seconds=8, mbps=8):
 
 
 def setUpModule():
-    if not os.environ.get("GITHUB_ACTIONS"):  # Local runs need the per-machine opt-in.
-        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dev"))
-        import local_docker
-        local_docker.require_local()
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dev"))
+    import local_docker
+    local_docker.require_test_host()
 
 
 class GatewayTest(unittest.TestCase):

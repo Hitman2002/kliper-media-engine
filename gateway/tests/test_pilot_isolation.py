@@ -9,6 +9,8 @@ import time
 import unittest
 import uuid
 
+import test_gateway as gw
+
 ALPINE = "alpine:3.20.3@sha256:1e42bbe2508154c9126d48c2b8a75420c3544343bf86fd041fb7527e017a4b4a"
 REGISTRY = "registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373"
 PILOT = "kliper-engine-gateway-pilot"
@@ -21,6 +23,10 @@ def docker(*args, timeout=40):
     if result.returncode:
         raise AssertionError(f"docker {args[:3]} failed: {result.stderr[-500:]}")
     return result.stdout.strip()
+
+
+def setUpModule():
+    gw.setUpModule()
 
 
 class PilotIsolation(unittest.TestCase):
@@ -89,7 +95,9 @@ class PilotIsolation(unittest.TestCase):
             digests = json.loads(docker("image", "inspect", "--format", "{{json .RepoDigests}}", registry_tag))
         image = next(x for x in digests if x.startswith(repo + "@sha256:"))
         (path / "approved-image.txt").write_text(image + "\nlocal-test\n")
-        env = dict(os.environ, KLIPER_GATEWAY_PILOT_ROOT=str(path),
+        # The pilot wrapper pins its own socket and rejects any DOCKER_HOST.
+        inherited = {k: v for k, v in os.environ.items() if k != "DOCKER_HOST"}
+        env = dict(inherited, KLIPER_GATEWAY_PILOT_ROOT=str(path),
                    KLIPER_PILOT_FIXTURE="1",
                    KLIPER_PILOT_FIXTURE_REPO=repo,
                    KLIPER_PILOT_HOST_PORT=str(port))
