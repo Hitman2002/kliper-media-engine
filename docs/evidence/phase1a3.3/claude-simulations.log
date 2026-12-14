@@ -1,0 +1,18 @@
+scenario                                         PASS postojeći  PASS predlog  (predlog: koji uslov pada)
+A stabilno + GC šum                                    76%            98%     slope_live:1 slope_cur:2
+B rast 1 MiB/min (footprint)                           74%            95%     slope_live:3 slope_cur:2
+B rast 2 MiB/min (footprint)                           75%            87%     slope_live:7 slope_cur:8
+B rast 3 MiB/min (footprint)                           76%            78%     slope_live:11 slope_cur:16
+B rast 5 MiB/min (footprint)                           74%            49%     slope_live:32 slope_cur:38
+B rast 8 MiB/min (footprint)                           60%             1%     slope_live:96 slope_cur:91
+B rast 12 MiB/min (footprint)                          41%             0%     slope_live:99 slope_cur:99
+C skok +65 MiB footprint na 300 s                      79%             1%     slope_live:94 slope_cur:97
+C skok +130 MiB footprint na 300 s                     76%             0%     slope_live:100 slope_cur:100 step_live:30
+C skok +260 MiB footprint na 300 s                      0%             0%     peak:100 slope_live:100 slope_cur:100 step_live:100
+D rast 8 MiB/min + GC padovi 250 MiB/70 s              44%             0%     slope_live:97 slope_cur:98
+D rast 20 MiB/min + GC padovi 250 MiB/70 s             11%             0%     slope_live:100 slope_cur:100 step_live:1
+E pad početnog nivoa 70 MiB                            77%           100%
+E pad početnog nivoa 200 MiB                           39%            53%     peak:47
+F1 gubitak 1 sesije (memorija ista)                    77%             0%     function:100 slope_live:2 slope_cur:2
+F2 gubitak muxera (-130 MiB, 9 sesija)                 74%             0%     function:100
+stvarni zapis (samo informativno): {'peak': False, 'function': False, 'slope_live': False, 'slope_cur': False, 'step_live': False} live slope 1.08 cur slope 2.45

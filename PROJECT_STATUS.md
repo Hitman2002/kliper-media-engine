@@ -1,6 +1,6 @@
-# Status razvoja · Phase 1A.3.2
+# Status razvoja · Phase 1A.3.3
 
-**Phase 1A.2 je završena i nezavisno prihvaćena.** [Phase 1A.3](NEXT_TASK.md) ima NO-GO za jednosatni test. Deset kanala tokom jednog sata još nije izmereno. **Shared-server pilot ostaje blokiran.**
+**Phase 1A.2 je završena i nezavisno prihvaćena.** [Phase 1A.3](NEXT_TASK.md) ima uslovnu stručnu preporuku za jednosatni test. Deset kanala tokom jednog sata još nije izmereno. **Shared-server pilot ostaje blokiran.**
 
 ## Lokalna priprema 1A.3
 
@@ -8,7 +8,7 @@ Osnova je [integrisani SHA 9a2e783793b3623df3b176a10babb2f89f6b0ffb](https://git
 
 Na grani `feature/phase1a3-ten-channel-soak` [ispravke H01–H05](docs/phase1a3.1-results.md) prošle su kratku proveru sa 10 aktivnih HLS čitalaca na `5493f6afb5f5ca0fcba3320b8dc98c9194a1d85c`. Zajednički interval 35,046 s, 190 segmenata, bez utvrđenog gubitka. MediaMTX memorija je još rasla. Nije potvrđen dugotrajan kapacitet. [Nezavisna revizija](docs/reviews/phase1a3.1-acceptance-memory-2026-12-14.md) prihvatila je H01–H05.
 
-[Produžena kalibracija](docs/phase1a3.2-results.md) na `44c54a53f8f5fd386128eaba07e4fe9354199e03` posle [zelenog CI-ja](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49342767034) i GO preflight-a završila se sa **FAIL**. Tokom 610,153 s potvrđeno je 3060 segmenata bez prijavljenog gubitka. Vrh MediaMTX-a je 1681,40 MiB, trend −0,29 MiB/min. Pad krajnjih medijana od 67,27 MiB prekoračio je apsolutnu granicu 64 MiB. [Sledeći korak](NEXT_TASK.md) je provera snimljenih podataka bez prenosa.
+[Produžena kalibracija](docs/phase1a3.2-results.md) na `44c54a53f8f5fd386128eaba07e4fe9354199e03` posle [zelenog CI-ja](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49342767034) i GO preflight-a završila se sa **FAIL**. Tokom 610,153 s potvrđeno je 3060 segmenata bez prijavljenog gubitka. Vrh MediaMTX-a je 1681,40 MiB, trend −0,29 MiB/min. Pad krajnjih medijana od 67,27 MiB prekoračio je apsolutnu granicu 64 MiB. [Nezavisna revizija](docs/reviews/phase1a3.2-memory-acceptance-2026-12-14.md) potvrdila je funkciju i dala uslovno mišljenje o memorijskoj stabilnosti. [Phase 1A.3.3](docs/phase1a3.3-results.md) uvodi jednostrane kriterijume, HLS potvrdu i aktivni preventivni prag. Za sat rada važe [uslovi iz NEXT_TASK](NEXT_TASK.md).
 
 ## Šta je potvrđeno
 

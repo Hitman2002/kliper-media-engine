@@ -60,7 +60,10 @@ def persist_result(root, mode, report, sha, records):
         save(ROOT/"calibration.json", dict(sha=sha, records=records))
 
 
-def run(mode):
+def run(mode, approve_soak=False):
+    if mode == "soak" and not approve_soak:
+        print("NO-GO: soak requires explicit project-owner approval (--approve-soak)")
+        return 2
     root = ROOT/("kliper-soak-"+secrets.token_hex(8))
     root.mkdir()
     print(root, flush=True)
@@ -114,7 +117,7 @@ def run(mode):
             if mode == "soak":
                 result = json.loads((ROOT/"calibration.json").read_text())
                 require(result == dict(sha=sha, records=records), "calibrate this revision first")
-            if mode in (EXTENDED, "soak"):
+            if mode in DURATIONS:
                 ci = json.loads(cmd("gh", "run", "list", "--commit", sha, "--workflow",
                                     "gateway-ci.yml", "-L", "1", "--json", "conclusion,headSha"))
                 require(ci and ci[0] == dict(headSha=sha, conclusion="success"), "missing green CI")
@@ -126,7 +129,7 @@ def run(mode):
             save(root/"images.json", dict(gateway=gateway, media=MTX, sender=FF))
             check("before-create")
             report["status"] = "FAIL"
-            project.prepare(gateway, SOURCES, extended=mode == EXTENDED)
+            project.prepare(gateway, SOURCES, extended=True)
             report["status"] = "NO-GO"
             check("before-start")
             report["status"] = "FAIL"
@@ -148,7 +151,7 @@ def run(mode):
             started = True
             monitor(project, catalog, DURATIONS[mode], report, abort)
             abort()
-            finish(project, True)
+            finish(project, True, report)
             started = False
             abort()
             report["status"] = "PASS"
@@ -157,7 +160,7 @@ def run(mode):
     finally:
         if started:
             try:
-                finish(project, False)
+                finish(project, False, report)
             except Exception as exc:
                 report["drain_error"] = str(exc)
         if project.ids:
@@ -199,7 +202,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=["sources", "preflight", *DURATIONS, "cleanup"])
     parser.add_argument("--run")
+    parser.add_argument("--approve-soak", action="store_true")
     args = parser.parse_args()
+    if args.approve_soak and args.mode != "soak":
+        parser.error("--approve-soak is only valid for soak")
     ROOT.mkdir(exist_ok=True)
     private(ROOT)
     if args.mode == "sources":
@@ -220,7 +226,7 @@ def main():
         private(ROOT/args.run)
         Project(ROOT/args.run).cleanup()
         return 0
-    return run(args.mode)
+    return run(args.mode, args.approve_soak)
 
 
 if __name__ == "__main__":

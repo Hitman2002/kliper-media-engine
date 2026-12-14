@@ -2,12 +2,12 @@
 import json
 
 from media import channels
-from stability import DURATIONS, EXTENDED, analyze, observation
+from stability import DURATIONS, observation, verify_evidence
 
 
 def record(report, row, old):
     rs = row["resources"]
-    if report.get("mode") == EXTENDED:
+    if "diagnostics" in row:
         report.setdefault("media_samples", []).append(observation(row, old))
     totals = report.setdefault("resources_peak", {})
     limits = report.setdefault("limitations", [])
@@ -43,13 +43,13 @@ def summarize(root, report):
     reasons = [report[k] for k in ("reason", "cleanup_error", "drain_error", "environment_error",
                                     "image_error") if report.get(k)]
     target = DURATIONS.get(report["mode"], 30)
-    if report["mode"] == EXTENDED and report["status"] == "PASS":
+    if report["mode"] in DURATIONS and report["status"] == "PASS":
         try:
             series = report["media_samples"]
             if len(series) != report["samples"] or series[-1]["s"] != report["seconds"]:
                 raise ValueError("inconsistent memory evidence")
-            report["stability"] = analyze(series)
-            if not report["stability"]["stable"]:
+            report["stability"] = verify_evidence(series, target)
+            if not report["stability"].get("stable", True):
                 raise ValueError("MediaMTX stability criterion failed")
         except (ValueError, TypeError, KeyError, IndexError) as exc:
             report.update(status="FAIL", reason=str(exc))

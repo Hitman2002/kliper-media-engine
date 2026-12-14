@@ -6,7 +6,7 @@ import time
 
 from results import record
 from resources import kv
-from stability import EXTENDED, diagnostics, CEILING
+from stability import check_diagnostics, check_peak, diagnostics
 from resources import watch
 from media import HLS, channels, file_probe, require
 from project import save
@@ -52,7 +52,15 @@ def drained(p):
     return True
 
 
-def finish(p, check):
+def guard_media(p, report):
+    group = SYSTEM/("docker-"+p.ids["media"]+".scope")
+    current = int((group/"memory.current").read_text())
+    peak = int((group/"memory.peak").read_text())
+    report["media_guard_peak_bytes"] = max(peak, report.get("media_guard_peak_bytes", 0))
+    check_peak(current, peak)
+
+
+def finish(p, check, report=None):
     p.stop("tx-")
     deadline = time.monotonic()+12
     while time.monotonic() < deadline:
@@ -60,9 +68,17 @@ def finish(p, check):
             break
         time.sleep(.25)
     p.stop("gw-")
+    failure = None
+    if check and report is not None:
+        try:
+            guard_media(p, report)
+        except (ValueError, OSError) as exc:
+            failure = exc
     p.stop("media")
     final = {n: health(p, n) for n in channels()}
     save(p.root/"final-health.json", final)
+    if failure is not None:
+        raise failure
     if check:
         require(all(h["srt_transport"]["connection_index"] == 1 for h in final.values()),
                 "unexpected final source count")
@@ -152,10 +168,12 @@ def measure(p, catalog, seconds, report, abort, probes, baseline):
     watched = 0
     previous = None
     boundary = {}
+    diagnostic_errors = 0
     with ThreadPoolExecutor(max_workers=4) as pool, (p.root/"metrics.jsonl").open("w") as log:
         deadline = time.monotonic()+70
         while True:
             abort()
+            guard_media(p, report)
             if time.monotonic()-watched >= 2:
                 watch(report, "environment_latest")
                 watched = time.monotonic()
@@ -178,6 +196,7 @@ def measure(p, catalog, seconds, report, abort, probes, baseline):
         while True:
             now = time.monotonic()
             abort()
+            guard_media(p, report)
             for n, probe in probes.items():
                 if n not in tasks or tasks[n].done():
                     if n in tasks:
@@ -193,8 +212,7 @@ def measure(p, catalog, seconds, report, abort, probes, baseline):
                 row = sample(p)
                 row["existing_services"] = environment
                 row["seconds"] = now-start
-                if report["mode"] == EXTENDED:
-                    row["diagnostics"] = diagnostics(p.media_ip, p.observer)
+                row["diagnostics"] = diagnostics(p.media_ip, p.observer)
                 row["hls"] = {n: dict(seq=h.last, count=h.count, end_pts=h.end,
                                       verified_video=h.timeline.total[0], verified_audio=h.timeline.total[1],
                                       coverage=h.timeline.covered(), age=time.monotonic()-h.updated)
@@ -206,9 +224,11 @@ def measure(p, catalog, seconds, report, abort, probes, baseline):
                 log.flush()
                 record(report, row, previous)
                 validate(row, previous, stale)
-                if report["mode"] == EXTENDED:
-                    require(row["resources"]["media"]["peak"] < CEILING,
-                            "MediaMTX peak reached 1.8 GiB")
+                media = row["resources"]["media"]
+                check_peak(media["ram"], media["peak"])
+                diagnostic_errors = (0 if check_diagnostics(row["diagnostics"])
+                                     else diagnostic_errors + 1)
+                require(diagnostic_errors < 3, "HLS / heap diagnostics NOT VERIFIED for three samples")
                 report["samples"] += 1
                 report["peak_bytes"] = max(report["peak_bytes"], row["ram"])
                 report["peak_cores"] = max(report["peak_cores"], row.get("cpu_cores", 0))

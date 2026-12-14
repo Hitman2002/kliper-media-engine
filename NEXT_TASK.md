@@ -1,12 +1,8 @@
 # Phase 1A.3 · Lokalni test deset kanala
 
-**NO-GO za jednosatni test.** Sledeći korak je nezavisna analiza postojećih uzoraka bez pokretanja prenosa. Ovaj plan ne pokreće test. [Nezavisna revizija](docs/reviews/phase1a2.3-final-review.md) definiše granice prihvatanja. Meri se postojeći File Sink i Live HLS. Produkcioni DVR i shared-server pilot ostaju van testa.
+**APPROVED WITH CONDITIONS prema nezavisnoj reviziji.** Jednosatni test zahteva izričito odobrenje vlasnika, zeleni CI, kratku kalibraciju sa PASS na istom SHA-u i istim izvorima, važeći opt-in i svež GO. [Nezavisna revizija](docs/reviews/phase1a3.2-memory-acceptance-2026-12-14.md) ne zahteva novu desetominutnu kalibraciju kao preduslov. Originalna odluka iz Phase 1A.3.2 ostaje FAIL.
 
-## Nastavak na grani feature/phase1a3-ten-channel-soak
-
-[Operativni vodič](docs/phase1a3.md) opisuje komande, izolaciju, budžete, mapu kanala i oporavak. [H01–H05 su prihvaćeni](docs/reviews/phase1a3.1-acceptance-memory-2026-12-14.md). Ponovi offline proračun prema [rezultatu 1A.3.2](docs/phase1a3.2-results.md). Proveri kako GC oscilacije i izbor vremenskih granica utiču na pad od 67,27 MiB uz dozvoljenih 64 MiB. Razdvoji osetljivost metrike od stvarnog rasta memorije. Ne menjaj prethodnu ocenu, pragove ili limite. Jedina odobrena produžena kalibracija je izvršena. Svako novo merenje čeka posebno odobrenje.
-
-Za buduće odobreno pokretanje proveri čist checkout, SHA i CI, zatim izvore i svež preflight. Kratka kalibracija od 30 s na istom SHA sa istim izvorima ostaje zaseban tehnički uslov za soak. Produžena od 600 s ne zapisuje taj marker. Jednosatni test od 3600 s ostaje blokiran do prihvatanja stabilnosti i izričite dozvole vlasnika.
+[Operativni vodič](docs/phase1a3.md) i [rezultati Phase 1A.3.3](docs/phase1a3.3-results.md) opisuju memorijske, HLS i abort provere. Posle ispunjenih uslova komanda je `dev/soak/launch.sh soak --approve-soak`. Opcija potvrđuje da je vlasnik već dao odobrenje. Meri se postojeći File Sink i Live HLS. Produkcioni DVR i shared-server pilot ostaju van testa.
 
 ## Preflight i odluka o startu
 

@@ -1,4 +1,4 @@
-"""Fixed mode durations and the predeclared extended calibration decision."""
+"""Memory and HLS checks for isolated calibration and soak runs."""
 import base64
 import http.client
 import ipaddress
@@ -7,11 +7,15 @@ import re
 from statistics import mean, median
 
 from media import channels, require
+from resources import LIMITS
 
 EXTENDED = "calibrate-extended"
 DURATIONS = {"calibrate": 30, EXTENDED: 600, "soak": 3600}
 MIB = 1 << 20
 CEILING = 1.8 * (1 << 30)
+CURRENT_GROWTH = math.floor((LIMITS["media"] - CEILING / MIB) / 60 * 10) / 10
+LIVE_GROWTH = CURRENT_GROWTH / 2
+LIVE_STEP = 65
 
 
 def slope(values):
@@ -28,7 +32,7 @@ def stable(blocks):
 
 
 def analyze(series):
-    """Use complete nominal 5 s slots, counting backwards from the last one."""
+    """Reproduce the historical Phase 1A.3.2 decision from saved evidence."""
     require(len(series) >= 121, "requires 121 or more observations")
     times = [p["s"] for p in series]
     require(all(0 <= t-5*i < 1 for i, t in enumerate(times)) and
@@ -52,6 +56,60 @@ def analyze(series):
                 minute_medians_mib=blocks, trend_mib_min=slope(tail),
                 fill90_s=fill, settled_s=settled, continuous_growth=rising,
                 mean_cpu=(series[-1]["cpu_us"]-series[0]["cpu_us"])/1e6/(times[-1]-times[0]))
+
+
+def check_peak(current, peak):
+    require(0 < current <= peak, "invalid MediaMTX cgroup counters")
+    require(peak < CEILING,
+            f"MediaMTX preventive threshold reached: kernel peak {peak/MIB:.2f} MiB "
+            f"(current {current/MIB:.2f} MiB, threshold {CEILING/MIB:.1f} MiB)")
+
+
+def check_diagnostics(point):
+    """Reject confirmed topology loss. Return false for missing telemetry."""
+    expected = sorted(channels())
+    if "9998_error" not in point:
+        for field in ("hls_sessions", "hls_muxers"):
+            require(point.get(field) == len(expected) and point.get(field+"_paths") == expected,
+                    f"{field}: expected one reader/muxer per channel, "
+                    f"got {point.get(field)} on {point.get(field+'_paths')}")
+    return ("9998_error" not in point and "9999_error" not in point
+            and point.get("NextGC", 0) > 0 and point.get("NumGC", -1) >= 0
+            and point.get("NumForcedGC") == 0)
+
+
+def growth_rate(times, values):
+    return median((values[j]-values[i])*60/(times[j]-times[i])
+                  for j in range(len(times)) for i in range(j))
+
+
+def verify_evidence(series, target):
+    """Require complete post-warm-up evidence, then apply the one-sided growth tests."""
+    require(len(series) >= target//5+1, "inconsistent memory evidence: missing samples")
+    times = [point["s"] for point in series]
+    require(all(0 <= t-5*i < 1 for i, t in enumerate(times)) and times[-1]-times[0] >= target,
+            "short or missing observation interval")
+    for index, point in enumerate(series):
+        check_peak(point["bytes"], point["peak"])
+        require(check_diagnostics(point), "HLS / heap diagnostics NOT VERIFIED")
+        require(point["anon"] > 0 and point["file"] >= 0 and point["cpu_us"] >= 0,
+                "invalid MediaMTX cgroup sample")
+        if index:
+            previous = series[index-1]
+            require(all(point[k] >= previous[k] for k in ("peak", "cpu_us", "NumGC")),
+                    "MediaMTX counter reset")
+    result = dict(peak_mib=max(point["peak"] for point in series)/MIB)
+    if target == DURATIONS["calibrate"]:
+        return result  # Short run proves functionality and the peak guard.
+    tail = [point for point in series if point["s"] >= 60]
+    live = [point["NextGC"]/(2*MIB) for point in tail]
+    split = len(live)//2
+    times = [point["s"] for point in tail]
+    current = growth_rate(times, [point["bytes"]/MIB for point in tail])
+    heap = growth_rate(times, live)
+    step = median(live[split:])-median(live[:split])
+    return dict(result, current_mib_min=current, live_mib_min=heap, live_step_mib=step,
+                stable=current <= CURRENT_GROWTH and heap <= LIVE_GROWTH and step <= LIVE_STEP)
 
 
 def parse_metrics(text):
