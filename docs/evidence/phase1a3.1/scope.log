@@ -1,0 +1,2 @@
+{'cpu_us': 57751, 'throttled_us': 0, 'ram': 12025856, 'swap': 0, 'oom': 0, 'controllers': ['cpu', 'memory', 'pids'], 'io': None, 'tasks': 1}
+PASS: missing io.stat, mandatory metrics available

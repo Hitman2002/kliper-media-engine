@@ -13,6 +13,8 @@ import time
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO/"dev"))
 import local_docker as guard
+import results
+from resources import inventory, watch
 from media import channels, fixtures, require
 from monitor import finish, health, monitor
 from project import Project, save
@@ -29,22 +31,16 @@ def private(path):
 
 
 def report_to(root, report):
+    results.summarize(root, report)
     save(root/"report.json", report)
     rows = [f"# {report['mode']} · {report['status']}", "",
             f"SHA {report['sha']}", f"Reason {report.get('reason','—')}",
             f"Measured {report['seconds']:.2f} s, {report['samples']} samples",
             f"Peak {report['peak_cores']:.2f} cores, {report['peak_bytes']/2**30:.3f} GiB",
-            "", "| Channel | RX | File | SRT | HLS segments |", "|---|---:|---:|---:|---:|"]
+            ""]
     if not report["samples"]:
         rows[4:] = ["No live samples collected.", ""]
-    final = root/"final-health.json"
-    if final.exists():
-        if not report["samples"]:
-            rows += ["| Channel | RX | File | SRT | HLS segments |", "|---|---:|---:|---:|---:|"]
-        for n, h in json.loads(final.read_text()).items():
-            f, m = h["sinks"]["file"], h["sinks"]["media"]
-            rows.append(f"| {n} | {h['received_bytes']} | {f['written_bytes']} | "
-                        f"{m['srt_accepted_bytes']} | {report.get('segments',{}).get(n,0)} |")
+    rows.extend(results.markdown(report))
     if "cleanup_error" in report:
         rows += ["", "Cleanup failed: " + report["cleanup_error"]]
     if report.get("resources"):
@@ -53,7 +49,7 @@ def report_to(root, report):
             unit = f"{val:.2f}%" if key == "cpu_busy_percent" else f"{val/2**30:.3f} GiB"
             rows.append(f"- {key}: {unit}")
     (root/"report.md").write_text("\n".join(rows)+"\n")
-    print(root, json.dumps(report), flush=True)
+    print(root, json.dumps({k:report[k] for k in ("status","reason","samples","seconds","resources","cleanup_error","environment_error") if k in report}), flush=True)
 
 
 def run(mode):
@@ -68,6 +64,7 @@ def run(mode):
                   peak_cores=0, peak_bytes=0, seconds=0)
     stop_requested = False
     started = False
+    image_tag = None
 
     def stop(*_):
         nonlocal stop_requested
@@ -92,6 +89,8 @@ def run(mode):
         private(SOURCES)
         records = json.loads((SOURCES/"sources.json").read_text())
         check("preflight")
+        report["environment_before"] = inventory()
+        watch(report, "environment_latest")
         catalog, actual = fixtures(SOURCES)
         require(actual == records, "changed sources")
         save(root/"sources.json", actual)
@@ -111,7 +110,8 @@ def run(mode):
                 require(ci and ci[0] == dict(headSha=sha, conclusion="success"), "missing green CI")
             for image in (FF, MTX):
                 docker("image", "inspect", "--format", "{{.Id}}", image)
-            gateway = docker("build", "--builder", "default", "--quiet",
+            image_tag = project.project + ":gateway"
+            gateway = docker("build", "--builder", "default", "--quiet", "-t", image_tag,
                              "--build-arg", "GATEWAY_SOURCE_SHA="+sha, "gateway", timeout=300)
             save(root/"images.json", dict(gateway=gateway, media=MTX, sender=FF))
             check("before-create")
@@ -120,6 +120,7 @@ def run(mode):
             report["status"] = "NO-GO"
             check("before-start")
             report["status"] = "FAIL"
+            watch(report, "environment_latest")
             project.start(["media"])
             time.sleep(1)
             project.start(["gw-"+n for n in channels()])
@@ -132,6 +133,7 @@ def run(mode):
                     break
                 time.sleep(.25)
             abort()
+            watch(report, "environment_latest")
             project.start(["tx-"+n for n in channels()])
             started = True
             monitor(project, catalog, 3600 if mode == "soak" else 30, report, abort)
@@ -164,6 +166,18 @@ def run(mode):
                 report["cleanup"] = "verified twice"
             except (Exception, SystemExit) as exc:
                 report.update(status="FAIL", cleanup_error=str(exc))
+        if image_tag and "gateway" in locals():
+            try:
+                require(docker("image","inspect","--format","{{.Id}}",image_tag) == gateway,
+                        "changed gateway image tag")
+                docker("image", "rm", "--no-prune", image_tag)
+            except Exception as exc:
+                report.update(status="FAIL", image_error=str(exc))
+        if "environment_before" in report:
+            try:
+                watch(report, "environment_after")
+            except Exception as exc:
+                report.update(status="FAIL", environment_error=str(exc))
         report_to(root, report)
     if report["status"] == "PASS" and mode == "calibrate":
         save(ROOT/"calibration.json", dict(sha=sha, records=records))

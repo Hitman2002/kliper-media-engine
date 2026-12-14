@@ -1,4 +1,5 @@
 """Linux-only local resource gates. Sizes are binary bytes."""
+import json
 import os
 import platform
 import shutil
@@ -125,7 +126,51 @@ def preflight(root, records, live=False):
 def stats(group):
     cpu = kv(group/"cpu.stat")
     events = kv(group/"memory.events")
+    try:
+        io = (group/"io.stat").read_text().strip()
+    except (FileNotFoundError, PermissionError):
+        io = None
     return dict(cpu_us=cpu["usage_usec"], throttled_us=cpu.get("throttled_usec", 0),
                 ram=int((group/"memory.current").read_text()),
                 swap=int((group/"memory.swap.current").read_text()), oom=events["oom"],
-                io=(group/"io.stat").read_text().strip(), tasks=int((group/"pids.current").read_text()))
+                controllers=(group/"cgroup.controllers").read_text().split(), io=io, tasks=int((group/"pids.current").read_text()))
+
+def inventory(ids=None):
+    """Read only state metadata, never config, logs or environment."""
+    if ids is None:
+        ids = docker("ps", "-q", "--no-trunc").split()
+    if not ids:
+        return {}
+    # Listing again captures missing IDs instead of treating them as stopped.
+    visible = set(docker("ps", "-aq", "--no-trunc").split())
+    present = [ident for ident in ids if ident in visible]
+    rows = {}
+    if present:
+        fmt = "{{.Id}} {{.RestartCount}} {{json .State}}"
+        for line in docker("inspect", "--format", fmt, *present).splitlines():
+            ident, restarts, raw = line.split(" ", 2)
+            state = json.loads(raw)
+            events = SYSTEM / ("docker-"+ident+".scope") / "memory.events"
+            rows[ident] = dict(status=state["Status"], health=state.get("Health", {}).get("Status"),
+                               restarts=int(restarts), started=state["StartedAt"], pid=state["Pid"],
+                               oom_killed=state["OOMKilled"],
+                               oom=kv(events)["oom"] if state["Running"] else None)
+    return rows
+
+
+def check_inventory(before, current):
+    for ident, base in before.items():
+        row = current.get(ident)
+        require(row is not None, f"existing service missing {ident[:12]}")
+        require(base["status"] == "running" and base["health"] in ("healthy", None)
+                and not base["oom_killed"], f"existing service not ready {ident[:12]}")
+        for key in base:
+            require(row[key] == base[key], f"existing service {ident[:12]} changed {key}")
+
+
+def watch(report, stage):
+    before = report["environment_before"]
+    current = inventory(before)
+    report[stage] = current
+    check_inventory(before, current)
+    return current

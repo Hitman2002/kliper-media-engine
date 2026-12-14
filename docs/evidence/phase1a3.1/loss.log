@@ -1,0 +1,6 @@
+intact               ACCEPTED video 50 audio 94
+2 video frames lost  REJECTED video: wrong access unit at 20
+4 video frames lost  REJECTED video: wrong access unit at 20
+half of audio lost   REJECTED audio: wrong access unit at 1
+audio cut after 10   REJECTED audio end skew
+swapped channel REJECTED ch01: foreign or unknown track 0

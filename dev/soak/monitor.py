@@ -4,6 +4,8 @@ import json
 import shutil
 import time
 
+from results import record
+from resources import watch
 from media import HLS, channels, file_probe, require
 from project import save
 from resources import CAP, MARGIN, RAM, SYSTEM, memory, self_group, stats
@@ -120,25 +122,48 @@ def monitor(p, catalog, seconds, report, abort):
     require(ip and len(nets) == 1, "unexpected media endpoint")
     probes = {n: HLS(ip, n, catalog) for n in channels()}
     save(p.root/"urls.json", {n: f"http://{ip}:8888/{n}/index.m3u8" for n in probes})
-    stale, tasks, files = {}, {}, {}
+    baseline = {}
+    try:
+        measure(p, catalog, seconds, report, abort, probes, baseline)
+    finally:
+        # Capture partial HLS evidence on every failure path.
+        report["hls"] = {}
+        for n, probe in probes.items():
+            v, a = probe.timeline.covered()
+            bv, ba = baseline.get(n, (v, a))
+            report["hls"][n] = dict(segments=probe.count, redirects=probe.redirects,
+                                     video_units=probe.timeline.total[0], audio_units=probe.timeline.total[1],
+                                     video_s=v-bv, audio_s=a-ba,
+                                     verified=report.get("hls_complete", False)
+                                     and min(v-bv, a-ba) >= seconds)
+
+
+def measure(p, catalog, seconds, report, abort, probes, baseline):
+    stale, tasks, files, errors = {}, {}, {}, {}
+    watched = 0
     previous = None
     with ThreadPoolExecutor(max_workers=4) as pool, (p.root/"metrics.jsonl").open("w") as log:
         deadline = time.monotonic()+70
         while True:
             abort()
-            require(time.monotonic() < deadline, "warm-up timeout")
+            if time.monotonic()-watched >= 2:
+                watch(report, "environment_latest")
+                watched = time.monotonic()
+            require(time.monotonic() < deadline, f"warm-up timeout: {errors}")
             if all(health(p, n)["received_bytes"] > 3_000_000 for n in probes):
                 def ready(h):
                     try:
                         h.update()
                         return True
-                    except OSError:
+                    except OSError as exc:
+                        errors[h.name] = str(exc)
                         if h.count:
                             raise
                         return False
                 if all(list(pool.map(ready, probes.values()))):
                     break
             time.sleep(.5)
+        baseline.update({n: h.timeline.covered() for n,h in probes.items()})
         start = tick = time.monotonic()
         while True:
             now = time.monotonic()
@@ -146,12 +171,17 @@ def monitor(p, catalog, seconds, report, abort):
             for n, probe in probes.items():
                 if n not in tasks or tasks[n].done():
                     if n in tasks:
-                        tasks[n].result()
+                        try:
+                            tasks[n].result()
+                        except Exception as exc:
+                            raise ValueError(f"{n}: {exc}") from exc
                     tasks[n] = pool.submit(probe.update)
                 require(now-probe.updated < 9, n+" no HLS progress")
             if now >= tick:
                 require(now-tick < 1, "sampling deadline missed")
+                environment = watch(report, "environment_latest")
                 row = sample(p)
+                row["existing_services"] = environment
                 row["seconds"] = now-start
                 row["hls"] = {n: dict(seq=h.last, count=h.count, end_pts=h.end)
                               for n, h in probes.items()}
@@ -160,6 +190,7 @@ def monitor(p, catalog, seconds, report, abort):
                         row["seconds"]-previous["seconds"])
                 log.write(json.dumps(row)+"\n")
                 log.flush()
+                record(report, row, previous)
                 validate(row, previous, stale)
                 report["samples"] += 1
                 report["peak_bytes"] = max(report["peak_bytes"], row["ram"])
@@ -172,11 +203,19 @@ def monitor(p, catalog, seconds, report, abort):
                     files[n] = pool.submit(file_probe, p.root/n/"out/record.ts", catalog, n)
                 previous = row
                 tick += 5
-                if now-start >= seconds:
+                require(now-start < seconds+16, "HLS did not cover common interval")
+                if now-start >= seconds and all(
+                        min(x-y for x,y in zip(h.timeline.covered(), baseline[n])) >= seconds
+                        for n,h in probes.items()):
                     break
             time.sleep(.25)
-        for task in [*tasks.values(), *files.values()]:
-            task.result()
+        for n in probes:
+            try:
+                tasks[n].result()
+                files[n].result()
+            except Exception as exc:
+                raise ValueError(f"{n}: {exc}") from exc
         report["segments"] = {n: h.count for n, h in probes.items()}
         require(all(h.count >= seconds//3 and time.monotonic()-h.updated < 8
                     for h in probes.values()), "insufficient HLS coverage")
+        report["hls_complete"] = True

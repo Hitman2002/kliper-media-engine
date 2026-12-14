@@ -135,6 +135,7 @@ class Project:
 
     def cleanup(self):
         if not self.ids:
+            self.verify_empty()
             return
         # A second cleanup skips only IDs independently confirmed absent.
         found = set(docker("ps", "-aq", "--no-trunc").split())
@@ -154,7 +155,13 @@ class Project:
             verify(row, self.project, self.owner, "net", net)
             require(not row.get("Containers"), "foreign network attachment")
             docker("network", "rm", net)
+        self.verify_empty()
         self.ids.clear()
         save(self.root/"cleanup.json", {"complete": True})
         for n in channels():
             (self.root/n/"key").unlink(missing_ok=True)
+
+    def verify_empty(self):
+        for listing in (("ps", "-aq"), ("network", "ls", "-q")):
+            require(not docker(*listing, "--filter", "label="+LABEL+"="+self.owner),
+                    "residual owned resource outside manifest")
