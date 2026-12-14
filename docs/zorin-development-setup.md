@@ -6,6 +6,15 @@ Osnova je `origin/feature/local-media-pipeline` na
 `ec8583823e7ed66052969ce17d749243e457a127`. [CI za taj SHA](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49158422916) je uspešan.
 Javni HTTPS pristup je dovoljan za čitanje. Za budući push prvo proveriti `gh auth status` i po potrebi koristiti `gh auth login --web`.
 
+## Jednokratna autorizacija računara
+
+```bash
+cd ~/Projects/kliper-media-engine
+python3 dev/local_docker.py authorize
+```
+
+Od faze 1A.2.1 razvojne skripte (uključujući `down`) i gateway testovi ne rade bez ovog opt-in-a. Detalji su u [local-media-pipeline.md](local-media-pipeline.md). Ako stack još radi sa starije grane, prvo autorizovati, pa ugasiti.
+
 ## Svakodnevni rad
 
 Iz korena klona pokrenuti servis i jedan vremenski ograničen signal.
@@ -36,7 +45,7 @@ bash dev/kliper-dev.sh logs
 
 Za gašenje prekinuti aktivni foreground sender sa Ctrl+C, pa pokrenuti
 `bash dev/kliper-dev.sh down`. Fajl `/tmp/kliper-engine-dev/output/pilot.ts`
-ostaje na disku i dopunjuje se između sesija. Limit je 2 GiB. Pre dužeg testa proveriti
+ostaje na disku i dopunjuje se između sesija. Limit je 8 GiB, uz rezervu od 2 GiB slobodnog prostora. Pre dužeg testa proveriti
 `du -h /tmp/kliper-engine-dev/output/pilot.ts`. Kada nema dovoljno mesta do limita,
 posle gašenja premestiti taj testni fajl na drugu lokaciju. File Sink služi samo testiranju.
 

@@ -1,7 +1,9 @@
 name: Native gateway isolated CI
 on:
   push:
-    branches: [feature/native-srt-gateway, fix/native-srt-gateway-hardening, fix/gateway-broadcast-reliability, feature/local-media-pipeline]
+    branches: [feature/native-srt-gateway, fix/native-srt-gateway-hardening, fix/gateway-broadcast-reliability, feature/local-media-pipeline, fix/media-pipeline-acceptance]
+  pull_request:
+    branches: [feature/local-media-pipeline]
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,6 +13,12 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Check shell script syntax
+        run: |
+          bash -n dev/kliper-dev.sh
+          for script in dev/netem-send.sh gateway/*.sh; do sh -n "$script"; done
+      - name: Run development guard and budget tests
+        run: python3 -m unittest discover -s dev -v
       - name: Build pinned native gateway image
         run: docker build -t kliper-gateway:phase1a1-test gateway
       - name: Build test-only libsrt peer
@@ -30,3 +38,4 @@ jobs:
           KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:asan-ubsan-test python3 -m unittest discover -s gateway/tests -p test_gateway.py -k r4_stalled_required_writer -v
           KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:asan-ubsan-test python3 -m unittest discover -s gateway/tests -p test_gateway.py -k r5_active_transport_stats -v
           KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:asan-ubsan-test python3 -m unittest discover -s gateway/tests -p test_gateway.py -k shutdown_accounts_for_stalled_writer -v
+          KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:asan-ubsan-test python3 -m unittest discover -s gateway/tests -p test_acceptance.py -v

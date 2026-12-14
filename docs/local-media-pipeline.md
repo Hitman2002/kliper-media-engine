@@ -4,7 +4,13 @@ This development stack runs on Ubuntu or Zorin with native Docker Engine and on 
 
 ## Run
 
-From the repository root:
+Once per machine, authorize it as a development host (see "Host opt-in" below):
+
+```sh
+python3 dev/local_docker.py authorize
+```
+
+Then, from the repository root:
 
 ```sh
 bash dev/kliper-dev.sh up
@@ -17,6 +23,20 @@ bash dev/kliper-dev.sh down
 The local MediaMTX player is at <http://127.0.0.1:18889/pilot/>; this is the [built-in HLS page in MediaMTX 1.21.2](https://github.com/bluenviron/mediamtx/blob/v1.21.2/docs/4-read/06-hls.md). It requires the local `preview_read` credential generated in `/tmp/kliper-engine-dev/secrets/`. The secrets are generated locally with mode 0600, never committed, and mounted read-only. The gateway publish secret is mounted separately. `dev/probe_hls.py` reads the preview credential from the file without putting it in a process argument.
 
 `dev/kliper-dev.sh` accepts only fixed actions and requires the `default` context and a local Linux engine on `unix:///var/run/docker.sock`. Endpoint and builder overrides are rejected. See [Zorin setup](zorin-development-setup.md). The local gateway image is built for development. MediaMTX 1.21.2 and its FFmpeg image are pinned by registry digest in `dev/compose.yaml`. The gateway and MediaMTX run without root, with read-only root filesystems, dropped capabilities, CPU and memory limits, and bounded logs. This is not a shared-server deployment recipe.
+
+## Host opt-in
+
+A native Linux Docker Engine does not identify a development machine. Every guarded script therefore requires `~/.config/kliper-engine/dev-host.json` (mode 0600), which holds a hash of `/etc/machine-id` and the resolved Docker socket. Only the explicit `authorize` command creates it; starting the stack never does. `python3 dev/local_docker.py revoke` removes it. Authorization and every run are refused when `/srv/kliper-engine-staging` or `/srv/kliper-engine-gateway-pilot` exists, or when the local daemon holds containers, networks or volumes of those Compose projects. Remote endpoints and builder overrides stay rejected. The guard prevents mistakes; it is not a security boundary against a user who controls the machine.
+
+## Test file capacity
+
+The File Sink writes one bounded test file per channel. `max_output_bytes` accepts up to 16 GiB, and `min_free_bytes` (default 512 MiB) is the free space the gateway keeps on the output filesystem. When either is reached, or the disk is full, only the File Sink stops: `sinks.file.stop_reason` is `output_limit` or `output_no_space`, SRT ingest and MediaMTX continue, and `overall_ready` is false if the File Sink is required. The sink stays stopped until the gateway restarts.
+
+`dev/prepare.py` sets an 8 GiB cap and a 2 GiB reserve, and refuses to prepare when the cap exceeds the total budget for local test files (20 GiB) or the disk cannot hold it (`dev/output_budget.py`). Override with `KLIPER_DEV_FILE_MAX_BYTES` and `KLIPER_DEV_FILE_BUDGET_BYTES`. The total budget across channels is a preflight admission check, not a filesystem quota. This is not DVR or retention.
+
+## Sink failures
+
+A stalled writer (queued data, no progress for 3.8 s) is `Stalled` whether or not a source is connected. A media writer that dies is reported as `Error` with `writer_failed: true`, and a required media sink then clears `overall_ready`. It is **not restarted**: the parent already runs libsrt threads, and forking it again is unsafe. Ingest and the File Sink continue; restart the gateway to restore distribution.
 
 ## Data path
 

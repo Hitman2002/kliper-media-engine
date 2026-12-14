@@ -28,7 +28,24 @@ typedef struct {
     size_t high_water_bytes;
     int connected;
     int process_alive;
+    int writer_failed;
     int64_t last_progress_ms;
+    /* Publisher socket statistics, summed over all publish connections.
+     * Sender drops were accepted by srt_sendmsg2 and later discarded by libsrt.
+     * libsrt 1.5.3 counts each drop operation as one "packet", so
+     * pktSndDropTotal is an event count; only the byte total measures the loss. */
+    int transport_active;
+    uint64_t sent_packets;
+    uint64_t sent_wire_bytes;
+    uint64_t lost_packets;
+    uint64_t retransmitted_packets;
+    uint64_t sender_drop_events;
+    uint64_t sender_dropped_bytes;
+    uint64_t send_buffer_packets;
+    uint64_t send_buffer_bytes;
+    uint64_t confirmed_closes;
+    uint64_t incomplete_closes;
+    uint64_t unconfirmed_packets;
 } MediaSinkStats;
 
 typedef struct MediaSink MediaSink;

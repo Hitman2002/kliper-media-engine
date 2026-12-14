@@ -15,6 +15,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/mman.h>
+#include <sys/statvfs.h>
 #include <syslog.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -22,6 +23,16 @@
 #include <sys/prctl.h>
 
 #include "media_sink.h"
+
+/* Upper bound of the per-channel test file; not a DVR quota or retention. */
+#define MAX_OUTPUT_LIMIT (16ULL << 30)
+#define MAX_MIN_FREE (1ULL << 40)
+#define DEFAULT_MIN_FREE (512ULL << 20)
+#define FREE_SPACE_INTERVAL (8ULL << 20)
+#define EXIT_OUTPUT_LIMIT 4
+#define EXIT_OUTPUT_WRITE 5
+#define EXIT_OUTPUT_SPACE 7
+_Static_assert(sizeof(off_t) == 8, "64-bit file offsets required");
 
 /* One process owns one channel. The callback executes before srt_accept. */
 typedef struct { struct in_addr network; int prefix; } Cidr;
@@ -33,7 +44,7 @@ typedef struct {
     int retry_initial, retry_max, cidr_count;
     int test_output_delay_ms, test_write_chunk_bytes, output_queue_bytes;
     int file_sink_enabled, file_sink_required, media_sink_enabled, media_sink_required;
-    uint64_t max_output_bytes;
+    uint64_t max_output_bytes, min_free_bytes;
     Cidr cidrs[32];
     MediaSinkConfig media;
 } Config;
@@ -61,7 +72,8 @@ typedef struct {
 static OutputQueue *output_queue;
 static int output_status = -1, writer_alive;
 static pid_t output_pid = -1;
-static int output_failed, process_alive = 1;
+static int output_failed, output_fatal, process_alive = 1;
+static const char *output_reason = "none";
 static int output_dropping;
 static int64_t last_output_check_ms;
 static int64_t last_output_log_ms;
@@ -189,15 +201,14 @@ static void health_write(SRTSOCKET sock) {
     MediaSinkStats media = {0};
     if (media_sink) media_sink_snapshot(media_sink, &media);
     else media = media_final_stats;
-    int signal = last_packet && now - last_packet <= 3;
+    /* Queued data without writer progress is a stall with or without a source. */
     int64_t now_ms = mono_ms();
-    if (!cfg.file_sink_enabled || !signal || !file_occupancy || file_written != watch_file_written)
+    if (!cfg.file_sink_enabled || !file_occupancy || file_written != watch_file_written)
         watch_file_since_ms = 0;
     else if (!watch_file_since_ms) watch_file_since_ms = now_ms;
     watch_file_written = file_written;
     int file_stalled = watch_file_since_ms && now_ms - watch_file_since_ms >= 3800;
-    if (!cfg.media_sink_enabled || !signal || !media.connected ||
-        !media.occupancy_bytes || media.sent_bytes != watch_media_sent)
+    if (!cfg.media_sink_enabled || !media.occupancy_bytes || media.sent_bytes != watch_media_sent)
         watch_media_since_ms = 0;
     else if (!watch_media_since_ms) watch_media_since_ms = now_ms;
     watch_media_sent = media.sent_bytes;
@@ -207,7 +218,8 @@ static void health_write(SRTSOCKET sock) {
         file_stalled ? "Stalled" : dropped ? "Degraded" : "Healthy";
     const char *media_health = !cfg.media_sink_enabled ? "Disabled" :
         !media.process_alive ? "Error" : media_stalled ? "Stalled" :
-        !media.connected || media.errors || media.dropped_bytes ? "Degraded" : "Healthy";
+        !media.connected || media.errors || media.dropped_bytes ||
+        media.sender_drop_events || media.incomplete_closes ? "Degraded" : "Healthy";
     int ready = process_alive &&
         (!cfg.file_sink_required || (writer_alive && !output_failed && !file_stalled)) &&
         (!cfg.media_sink_required || (media.process_alive && media.connected && !media_stalled));
@@ -216,6 +228,8 @@ static void health_write(SRTSOCKET sock) {
     json_object_set_new(h, "sink_health", json_string(file_health));
     json_object_set_new(h, "overall_ready", json_boolean(ready));
     json_object_set_new(h, "continuity_ok", json_boolean(!dropped && !media.dropped_bytes &&
+                                                        !media.sender_drop_events &&
+                                                        !media.incomplete_closes && !media.writer_failed &&
                                                         !(valid && stats.pktRcvDropTotal) &&
                                                         !session_dropped_packets));
     json_t *sinks = json_object();
@@ -227,6 +241,7 @@ static void health_write(SRTSOCKET sock) {
         "queue_occupancy_bytes", (json_int_t)file_occupancy);
     if (file) json_object_set_new(file, "last_progress_age_ms",
                                   json_integer(file_progress_ms ? (json_int_t)(now_ms - file_progress_ms) : 0));
+    if (file) json_object_set_new(file, "stop_reason", json_string(output_reason));
     json_t *media_json = json_pack("{s:b,s:b,s:s,s:b,s:b,s:b,s:I,s:I,s:I,s:I,s:I,s:I,s:I,s:I,s:I}",
         "enabled", cfg.media_sink_enabled, "required", cfg.media_sink_required,
         "health", media_health, "process_alive", media.process_alive,
@@ -246,6 +261,23 @@ static void health_write(SRTSOCKET sock) {
         json_object_set_new(media_json, "last_progress_age_ms",
                             json_integer(media.last_progress_ms ?
                                          (json_int_t)(now_ms - media.last_progress_ms) : 0));
+        json_object_set_new(media_json, "writer_failed", json_boolean(media.writer_failed));
+        /* sent_bytes counts hand-over to the local SRT send buffer only. */
+        json_object_set_new(media_json, "srt_accepted_bytes", json_integer((json_int_t)media.sent_bytes));
+        json_t *publish = json_pack("{s:b,s:I,s:I,s:I,s:I,s:I,s:I,s:I,s:I,s:I,s:I,s:I}",
+            "active", media.transport_active,
+            "sent_packets", (json_int_t)media.sent_packets,
+            "sent_wire_bytes", (json_int_t)media.sent_wire_bytes,
+            "lost_packets", (json_int_t)media.lost_packets,
+            "retransmitted_packets", (json_int_t)media.retransmitted_packets,
+            "sender_drop_events", (json_int_t)media.sender_drop_events,
+            "sender_dropped_bytes", (json_int_t)media.sender_dropped_bytes,
+            "send_buffer_packets", (json_int_t)media.send_buffer_packets,
+            "send_buffer_bytes", (json_int_t)media.send_buffer_bytes,
+            "confirmed_closes", (json_int_t)media.confirmed_closes,
+            "incomplete_closes", (json_int_t)media.incomplete_closes,
+            "unconfirmed_packets", (json_int_t)media.unconfirmed_packets);
+        if (publish) json_object_set_new(media_json, "transport", publish);
     }
     if (file && media_json && sinks) {
         json_object_set_new(sinks, "file", file);
@@ -352,6 +384,10 @@ static int load_config(const char *path) {
     json_t *max_value = json_object_get(root, "max_output_bytes");
     json_int_t max_bytes = json_is_integer(max_value) ? json_integer_value(max_value) : -1;
     cfg.max_output_bytes = max_bytes >= 0 ? (uint64_t)max_bytes : 0;
+    json_t *free_value = json_object_get(root, "min_free_bytes");
+    if (free_value && (!json_is_integer(free_value) || json_integer_value(free_value) < 0 ||
+                       (uint64_t)json_integer_value(free_value) > MAX_MIN_FREE)) bad = 1;
+    cfg.min_free_bytes = free_value && !bad ? (uint64_t)json_integer_value(free_value) : DEFAULT_MIN_FREE;
     json_t *retry = json_object_get(root, "reconnect_policy");
     cfg.retry_initial = integer(retry, "initial_ms", -1);
     cfg.retry_max = integer(retry, "max_ms", -1);
@@ -394,7 +430,7 @@ static int load_config(const char *path) {
         !json_is_object(retry) ||
         cfg.latency < 20 || cfg.latency > 8000 ||
         cfg.revision < 1 || cfg.retry_initial < 100 || cfg.retry_max < cfg.retry_initial || cfg.retry_max > 60000 ||
-        cfg.bind_port < 0 || cfg.bind_port > 65535 || cfg.max_output_bytes < 188 || cfg.max_output_bytes > 2147483648ULL ||
+        cfg.bind_port < 0 || cfg.bind_port > 65535 || cfg.max_output_bytes < 188 || cfg.max_output_bytes > MAX_OUTPUT_LIMIT ||
         cfg.test_output_delay_ms < 0 || cfg.test_output_delay_ms > 1000 ||
         cfg.test_write_chunk_bytes < 1 || cfg.test_write_chunk_bytes > 1456 ||
         (cfg.output_queue_bytes != 1048576 && cfg.output_queue_bytes != 4194304 &&
@@ -462,7 +498,7 @@ static int load_config(const char *path) {
         "passphrase_file", "allowed_cidrs", "allow_public_cidr", "reconnect_policy",
         "configuration_revision", "test_output_path", "max_output_bytes", "health_path",
         "output_queue_bytes", "test_output_delay_ms", "test_write_chunk_bytes",
-        "file_sink_enabled", "file_sink_required", "media_sink"
+        "file_sink_enabled", "file_sink_required", "media_sink", "min_free_bytes"
     };
     const char *key; json_t *value;
     json_object_foreach(root, key, value) {
@@ -544,16 +580,24 @@ static int options(SRTSOCKET sock, int listener) {
 static void notify_status(int fd, char code) {
     if (write(fd, &code, 1) != 1) _exit(6);
 }
+/* True while `needed` more bytes still leave the configured reserve free. */
+static int free_space_for(int fd, uint64_t needed) {
+    struct statvfs fs;
+    if (fstatvfs(fd, &fs)) return 0;
+    uint64_t available = (uint64_t)fs.f_bavail * (uint64_t)fs.f_frsize;
+    return available >= cfg.min_free_bytes && available - cfg.min_free_bytes >= needed;
+}
 static void output_child(int status_fd, pid_t parent_pid) {
     signal(SIGTERM, SIG_DFL);
     if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != parent_pid) _exit(3);
     int fd = open(cfg.output, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_CLOEXEC, 0600);
     struct stat st;
-    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) ||
-        st.st_size < 0 || (uint64_t)st.st_size > cfg.max_output_bytes) {
+    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0) {
         notify_status(status_fd, 'E'); _exit(3);
     }
-    uint64_t used = (uint64_t)st.st_size;
+    uint64_t used = (uint64_t)st.st_size, checked = 0;
+    if (used > cfg.max_output_bytes) { notify_status(status_fd, 'L'); _exit(EXIT_OUTPUT_LIMIT); }
+    if (!free_space_for(fd, 0)) { notify_status(status_fd, 'S'); _exit(EXIT_OUTPUT_SPACE); }
     notify_status(status_fd, 'R');
     unsigned char buf[1456];
     for (;;) {
@@ -571,15 +615,19 @@ static void output_child(int status_fd, pid_t parent_pid) {
         output_queue->head = (output_queue->head + n) % output_queue->cap;
         output_queue->size -= n;
         queue_unlock();
-        if (used + (uint64_t)n > cfg.max_output_bytes) {
-            notify_status(status_fd, 'L'); _exit(4);
+        if ((uint64_t)n > cfg.max_output_bytes - used) _exit(EXIT_OUTPUT_LIMIT);
+        if ((checked += n) >= FREE_SPACE_INTERVAL) {
+            checked = 0;
+            if (!free_space_for(fd, FREE_SPACE_INTERVAL)) _exit(EXIT_OUTPUT_SPACE);
         }
         for (size_t off = 0; off < n;) {
             size_t amount = n - off;
             if (amount > (size_t)cfg.test_write_chunk_bytes) amount = (size_t)cfg.test_write_chunk_bytes;
             ssize_t written = write(fd, buf + off, amount);
             if (written < 0 && errno == EINTR) continue;
-            if (written <= 0) { notify_status(status_fd, 'E'); _exit(5); }
+            if (written <= 0)
+                _exit(written < 0 && (errno == ENOSPC || errno == EDQUOT) ?
+                      EXIT_OUTPUT_SPACE : EXIT_OUTPUT_WRITE);
             off += (size_t)written; used += (uint64_t)written;
             queue_lock();
             output_queue->written_bytes += (uint64_t)written;
@@ -617,7 +665,16 @@ static int output_start(void) {
     }
     close(status[1]);
     char ready = 0;
-    if (read(status[0], &ready, 1) != 1 || ready != 'R') {
+    ssize_t got = read(status[0], &ready, 1);
+    if (got == 1 && (ready == 'L' || ready == 'S')) {
+        /* No room for the test file: keep ingest and distribution running. */
+        close(status[0]); waitpid(output_pid, NULL, 0); output_pid = -1;
+        output_failed = 1;
+        output_reason = ready == 'L' ? "output_limit" : "output_no_space";
+        log_event("file_sink_stopped", output_reason);
+        return 0;
+    }
+    if (got != 1 || ready != 'R') {
         close(status[0]); waitpid(output_pid, NULL, 0); output_pid = -1; return -1;
     }
     writer_alive = 1;
@@ -659,29 +716,35 @@ static int output_enqueue(const unsigned char *data, size_t n) {
     }
     return 0;
 }
+/* Returns a reason once, when the writer is first found to have exited. */
 static const char *output_check(void) {
-    if (output_failed) return "output_failed";
-    char code = 0;
-    if (read(output_status, &code, 1) == 1) {
-        output_failed = 1; writer_alive = 0;
-        return code == 'L' ? "output_limit" : "output_write_failed";
-    }
-    if (output_pid > 0 && waitpid(output_pid, NULL, WNOHANG) == output_pid) {
-        output_pid = -1; writer_alive = 0; output_failed = 1;
-        return "output_process_exited";
-    }
-    return NULL;
+    int status = 0;
+    if (output_pid <= 0 || waitpid(output_pid, &status, WNOHANG) != output_pid) return NULL;
+    output_pid = -1; writer_alive = 0; output_failed = 1;
+    int code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    output_reason = code == EXIT_OUTPUT_LIMIT ? "output_limit" :
+                    code == EXIT_OUTPUT_SPACE ? "output_no_space" :
+                    code == EXIT_OUTPUT_WRITE ? "output_write_failed" : "output_process_exited";
+    return output_reason;
 }
+/* Returns an error only when the whole gateway has to stop. Running out of the
+ * configured capacity stops the File Sink alone, even when it is required. */
 static const char *active_output_check(void) {
     const char *file_error = cfg.file_sink_enabled ? output_check() : NULL;
-    if (media_sink) media_sink_check(media_sink);
-    return cfg.file_sink_required ? file_error : NULL;
+    if (media_sink && media_sink_check(media_sink)) log_event("media_sink_failed", "writer_exited");
+    if (!file_error) return NULL;
+    log_event("file_sink_stopped", file_error);
+    int capacity = !strcmp(file_error, "output_limit") || !strcmp(file_error, "output_no_space");
+    if (capacity || !cfg.file_sink_required) return NULL;
+    output_fatal = 1;
+    return file_error;
 }
 static int output_stop(void) {
     if (output_status >= 0) close(output_status);
     if (output_queue) {
         queue_lock(); output_queue->stop = 1;
-        pthread_cond_signal(&output_queue->available); queue_unlock();
+        if (writer_alive) pthread_cond_signal(&output_queue->available);
+        queue_unlock();
     }
     if (output_pid > 0) {
         int exited = 0, status = 0;
@@ -770,7 +833,7 @@ static int receive_stream(SRTSOCKET sock) {
     }
     connected_at = 0;
     log_event("disconnected", stopping ? "shutdown" : "source_lost");
-    return output_failed && cfg.file_sink_required ? -1 : 0;
+    return output_fatal ? -1 : 0;
 }
 static int run_listener(void) {
     struct addrinfo *bind_addr = NULL;
@@ -817,7 +880,7 @@ static int run_listener(void) {
         if (stream_result) break;
         if (!stopping) { set_state("Listening", "source_lost"); health_write(SRT_INVALID_SOCK); }
     }
-    srt_close(listener); return output_failed && cfg.file_sink_required ? -1 : 0;
+    srt_close(listener); return output_fatal ? -1 : 0;
 }
 static int run_caller(void) {
     int delay = cfg.retry_initial;
@@ -847,7 +910,7 @@ static int run_caller(void) {
         }
         if (delay < cfg.retry_max / 2) delay *= 2; else delay = cfg.retry_max;
     }
-    return output_failed && cfg.file_sink_required ? -1 : 0;
+    return output_fatal ? -1 : 0;
 }
 int main(int argc, char **argv) {
     if (argc == 3 && !strcmp(argv[1], "--check-health")) {

@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -49,6 +50,13 @@ def broadcast_sender_cmd(port, network, seconds=8, mbps=8):
             "-bufsize", str(target), "-c:a", "aac", "-b:a", "128k",
             "-f", "mpegts", "-muxrate", str(target + 1000000),
             f"srt://gateway:{port}?mode=caller&latency=120000"]
+
+
+def setUpModule():
+    if not os.environ.get("GITHUB_ACTIONS"):  # Local runs need the per-machine opt-in.
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dev"))
+        import local_docker
+        local_docker.require_local()
 
 
 class GatewayTest(unittest.TestCase):
@@ -137,6 +145,17 @@ class GatewayTest(unittest.TestCase):
                 return
             time.sleep(.1)
         self.fail("rejection was not published in health")
+
+    def wait_file_stopped(self, reason, path=None):
+        # The writer exit is noticed within 500 ms and health is written at most every 250 ms.
+        path = path or self.path / "health.json"
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            health = json.loads(path.read_text())
+            if health["sinks"]["file"]["stop_reason"] == reason:
+                return health
+            time.sleep(.1)
+        self.fail(f"file sink did not report {reason}: {health}")
 
     def assert_received(self):
         for _ in range(40):
@@ -272,10 +291,11 @@ class GatewayTest(unittest.TestCase):
         for _ in range(2):
             self.start_gateway()
             ffmpeg_sender(self.port, self.network, seconds=1)
-            out, err = self.proc.communicate(timeout=8)
-            self.proc = None
+            health = self.wait_file_stopped("output_limit")
+            self.assertGreater(health["received_bytes"], 0)
+            self.assertIsNone(self.proc.poll(), "file limit stopped ingest")
             self.assertEqual(output.stat().st_size, 20000)
-            self.assertIn("output_limit", out + err)
+            self.stop_gateway()
             (self.path / "health.json").unlink(missing_ok=True)
 
     def test_output_directory_unavailable(self):
@@ -443,8 +463,9 @@ class GatewayTest(unittest.TestCase):
             if sender.poll() is None:
                 sender.terminate(); sender.communicate(timeout=5)
 
-    def test_full_disk_fails_closed(self):
+    def test_full_disk_stops_only_file_sink(self):
         self.config["health_path"] = "/health/health.json"
+        self.config["min_free_bytes"] = 0  # Reach ENOSPC instead of the reserve.
         (self.path / "config.json").write_text(json.dumps(self.config))
         self.proc = subprocess.Popen([
             "docker", "run", "--rm", "--name", self.container_name,
@@ -458,10 +479,10 @@ class GatewayTest(unittest.TestCase):
                 break
             time.sleep(.1)
         self.assertTrue((self.path / "health.json").exists())
-        ffmpeg_sender(self.port, self.network, seconds=2)
-        out, err = self.proc.communicate(timeout=8)
-        self.proc = None
-        self.assertIn("output_write_failed", out + err)
+        self.assertEqual(ffmpeg_sender(self.port, self.network, seconds=2).returncode, 0)
+        health = self.wait_file_stopped("output_no_space")
+        self.assertGreater(health["received_bytes"], 10000)
+        self.assertIsNone(self.proc.poll(), "full test disk stopped ingest")
 
     def test_stale_health_rejected(self):
         self.start_gateway()

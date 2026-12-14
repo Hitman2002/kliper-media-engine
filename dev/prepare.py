@@ -3,8 +3,11 @@
 import hashlib
 import base64
 import json
+import os
 from pathlib import Path
 import secrets
+
+import output_budget
 
 
 ROOT = Path("/tmp/kliper-engine-dev")
@@ -33,6 +36,11 @@ def password(name: str) -> str:
         raise SystemExit("invalid local secret file")
     return value
 
+
+FILE_MAX = int(os.environ.get("KLIPER_DEV_FILE_MAX_BYTES", 8 << 30))
+FILE_BUDGET = int(os.environ.get("KLIPER_DEV_FILE_BUDGET_BYTES", 20 << 30))
+FREE_RESERVE = 2 << 30
+output_budget.check([ROOT / "output" / "pilot.ts"], FILE_MAX, FILE_BUDGET, FREE_RESERVE)
 
 publish = password("publish_password")
 read = password("read_password")
@@ -89,7 +97,8 @@ gateway_config = {
     "reconnect_policy": {"initial_ms": 200, "max_ms": 1000},
     "configuration_revision": 1,
     "test_output_path": "/output/pilot.ts",
-    "max_output_bytes": 2147483648,
+    "max_output_bytes": FILE_MAX,
+    "min_free_bytes": FREE_RESERVE,
     "output_queue_bytes": 4194304,
     "file_sink_enabled": True,
     "file_sink_required": False,
