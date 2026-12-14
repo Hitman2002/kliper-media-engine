@@ -1,6 +1,6 @@
-# Status razvoja · Phase 1A.3.3
+# Status razvoja · Phase 1A.3
 
-**Phase 1A.2 je završena i nezavisno prihvaćena.** [Phase 1A.3](NEXT_TASK.md) ima uslovnu stručnu preporuku za jednosatni test. Deset kanala tokom jednog sata još nije izmereno. **Shared-server pilot ostaje blokiran.**
+**Lokalni soak PASS.** Na `54f1515bcd57250a501fbb5cf139b48d6b782cf9` svih deset kanala ima najmanje 3609,600 s A/V pokrića. [Završni rezultati](docs/phase1a3-final-results.md) beleže 18.018 HLS segmenata i 37,886 GiB snimaka. Phase 1A.2 je prihvaćena. Shared-server pilot ostaje blokiran.
 
 ## Lokalna priprema 1A.3
 

@@ -1,8 +1,8 @@
-# Phase 1A.3 · Lokalni test deset kanala
+# Phase 1A.3 · Pregled završenog testa
 
-**APPROVED WITH CONDITIONS prema nezavisnoj reviziji.** Jednosatni test zahteva izričito odobrenje vlasnika, zeleni CI, kratku kalibraciju sa PASS na istom SHA-u i istim izvorima, važeći opt-in i svež GO. [Nezavisna revizija](docs/reviews/phase1a3.2-memory-acceptance-2026-12-14.md) ne zahteva novu desetominutnu kalibraciju kao preduslov. Originalna odluka iz Phase 1A.3.2 ostaje FAIL.
+[Završni lokalni soak](docs/phase1a3-final-results.md) prošao je na SHA `54f1515bcd57250a501fbb5cf139b48d6b782cf9`. Sledeći korak je pregled dokaza i odluka vlasnika o nastavku. Odobrenje za jedan prenos je iskorišćeno. Istorijski rezultat 1A.3.2 ostaje FAIL. Shared-server pilot je blokiran.
 
-[Operativni vodič](docs/phase1a3.md) i [rezultati Phase 1A.3.3](docs/phase1a3.3-results.md) opisuju memorijske, HLS i abort provere. Posle ispunjenih uslova komanda je `dev/soak/launch.sh soak --approve-soak`. Opcija potvrđuje da je vlasnik već dao odobrenje. Meri se postojeći File Sink i Live HLS. Produkcioni DVR i shared-server pilot ostaju van testa.
+## Arhivirani kriterijumi za završeni pokušaj
 
 ## Preflight i odluka o startu
 
