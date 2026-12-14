@@ -1,5 +1,7 @@
 # Kliper Media Engine — razvojna pravila
 
+Pre rada pročitaj redom [kontekst](PROJECT_CONTEXT.md), [trenutno stanje](PROJECT_STATUS.md), [sledeći zadatak](NEXT_TASK.md) i [razvojni plan](docs/roadmap.md). Proveri granu i SHA pre primene uputstava. Uz svaku funkcionalnost u istom PR-u ažuriraj [odgovarajuće vodiče](docs/documentation-plan.md), testove i status. Razdvoji implementirano, provereno i planirano.
+
 Pročitaj `docs/architecture.md`, `docs/protocol-matrix.md`, `docs/api-contract.md` i `docs/decisions.md` pre promene ponašanja servisa. Ovaj repozitorijum je novi, samostalni Engine; ne menjaj Laravel produkciju.
 
 - Radi na zasebnoj Git grani. Ne koristi produkcione pristupne podatke, privatne snimke ili produkcione portove u testovima.

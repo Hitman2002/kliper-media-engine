@@ -1,5 +1,7 @@
 # Kliper Media Engine
 
+Pre rada pročitaj redom [kontekst](PROJECT_CONTEXT.md), [trenutno stanje](PROJECT_STATUS.md), [sledeći zadatak](NEXT_TASK.md) i [razvojni plan](docs/roadmap.md). Proveri granu i SHA pre primene uputstava. Uz svaku funkcionalnost u istom PR-u ažuriraj [odgovarajuće vodiče](docs/documentation-plan.md), testove i status. Razdvoji implementirano, provereno i planirano.
+
 Zajednička pravila za sve agente i saradnike su u [AGENTS.md](AGENTS.md). Prati isti opseg faze, bezbednosne granice, Git pravila i obavezu dokumentovanja testova. Tehnički izvor istine je `docs/`.
 
 ## Granice odgovornosti

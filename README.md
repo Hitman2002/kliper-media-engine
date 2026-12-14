@@ -17,7 +17,9 @@ Gledalac može da prati prenos preko Live plejliste. Cilj DVR-a je da tokom isto
 
 ## Trenutno stanje
 
-[Phase 1A.2](docs/phase1a2-results.md) donosi lokalni SRT gateway, nezavisni testni File Sink i MediaMTX Sink, statistiku i Live HLS preview. Testni MPEG-TS fajl služi proveri prenosa. Sesijski DVR, generisanje URL-ova kroz REST API i samostalni panel su planirani. Phase 1A.2.1 je u toku.
+[Phase 1A.2](docs/phase1a2-results.md) donosi lokalni SRT gateway, nezavisni testni File Sink i MediaMTX Sink, statistiku i Live HLS preview. Testni MPEG-TS fajl služi proveri prenosa. Sesijski DVR, generisanje URL-ova kroz REST API i samostalni panel su planirani. Phase 1A.2 je prihvaćena zaključno sa 1A.2.3. Lokalni test deset kanala čeka preflight.
+
+Za nastavak rada pročitaj [kontekst](PROJECT_CONTEXT.md), [status](PROJECT_STATUS.md), [sledeći zadatak](NEXT_TASK.md) i [plan dokumentacije](docs/documentation-plan.md).
 
 - [Lokalni pipeline](docs/local-media-pipeline.md) i [Zorin okruženje](docs/zorin-development-setup.md)
 - [Arhitektura](docs/architecture.md), [predloženi API ugovor](docs/api-contract.md) i [razvojni plan](docs/roadmap.md)
