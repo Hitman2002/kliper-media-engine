@@ -18,6 +18,11 @@ export KLIPER_DEV_ROOT=/tmp/kliper-engine-dev
 export KLIPER_DEV_UID=$(id -u)
 export KLIPER_DEV_GID=$(id -g)
 export KLIPER_DEV_HLS_PORT=18889
+export KLIPER_DEV_CHECKOUT="$repo/dev"
+# These actions let Compose create, reuse or recreate the network.
+if [[ "$action" == up || "$action" == send ]]; then
+  python3 "$repo/dev/local_docker.py" check-network
+fi
 compose=(docker --host unix:///var/run/docker.sock compose --project-name kliper-engine-dev -f "$repo/dev/compose.yaml")
 case "$action" in
   prepare) python3 "$repo/dev/prepare.py" ;;

@@ -215,21 +215,27 @@ class SafeStopTests(unittest.TestCase):
 
     def setUp(self):
         LocalDockerTests.setUp(self)
-        self.containers = [self.container("gateway"), self.container("mediamtx")]
-        self.network = {"Name": "kliper-engine-dev_dev", "Containers": {"id-gateway": {}},
-                        "Labels": {"com.docker.compose.network": "dev"}}
+        self.containers = {c["Id"]: c for c in (self.container("gateway"), self.container("mediamtx"))}
+        self.networks = {"net-id": self.network()}
+        self.changes, self.faults = [], {}
         self.output.side_effect = self.answer
-        self.changes = []
         run = self.enterContext(patch.object(local.subprocess, "run"))
-        run.side_effect = lambda args, **kwargs: self.changes.append(args[len(local.DOCKER):])
-        self.enterContext(patch("builtins.print"))
+        run.side_effect = self.mutate
+        self.enterContext(patch.object(local, "GONE_TIMEOUT", .5))
+        self.printed = self.enterContext(patch("builtins.print"))
 
-    def container(self, service, **labels):
-        return {"Id": f"id-{service}", "Name": f"/kliper-engine-dev-{service}-1", "Config": {"Labels": {
-            "com.docker.compose.project": "kliper-engine-dev",
-            "com.docker.compose.service": service,
-            "com.docker.compose.project.working_dir": str(local.DEV_DIR),
-            "com.docker.compose.project.config_files": str(local.DEV_DIR / "compose.yaml")} | labels}}
+    def container(self, service, auto=False, **labels):
+        return {"Id": f"id-{service}", "Name": f"/kliper-engine-dev-{service}-1",
+                "HostConfig": {"AutoRemove": auto}, "Config": {"Labels": {
+                    "com.docker.compose.project": "kliper-engine-dev",
+                    "com.docker.compose.service": service,
+                    "com.docker.compose.project.working_dir": str(local.DEV_DIR),
+                    "com.docker.compose.project.config_files": str(local.DEV_DIR / "compose.yaml")} | labels}}
+
+    def network(self, **labels):
+        return {"Id": "net-id", "Name": "kliper-engine-dev_dev", "Containers": {}, "Labels": {
+            "com.docker.compose.project": "kliper-engine-dev", "com.docker.compose.network": "dev",
+            local.NETWORK_OWNER_LABEL: str(local.DEV_DIR)} | labels}
 
     def answer(self, *args):
         if args[1:3] == ("context", "show"):
@@ -239,19 +245,43 @@ class SafeStopTests(unittest.TestCase):
         command = args[len(local.DOCKER):]
         if command[0] == "info":
             return "linux/zorin"
-        server = any(p in command[-1] for p in local.SERVER_PROJECTS)
+        selector = command[-1]
+        server = any(p in selector for p in local.SERVER_PROJECTS)
         if command[0] == "ps":
-            return "" if server else " ".join(c["Id"] for c in self.containers)
+            if selector.startswith("id="):
+                return selector[3:] if selector[3:] in self.containers else ""
+            return "" if server else " ".join(self.containers)
         if command[0] == "volume":
             self.assertTrue(server, "safe stop looked for own volumes")
             return ""
         if command[:2] == ("network", "ls"):
-            return "" if server or not self.network else "net-id"
-        if command[0] == "inspect":
-            return json.dumps(self.containers)
-        if command[:2] == ("network", "inspect"):
-            return json.dumps([self.network])
+            if selector.startswith("id="):
+                return selector[3:] if selector[3:] in self.networks else ""
+            return "" if server else " ".join(self.networks)
+        if command[0] == "inspect" or command[:2] == ("network", "inspect"):
+            objects = self.containers if command[0] == "inspect" else self.networks
+            if command[-1] not in objects:
+                raise subprocess.CalledProcessError(1, command)
+            return json.dumps([objects[command[-1]]])
         self.fail(f"unexpected docker call {command}")
+
+    def mutate(self, args, **kwargs):
+        command = tuple(args[len(local.DOCKER):])
+        action, ident = command[:-1], command[-1]
+        self.assertIn(action, [("stop", "-t", "7"), ("rm",), ("network", "rm")])
+        self.changes.append((action[0], ident))
+        error = self.faults.get((action[0], ident))
+        if error:
+            return subprocess.CompletedProcess(args, 1, "", error)
+        objects = self.networks if action[0] == "network" else self.containers
+        if ident not in objects:
+            return subprocess.CompletedProcess(args, 1, "", f"No such object: {ident}")
+        if action[0] != "stop" or objects[ident]["HostConfig"]["AutoRemove"]:
+            del objects[ident]
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    def said(self):
+        return " ".join(str(c.args[0]) for c in self.printed.call_args_list)
 
     def assert_refused(self, text):
         for remove in (False, True):
@@ -260,15 +290,130 @@ class SafeStopTests(unittest.TestCase):
             self.assertIn(text, str(caught.exception))
         self.assertEqual(self.changes, [])
 
-    def test_down_without_marker_removes_only_verified_ids(self):
-        local.safe_stop(remove=True)
-        ids = ["id-gateway", "id-mediamtx"]
-        self.assertEqual(self.changes, [["stop", "-t", "7", *ids], ["rm", *ids],
-                                        ["network", "rm", "net-id"]])
+    def add_sender(self):
+        self.containers["id-sender"] = self.container("sender", auto=True)
 
-    def test_stop_keeps_containers_and_network(self):
+    def test_down_without_marker_removes_own_containers_and_network(self):
+        local.safe_stop(remove=True)
+        self.assertEqual(self.changes, [("stop", "id-gateway"), ("stop", "id-mediamtx"),
+                                        ("rm", "id-gateway"), ("rm", "id-mediamtx"),
+                                        ("network", "net-id")])
+        self.assertEqual((self.containers, self.networks), ({}, {}))
+
+    def test_stop_keeps_standard_containers_and_network(self):
+        self.add_sender()
         local.safe_stop(remove=False)
-        self.assertEqual(self.changes, [["stop", "-t", "7", "id-gateway", "id-mediamtx"]])
+        self.assertEqual([c[0] for c in self.changes], ["stop"] * 3)
+        self.assertEqual(sorted(self.containers), ["id-gateway", "id-mediamtx"])
+        self.assertIn("net-id", self.networks)
+
+    def test_down_with_auto_remove_sender_and_again(self):
+        self.add_sender()
+        local.safe_stop(remove=True)
+        self.assertNotIn(("rm", "id-sender"), self.changes)
+        self.assertEqual((self.containers, self.networks), ({}, {}))
+        self.changes.clear()
+        local.safe_stop(remove=True)
+        self.assertEqual(self.changes, [])
+        self.assertIn("Nothing", self.said())
+
+    def test_sender_disappears_at_each_step(self):
+        for step in ("inspect", "stop", "rm"):
+            with self.subTest(step=step):
+                self.setUp()
+                self.add_sender()
+                if step == "inspect":  # Listed, gone before it can be inspected.
+                    answer = self.answer
+
+                    def vanish(*args, answer=answer):
+                        if args[-1] == "id-sender" and "inspect" in args:
+                            self.containers.pop("id-sender", None)
+                        return answer(*args)
+                    self.output.side_effect = vanish
+                else:
+                    # A sender without AutoRemove that someone else removes.
+                    self.containers["id-sender"]["HostConfig"]["AutoRemove"] = False
+                    mutate = self.mutate
+
+                    def vanish(args, mutate=mutate, step=step, **kwargs):
+                        if args[-1] == "id-sender" and args[len(local.DOCKER)] == step:
+                            self.containers.pop("id-sender", None)
+                        return mutate(args, **kwargs)
+                    local.subprocess.run.side_effect = vanish
+                local.safe_stop(remove=True)
+                self.assertEqual((self.containers, self.networks), ({}, {}))
+
+    def test_removal_already_in_progress_is_waited_for(self):
+        self.faults["rm", "id-gateway"] = "removal of container id-gateway is already in progress"
+        exists = local.exists
+
+        def finishes(kind, ident):
+            self.containers.pop("id-gateway", None) if ("rm", "id-gateway") in self.changes else None
+            return exists(kind, ident)
+        with patch.object(local, "exists", finishes):
+            local.safe_stop(remove=True)
+        self.assertEqual(self.networks, {})
+
+    def test_real_docker_errors_stay_visible(self):
+        cases = {("stop", "id-gateway"): "permission denied", ("rm", "id-gateway"): "driver failed",
+                 ("network", "net-id"): "network has active endpoints",
+                 ("rm", "id-mediamtx"): "removal of container is already in progress"}
+        for key, message in cases.items():
+            with self.subTest(step=key):
+                self.setUp()
+                self.faults[key] = message
+                with self.assertRaises(SystemExit) as caught:
+                    local.safe_stop(remove=True)
+                self.assertIn(message, str(caught.exception))
+
+    def test_daemon_failure_is_not_read_as_a_missing_container(self):
+        answer = self.answer
+
+        def broken(*args):
+            if "inspect" in args and args[-1] == "id-gateway":
+                raise subprocess.CalledProcessError(1, args)
+            return answer(*args)
+        self.output.side_effect = broken
+        with self.assertRaises(subprocess.CalledProcessError):
+            local.safe_stop(remove=True)
+        self.assertEqual(self.changes, [])
+
+    def test_network_of_another_checkout_or_without_identity_is_left(self):
+        for owner in ("/another/checkout/dev", None):
+            for containers in ({}, {"id-gateway": self.container("gateway")}):
+                with self.subTest(owner=owner, containers=list(containers)):
+                    self.setUp()
+                    self.containers = dict(containers)
+                    self.networks["net-id"]["Labels"].pop(local.NETWORK_OWNER_LABEL)
+                    if owner:
+                        self.networks["net-id"]["Labels"][local.NETWORK_OWNER_LABEL] = owner
+                    local.safe_stop(remove=True)
+                    self.assertEqual(self.containers, {})
+                    self.assertIn("net-id", self.networks)
+                    self.assertNotIn(("network", "net-id"), self.changes)
+                    self.assertIn("Left untouched", self.said())
+                    with self.assertRaises(SystemExit):
+                        local.require_own_network()
+
+    def test_own_empty_network_is_removed_and_accepted(self):
+        self.containers = {}
+        local.require_own_network()
+        local.safe_stop(remove=True)
+        self.assertEqual(self.changes, [("network", "net-id")])
+
+    def test_ownership_is_checked_again_before_the_network_is_removed(self):
+        mutate = self.mutate
+
+        def stranger_attaches(args, **kwargs):
+            result = mutate(args, **kwargs)
+            if ("rm", "id-mediamtx") in self.changes:
+                self.networks["net-id"]["Containers"] = {"id-stranger": {}}
+            return result
+        local.subprocess.run.side_effect = stranger_attaches
+        with self.assertRaises(SystemExit) as caught:
+            local.safe_stop(remove=True)
+        self.assertIn("in use", str(caught.exception))
+        self.assertNotIn(("network", "net-id"), self.changes)
 
     def test_damaged_and_revoked_marker(self):
         self.marker.parent.mkdir(parents=True)
@@ -281,7 +426,7 @@ class SafeStopTests(unittest.TestCase):
         local.safe_stop(remove=True)
         with self.assertRaises(SystemExit):
             local.require_local()
-        self.assertEqual([c[0] for c in self.changes], ["stop", "stop", "rm", "network"])
+        self.assertEqual((self.containers, self.networks), ({}, {}))
         self.assertFalse(self.marker.exists())
 
     def test_foreign_checkout_service_or_name_is_refused(self):
@@ -291,16 +436,19 @@ class SafeStopTests(unittest.TestCase):
                    {"com.docker.compose.project": "other"}]
         for labels in foreign:
             with self.subTest(labels=labels):
-                self.containers = [self.container("mediamtx"), self.container("gateway", **labels)]
+                self.containers = {"id-gateway": self.container("gateway", **labels)}
+                self.add_sender()  # A mixed group: nothing at all may change.
                 self.assert_refused("ownership not provable")
-        self.containers = [self.container("gateway") | {"Name": "/someone-elses"}]
+        self.containers = {"id-gateway": self.container("gateway") | {"Name": "/someone-elses"}}
         self.assert_refused("ownership not provable")
 
-    def test_foreign_network_or_attachment_is_refused(self):
-        self.network["Containers"]["id-stranger"] = {}
+    def test_foreign_attachment_or_contradictory_network_is_refused(self):
+        self.networks["net-id"]["Containers"] = {"id-gateway": {}, "id-stranger": {}}
         self.assert_refused("ownership not provable")
-        self.network = {"Name": "kliper-engine-staging_db", "Labels": {}}
-        self.assert_refused("ownership not provable")
+        for labels in ({"com.docker.compose.network": "other"}, {"com.docker.compose.project": "x"}):
+            with self.subTest(labels=labels):
+                self.networks = {"net-id": self.network(**labels)}
+                self.assert_refused("ownership not provable")
 
     def test_server_machine_and_remote_endpoint_are_refused(self):
         self.server_root.mkdir(parents=True)
@@ -310,11 +458,6 @@ class SafeStopTests(unittest.TestCase):
             with self.subTest(name=name), patch.dict(os.environ, {name: "tcp://remote:2375"}):
                 self.assert_refused(name)
 
-    def test_nothing_to_stop(self):
-        self.containers, self.network = [], None
-        local.safe_stop(remove=True)
-        self.assertEqual(self.changes, [])
-
 
 class WrapperTests(unittest.TestCase):
     def test_stop_actions_are_dispatched_before_the_opt_in_and_compose(self):
@@ -322,6 +465,14 @@ class WrapperTests(unittest.TestCase):
         dispatch = script.index('exec python3 "$repo/dev/local_docker.py" "$action"')
         self.assertLess(dispatch, script.index('python3 "$repo/dev/local_docker.py"\n'))
         self.assertLess(dispatch, script.index("compose=("))
+
+    def test_network_identity_is_set_and_checked_before_compose_uses_it(self):
+        dev = Path(__file__).parent
+        script = (dev / "kliper-dev.sh").read_text()
+        self.assertIn('export KLIPER_DEV_CHECKOUT="$repo/dev"', script)
+        self.assertLess(script.index("check-network"), script.index("compose=("))
+        self.assertIn(f'{local.NETWORK_OWNER_LABEL}: "${{KLIPER_DEV_CHECKOUT:?}}"',
+                      (dev / "compose.yaml").read_text())
 
 
 if __name__ == "__main__":

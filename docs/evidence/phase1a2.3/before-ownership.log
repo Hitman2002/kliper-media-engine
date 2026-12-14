@@ -1,0 +1,18 @@
+Error response from daemon: No such container: e4566c2f673b8f4d649c7177bb06758a6693f7f555a5d4cb20e4b7b0442c26ec
+No marker
+own kliper-audit-708f4ad60dec43
+Stopped: kliper-audit-708f4ad60dec43-gateway-1
+Removed: kliper-audit-708f4ad60dec43-gateway-1
+network exists False container running 
+foreign-container kliper-audit-e632324b53514b
+refused/error ownership not provable, nothing changed: container /kliper-audit-e632324b53514b-gateway-1
+network exists True container running true
+empty-foreign-network kliper-audit-8c2025368c8e44
+Removed: project network
+network exists False container running -
+auto-remove kliper-audit-025b9d583b7a4b
+refused/error Command '['docker', '--host', 'unix:///var/run/docker.sock', 'rm', 'e4566c2f673b8f4d649c7177bb06758a6693f7f555a5d4cb20e4b7b0442c26ec']' returned non-zero exit status 1.
+network exists True container running 
+real Compose, other directory verified kliper-audit-6f09b46692e445 {"com.docker.compose.config-hash":"89bb2327997bbec3acd0863ee953144cff48c0562567ddaaa1763c5cef9979c5","com.docker.compose.network":"dev","com.docker.compose.project":"kliper-audit-6f09b46692e445","com.docker.compose.version":"2.40.3"}
+Removed: project network
+foreign Compose network exists False

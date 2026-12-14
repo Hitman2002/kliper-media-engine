@@ -1,0 +1,21 @@
+Left untouched: network kliper-audit-de037d81cc6842_dev (0354a9fb1195) has no ownership label of this checkout; see docs/local-media-pipeline.md.
+Left untouched: network kliper-audit-d53ee196d51241_dev (205c3716cb08) has no ownership label of this checkout; see docs/local-media-pipeline.md.
+Left untouched: network kliper-audit-8d4f64dcb0f146_dev (232b485aea86) has no ownership label of this checkout; see docs/local-media-pipeline.md.
+Left untouched: network kliper-audit-85120f5f9aff46_dev (80923def7a72) has no ownership label of this checkout; see docs/local-media-pipeline.md.
+No marker
+own kliper-audit-de037d81cc6842
+Stopped: kliper-audit-de037d81cc6842-gateway-1
+Removed: kliper-audit-de037d81cc6842-gateway-1
+network exists True container running 
+foreign-container kliper-audit-2b68402e232447
+refused/error ownership not provable, nothing changed: container /kliper-audit-2b68402e232447-gateway-1
+network exists True container running true
+empty-foreign-network kliper-audit-d53ee196d51241
+Nothing of the development stack to stop.
+network exists True container running -
+auto-remove kliper-audit-8d4f64dcb0f146
+Removed: kliper-audit-8d4f64dcb0f146-sender-run-abcdef
+network exists True container running 
+real Compose, other directory verified kliper-audit-85120f5f9aff46 {"com.docker.compose.config-hash":"a9801fa45b2ca7fb0a8947fbebb0d216cf9b407e101d647be7f5605939a5a015","com.docker.compose.network":"dev","com.docker.compose.project":"kliper-audit-85120f5f9aff46","com.docker.compose.version":"2.40.3"}
+Nothing of the development stack to stop.
+foreign Compose network exists True

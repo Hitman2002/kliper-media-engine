@@ -4,7 +4,7 @@ A native Linux daemon alone does not identify a development machine, so each
 machine needs an explicit opt-in:  python3 dev/local_docker.py authorize
 
 Stopping what this checkout started needs no opt-in (`stop` keeps containers,
-`down` removes them and the project network; neither touches volumes).
+`down` removes them and this checkout's network; neither touches volumes).
 """
 import hashlib
 import json
@@ -14,6 +14,7 @@ import platform
 import pwd
 import subprocess
 import sys
+import time
 
 SOCKET = Path("/var/run/docker.sock")
 HOST = "unix://" + str(SOCKET)
@@ -26,6 +27,10 @@ SERVER_PROJECTS = ("kliper-engine-staging", "kliper-engine-gateway-pilot")
 DEV_PROJECT = "kliper-engine-dev"
 DEV_DIR = Path(__file__).resolve().parent
 DEV_SERVICES = ("mediamtx", "gateway", "sender")
+# Set on the network by dev/compose.yaml. Compose itself records no checkout on a
+# network, so without this an empty one could belong to any directory.
+NETWORK_OWNER_LABEL = "io.kliper.dev.checkout"
+GONE_TIMEOUT = 30  # Seconds for the daemon to finish removing a container.
 
 
 def output(*args):
@@ -114,38 +119,113 @@ def require_test_host():
     os.environ["DOCKER_HOST"] = HOST
 
 
-def inspect(*args):
-    return json.loads(output(*DOCKER, *args))
+def exists(kind, ident):
+    listing = ("ps", "-aq") if kind == "container" else ("network", "ls", "-q")
+    return bool(output(*DOCKER, *listing, "--no-trunc", "--filter", f"id={ident}"))
+
+
+def inspect(kind, ident):
+    """The object, or None if it no longer exists. Other failures are raised."""
+    command = ("inspect",) if kind == "container" else ("network", "inspect")
+    try:
+        return json.loads(output(*DOCKER, *command, ident))[0]
+    except subprocess.CalledProcessError:
+        if exists(kind, ident):
+            raise
+        return None
+
+
+def require_own_container(item):
+    labels = item["Config"]["Labels"] or {}
+    service = labels.get("com.docker.compose.service")
+    if not (labels.get("com.docker.compose.project") == DEV_PROJECT and
+            service in DEV_SERVICES and
+            labels.get("com.docker.compose.project.working_dir") == str(DEV_DIR) and
+            labels.get("com.docker.compose.project.config_files") ==
+            str(DEV_DIR / "compose.yaml") and
+            item["Name"].startswith(f"/{DEV_PROJECT}-{service}-")):
+        raise SystemExit(f"ownership not provable, nothing changed: container {item['Name']}")
+
+
+def network_of_this_checkout(item):
+    """False if it does not carry this checkout's label: then it is left alone.
+    Raises if it does but contradicts itself."""
+    labels = item.get("Labels") or {}
+    if labels.get(NETWORK_OWNER_LABEL) != str(DEV_DIR):
+        return False
+    if (item["Name"] != f"{DEV_PROJECT}_dev" or
+            labels.get("com.docker.compose.project") != DEV_PROJECT or
+            labels.get("com.docker.compose.network") != "dev"):
+        raise SystemExit(f"ownership not provable, nothing changed: network {item['Name']}")
+    return True
+
+
+def project_networks():
+    """Networks labelled with the project or holding the name Compose would use."""
+    ids = []
+    for selector in (f"label=com.docker.compose.project={DEV_PROJECT}", f"name={DEV_PROJECT}_dev"):
+        ids += output(*DOCKER, "network", "ls", "-q", "--no-trunc", "--filter", selector).split()
+    found = [inspect("network", ident) for ident in dict.fromkeys(ids)]
+    # The name filter matches substrings.
+    return [item for item in found if item and (
+        item["Name"] == f"{DEV_PROJECT}_dev" or
+        (item.get("Labels") or {}).get("com.docker.compose.project") == DEV_PROJECT)]
+
+
+def require_own_network():
+    """Before Compose may reuse or recreate a network: it must be ours already."""
+    for item in project_networks():
+        if not network_of_this_checkout(item):
+            raise SystemExit(
+                f"network {item['Name']} ({item['Id'][:12]}) has no ownership label of this "
+                "checkout and will not be adopted.\n"
+                "See docs/local-media-pipeline.md, \"Networks created before the ownership label\".")
 
 
 def owned_resources():
-    """The containers and networks of this checkout's development stack.
+    """What a stop may act on: proven containers, this checkout's networks, and
+    the project networks that are not provably ours.
 
-    Refuses as a whole if anything carrying the project label cannot be proven
-    to belong to it. Nothing is read from the Compose file.
+    Refuses as a whole if a container with the project label is not proven to
+    come from this checkout. Nothing is read from the Compose file.
     """
     label = f"label=com.docker.compose.project={DEV_PROJECT}"
-    ids = output(*DOCKER, "ps", "-aq", "--no-trunc", "--filter", label).split()
-    containers = inspect("inspect", *ids) if ids else []
+    listed = output(*DOCKER, "ps", "-aq", "--no-trunc", "--filter", label).split()
+    # An auto-removed sender may vanish between the listing and the inspection.
+    containers = [item for item in (inspect("container", ident) for ident in listed) if item]
     for item in containers:
-        labels = item["Config"]["Labels"] or {}
-        service = labels.get("com.docker.compose.service")
-        proven = (labels.get("com.docker.compose.project") == DEV_PROJECT and
-                  service in DEV_SERVICES and
-                  labels.get("com.docker.compose.project.working_dir") == str(DEV_DIR) and
-                  labels.get("com.docker.compose.project.config_files") ==
-                  str(DEV_DIR / "compose.yaml") and
-                  item["Name"].startswith(f"/{DEV_PROJECT}-{service}-"))
-        if not proven:
-            raise SystemExit(f"ownership not provable, nothing changed: container {item['Name']}")
-    network_ids = output(*DOCKER, "network", "ls", "-q", "--no-trunc", "--filter", label).split()
-    for item in inspect("network", "inspect", *network_ids) if network_ids else []:
-        labels = item.get("Labels") or {}
-        if (item["Name"] != f"{DEV_PROJECT}_dev" or
-                labels.get("com.docker.compose.network") != "dev" or
-                set(item.get("Containers") or {}) - set(ids)):
+        require_own_container(item)
+    own, other = [], []
+    for item in project_networks():
+        if not network_of_this_checkout(item):
+            other.append(item)
+        elif set(item.get("Containers") or {}) - set(listed):
             raise SystemExit(f"ownership not provable, nothing changed: network {item['Name']}")
-    return containers, network_ids
+        else:
+            own.append(item)
+    return containers, own, other
+
+
+def wait_gone(kind, ident):
+    deadline = time.monotonic() + GONE_TIMEOUT
+    while exists(kind, ident):
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(.2)
+    return True
+
+
+def change(kind, ident, *args, auto_remove=False):
+    """One mutation of one verified ID. A failure counts as success only if the
+    object is gone, which is what stopping or removing it was for."""
+    result = subprocess.run([*DOCKER, *args, ident], capture_output=True, text=True, timeout=90)
+    if not result.returncode:
+        return
+    error = result.stderr.strip()
+    # The daemon removes a --rm container itself; give it time to finish.
+    removing = kind == "container" and (auto_remove or "already in progress" in error)
+    if (not wait_gone(kind, ident)) if removing else exists(kind, ident):
+        raise SystemExit(f"docker {' '.join(args)} failed for {kind} {ident[:12]}: {error}")
 
 
 def safe_stop(remove):
@@ -153,23 +233,35 @@ def safe_stop(remove):
     builds or pulls anything and never touches a volume."""
     require_local_engine()
     reject_server_environment()
-    containers, network_ids = owned_resources()
-    if not containers and not (remove and network_ids):
+    containers, networks, other = owned_resources()
+    for item in containers:
+        ident, auto = item["Id"], bool((item.get("HostConfig") or {}).get("AutoRemove"))
+        change("container", ident, "stop", "-t", "7", auto_remove=auto)
+    if remove:
+        for item in containers:
+            ident, auto = item["Id"], bool((item.get("HostConfig") or {}).get("AutoRemove"))
+            if auto and wait_gone("container", ident):
+                continue
+            current = inspect("container", ident)
+            if current:
+                require_own_container(current)
+                change("container", ident, "rm", auto_remove=auto)
+        for item in networks:
+            current = inspect("network", item["Id"])
+            if not current:
+                continue
+            if not network_of_this_checkout(current) or current.get("Containers"):
+                raise SystemExit(f"network {current['Name']} changed or is in use; left in place")
+            change("network", item["Id"], "network", "rm")
+    names = sorted(item["Name"].lstrip("/") for item in containers)
+    names += [item["Name"] for item in networks] if remove else []
+    if names:
+        print(f"{'Removed' if remove else 'Stopped'}: {', '.join(names)}")
+    else:
         print("Nothing of the development stack to stop.")
-        return
-
-    def change(*args):  # By ID, so only what was verified above is affected.
-        subprocess.run([*DOCKER, *args], check=True, timeout=90, stdout=subprocess.DEVNULL)
-
-    ids = [item["Id"] for item in containers]
-    if ids:
-        change("stop", "-t", "7", *ids)
-        if remove:
-            change("rm", *ids)
-    if remove and network_ids:
-        change("network", "rm", *network_ids)
-    names = ", ".join(sorted(item["Name"].lstrip("/") for item in containers))
-    print(f"{'Removed' if remove else 'Stopped'}: {names or 'project network'}")
+    for item in other if remove else []:
+        print(f"Left untouched: network {item['Name']} ({item['Id'][:12]}) has no ownership label "
+              "of this checkout; see docs/local-media-pipeline.md.", file=sys.stderr)
 
 
 def authorize():
@@ -190,9 +282,12 @@ if __name__ == "__main__":
         authorize()
     elif sys.argv[1:] == ["revoke"]:
         MARKER.unlink(missing_ok=True)
+    elif sys.argv[1:] == ["check-network"]:
+        require_local()
+        require_own_network()
     elif sys.argv[1:] in (["stop"], ["down"]):
         safe_stop(remove=sys.argv[1] == "down")
     elif not sys.argv[1:]:
         require_local()
     else:
-        raise SystemExit("usage: local_docker.py [authorize|revoke|stop|down]")
+        raise SystemExit("usage: local_docker.py [authorize|revoke|check-network|stop|down]")

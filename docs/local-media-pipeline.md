@@ -30,7 +30,30 @@ A native Linux Docker Engine does not identify a development machine. Every guar
 
 ## Stopping without the opt-in
 
-`bash dev/kliper-dev.sh stop` stops the containers and `down` also removes them and the project network. Both work with a missing, damaged or revoked opt-in and with a broken Compose file, and neither starts, builds, pulls or removes a volume. Before changing anything they require the local Docker socket and prove that every container and network labelled `kliper-engine-dev` comes from this checkout's `dev/compose.yaml` (service, working directory, config path, name). If one does not, nothing is changed. A stack started from another checkout path has to be stopped from that checkout. Not verified on WSL with Docker Desktop.
+`bash dev/kliper-dev.sh stop` stops the containers and `down` also removes them and this checkout's network. Both work with a missing, damaged or revoked opt-in and with a broken Compose file, and neither starts, builds, pulls or removes a volume. They require the local Docker socket and act by ID, only on what they can prove:
+
+- **Containers** labelled `kliper-engine-dev` must come from this checkout's `dev/compose.yaml` (service, working directory, config path, name). If one does not, nothing is changed.
+- **The network** must carry `io.kliper.dev.checkout` equal to this checkout's `dev` directory, which `dev/compose.yaml` sets when Compose creates it. A network with another value or without the label is left in place and reported, even when it is empty. An own network with a foreign container attached, or with contradictory labels, stops the whole operation.
+
+A `--rm` sender that the daemon removes itself counts as removed, and `down` can be repeated. Any other Docker failure is reported and ends the command with an error. `stop` does not keep a `--rm` sender: the daemon removes it when it stops.
+
+A stack started from another checkout path has to be stopped from that checkout. Not verified on WSL with Docker Desktop.
+
+### Networks created before the ownership label
+
+A stack started before this label existed (or from a checkout that has since moved) has a network that is never removed or reused automatically: `up` and `send` refuse, so that Compose cannot adopt or recreate it. The running containers keep working. To migrate, when you are ready to stop the pipeline:
+
+```sh
+bash dev/kliper-dev.sh down
+docker --host unix:///var/run/docker.sock network inspect kliper-engine-dev_dev --format '{{.Id}} {{json .Containers}} {{json .Labels}}'
+```
+
+`down` removes the containers and leaves the network. Remove it yourself only if you know this checkout created it and the container list is `{}`, using the ID printed above:
+
+```sh
+docker --host unix:///var/run/docker.sock network rm <full network ID>
+bash dev/kliper-dev.sh up
+```
 
 ## Test file capacity
 
