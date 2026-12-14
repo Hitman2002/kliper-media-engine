@@ -14,6 +14,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO/"dev"))
 import local_docker as guard
 import results
+from stability import DURATIONS, EXTENDED
 from resources import inventory, watch
 from media import channels, fixtures, require
 from monitor import finish, health, monitor
@@ -52,6 +53,13 @@ def report_to(root, report):
     print(root, json.dumps({k:report[k] for k in ("status","reason","samples","seconds","resources","cleanup_error","environment_error") if k in report}), flush=True)
 
 
+def persist_result(root, mode, report, sha, records):
+    if mode == EXTENDED:
+        save(root/"extended-result.json", report)
+    elif mode == "calibrate" and report["status"] == "PASS":
+        save(ROOT/"calibration.json", dict(sha=sha, records=records))
+
+
 def run(mode):
     root = ROOT/("kliper-soak-"+secrets.token_hex(8))
     root.mkdir()
@@ -63,6 +71,7 @@ def run(mode):
     report = dict(sha=sha, mode=mode, status="NO-GO", samples=0,
                   peak_cores=0, peak_bytes=0, seconds=0)
     stop_requested = False
+    records = {}
     started = False
     image_tag = None
 
@@ -105,6 +114,7 @@ def run(mode):
             if mode == "soak":
                 result = json.loads((ROOT/"calibration.json").read_text())
                 require(result == dict(sha=sha, records=records), "calibrate this revision first")
+            if mode in (EXTENDED, "soak"):
                 ci = json.loads(cmd("gh", "run", "list", "--commit", sha, "--workflow",
                                     "gateway-ci.yml", "-L", "1", "--json", "conclusion,headSha"))
                 require(ci and ci[0] == dict(headSha=sha, conclusion="success"), "missing green CI")
@@ -116,7 +126,7 @@ def run(mode):
             save(root/"images.json", dict(gateway=gateway, media=MTX, sender=FF))
             check("before-create")
             report["status"] = "FAIL"
-            project.prepare(gateway, SOURCES)
+            project.prepare(gateway, SOURCES, extended=mode == EXTENDED)
             report["status"] = "NO-GO"
             check("before-start")
             report["status"] = "FAIL"
@@ -136,7 +146,7 @@ def run(mode):
             watch(report, "environment_latest")
             project.start(["tx-"+n for n in channels()])
             started = True
-            monitor(project, catalog, 3600 if mode == "soak" else 30, report, abort)
+            monitor(project, catalog, DURATIONS[mode], report, abort)
             abort()
             finish(project, True)
             started = False
@@ -179,8 +189,7 @@ def run(mode):
             except Exception as exc:
                 report.update(status="FAIL", environment_error=str(exc))
         report_to(root, report)
-    if report["status"] == "PASS" and mode == "calibrate":
-        save(ROOT/"calibration.json", dict(sha=sha, records=records))
+    persist_result(root, mode, report, sha, records)
     return {"PASS": 0, "GO": 0, "NO-GO": 2, "FAIL": 1}[report["status"]]
 
 
@@ -188,7 +197,7 @@ def main():
     os.umask(0o077)
     os.chdir(REPO)
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["sources", "preflight", "calibrate", "soak", "cleanup"])
+    parser.add_argument("mode", choices=["sources", "preflight", *DURATIONS, "cleanup"])
     parser.add_argument("--run")
     args = parser.parse_args()
     ROOT.mkdir(exist_ok=True)

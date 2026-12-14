@@ -5,6 +5,8 @@ import shutil
 import time
 
 from results import record
+from resources import kv
+from stability import EXTENDED, diagnostics, CEILING
 from resources import watch
 from media import HLS, channels, file_probe, require
 from project import save
@@ -85,6 +87,10 @@ def sample(p):
         group = SYSTEM/("docker-"+row["Id"]+".scope")
         resources[r] = dict(stats(group), pid=state["Pid"], restarts=row["RestartCount"],
                             started=state["StartedAt"])
+        if r == "media" and getattr(p, "observer", None):
+            memory_stats = kv(group/"memory.stat")
+            resources[r].update(anon=memory_stats["anon"], file=memory_stats["file"],
+                                peak=int((group/"memory.peak").read_text()))
     return dict(epoch=time.time(), free=shutil.disk_usage(p.root).free, memory=memory(),
                 resources=resources, ram=sum(x["ram"] for x in resources.values()),
                 cpu_us=sum(x["cpu_us"] for x in resources.values()),
@@ -120,6 +126,7 @@ def monitor(p, catalog, seconds, report, abort):
     nets = p.inspect(["media"])["media"]["NetworkSettings"]["Networks"]
     ip = next(v["IPAddress"] for v in nets.values() if v["NetworkID"] == p.ids["net"])
     require(ip and len(nets) == 1, "unexpected media endpoint")
+    p.media_ip = ip
     probes = {n: HLS(ip, n, catalog) for n in channels()}
     save(p.root/"urls.json", {n: f"http://{ip}:8888/{n}/index.m3u8" for n in probes})
     baseline = {}
@@ -186,7 +193,11 @@ def measure(p, catalog, seconds, report, abort, probes, baseline):
                 row = sample(p)
                 row["existing_services"] = environment
                 row["seconds"] = now-start
-                row["hls"] = {n: dict(seq=h.last, count=h.count, end_pts=h.end)
+                if report["mode"] == EXTENDED:
+                    row["diagnostics"] = diagnostics(p.media_ip, p.observer)
+                row["hls"] = {n: dict(seq=h.last, count=h.count, end_pts=h.end,
+                                      verified_video=h.timeline.total[0], verified_audio=h.timeline.total[1],
+                                      coverage=h.timeline.covered(), age=time.monotonic()-h.updated)
                               for n, h in probes.items()}
                 if previous:
                     row["cpu_cores"] = (row["cpu_us"]-previous["cpu_us"])/1e6/(
@@ -195,6 +206,9 @@ def measure(p, catalog, seconds, report, abort, probes, baseline):
                 log.flush()
                 record(report, row, previous)
                 validate(row, previous, stale)
+                if report["mode"] == EXTENDED:
+                    require(row["resources"]["media"]["peak"] < CEILING,
+                            "MediaMTX peak reached 1.8 GiB")
                 report["samples"] += 1
                 report["peak_bytes"] = max(report["peak_bytes"], row["ram"])
                 report["peak_cores"] = max(report["peak_cores"], row.get("cpu_cores", 0))

@@ -53,6 +53,26 @@ Sačekaj GO. Proveri lokalni opt-in prema [lokalnom vodiču](local-media-pipelin
 
 Ako već imaš važeći marker, pokreni samo `dev/soak/launch.sh calibrate`. Kalibracija zahteva najmanje 30 zajedničkih sekundi posle zagrevanja i potvrdu sledećeg segmenta na svakoj putanji. Zato merenje tipično traje 35–40 s. Pre narednog koraka pregledaj report, očuvanost postojećeg stack-a i uspešno dvostruko čišćenje. Samo posle posebnog odobrenja za puni test, PASS kalibracije na istom SHA i izvorima, zelenog CI-ja i svežeg GO, komanda uz važeći opt-in je `dev/soak/launch.sh soak`. Za privremeni marker primeni isti obrazac opoziva. Merenje traje najmanje 3600 s od spremnosti svih kanala. Trenutna faza ne pokreće ovu komandu.
 
+## Produžena kalibracija 1A.3.2
+
+| Komanda iz korena | Minimum posle zagrevanja | Namena |
+|---|---:|---|
+| `dev/soak/launch.sh calibrate` | 30 s | Kratka provera. Jedina može zapisati zajednički marker `calibration.json`. |
+| `dev/soak/launch.sh calibrate-extended` | 600 s | Stabilnost deset istovremenih čitalaca. Zaseban `extended-result.json` u direktorijumu pokretanja. |
+| `dev/soak/launch.sh soak` | 3600 s | Dugotrajni test. Zahteva zasebno odobrenje vlasnika i kratki PASS na istom SHA sa istim izvorima. |
+
+Za produženi režim prvo potvrdi uspeh gateway CI na istom SHA i ponovi preflight. Tek za GO upotrebi gornji postupak za privremeni opt-in sa komandom iz drugog reda umesto kratke provere. Režim ponovo proverava CI i resurse, čeka sve putanje, zatim meri zajednički interval i narednu granicu segmenta. Važe iste provere, prekid i dvostruko čišćenje. Ni PASS ni neuspeh ne menjaju kratki marker. Produženi PASS nije dozvola za soak.
+
+### Kriterijum utvrđen pre merenja
+
+Uz sve provere kanala zahtevamo najmanje 121 uzorak od nulte sekunde, raspon ≥600 s i kašnjenje manje od 1 s po terminu na 5 s. Reset CPU brojača ili vrha poništava dokaz. Cgroup v2 `memory.peak` mora ostati ispod 1,8 GiB (1843,2 MiB), uključujući skokove između očitavanja. Dostizanje praga prekida test. Do limita 2176 MiB tako ostaje više od 332,8 MiB.
+
+Od kraja serije `memory.current` grupiši po 12 uzoraka u jednominutne medijane. Za poslednjih pet celih minuta zahtevamo apsolutni Theil–Sen nagib ≤12 MiB/min (medijana svih parnih nagiba), apsolutnu razliku krajnjih medijana ≤64 MiB i raspon ≤128 MiB. Ne prihvatamo pet strogo rastućih medijana niti neprekidan rast bez pada u poslednjih 60 uzoraka. Medijane ublažavaju kratke GC oscilacije, a pragovi ograničavaju drift i promene nivoa. Ovo je lokalni kriterijum za deset minuta, bez ekstrapolacije na sat.
+
+`settled_s` procenjuje početak najdužeg završnog niza celih minuta koji ispunjava iste granice uz prolaz završnih pet minuta. `fill90_s` je prvi prelazak 90% medijane pet završnih medijana. To je približan pokazatelj punjenja posle zagrevanja. Ukupna memorija uključuje i druge alokacije.
+
+Samo produženi režim na internoj mreži koristi zaseban privremeni nalog za metrics i pprof bez objave portova i bez forsiranja GC. Na 5 s čuva ukupnu, anonimnu i file memoriju, vrh, CPU vreme, kumulativne segmente, potvrđene audio/video jedinice i trajanja. Ako su dostupni, beleži broj HLS sesija i muxer-a, putanje, Go heap i GC brojače. Greška opcione dijagnostike se beleži odvojeno. Kontinuitet dokazuju aktivne sonde po putanji. Čuvaj originalni `metrics.jsonl` privatno. Ne objavljuj konfiguraciju sa pristupnim podacima.
+
 ## Budžet i odluka
 
 | Resurs | Granica |

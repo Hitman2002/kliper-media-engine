@@ -28,7 +28,7 @@ def verify(row, project, owner, role, ident):
             "ownership mismatch: " + name)
 
 
-def setup(root):
+def setup(root, observer=None):
     users = []
     for i, name in enumerate(channels()):
         folder = root/name
@@ -50,8 +50,13 @@ def setup(root):
             media_sink=dict(enabled=True, required=True, host="media", port=8890,
                             path=name, user=name, password_file="/key", queue_bytes=4194304)))
     users.append(dict(user="any", permissions=[dict(action="read")]))
+    if observer:
+        digest = base64.b64encode(hashlib.sha256(observer.encode()).digest()).decode()
+        users.insert(0, dict(user="observer", **{"pass": "sha256:"+digest},
+                             permissions=[dict(action="metrics"), dict(action="pprof")]))
     save(root/"media.yml", dict(logLevel="warn", authInternalUsers=users,
-                                api=False, metrics=False, playback=False, rtsp=False,
+                                api=False, metrics=bool(observer), pprof=bool(observer),
+                                playback=False, rtsp=False,
                                 rtmp=False, webrtc=False, moq=False, srt=True, hls=True,
                                 hlsVariant="mpegts", hlsAlwaysRemux=True, hlsSegmentCount=10,
                                 paths={n: dict(source="publisher") for n in channels()}))
@@ -96,8 +101,9 @@ class Project:
             opts += ["--entrypoint", entry]
         self.register(role, docker("create", *opts, image, *args))
 
-    def prepare(self, gateway, sources):
-        setup(self.root)
+    def prepare(self, gateway, sources, extended=False):
+        self.observer = secrets.token_hex(24) if extended else None
+        setup(self.root, self.observer)
         self.network()
         self.create("media", MTX, ["/mediamtx.yml"], [f"{self.root}/media.yml:/mediamtx.yml:ro"])
         for i, n in enumerate(channels()):

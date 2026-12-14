@@ -2,10 +2,13 @@
 import json
 
 from media import channels
+from stability import DURATIONS, EXTENDED, analyze, observation
 
 
 def record(report, row, old):
     rs = row["resources"]
+    if report.get("mode") == EXTENDED:
+        report.setdefault("media_samples", []).append(observation(row, old))
     totals = report.setdefault("resources_peak", {})
     limits = report.setdefault("limitations", [])
     for role, item in rs.items():
@@ -39,7 +42,18 @@ def summarize(root, report):
     data = json.loads(final.read_text()) if final.exists() else {}
     reasons = [report[k] for k in ("reason", "cleanup_error", "drain_error", "environment_error",
                                     "image_error") if report.get(k)]
-    target = 3600 if report["mode"] == "soak" else 30
+    target = DURATIONS.get(report["mode"], 30)
+    if report["mode"] == EXTENDED and report["status"] == "PASS":
+        try:
+            series = report["media_samples"]
+            if len(series) != report["samples"] or series[-1]["s"] != report["seconds"]:
+                raise ValueError("inconsistent memory evidence")
+            report["stability"] = analyze(series)
+            if not report["stability"]["stable"]:
+                raise ValueError("MediaMTX stability criterion failed")
+        except (ValueError, TypeError, KeyError, IndexError) as exc:
+            report.update(status="FAIL", reason=str(exc))
+            reasons.append(str(exc))
     outcomes = {}
     for n in channels():
         h = data.get(n, {})
@@ -102,4 +116,11 @@ def markdown(report):
     for k in ("environment_before", "environment_after", "resources_peak"):
         info = {a: b for a,b in report.get(k, {}).items() if a != "media_curve"}
         rows += ["", "## "+k, "```json", json.dumps(info, indent=2), "```"]
+    if "media_samples" in report:
+        rows += ["", "## MediaMTX", json.dumps(report.get("stability", {})),
+                 "", "| s | MiB | Anon MiB | File MiB | CPU cores | Segments |",
+                 "|---:|---:|---:|---:|---:|---:|"]
+        for p in report["media_samples"]:
+            rows.append(f"| {p['s']:.2f} | {p['bytes']/2**20:.1f} | {p['anon']/2**20:.1f} | "
+                        f"{p['file']/2**20:.1f} | {p.get('cores','—')} | {p['segments']} |")
     return rows
