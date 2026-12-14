@@ -132,6 +132,8 @@ def monitor(p, catalog, seconds, report, abort):
             v, a = probe.timeline.covered()
             bv, ba = baseline.get(n, (v, a))
             report["hls"][n] = dict(segments=probe.count, redirects=probe.redirects,
+                                     audio_status="PASS" if a-ba >= seconds and report.get("hls_complete") else "NOT VERIFIED",
+                                     video_status="PASS" if v-bv >= seconds and report.get("hls_complete") else "NOT VERIFIED",
                                      video_units=probe.timeline.total[0], audio_units=probe.timeline.total[1],
                                      video_s=v-bv, audio_s=a-ba,
                                      verified=report.get("hls_complete", False)
@@ -142,6 +144,7 @@ def measure(p, catalog, seconds, report, abort, probes, baseline):
     stale, tasks, files, errors = {}, {}, {}, {}
     watched = 0
     previous = None
+    boundary = {}
     with ThreadPoolExecutor(max_workers=4) as pool, (p.root/"metrics.jsonl").open("w") as log:
         deadline = time.monotonic()+70
         while True:
@@ -204,10 +207,14 @@ def measure(p, catalog, seconds, report, abort, probes, baseline):
                 previous = row
                 tick += 5
                 require(now-start < seconds+16, "HLS did not cover common interval")
-                if now-start >= seconds and all(
-                        min(x-y for x,y in zip(h.timeline.covered(), baseline[n])) >= seconds
-                        for n,h in probes.items()):
-                    break
+                # Commit the interval only after the following segment proves
+                # continuity across the last required AAC batch boundary.
+                if now-start >= seconds:
+                    for n, h in probes.items():
+                        if min(x-y for x,y in zip(h.timeline.covered(), baseline[n])) >= seconds:
+                            boundary.setdefault(n, h.count)
+                    if all(n in boundary and h.count > boundary[n] for n,h in probes.items()):
+                        break
             time.sleep(.25)
         for n in probes:
             try:

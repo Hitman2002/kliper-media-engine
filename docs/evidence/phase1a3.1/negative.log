@@ -1,0 +1,8 @@
+intact ACCEPTED [50, 94]
+one video lost REJECTED video: wrong access unit at 20
+two video lost REJECTED video: wrong access unit at 20
+one audio lost REJECTED audio: wrong access unit at 20
+half audio lost REJECTED audio: wrong access unit at 1
+audio truncated REJECTED audio end skew
+foreign audio REJECTED ch01: foreign or unknown track 1
+foreign video REJECTED ch01: foreign or unknown track 0

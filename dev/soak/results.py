@@ -58,13 +58,15 @@ def summarize(root, report):
             problem = str(exc)
         duration = min(report["seconds"], hls.get("video_s", 0), hls.get("audio_s", 0))
         proven = (duration >= target and hls.get("verified") and hls.get("segments")
-                  and hls.get("video_units") and hls.get("audio_units"))
+                  and hls.get("video_units") and hls.get("audio_units")
+                  and hls.get("audio_status") == hls.get("video_status") == "PASS")
         ok = (report["status"] == "PASS" and h and proven and not problem and not reasons
               and report.get("samples", 0) >= target//5+1 and "cpu_cores" in load
               and report.get("cleanup") == "verified twice"
               and "environment_before" in report and report.get("environment_after") ==
               report["environment_before"])
-        status = "PASS" if ok else "FAIL" if problem or report["status"] == "FAIL" else "NOT VERIFIED"
+        failed = problem or any(n in err for err in reasons)
+        status = "PASS" if ok else "FAIL" if failed else "NOT VERIFIED"
         reason = problem or "; ".join(reasons) or ("incomplete evidence" if not ok else "")
         outcomes[n] = dict(status=status, reason=reason, seconds=duration, hls=hls, **load,
                            received=h.get("received_bytes"), written=f.get("written_bytes"),
@@ -90,9 +92,11 @@ def markdown(report):
         ram = f"{d['ram_bytes']/2**20:.1f}" if "ram_bytes" in d else "—"
         cpu = f"{d['cpu_cores']:.3f}" if "cpu_cores" in d else "—"
         status = "verified" if h.get("verified") else "NOT VERIFIED"
+        audio = h.get("audio_status", "NOT VERIFIED")
+        video = h.get("video_status", "NOT VERIFIED")
         rows.append(f"| {n} | {d['status']} | {values('received written accepted')} | "
                     f"{values('file_drop media_drop sender_drop source_drop_packets')} | "
-                    f"{status} ({h.get('segments',0)}) | {h.get('video_units','—')} / "
+                    f"{status} ({h.get('segments',0)}) V {video} A {audio} | {h.get('video_units','—')} / "
                     f"{h.get('audio_units','—')} | {d['seconds']:.2f} | {cpu} | {ram} | {reason} |")
     rows += ["", "## Measurement limits", *report.get("limitations", ["No optional gaps observed"])]
     for k in ("environment_before", "environment_after", "resources_peak"):
