@@ -51,6 +51,23 @@ class Soak(unittest.TestCase):
             self.assertEqual(cfg["max_output_bytes"], 8*r.G)
         self.assertEqual((len(keys), len(ports), len(paths)), (10, 10, 10))
 
+    def test_launch_contract(self):
+        p = project.Project(self.root)
+        fake_ids = [f"{i:064x}" for i in range(1, 23)]
+        with patch.object(project, "docker", side_effect=fake_ids) as docker:
+            p.prepare("gateway", self.root)
+        self.assertEqual(len(p.containers()), 21)
+        calls = [c.args for c in docker.call_args_list]
+        self.assertIn("--internal", calls[0])
+        self.assertTrue(all("-p" not in c for c in calls))
+        self.assertEqual(sum("--health-cmd" in c for c in calls), 10)
+        for c in calls:
+            if "--health-cmd" in c:
+                self.assertIn("/output/health.json", c[c.index("--health-cmd")+1])
+            if "-c" in c:
+                self.assertEqual(c[c.index("-c")+1], "copy")
+        self.assertEqual(sum("copy" in c for c in calls), 10)
+
     def test_balance(self):
         sink = dict(queue_occupancy_bytes=1, in_flight_bytes=1, unobserved_bytes=0,
                     dropped_bytes=0, unknown_bytes=0, errors=0, process_alive=True, stalled=False)
@@ -133,3 +150,6 @@ class Soak(unittest.TestCase):
             self.assertEqual(run.run("calibrate"), 2)
             docker.assert_not_called()
             prepare.assert_not_called()
+        report = next(self.root.glob("kliper-soak-*/report.md")).read_text()
+        self.assertIn("Reason RAM", report)
+        self.assertNotIn("Peak", report)

@@ -36,16 +36,22 @@ def report_to(root, report):
             f"Peak {report['peak_cores']:.2f} cores, {report['peak_bytes']/2**30:.3f} GiB",
             "", "| Channel | RX | File | SRT | HLS segments |", "|---|---:|---:|---:|---:|"]
     if not report["samples"]:
-        rows[3:5] = ["No live samples collected.", ""]
+        rows[4:] = ["No live samples collected.", ""]
     final = root/"final-health.json"
     if final.exists():
+        if not report["samples"]:
+            rows += ["| Channel | RX | File | SRT | HLS segments |", "|---|---:|---:|---:|---:|"]
         for n, h in json.loads(final.read_text()).items():
             f, m = h["sinks"]["file"], h["sinks"]["media"]
             rows.append(f"| {n} | {h['received_bytes']} | {f['written_bytes']} | "
                         f"{m['srt_accepted_bytes']} | {report.get('segments',{}).get(n,0)} |")
     if "cleanup_error" in report:
         rows += ["", "Cleanup failed: " + report["cleanup_error"]]
-    rows += ["", "Host preflight (bytes and CPU percent)", "", str(report.get("resources", {}))]
+    if report.get("resources"):
+        rows += ["", "## Host preflight", ""]
+        for key, val in report["resources"].items():
+            unit = f"{val:.2f}%" if key == "cpu_busy_percent" else f"{val/2**30:.3f} GiB"
+            rows.append(f"- {key}: {unit}")
     (root/"report.md").write_text("\n".join(rows)+"\n")
     print(root, json.dumps(report), flush=True)
 

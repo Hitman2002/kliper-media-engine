@@ -79,6 +79,7 @@ def sample(p):
         state = row["State"]
         require(state["Running"] and not state["OOMKilled"] and not row["RestartCount"],
                 r+" stopped/OOM/restart")
+        require(state.get("Health", {}).get("Status") != "unhealthy", r+" unhealthy")
         group = SYSTEM/("docker-"+row["Id"]+".scope")
         resources[r] = dict(stats(group), pid=state["Pid"], restarts=row["RestartCount"],
                             started=state["StartedAt"])

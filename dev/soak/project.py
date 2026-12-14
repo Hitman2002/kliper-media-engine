@@ -86,6 +86,10 @@ class Project:
                 "--pids-limit=128", "--memory", size, "--memory-swap", size,
                 "--restart=no", "--log-driver=local", "--log-opt=max-size=2m",
                 "--log-opt=max-file=2", *self.labels]
+        if role.startswith("gw-"):
+            opts += ["--health-cmd",
+                     "/usr/local/bin/kliper-gateway --check-health /output/health.json",
+                     "--health-interval=5s", "--health-timeout=3s", "--health-retries=3"]
         for mount in mounts:
             opts += ["-v", mount]
         if entry:
