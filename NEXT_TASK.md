@@ -1,8 +1,29 @@
-# Phase 1A.3 · Pregled završenog testa
+# Phase 1B · Channel Manager i REST API
 
-[Završni lokalni soak](docs/phase1a3-final-results.md) prošao je na SHA `54f1515bcd57250a501fbb5cf139b48d6b782cf9`. Sledeći korak je pregled dokaza i odluka vlasnika o nastavku. Odobrenje za jedan prenos je iskorišćeno. Istorijski rezultat 1A.3.2 ostaje FAIL. Shared-server pilot je blokiran.
+**APPROVED WITH CONDITIONS · plan implementacije.** [Phase 1A.3](docs/reviews/phase1a3-final-acceptance-2026-12-14.md) je prihvaćena. Pre početka 1B potrebno je posebno odobrenje vlasnika za merge, integracija grane `feature/phase1a3-ten-channel-soak` u `feature/local-media-pipeline` i provera zelenog CI-ja na stvarnom integrisanom SHA-u. Tek tada pripremiti razvojnu granu sa te osnove. Odobrenje za prethodni soak je iskorišćeno.
 
-## Arhivirani kriterijumi za završeni pokušaj
+## Redosled i kriterijumi prihvatanja
+
+1. Uskladiti [API ugovor](docs/api-contract.md) i OpenAPI sa modelom deset nezavisnih kanala. Definisati autentikaciju, prava čitanja i upravljanja, validaciju zahteva i greške. Testirati odbijanje neovlašćenog pristupa i neispravnog unosa pre promene stanja.
+2. Uvesti perzistenciju konfiguracije i željenog stanja. Za SRT Listener proveriti lokalnu adresu, dodelu i jedinstvenost portova, uključujući konkurentne zahteve. Za Caller proveriti remote host i remote port. Validirati opseg portova, režim, Stream ID politiku, passphrase i SRT latency sa eksplicitnom jedinicom. Tajne čuvati zaštićeno, izostaviti ih iz odgovora i logova. Proveriti oporavak posle restarta i odbijanje nevažeće izmene bez gubitka prethodne konfiguracije.
+3. Uvesti Start, Stop i Restart za pojedinačni kanal. Serijalizovati operacije po kanalu, obezbediti idempotentnost ponovljenog zahteva i sprečiti duple procese. Supervisor prati identitet procesa, izlazni kod i vreme promene, uz ograničene pokušaje oporavka. Proveriti izolaciju ostalih devet kanala.
+4. Prikazati tri odvojena stanja prema matrici ispod. Centralni monitoring prikazuje sve kanale, starost telemetrije, signal, bitrate, transport, oba sink-a i Live HLS URL kada je putanja spremna. Očekivani reconnect na granici izvora voditi zasebno od neočekivanog prekida. Razlikovati retransmisije od nepovratnog gubitka.
+5. Pokriti testovima konfiguraciju deset kanala, oba SRT režima, konflikte portova, restart kontrolera, pad procesa, zastareli health i namerni Stop. Ažurirati OpenAPI, operativni vodič, troubleshooting i dijagrame zajedno sa implementacijom prema [planu dokumentacije](docs/documentation-plan.md).
+
+## Obavezna semantika stanja
+
+| Događaj | desired_state | observed_state | process_health | Akcija |
+|---|---|---|---|---|
+| Uredan Stop završen | stopped | stopped | inactive | Ne restartovati |
+| Proces neočekivano izašao | running | failed | exited | Zabeležiti uzrok i primeniti ograničeni oporavak |
+| Listener čeka signal | running | listening | healthy | Prikazati odsustvo signala |
+| Zastarela telemetrija | running | unknown | unknown | Proveriti proces i vreme poslednjeg zapisa |
+
+Ovo su predložene vrednosti za API. Posle urednog gašenja writer-i mogu ostaviti sink health `Error` i raniju vrednost `signal_present=true`. Pre ocene kvara uporediti poslednju komandu, identitet i životni ciklus procesa sa svežinom telemetrije. Namerno zaustavljanje mora biti vidljivo bez lažnog alarma.
+
+File Sink ostaje testni izlaz. DVR sesije i retencija zahtevaju zaseban plan. Sečenje, montaža i eksport klipova pripadaju glavnoj aplikaciji. Shared-server pilot je blokiran prema [otvorenim rizicima](PROJECT_STATUS.md).
+
+## Arhivirani kriterijumi Phase 1A.3 za završeni pokušaj
 
 ## Preflight i odluka o startu
 

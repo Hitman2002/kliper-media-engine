@@ -17,7 +17,17 @@ Jedan odobreni pokušaj na grani `feature/phase1a3-ten-channel-soak`. Testirani 
 | ch09 | 3610,194 | 4067074688 | 4067074688 | 4067074688 | 1802 | PASS |
 | ch10 | 3610,194 | 4067074688 | 4067074688 | 4067074688 | 1802 | PASS |
 
-Zbir RX, zbir zapisanih bajtova i zbir SRT accepted iznose svaki po **40.679.268.356 B**. Deset snimaka zauzima 37,886 GiB po dužini fajlova. Svaki fajl odgovara prijemu. Provera svakog sink-a uključuje queued, in-flight, unobserved, dropped i unknown. Završni dodatni brojači su nula. Nula prijavljenih nepovratnih transportnih gubitaka, sink gubitaka, nepotvrđenih zatvaranja i ponovnih povezivanja. Kontinuitet HLS-a potvrđen je i proverom audio/video otisaka.
+Zbir RX, zbir zapisanih bajtova i zbir SRT accepted iznose svaki po **40.679.268.356 B**. Deset snimaka zauzima 37,886 GiB po dužini fajlova. Svaki fajl odgovara prijemu. Provera svakog sink-a uključuje queued, in-flight, unobserved, dropped i unknown. Završni dodatni brojači su nula. Nula prijavljenih nepovratnih transportnih gubitaka, sink gubitaka i nepotvrđenih zatvaranja. Kontinuitet HLS-a potvrđen je i proverom audio/video otisaka.
+
+## Nezavisno prihvatanje · APPROVED
+
+Pri prvom prijemu izvora svaki Media Sink izvršio je jedan očekivani reconnect pre merenja. Brojač `reconnects` iznosio je 1 u svih 7230 očitavanja. Tokom potvrđenog intervala nije bilo neočekivanih reconnect događaja. Svaki izvor imao je jednu vezu.
+
+Na vezi gateway → MediaMTX retransmitovano je 68.388 od 31.428.084 paketa (približno 0,22%). Uzrok retransmisija nije utvrđen. Transport ih je nadoknadio bez prijavljenih nepovratnih gubitaka.
+
+Claude je dodatno pročitao svih deset snimaka u celosti i uporedio sadržaj, redosled i PTS/DTS sa izvornim petljama. Svih 901.578 video i 1.694.916 audio jedinica prošlo je proveru, sa maksimalnim odstupanjem od nula otkucaja. Ovi brojevi pokrivaju cele snimke. HLS statistika iznad potiče iz sondi tokom testa. Zbog vremenskih razmaka na granicama petlji minimalno trajanje samih HLS video frejmova iznosi 3602 s.
+
+U kliznim desetominutnim prozorima ovog sata prag nagiba ukupne memorije prekoračen je u 8/50 slučajeva, a procene živog heapa u 5/50. U dvadesetominutnim prozorima nije zabeleženo prekoračenje. Kratki prozori su osetljivi na fazu GC ciklusa. Sat rada potvrđuje samo lokalni profil od 10 × 9 Mb/s sa po jednim čitaocem. [Originalna nezavisna revizija](reviews/phase1a3-final-acceptance-2026-12-14.md)
 
 ## Resursi i sigurnost
 
