@@ -1,10 +1,12 @@
 # Phase 1A.3 · Lokalni test deset kanala
 
-**APPROVED WITH CONDITIONS.** Sledeći korak je preflight u zasebnom lokalnom projektu. Ovaj plan ne pokreće test. [Nezavisna revizija](docs/reviews/phase1a2.3-final-review.md) definiše granice prihvatanja. Meri se postojeći File Sink i Live HLS. Produkcioni DVR i shared-server pilot ostaju van testa.
+**NO-GO za jednosatni test.** Sledeći korak je nezavisna analiza postojećih uzoraka bez pokretanja prenosa. Ovaj plan ne pokreće test. [Nezavisna revizija](docs/reviews/phase1a2.3-final-review.md) definiše granice prihvatanja. Meri se postojeći File Sink i Live HLS. Produkcioni DVR i shared-server pilot ostaju van testa.
 
 ## Nastavak na grani feature/phase1a3-ten-channel-soak
 
-[Operativni vodič](docs/phase1a3.md) opisuje komande, izolaciju, budžete, mapu kanala i oporavak. Pregledaj [rezultate H01–H05](docs/phase1a3.1-results.md). Sledeće je nezavisno prihvatanje ispravki i procena duže probe MediaMTX memorije od 5–10 minuta uz posebno odobrenje. Kratka kalibracija nije dokaz stabilnog platoa. Ne snižavati prag. Prvo proveriti čist checkout, SHA i CI, zatim pokrenuti `dev/soak/launch.sh sources` i `dev/soak/launch.sh preflight`. Posle GO i važećeg lokalnog opt-in-a sledi `dev/soak/launch.sh calibrate`. Proveriti sve izlaze i dvostruko čišćenje. Jednosatni test čeka zasebno odobrenje.
+[Operativni vodič](docs/phase1a3.md) opisuje komande, izolaciju, budžete, mapu kanala i oporavak. [H01–H05 su prihvaćeni](docs/reviews/phase1a3.1-acceptance-memory-2026-12-14.md). Ponovi offline proračun prema [rezultatu 1A.3.2](docs/phase1a3.2-results.md). Proveri kako GC oscilacije i izbor vremenskih granica utiču na pad od 67,27 MiB uz dozvoljenih 64 MiB. Razdvoji osetljivost metrike od stvarnog rasta memorije. Ne menjaj prethodnu ocenu, pragove ili limite. Jedina odobrena produžena kalibracija je izvršena. Svako novo merenje čeka posebno odobrenje.
+
+Za buduće odobreno pokretanje proveri čist checkout, SHA i CI, zatim izvore i svež preflight. Kratka kalibracija od 30 s na istom SHA sa istim izvorima ostaje zaseban tehnički uslov za soak. Produžena od 600 s ne zapisuje taj marker. Jednosatni test od 3600 s ostaje blokiran do prihvatanja stabilnosti i izričite dozvole vlasnika.
 
 ## Preflight i odluka o startu
 

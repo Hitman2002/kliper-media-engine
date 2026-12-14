@@ -1,6 +1,6 @@
 # Phase 1A.3 · Operativni vodič za lokalni test
 
-**Status** · [Kratka kalibracija 1A.3.1](phase1a3.1-results.md) uspešno je proverila svih deset HLS izlaza. Jednosatni rad čeka zasebno odobrenje. Svaki aktivan prenos zahteva svež GO, uključujući jedan kanal. [Osnovni kriterijumi](../NEXT_TASK.md) i [prihvaćena revizija](reviews/phase1a2.3-final-review.md) ostaju merodavni.
+**Status** · [Kratka kalibracija 1A.3.1](phase1a3.1-results.md) uspešno je proverila svih deset HLS izlaza. [Produžena kalibracija](phase1a3.2-results.md) ima FAIL po kriterijumu krajnjih medijana. Jednosatni rad je blokiran. Svaki aktivan prenos zahteva svež GO, uključujući jedan kanal. [Osnovni kriterijumi](../NEXT_TASK.md) i [prihvaćena revizija](reviews/phase1a2.3-final-review.md) ostaju merodavni.
 
 ![Tok jednog kanala i nadzor](diagrams/phase1a3.svg)
 
