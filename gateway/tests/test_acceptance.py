@@ -166,12 +166,15 @@ class AcceptanceTest(unittest.TestCase):
         pids = self.writers()
         self.assertEqual(len(pids), 2)
         try:
-            self.stop_writers_outside_queue_lock(pids)
+            for pid in pids:
+                self.exec("kill", "-STOP", pid)
             sender.communicate(timeout=25)
             time.sleep(15)
             health = self.health()
             for name in ("file", "media"):
-                self.assertGreater(health["sinks"][name]["queue_occupancy_bytes"], 0, health)
+                # A writer stopped inside its critical section hides the current occupancy.
+                sink = health["sinks"][name]
+                self.assertTrue(sink["queue_occupancy_bytes"] > 0 or sink["lock"]["blocked"], health)
                 self.assertTrue(health["sinks"][name]["stalled"], health)
                 self.assertEqual(health["sinks"][name]["health"], "Stalled", health)
             self.assertFalse(health["overall_ready"])
@@ -180,21 +183,15 @@ class AcceptanceTest(unittest.TestCase):
             for pid in pids:
                 self.exec("kill", "-CONT", pid)
 
-    def stop_writers_outside_queue_lock(self, pids):
-        # Known limitation (docs/phase1a2.1-results.md): a writer stopped while it holds its
-        # queue mutex blocks the main thread, which freezes health.json. That is not the
-        # stall under test, so resume and stop again.
-        for _ in range(5):
-            for pid in pids:
-                self.exec("kill", "-STOP", pid)
-            written = (self.path / "health.json").stat().st_mtime_ns
-            time.sleep(.8)
-            if (self.path / "health.json").stat().st_mtime_ns != written:
-                return
-            for pid in pids:
-                self.exec("kill", "-CONT", pid)
-            time.sleep(.2)
-        self.fail("health stayed frozen after stopping the writers five times")
+    def test_release_image_has_no_fault_injection(self):
+        self.with_media()
+        self.start_gateway()
+        triggers = [self.path / "fault-stop-file", self.path / "fault-stop-media"]
+        for trigger in triggers:
+            trigger.touch()
+        self.send_all(2)
+        self.assertTrue(all(trigger.exists() for trigger in triggers))
+        self.assertEqual(self.health()["sinks"]["file"]["written_bytes"], self.health()["received_bytes"])
 
     def test_writers_do_not_outlive_a_killed_parent(self):
         (self.path / "config.json").write_text(json.dumps(self.config | {

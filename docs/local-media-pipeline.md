@@ -65,6 +65,14 @@ If MediaMTX stops, the media writer retries independently while the file writer 
 
 The ring uses a process-shared robust mutex. If a writer dies while holding it, the parent treats the queue as damaged, clears it, accounts for queued bytes as lost, then calls `pthread_mutex_consistent`. The parent does not try to reinterpret partially updated ring indices as valid data. Writer children request `PR_SET_PDEATHSIG` to avoid surviving a killed parent on Linux.
 
+### Writer lock isolation
+
+The ingest thread never waits on a queue mutex without a bound. It tries the lock for at most 20 ms (monotonic clock, at least 20 attempts so that a throttled writer gets to run). When that expires, the queue is marked blocked: later packets try once without waiting and are dropped and counted until the lock can be taken again. The other sink, ingest and `health.json` continue. Writers are woken through an `eventfd`, and shutdown is requested through an atomic flag, so neither needs the mutex.
+
+Each `sinks.<name>.lock` object in health reports `blocked`, `timeouts`, `wait_max_us`, `dropped_bytes` and `dropped_packets`. The drop totals are included in the sink's `dropped_bytes`, and any loss makes `continuity_ok=false`. While blocked, a sink is `Degraded`, and `Stalled` (not ready, if required) after 3.8 s; its other counters are the last values that could be read.
+
+`gateway/tests/test_writer_lock.py` uses an image built with `ENABLE_TEST_HOOKS=1`, in which a writer stops itself while holding its mutex when `/output/fault-stop-file` or `/output/fault-stop-media` appears. The release image contains no such code.
+
 ## Measurement boundaries
 
 The 8 and 15 profiles use FFmpeg MPEG-TS `-muxrate`; measured transport bitrate includes stuffing and audio. `dev/probe_hls.py` checks the live playlist, downloads one complete segment, verifies H.264 and AAC with ffprobe, and decodes the segment with FFmpeg `-xerror`. That establishes video/audio decode for the sampled segment, not whole-session continuity. See [results](phase1a2-results.md) for executed and pending measurements.

@@ -4,7 +4,7 @@ Branch `fix/media-pipeline-acceptance`, based on `dev/zorin-linux-setup`
 `dfe90dd6a81167255011654e414a59a600991504` (which contains Phase 1A.2 `ec8583823e7ed66052969ce17d749243e457a127`;
 all Zorin changes are kept). It answers the [acceptance review](reviews/phase1a2-zorin-review-2026-12-13.md).
 
-Status: **B1–B4, DEV-1 and DEV-2 are implemented and tested locally; independent confirmation is pending.** These fixes
+Status: **B1–B5, DEV-1 and DEV-2 are implemented and tested; independent confirmation is pending.** These fixes
 were written by the same reviewer that found the problems, so the closure evidence is not independent. Phase 1A.3 has
 not been started. No server, staging, production, GPU or Storage Box was used; nothing was deployed or merged.
 
@@ -16,6 +16,7 @@ not been started. No server, staging, production, GPU or Storage Box was used; n
 | B2 publish loss | Publisher `srt_bistats` and `SRTO_SNDDATA`: sender drops, sent/lost/retransmitted totals, confirmed and incomplete closes, separate from queue drops and accepted bytes. | 2.0 and 2.8 s pauses give drops and `continuity_ok=false`, consistent with the HLS gaps. |
 | B3 idle stall | Stall depends only on queued data without writer progress. | Both writers stopped, source gone, 15 s later both still `Stalled`, health check fails. |
 | B4 test file capacity | Cap up to 16 GiB, `min_free_bytes` reserve, total budget preflight; reaching either or a full disk stops only the File Sink with a `stop_reason`. | 2.35 GB real write; limit, reserve and full-disk cases keep ingest and MediaMTX running. |
+| B5 writer lock isolation | The ingest thread waits at most 20 ms for a queue mutex, then drops and counts that sink's data until the lock is free. Writers are woken by `eventfd` and stopped by an atomic flag. Robust mutex recovery is kept. | A test-only writer stops itself holding the mutex: file, media and both; source reconnect, shutdown, `SIGCONT` and `SIGKILL`. |
 | DEV-1 host authorization | Explicit per-machine opt-in bound to machine identity and socket; refusal on staging/pilot hosts. Production wrapper unchanged. | `dev/test_local_docker.py`, plus the live positive and negative checks. |
 | DEV-2 CI | Shell syntax and `dev/` tests; `pull_request` to `feature/local-media-pipeline`; acceptance tests also under ASan/UBSan. | [Workflow runs](https://github.com/Hitman2002/kliper-media-engine/actions/workflows/gateway-ci.yml) |
 
@@ -32,15 +33,17 @@ Test results: [evidence/phase1a2.1/test-results.md](evidence/phase1a2.1/test-res
 - The gateway reopens a fully acknowledged publish connection quietly if the peer closes it while idle.
 - Two existing tests changed with ADR-015 (output limit and full disk).
 
-## Open: a stopped writer can block ingest (found during this phase)
+## B5: writer lock isolation
 
-The main thread takes each queue mutex with a blocking lock. If a writer is stopped by `SIGSTOP` or a debugger while it
-holds that mutex, ingest and `health.json` freeze until it resumes; `--check-health` fails on the stale heartbeat after
-3 s. The design predates this phase. The idle-stall test failed once in this way (health at least 15 s old, about
-300 ms into the connection); the mechanism is inferred from the code, and it did not recur in 18 repeats of the test,
-1200 steady-state stop cycles or 160 stream-start rounds on the fixed and original builds. The test now stops the
-writers again when health freezes. Blocking disk or network calls happen outside the lock. Removing the exposure needs a
-bounded lock in the ingest thread for both sinks; that decision is open.
+Found during this phase and fixed on the same branch (ADR-018). Before the fix the ingest thread locked each queue with
+a blocking call, so a writer stopped while holding its mutex froze ingest and `health.json`. With the same fault hook
+added to commit `9307a9f`, both `health.json` and `received_bytes` stayed frozen for the whole 6 s window, for either
+writer. Behaviour and health fields: [local-media-pipeline.md](local-media-pipeline.md#writer-lock-isolation).
+
+- A lock timeout is loss: the bytes are in the sink's `dropped_bytes` and `lock.dropped_bytes`, and `continuity_ok` is false.
+- A required File writer killed while holding the lock still ends the gateway with an error, as before; it now does so
+  without waiting on the mutex.
+- The idle-stall test (B3) no longer repeats `SIGSTOP`; it accepts either visible queued data or a blocked lock.
 
 ## Limits
 

@@ -10,7 +10,7 @@ permissions:
 jobs:
   integration:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Check shell script syntax
@@ -31,8 +31,14 @@ jobs:
         run: python3 -m unittest discover -s gateway/tests -v
       - name: Verify partial-write path in test-only image
         run: KLIPER_TEST_HOOKS=1 KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:output-hooks-test python3 -m unittest discover -s gateway/tests -p test_gateway.py -k partial_disk_writes -v
+      - name: Verify writer lock isolation with test-only fault injection
+        run: KLIPER_TEST_HOOKS=1 KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:output-hooks-test python3 -m unittest discover -s gateway/tests -p test_writer_lock.py -v
       - name: Build glibc ASan and UBSan gateway
         run: docker build -f gateway/tests/Dockerfile.sanitizer -t kliper-gateway:asan-ubsan-test gateway
+      - name: Build sanitizer gateway with test-only hooks
+        run: docker build -f gateway/tests/Dockerfile.sanitizer --build-arg ENABLE_TEST_HOOKS=1 -t kliper-gateway:asan-ubsan-hooks-test gateway
+      - name: Run writer lock isolation under ASan and UBSan
+        run: KLIPER_TEST_HOOKS=1 KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:asan-ubsan-hooks-test python3 -m unittest discover -s gateway/tests -p test_writer_lock.py -v
       - name: Run targeted sanitizer regressions
         run: |
           KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:asan-ubsan-test python3 -m unittest discover -s gateway/tests -p test_gateway.py -k r4_stalled_required_writer -v

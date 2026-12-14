@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "media_sink.h"
+#include "queue_lock.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -7,6 +8,7 @@
 #include <pthread.h>
 #include <signal.h>
 #include <srt/srt.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,13 +25,18 @@ typedef struct {
 
 struct MediaSink {
     pthread_mutex_t lock;
-    pthread_cond_t available;
+    int wake_fd;
+    atomic_int stop; /* Set without the mutex so shutdown cannot block on it. */
+    /* Main process only: lock guard, deferred source boundary, last snapshot. */
+    LockGuard guard;
+    int boundary_pending;
+    MediaSinkStats cache;
     MediaSinkConfig config;
     pid_t pid;
     size_t head, tail, size, high_water;
     uint64_t offered, enqueued, sent, dropped, dropped_packets, discontinuities, reconnects, errors;
     uint64_t source_generation;
-    int connected, alive, stop, overflow_active, writer_failed;
+    int connected, alive, overflow_active, writer_failed;
     int64_t last_progress_ms;
     /* Statistics of closed publish connections and of the current one. */
     Transport closed, current;
@@ -47,8 +54,7 @@ static int64_t clock_ms(void) {
 
 /* The previous owner can die midway through a ring mutation. Treat every
  * queued byte as lost and reset indices before making the mutex consistent. */
-static void lock_queue(MediaSink *sink) {
-    int result = pthread_mutex_lock(&sink->lock);
+static void recover_queue(MediaSink *sink, int result) {
     if (result == EOWNERDEAD) {
         size_t recoverable = sink->size <= (size_t)sink->config.queue_bytes ? sink->size :
                              (size_t)sink->config.queue_bytes;
@@ -61,7 +67,31 @@ static void lock_queue(MediaSink *sink) {
         _exit(6);
     }
 }
+static void lock_queue(MediaSink *sink) { /* Writer process only. */
+    recover_queue(sink, pthread_mutex_lock(&sink->lock));
+}
 static void unlock_queue(MediaSink *sink) { pthread_mutex_unlock(&sink->lock); }
+
+/* Main process only. Returns 1 with the mutex held, 0 if the writer kept it. */
+static int producer_lock(MediaSink *sink) {
+    int result = bounded_lock(&sink->lock, &sink->guard);
+    if (result == ETIMEDOUT) return 0;
+    recover_queue(sink, result);
+    if (sink->boundary_pending) {
+        /* Everything still queued belongs to the previous source. */
+        if (sink->size) {
+            sink->dropped += sink->size;
+            sink->dropped_packets++;
+            sink->discontinuities++;
+            sink->head = sink->tail = sink->size = 0;
+        }
+        sink->source_generation++;
+        sink->connected = 0;
+        sink->boundary_pending = 0;
+        writer_wake(sink->wake_fd);
+    }
+    return 1;
+}
 
 static void sleep_ms(int ms) {
     struct timespec delay = {ms / 1000, (ms % 1000) * 1000000L};
@@ -206,8 +236,9 @@ static void worker(MediaSink *sink, pid_t parent_pid) {
     unsigned char buffer[1316];
     for (;;) {
         lock_queue(sink);
+        test_stop_while_locked("/output/fault-stop-media");
         /* Stop drains what is queued, as long as there is a connection. */
-        int done = sink->stop && (!sink->size || socket == SRT_INVALID_SOCK);
+        int done = atomic_load(&sink->stop) && (!sink->size || socket == SRT_INVALID_SOCK);
         int changed = sink->source_generation != generation;
         if (changed) generation = sink->source_generation;
         unlock_queue(sink);
@@ -222,8 +253,7 @@ static void worker(MediaSink *sink, pid_t parent_pid) {
             if (socket == SRT_INVALID_SOCK) {
                 lock_queue(sink); sink->errors++; sink->reconnects++; sink->connected = 0; unlock_queue(sink);
                 for (int waited = 0; waited < retry_ms; waited += 50) {
-                    lock_queue(sink); int stopping_now = sink->stop; unlock_queue(sink);
-                    if (stopping_now) break;
+                    if (atomic_load(&sink->stop)) break;
                     sleep_ms(50);
                 }
                 if (retry_ms < 2000) retry_ms *= 2;
@@ -257,16 +287,13 @@ static void worker(MediaSink *sink, pid_t parent_pid) {
             }
         }
         lock_queue(sink);
-        if (!sink->size && !sink->stop && generation == sink->source_generation) {
-            /* Wake every 100 ms so late sender drops are still sampled. */
-            struct timespec until;
-            clock_gettime(CLOCK_MONOTONIC, &until);
-            until.tv_nsec += 100000000L;
-            if (until.tv_nsec >= 1000000000L) { until.tv_sec++; until.tv_nsec -= 1000000000L; }
-            int waited = pthread_cond_timedwait(&sink->available, &sink->lock, &until);
-            if (waited && waited != ETIMEDOUT) _exit(6);
+        if (generation != sink->source_generation || !sink->size) {
+            int idle = generation == sink->source_generation && !atomic_load(&sink->stop);
+            unlock_queue(sink);
+            /* Wake at least every 100 ms so late sender drops are still sampled. */
+            if (idle) writer_wait(sink->wake_fd, 100);
+            continue;
         }
-        if (generation != sink->source_generation || !sink->size) { unlock_queue(sink); continue; }
         size_t amount = sink->size < sizeof buffer ? sink->size : sizeof buffer;
         size_t first = (size_t)sink->config.queue_bytes - sink->head;
         if (first > amount) first = amount;
@@ -302,22 +329,20 @@ int media_sink_start(MediaSink **out, const MediaSinkConfig *config) {
     sink->config = *config;
     sink->alive = 1;
     sink->last_progress_ms = clock_ms();
+    sink->cache.process_alive = 1;
+    sink->cache.capacity_bytes = (size_t)config->queue_bytes;
     pthread_mutexattr_t mutex_attrs;
-    pthread_condattr_t cond_attrs;
     pthread_mutexattr_init(&mutex_attrs);
     pthread_mutexattr_setpshared(&mutex_attrs, PTHREAD_PROCESS_SHARED);
     pthread_mutexattr_setrobust(&mutex_attrs, PTHREAD_MUTEX_ROBUST);
     pthread_mutex_init(&sink->lock, &mutex_attrs);
     pthread_mutexattr_destroy(&mutex_attrs);
-    pthread_condattr_init(&cond_attrs);
-    pthread_condattr_setpshared(&cond_attrs, PTHREAD_PROCESS_SHARED);
-    pthread_condattr_setclock(&cond_attrs, CLOCK_MONOTONIC);
-    pthread_cond_init(&sink->available, &cond_attrs);
-    pthread_condattr_destroy(&cond_attrs);
+    sink->wake_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+    if (sink->wake_fd < 0) { munmap(sink, bytes); return -1; }
     pid_t parent_pid = getpid();
     /* The struct is shared with the child: only the parent may store the PID. */
     pid_t child = fork();
-    if (child < 0) { munmap(sink, bytes); return -1; }
+    if (child < 0) { close(sink->wake_fd); munmap(sink, bytes); return -1; }
     if (!child) worker(sink, parent_pid);
     sink->pid = child;
     *out = sink;
@@ -325,7 +350,8 @@ int media_sink_start(MediaSink **out, const MediaSinkConfig *config) {
 }
 
 int media_sink_enqueue(MediaSink *sink, const unsigned char *data, size_t len) {
-    lock_queue(sink);
+    if (!producer_lock(sink)) return lock_drop(&sink->guard, len) ? 3 : -1;
+    sink->guard.dropping = 0;
     sink->offered += len;
     if (!sink->alive || len > (size_t)sink->config.queue_bytes - sink->size) {
         sink->dropped += len;
@@ -347,30 +373,21 @@ int media_sink_enqueue(MediaSink *sink, const unsigned char *data, size_t len) {
     if (sink->size > sink->high_water) sink->high_water = sink->size;
     int recovered = sink->overflow_active && sink->size < (size_t)sink->config.queue_bytes / 2;
     if (recovered) sink->overflow_active = 0;
-    if (wake) pthread_cond_signal(&sink->available);
     unlock_queue(sink);
+    if (wake) writer_wake(sink->wake_fd);
     return recovered ? 2 : 0;
 }
 
 void media_sink_source_boundary(MediaSink *sink) {
     if (!sink) return;
-    lock_queue(sink);
-    if (sink->size) {
-        sink->dropped += sink->size;
-        sink->dropped_packets++;
-        sink->discontinuities++;
-        sink->head = sink->tail = sink->size = 0;
-    }
-    sink->source_generation++;
-    sink->connected = 0;
-    if (sink->alive) pthread_cond_signal(&sink->available);
-    unlock_queue(sink);
+    /* Applied now, or by the next lock the main process gets. */
+    sink->boundary_pending = 1;
+    if (producer_lock(sink)) unlock_queue(sink);
 }
 
-void media_sink_snapshot(MediaSink *sink, MediaSinkStats *stats) {
+/* Caller holds the lock. */
+static void read_stats(const MediaSink *sink, MediaSinkStats *stats) {
     memset(stats, 0, sizeof *stats);
-    if (!sink) return;
-    lock_queue(sink);
     stats->offered_bytes = sink->offered;
     stats->enqueued_bytes = sink->enqueued;
     stats->sent_bytes = sink->sent;
@@ -398,13 +415,35 @@ void media_sink_snapshot(MediaSink *sink, MediaSinkStats *stats) {
     stats->confirmed_closes = sink->confirmed_closes;
     stats->incomplete_closes = sink->incomplete_closes;
     stats->unconfirmed_packets = sink->unconfirmed_packets;
-    unlock_queue(sink);
+}
+
+void media_sink_snapshot(MediaSink *sink, MediaSinkStats *stats) {
+    memset(stats, 0, sizeof *stats);
+    if (!sink) return;
+    if (producer_lock(sink)) {
+        read_stats(sink, &sink->cache);
+        unlock_queue(sink);
+    }
+    *stats = sink->cache;
+    const LockGuard *guard = &sink->guard;
+    stats->lock_blocked = guard->blocked;
+    stats->lock_stalled = guard->blocked &&
+        lock_clock_us() / 1000 - guard->blocked_since_ms >= QUEUE_LOCK_STALL_MS;
+    stats->lock_timeouts = guard->timeouts;
+    stats->lock_wait_max_us = guard->max_wait_us;
+    stats->lock_dropped_bytes = guard->dropped_bytes;
+    stats->lock_dropped_packets = guard->dropped_packets;
+    stats->offered_bytes += guard->dropped_bytes;
+    stats->dropped_bytes += guard->dropped_bytes;
+    stats->dropped_packets += guard->dropped_packets;
+    stats->discontinuities += guard->discontinuities;
 }
 
 /* The writer is gone without having been asked to stop. It is not restarted:
- * forking this process again after libsrt started its threads is unsafe. */
+ * forking this process again after libsrt started its threads is unsafe. A dead
+ * owner leaves the robust mutex available, so this lock succeeds. */
 static void writer_lost(MediaSink *sink) {
-    lock_queue(sink);
+    if (!producer_lock(sink)) return;
     sink->alive = sink->connected = 0;
     sink->writer_failed = 1;
     sink->errors++;
@@ -426,10 +465,8 @@ int media_sink_stop(MediaSink *sink, MediaSinkStats *final_stats) {
     if (!sink) return 0;
     media_sink_check(sink);
     if (sink->pid > 0) {
-        lock_queue(sink);
-        sink->stop = 1;
-        pthread_cond_signal(&sink->available);
-        unlock_queue(sink);
+        atomic_store(&sink->stop, 1);
+        writer_wake(sink->wake_fd);
         int exited = 0, status = 0;
         for (int i = 0; i < 60; ++i) {
             if (waitpid(sink->pid, &status, WNOHANG) == sink->pid) { exited = 1; break; }
@@ -439,22 +476,26 @@ int media_sink_stop(MediaSink *sink, MediaSinkStats *final_stats) {
             kill(sink->pid, SIGKILL);
             waitpid(sink->pid, NULL, 0);
         }
-        if (!exited || !WIFEXITED(status) || WEXITSTATUS(status)) writer_lost(sink);
         sink->pid = -1;
+        if (!exited || !WIFEXITED(status) || WEXITSTATUS(status)) writer_lost(sink);
     }
-    lock_queue(sink);
-    uint64_t missing = sink->offered > sink->sent + sink->dropped ?
-                       sink->offered - sink->sent - sink->dropped : 0;
-    if (missing) {
-        sink->dropped += missing;
-        sink->discontinuities++;
+    /* The writer is reaped, so the mutex is free or has a dead owner. */
+    sink->guard.blocked = 0;
+    if (producer_lock(sink)) {
+        uint64_t missing = sink->offered > sink->sent + sink->dropped ?
+                           sink->offered - sink->sent - sink->dropped : 0;
+        if (missing) {
+            sink->dropped += missing;
+            sink->discontinuities++;
+        }
+        sink->size = 0;
+        sink->alive = sink->connected = 0;
+        unlock_queue(sink);
     }
-    sink->size = 0;
-    sink->alive = sink->connected = 0;
-    unlock_queue(sink);
     media_sink_snapshot(sink, final_stats);
     int failed = final_stats->errors || final_stats->dropped_bytes ||
                  final_stats->sender_drop_events || final_stats->incomplete_closes;
+    close(sink->wake_fd);
     munmap(sink, sizeof *sink + (size_t)final_stats->capacity_bytes);
     return failed ? -1 : 0;
 }

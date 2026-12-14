@@ -46,3 +46,29 @@ incomplete closes; 390 HLS segments with no sequence gap; all files and captures
 
 MediaMTX anon every 18 s, MiB: 141, 643, 1149, 1457, 1918, 2308, 2106, 1783, 1987, 1727. It rises for about 90 s and then
 oscillates between roughly 1.7 and 2.3 GiB. Three minutes do not prove there is no slow growth over an hour.
+
+## B5: effect of the bounded lock (14 December 2026)
+
+Gateway limited to 0.5 CPU and 256 MiB; one run per row, 60 s sampled.
+
+| Stream | Build | Gateway CPU | received = written = accepted | Lock timeouts | Longest lock wait (file / media) |
+| --- | --- | --- | --- | --- | --- |
+| 9 Mb/s | `9307a9f` | 0.061 | yes | not measured | not measured |
+| 9 Mb/s | B5 | 0.062 | yes | 0 / 0 | 0.5 / 1.9 ms |
+| 40 Mb/s | `9307a9f` | 0.113 | yes | not measured | not measured |
+| 40 Mb/s | B5 | 0.083 | yes | 0 / 0 | 0.5 / 0.7 ms |
+
+The CPU difference at 40 Mb/s comes from one run per build and is not claimed as an improvement.
+
+Writer stopped while holding its mutex for 20 s during a 9 Mb/s stream (test-hook image):
+
+| Stopped | Ingest before / during / after, Mb/s | Healthy sink during | Longest health.json interval during | CPU during | Bounded wait | Peak receive buffer |
+| --- | --- | --- | --- | --- | --- | --- |
+| file | 8.9 / 9.1 / 9.3 | media 9.1 | 0.36 s | 0.060 | 20.2 ms once | 59 ms |
+| media | 8.9 / 9.2 / 8.9 | file 9.2 | 0.35 s | 0.036 | 20.1 ms once | 59 ms |
+| both | 8.9 / 9.0 / 8.9 | none | 0.35 s | 0.029 | 20.2 and 20.2 ms once | 150 ms |
+
+No SRT receiver drop in any case; each sink's written or accepted plus dropped bytes equals the received bytes. A stopped
+sink loses everything offered while it is stopped (about 22.5 MB each here). The added latency is the single bounded wait
+per blocking episode. The higher receive-buffer peak with both stopped was observed once; its cause was not isolated.
+Packet latency end to end was not measured.

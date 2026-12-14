@@ -1,5 +1,27 @@
 # Phase 1A.2.1 test results (13–14 December 2026, local Zorin, native Docker Engine)
 
+## After B5 (writer lock isolation)
+
+No test is retried. Release, test-hook, ASan/UBSan and TSan images were built from the committed gateway sources.
+
+| Run | Result |
+| --- | --- |
+| Full gateway discovery, release image, 45 cases | 35 passed, 9 skipped (8 lock cases and partial writes need hooks), 1 failed: `test_pilot_isolation` refuses native Docker by design (not executed) |
+| `test_writer_lock`, test-hook release image | 8/8 |
+| Partial disk writes, test-hook image | passed |
+| ASan/UBSan and TSan, `test_gateway` + `test_acceptance`, images without hooks | each 34 passed, 1 skipped; no ASan/UBSan report |
+| `test_writer_lock` under ASan/UBSan and TSan, hook images | 8/8 in each |
+| `dev/` guard and budget unit tests | 21/21 |
+
+A first sanitizer run used hook images for every module. In both ASan and TSan it had 2 failures: the two tests that
+assert an image has no hooks (`test_invalid_config` with `test_output_delay_ms`, and
+`test_release_image_has_no_fault_injection`). They were then run on images without hooks, as CI does.
+
+TSan after B5: 67 warnings (42 data race, 25 lock-order inversion) in the run without hooks, and 97 (63 and 34) in the
+hook run. No conflicting access or lock acquisition is in gateway code.
+
+## Before B5 (commit `9307a9f`)
+
 Release, ASan/UBSan and TSan images were built from the committed gateway sources. After the full runs only
 `gateway/tests/test_acceptance.py` changed (the retry in the idle-stall test) and documentation.
 

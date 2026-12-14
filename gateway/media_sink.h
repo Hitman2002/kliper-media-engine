@@ -46,6 +46,15 @@ typedef struct {
     uint64_t confirmed_closes;
     uint64_t incomplete_closes;
     uint64_t unconfirmed_packets;
+    /* Queue mutex held by the writer for longer than the bounded wait. While
+     * lock_blocked is set the other fields are the last ones that could be read.
+     * The drop totals are already included in the dropped totals above. */
+    int lock_blocked;
+    int lock_stalled;
+    uint64_t lock_timeouts;
+    uint64_t lock_wait_max_us;
+    uint64_t lock_dropped_bytes;
+    uint64_t lock_dropped_packets;
 } MediaSinkStats;
 
 typedef struct MediaSink MediaSink;
