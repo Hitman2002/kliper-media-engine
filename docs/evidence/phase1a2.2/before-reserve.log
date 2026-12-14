@@ -1,0 +1,8 @@
+12582912 10485760 0 5268888 {'enabled': True, 'required': True, 'health': 'Healthy', 'process_alive': True, 'stalled': False, 'written_bytes': 5268888, 'dropped_bytes': 0, 'errors': 0, 'queue_occupancy_bytes': 0, 'last_progress_age_ms': 1019, 'stop_reason': 'none', 'lock': {'blocked': False, 'timeouts': 0, 'wait_max_us': 3210, 'dropped_bytes': 0, 'dropped_packets': 0}} True
+Filesystem           1K-blocks      Used Available Use% Mounted on
+tmpfs                    12288      5148      7140  42% /output
+
+8192 0 0 2109548 {'enabled': True, 'required': True, 'health': 'Error', 'process_alive': False, 'stalled': False, 'written_bytes': 8192, 'dropped_bytes': 1095100, 'errors': 0, 'queue_occupancy_bytes': 1005712, 'last_progress_age_ms': 2482, 'stop_reason': 'output_no_space', 'lock': {'blocked': False, 'timeouts': 0, 'wait_max_us': 260, 'dropped_bytes': 0, 'dropped_packets': 0}} False
+Filesystem           1K-blocks      Used Available Use% Mounted on
+tmpfs                        8         8         0 100% /output
+

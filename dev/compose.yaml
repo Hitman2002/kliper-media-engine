@@ -72,3 +72,6 @@ services:
 networks:
   dev:
     driver: bridge
+    labels:
+      # Proof of ownership for `kliper-dev.sh down`; see dev/local_docker.py.
+      io.kliper.dev.checkout: "${KLIPER_DEV_CHECKOUT:?}"

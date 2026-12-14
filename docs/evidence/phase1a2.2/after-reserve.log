@@ -1,0 +1,8 @@
+12582912 10485760 0 5259864 {'enabled': True, 'required': True, 'health': 'Error', 'process_alive': False, 'stalled': False, 'written_bytes': 2093896, 'dropped_bytes': 3165968, 'errors': 0, 'queue_occupancy_bytes': 0, 'last_progress_age_ms': 4044, 'stop_reason': 'output_reserve', 'in_flight_bytes': 0, 'unknown_bytes': 0, 'unobserved_bytes': 0, 'min_free_bytes': 10485760, 'filesystem_free_bytes': 10485760, 'lock': {'wait_overrun_max_us': False, 'blocked': 0, 'timeouts': 0, 'wait_max_us': 580, 'dropped_bytes': 0, 'dropped_packets': 0}} False
+Filesystem           1K-blocks      Used Available Use% Mounted on
+tmpfs                    12288      2048     10240  17% /output
+
+8192 0 0 2121768 {'enabled': True, 'required': True, 'health': 'Error', 'process_alive': False, 'stalled': False, 'written_bytes': 4228, 'dropped_bytes': 2117540, 'errors': 0, 'queue_occupancy_bytes': 0, 'last_progress_age_ms': 2481, 'stop_reason': 'output_no_space', 'in_flight_bytes': 0, 'unknown_bytes': 0, 'unobserved_bytes': 0, 'min_free_bytes': 0, 'filesystem_free_bytes': 0, 'lock': {'wait_overrun_max_us': False, 'blocked': 0, 'timeouts': 0, 'wait_max_us': 261, 'dropped_bytes': 0, 'dropped_packets': 0}} False
+Filesystem           1K-blocks      Used Available Use% Mounted on
+tmpfs                        8         8         0 100% /output
+

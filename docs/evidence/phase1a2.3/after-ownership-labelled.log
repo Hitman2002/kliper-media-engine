@@ -1,0 +1,15 @@
+Left untouched: network kliper-audit-8777e2b63a8249_dev (cd4a88e58dcd) has no ownership label of this checkout; see docs/local-media-pipeline.md.
+No marker
+own kliper-audit-f65167796c3448
+Stopped: kliper-audit-f65167796c3448-gateway-1
+Removed: kliper-audit-f65167796c3448-gateway-1, kliper-audit-f65167796c3448_dev
+network exists False container running 
+foreign-container kliper-audit-04c9fda42fdf4c
+refused/error ownership not provable, nothing changed: container /kliper-audit-04c9fda42fdf4c-gateway-1
+network exists True container running true
+empty-foreign-network kliper-audit-8777e2b63a8249
+Nothing of the development stack to stop.
+network exists True container running -
+auto-remove kliper-audit-47dd83c49fc24f
+Removed: kliper-audit-47dd83c49fc24f-sender-run-abcdef, kliper-audit-47dd83c49fc24f_dev
+network exists False container running 

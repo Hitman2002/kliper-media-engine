@@ -1,0 +1,4 @@
+mode 0 lock 0 waits 79 us 20154 mode 0 lock 1 waits 79 us 20067 total_us 40265
+mode 1 lock 0 waits 20 us 41843 mode 1 lock 1 waits 20 us 41595 total_us 83447
+mode 2 lock 0 waits 20 us 35007 mode 2 lock 1 waits 20 us 34983 total_us 70000
+EOWNERDEAD, ENOTRECOVERABLE and consistent: OK

@@ -5,10 +5,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libsrt-openssl-dev=1.5.3-1build2 libjansson-dev=2.14-2build2 && \
     rm -rf /var/lib/apt/lists/*
 COPY gateway.c /src/gateway.c
-COPY media_sink.c media_sink.h /src/
+COPY media_sink.c media_sink.h queue_lock.h /src/
 ARG SANITIZERS=address,undefined
 ARG EXTRA_LDFLAGS=
-RUN gcc -std=c11 -O1 -g -Wall -Wextra -Werror -pthread -fsanitize=${SANITIZERS} -fno-omit-frame-pointer ${EXTRA_LDFLAGS} -o /usr/local/bin/kliper-gateway /src/gateway.c /src/media_sink.c -lsrt -ljansson
+ARG ENABLE_TEST_HOOKS=0
+RUN case "$ENABLE_TEST_HOOKS" in 0) FLAGS=;; 1) FLAGS=-DKLIPER_TEST_HOOKS;; *) exit 2;; esac && \
+    gcc -std=c11 -O1 -g -Wall -Wextra -Werror -pthread -fsanitize=${SANITIZERS} -fno-omit-frame-pointer $FLAGS ${EXTRA_LDFLAGS} -o /usr/local/bin/kliper-gateway /src/gateway.c /src/media_sink.c -lsrt -ljansson
 RUN groupadd -g 20051 kliper && useradd -u 20051 -g 20051 -M -s /usr/sbin/nologin kliper
 USER 20051:20051
 ENTRYPOINT ["/usr/local/bin/kliper-gateway"]
