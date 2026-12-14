@@ -5,16 +5,42 @@ Ovo je dizajn `/api/v1`, još nije implementiran. JSON, UUID identifikatori, RFC
 | Metod i ruta | Svrha |
 |---|---|
 | `GET/POST /channels`, `GET/PATCH /channels/{id}` | Deset slotova, konfiguracija i opaženo stanje. |
-| `POST /channels/{id}/activate|deactivate|restart|test-connection` | Asinhrona operacija; `202 {operation_id}`. |
+| `POST /channels/{id}/activate\|deactivate\|restart\|test-connection` | Asinhrona operacija; `202 {operation_id}`. |
 | `POST /channels/actions` | Grupna akcija sa listom ID, `dry_run`, `confirm_token` za destruktivne akcije. |
 | `GET/POST /channels/{id}/outputs`, `PATCH/DELETE /outputs/{id}` | Odvojena output konfiguracija. |
-| `POST /outputs/{id}/start|stop` | Output lifecycle. |
+| `POST /outputs/{id}/start\|stop` | Output lifecycle. |
 | `GET/POST /assignments`, `POST /assignments/{id}/close` | Event veza i generacija; jedan aktivan assignment po kanalu. |
-| `GET /sessions`, `GET /sessions/{id}`, `POST /channels/{id}/recording/start|stop` | DVR stanje i sesije. |
-| `GET/POST /storage-profiles`, `GET/POST /clips`, `GET /clips/{id}` | Odobreni mount-ovi i poslovi klipovanja. |
+| `GET /sessions`, `GET /sessions/{id}`, `POST /channels/{id}/recording/start\|stop` | DVR stanje i sesije. |
+| `GET/POST /storage-profiles`, `GET/PATCH /storage-profiles/{id}` | Odobrene lokacije snimanja, kvote, period čuvanja i arhiviranje. |
+| `GET /sessions/{id}/archive` | Status arhiviranja snimljene sesije i provere integriteta. |
+| `GET /channels/{id}/hls/live` | Generiše Live HLS URL za aktuelni signal kanala. |
+| `GET /sessions/{id}/hls/dvr` | Generiše DVR HLS URL za dostupne segmente jedne aktivne ili završene sesije. |
 | `GET /health/live`, `GET /health/ready`, `GET /metrics`, `GET /operations/{id}` | Opažanje i status. |
 
-Primer konfiguracije kanala:
+## Ugovor za reprodukciju
+
+Predložene rute koriste samostalni administrativni panel Engine-a i glavna Kliper aplikacija. REST API vraća metapodatke. Player zatim preuzima HLS plejlistu i segmente direktno preko dobijenog URL-a. Video editor, sečenje i montaža videa, izdvajanje i eksport klipova i korisnički video projekti pripadaju isključivo glavnoj aplikaciji.
+
+Oba HLS zahteva su operacije čitanja. Uspešan odgovor (`200`) sadrži `kind` (`live` ili `dvr`), `channel_id` i `playlist_url`. Za DVR su obavezni i `session_id`, `recording_state` i granice trenutno dostupnog snimka u UTC. Primer odgovora dok snimanje traje koristi ilustrativni domen.
+
+```json
+{
+  "kind": "dvr",
+  "channel_id": "cf73f8f7-1cdb-45f7-b9d2-b1d2594dd178",
+  "session_id": "7b280379-84b2-49b2-865b-e4842ea6b716",
+  "recording_state": "recording",
+  "available_from": "2026-12-13T18:00:00Z",
+  "available_until": "2026-12-13T18:12:05Z",
+  "playlist_url": "https://media.example.test/dvr/7b280379-84b2-49b2-865b-e4842ea6b716/index.m3u8"
+}
+```
+
+`available_until` označava kraj poslednjeg dostupnog segmenta u trenutku odgovora. Player može odmah da reprodukuje raniji deo i osvežava plejlistu dok snimanje traje. Prekidi unutar intervala označeni su u plejlisti. Zatvaranje sesije zaustavlja dodavanje segmenata. Nova sesija istog kanala dobija zaseban URL.
+
+- `401/403` za neuspešnu autentikaciju ili nedostatak prava. Provera prava obuhvata i HLS segmente. URL ne sadrži lozinku, internu putanju ili tajnu za objavljivanje streama.
+- `404` za nepoznat kanal ili sesiju. `409` ako signal još nije dostupan ili prvi DVR segment nije finalizovan. `410` ako je snimak uklonjen po isteku perioda čuvanja. Nijedan od tih odgovora ne vraća sadržaj druge sesije.
+
+## Primer konfiguracije kanala
 
 ```json
 {
@@ -55,7 +81,7 @@ Primer konfiguracije kanala:
 | `recording_sessions` | `id UUID PK`, assignment_id FK, storage_profile_id FK, state, started/ended, generation, last_segment_at; UNIQUE active per assignment. |
 | `segments` | `id UUID PK`, session_id FK, sequence bigint, relative_path, start/end, bytes, sha256, discontinuity, archive_state; UNIQUE(session_id, sequence). |
 | `storage_profiles` | `id UUID PK`, kind, approved_mount, quota, min_free, retention, archive_secret_ref, enabled. |
-| `clips`, `archive_jobs` | session_id FK, time range/status/retries/checksum; idempotent job key. |
+| `archive_jobs` | session_id FK, status, retries, checksum, jedinstveni ključ za ponavljanje istog posla arhiviranja. |
 | `operations`, `idempotency_keys`, `audit_events` | actor, target, request hash, result/state, timestamps; unique actor+key. |
 
 Port rezervacije su posebna tabela `listener_bindings` sa `transport`, `bind_address`, `port`, channel/output owner i partial unique aktivnim ključem; wildcard konflikte proverava aplikacija pod transakcionim lock-om. Baza je izvor desired stanja, ne dokaz da proces zaista radi. Webhook događaji imaju event ID, potpis i retry; Laravel može i da poll-uje. Video nikada ne prolazi kroz Laravel/PHP.

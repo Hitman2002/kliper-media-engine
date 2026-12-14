@@ -1,6 +1,26 @@
-# Kliper Media Engine — Phase 0
+# Kliper Media Engine
 
-Tehnička osnova za samostalni streaming, ingest i DVR servis. Repozitorijum sadrži arhitektonski predlog, API i model podataka, lokalni SRT PoC i izolovani staging Compose. Kompletan Engine, panel i produkcioni deploy nisu implementirani.
+Kliper Media Engine je samostalni servis za prijem, upravljanje, monitoring, snimanje i distribuciju streamova.
+
+## Ko je za šta odgovoran
+
+| Oblast | Odgovornost Media Engine-a |
+|---|---|
+| Streamovi | Kanali i portovi, ulazni i izlazni protokoli, SRT Caller i Listener, upravljanje procesima, monitoring i statistika signala. |
+| Reprodukcija | Live preview i generisanje Live HLS URL-a po kanalu i DVR HLS URL-a po sesiji snimanja. |
+| Snimanje | Pokretanje i zaustavljanje DVR-a, izolacija sesija, upravljanje lokacijama snimanja, čuvanjem i arhivom. |
+| Upravljanje | REST API i samostalni administrativni panel koji radi i bez glavne Kliper aplikacije. |
+
+**Glavna Kliper aplikacija** koristi REST API i HLS URL-ove koje izdaje Engine. Ona je jedino mesto za izdvajanje klipova, sečenje videa, video editor, montažu, eksport klipova i korisničke video projekte.
+
+Gledalac može da prati prenos preko Live plejliste. Cilj DVR-a je da tokom istog prenosa može da se vrati na ranije snimljen deo preko plejliste te sesije. Prelazak na drugi događaj na istom kanalu ne sme promeniti sadržaj prethodne DVR sesije.
+
+## Trenutno stanje
+
+[Phase 1A.2](docs/phase1a2-results.md) donosi lokalni SRT gateway, nezavisni testni File Sink i MediaMTX Sink, statistiku i Live HLS preview. Testni MPEG-TS fajl služi proveri prenosa. Sesijski DVR, generisanje URL-ova kroz REST API i samostalni panel su planirani. Phase 1A.2.1 je u toku.
+
+- [Lokalni pipeline](docs/local-media-pipeline.md) i [Zorin okruženje](docs/zorin-development-setup.md)
+- [Arhitektura](docs/architecture.md), [predloženi API ugovor](docs/api-contract.md) i [razvojni plan](docs/roadmap.md)
 
 ## Lokalni PoC
 

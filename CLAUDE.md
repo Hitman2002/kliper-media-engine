@@ -2,6 +2,12 @@
 
 Zajednička pravila za sve agente i saradnike su u [AGENTS.md](AGENTS.md). Prati isti opseg faze, bezbednosne granice, Git pravila i obavezu dokumentovanja testova. Tehnički izvor istine je `docs/`.
 
+## Granice odgovornosti
+
+Prati [razvojni plan](docs/roadmap.md) i [REST ugovor](docs/api-contract.md). Engine samostalno upravlja kanalima, portovima, procesima, protokolima ulaza i izlaza (uključujući SRT Caller i Listener), monitoringom signala, statistikom i Live preview-om. U njegov obim ulaze i DVR snimanje, lokacije snimanja, arhiva, REST API i sopstveni administrativni panel.
+
+Engine izdaje Live HLS URL po kanalu i DVR HLS URL po sesiji. DVR mora omogućiti gledanje ranije snimljenih segmenata dok ista sesija još traje, bez mešanja sesija. Glavna Kliper aplikacija koristi REST API i te URL-ove. Samo ona upravlja korisničkim video projektima, video editorom, sečenjem, montažom, izdvajanjem i eksportom klipova. Ne implementiraj te funkcije u Engine-u.
+
 ## Mandatory shared server isolation
 
 Korisnička politika izolacije u `AGENTS.md` ima prioritet nad drugim tehničkim pravilima projekta. Na zajedničkom serveru koristi samo naše resurse: Compose project `kliper-engine-staging`, root `/srv/kliper-engine-staging/`, sopstvene kontejnere, mreže, volumene i bazu. UDP 11020–11029 koristi samo ako su slobodni; prvi testovi ostaju na loopback ili kontrolisanoj privatnoj mreži.

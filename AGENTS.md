@@ -13,6 +13,14 @@ Pročitaj `docs/architecture.md`, `docs/protocol-matrix.md`, `docs/api-contract.
 - Napiši samo ciljane testove koji potvrđuju ponašanje. U izveštaju jasno odvoji izvršene testove od planiranih i navedi ograničenja merenja.
 - Ne dodaj frontend, cloud infrastrukturu ili nove servise dok ih konkretna faza ne zahteva.
 
+## Granice proizvoda
+
+- Engine samostalno upravlja kanalima, portovima, procesima i ulaznim i izlaznim protokolima, uključujući SRT Caller i Listener. Prati signal, statistiku i dostupnost Live preview-a.
+- Engine upravlja DVR snimanjem, lokacijama snimanja i arhivom. Generiše Live HLS URL za kanal i DVR HLS URL za sesiju. Tokom aktivnog prenosa mora omogućiti reprodukciju ranije snimljenog sadržaja iste sesije.
+- REST API i samostalni administrativni panel pripadaju Engine-u. Glavna Kliper aplikacija koristi API i dobijene HLS URL-ove. Engine mora raditi i kada ta aplikacija nije dostupna.
+- Izdvajanje klipova (clipping), sečenje videa (cutting), video editor, montaža, eksport klipova i upravljanje korisničkim video projektima pripadaju isključivo glavnoj Kliper aplikaciji. Ne uvodi ih u Engine, njegove API rute, model baze, pozadinske poslove ili panel.
+- Razlikuj ciljni obim od implementiranih mogućnosti prema [razvojnom planu](docs/roadmap.md). Za DVR proveri čitanje tokom upisa, oporavak posle prekida i izolaciju uzastopnih sesija na istom kanalu.
+
 ## Obavezna politika izolacije zajedničkog servera
 
 Kliper Media Engine radi na zajedničkom serveru sa drugim aktivnim projektima. Ova korisnička politika ima prioritet nad drugim tehničkim instrukcijama projekta. Svi novi resursi moraju pripadati samo Compose projektu `kliper-engine-staging` pod `/srv/kliper-engine-staging/`. Testni UDP opseg je 11020–11029 samo kada su portovi slobodni; prvi testovi ostaju na loopback ili kontrolisanoj privatnoj mreži.
