@@ -16,6 +16,7 @@ jobs:
       - name: Check shell script syntax
         run: |
           bash -n dev/kliper-dev.sh
+          bash -n dev/soak/launch.sh
           for script in dev/netem-send.sh gateway/*.sh; do sh -n "$script"; done
       - name: Run development guard and budget tests
         run: python3 -m unittest discover -s dev -v

@@ -1,0 +1,90 @@
+# Phase 1A.3 · Operativni vodič za lokalni test
+
+**Status** · Pripremljen je testni alat za Zorin Linux i native Docker. Prvi lokalni pregled resursa pokazao je manje od 9,75 GiB raspoložive memorije. Preflight se mora ponoviti. Rad deset kanala i prolaz jednosatnog testa nisu potvrđeni. [Osnovni kriterijumi](../NEXT_TASK.md) i [prihvaćena revizija](reviews/phase1a2.3-final-review.md) ostaju merodavni.
+
+![Tok jednog kanala i nadzor](diagrams/phase1a3.svg)
+
+[Mermaid izvor](diagrams/phase1a3.mmd) · [SVG](diagrams/phase1a3.svg)
+
+## Topologija i identitet
+
+Svako pokretanje dobija privatan direktorijum u `/tmp/kliper-soak-<uid>/kliper-soak-<16 hex>`. Docker CLI kreira projekat sa oznakama `com.docker.compose.project` i `io.kliper.soak.owner` (putanja alata i ID pokretanja). Jedan interni bridge `<projekat>-net` ne objavljuje portove na hostu. Sender `tx-chNN` šalje na `gw-chNN`. Zasebna lozinka za objavu ograničava svaki gateway na sopstvenu putanju zajedničkog MediaMTX procesa `media`. SRT koristi 8890/UDP. HLS sonda na hostu pristupa IP adresi tog bridge-a na 8888/TCP. Čitanje je otvoreno na izolovanoj mreži. Koristi samo sintetički sadržaj.
+
+| ID | Sender → Listener | UDP | Oznaka x / ton Hz | File Sink | Live HLS |
+|---|---|---:|---:|---|---|
+| ch01 | tx-ch01 → gw-ch01 | 11020 | 100 / 500 | ch01/out/record.ts | /ch01/index.m3u8 |
+| ch02 | tx-ch02 → gw-ch02 | 11021 | 200 / 600 | ch02/out/record.ts | /ch02/index.m3u8 |
+| ch03 | tx-ch03 → gw-ch03 | 11022 | 300 / 700 | ch03/out/record.ts | /ch03/index.m3u8 |
+| ch04 | tx-ch04 → gw-ch04 | 11023 | 400 / 800 | ch04/out/record.ts | /ch04/index.m3u8 |
+| ch05 | tx-ch05 → gw-ch05 | 11024 | 500 / 900 | ch05/out/record.ts | /ch05/index.m3u8 |
+| ch06 | tx-ch06 → gw-ch06 | 11025 | 600 / 1000 | ch06/out/record.ts | /ch06/index.m3u8 |
+| ch07 | tx-ch07 → gw-ch07 | 11026 | 700 / 1100 | ch07/out/record.ts | /ch07/index.m3u8 |
+| ch08 | tx-ch08 → gw-ch08 | 11027 | 800 / 1200 | ch08/out/record.ts | /ch08/index.m3u8 |
+| ch09 | tx-ch09 → gw-ch09 | 11028 | 900 / 1300 | ch09/out/record.ts | /ch09/index.m3u8 |
+| ch10 | tx-ch10 → gw-ch10 | 11029 | 1000 / 1400 | ch10/out/record.ts | /ch10/index.m3u8 |
+
+## Preduslovi i redosled
+
+Radi iz korena čistog klona ove grane, kao običan korisnik. Potrebni su Python 3.11+, Git, GitHub CLI, ss, FFmpeg sa libx264 i AAC, ffprobe, systemd korisnička sesija, cgroup v2 sa systemd Docker drajverom, lokalni Engine i Compose. Za verzije slika pogledaj [resurse](../dev/soak/resources.py). FFmpeg i MediaMTX slike po digest-u moraju biti u lokalnom kešu. Gateway se gradi iz prihvaćenog Dockerfile-a posle provere budžeta. Ne koristi SSH, udaljeni daemon, CI izuzetke ili stare dev resurse.
+
+```bash
+git status --short --branch
+git rev-parse HEAD
+python3 -B -m unittest discover -s dev -v
+dev/soak/launch.sh sources
+dev/soak/launch.sh preflight
+```
+
+Prva priprema enkodira deset osamsekundnih testnih TS fajlova 720p25 sa promenljivom bojom, belim kvadratom i različitim tonom. Naknadni pozivi proveravaju SHA-256 i audio/video otiske. Manifest je u `sources/sources.json`. Izvori se ponavljaju lokalno uz `-stream_loop -1 -re -c copy`. Muxrate od 9 Mb/s daje oko 3,77 GiB po kanalu za sat. Provera uključuje 3800 s i dodatnih 10% za odstupanja. Enkodovanje je završeno pre merenja. Sonde dekodiraju HLS radi provere reprodukcije.
+
+Sačekaj GO. Proveri lokalni opt-in prema [lokalnom vodiču](local-media-pipeline.md). Ako marker ne postoji, autorizuj samo za ovu sesiju. Ne menjaj postojeći ili neispravan marker. Sledeći primer važi samo za prethodno neautorizovan računar.
+
+```bash
+(
+  set -e
+  marker="$HOME/.config/kliper-engine/dev-host.json"
+  test ! -e "$marker" && test ! -L "$marker" || exit 1
+  python3 dev/local_docker.py authorize
+  stamp=$(stat -c '%i %a %Y' "$marker")
+  trap 'test "$stamp" = "$(stat -c "%i %a %Y" "$marker")" && python3 dev/local_docker.py revoke' EXIT
+  dev/soak/launch.sh calibrate
+)
+```
+
+Ako već imaš važeći marker, pokreni samo `dev/soak/launch.sh calibrate`. Kalibracija meri 30 s posle zagrevanja. Pre narednog koraka pregledaj report, očuvanost postojećeg stack-a i uspešno dvostruko čišćenje. Samo posle posebnog odobrenja za puni test, PASS kalibracije na istom SHA i izvorima, zelenog CI-ja i svežeg GO, komanda uz važeći opt-in je `dev/soak/launch.sh soak`. Za privremeni marker primeni isti obrazac opoziva. Merenje traje najmanje 3600 s od spremnosti svih kanala. Trenutna faza ne pokreće ovu komandu.
+
+## Budžet i odluka
+
+| Resurs | Granica |
+|---|---|
+| File Sink | 10 × 8 GiB, 80 GiB ukupno |
+| Disk | najmanje 150 GiB slobodno, ili veći izračunati zbir snimaka, izvora, 2 GiB za HLS, 4 GiB za evidenciju i 2 GiB rezerve |
+| RAM sender-i | 10 × 128 MiB |
+| RAM gateway-i | 10 × 320 MiB |
+| RAM MediaMTX | 2176 MiB sa HLS prozorom u memoriji |
+| RAM kontroler i sonde | 1280 MiB u systemd scope-u |
+| Ukupno | 7936 MiB = 7,75 GiB bez dodatnog swap-a za testne procese |
+| Slobodna margina | 2048 MiB preko budžeta, početni MemAvailable ≥ 9984 MiB |
+
+Preflight beleži MemAvailable, swap, CPU hosta tokom jedne sekunde, cgroup limite, portove, broj procesa, aktivne kontejnere, disk i verzije. Jedan privatni koren sadrži sve snimke i rezultate. Obezbedi trajnu kopiju dokaza pre restarta računara. Ne deli tajne, konfiguracije ili privatni inventar. Provera slobodnog prostora nije kvota.
+
+- **NO-GO (2)** pri nedovoljnom kapacitetu, nečistom checkout-u, izmenjenim izvorima ili neispunjenim preduslovima. Ne oslobađaj resurse gašenjem postojećih procesa.
+- **GO (0)** potvrđuje trenutnu proveru resursa. Pri startu se dodatno proveravaju ovlašćenje i preduslovi režima. Ako se uslovi promene, ponovi preflight.
+- **FAIL (1)** pri gubitku, neispravnom bilansu, nepoznatom sadržaju, prekidu HLS-a, izostanku napretka, padu, OOM-u, restartu, gubitku RAM ili disk margine, grešci gašenja ili prekidu operatora. Za zastareo health ili unobserved primenjuju se tri uzastopna uzorka.
+- **PASS (0)** važi samo za izabrano trajanje, uz potpun zajednički interval, uredno pražnjenje, konačnu proveru dužina i uspešan cleanup.
+
+## Metrike i dokazi
+
+Na svakih 5 s `metrics.jsonl` čuva brojače CPU, throttling, memoriju sa page cache-om, swap, OOM, I/O, PID, restart, prostor, kompletan health i poslednju HLS sekvencu. CPU cores je razlika zbirnih CPU sekundi kroz proteklo vreme. Zbir uključuje posmatrača. Peak vrednosti su maksimum uzoraka. Brojači i transportna statistika po kanalu tumače se prema [pravilu bilansa](../NEXT_TASK.md). SRT prihvatanje se proverava odvojeno od reprodukcije.
+
+Za svaku novu HLS sekvencu nakon prvog aktuelnog segmenta proveravaju se dostupnost, dekodiranje, broj frejmova prema EXTINF, kontinuitet početnog video PTS-a sa tolerancijom 120 ms i SHA-256 otisci H.264 i AAC paketa. Sonda odbija udaljene URI-je, diskontinuitete i zastoj. File Sink se uzorkuje na poslednjih 25.000 TS paketa svakih 5 s, uz izostavljanje graničnih jedinica. To je uzorak sadržaja, ne dokaz identiteta svakog bajta snimka. Konačna dužina mora odgovarati prijemu.
+
+`preflight.json` beleži ulazne uslove. `ids.json`, `images.json`, `sources.json` i `urls.json` služe identifikaciji. `final-health.json`, ograničeni logovi procesa i `cleanup.json` dokumentuju završetak. `report.json` i `report.md` daju odluku i rezultate po kanalu. Primer skraćenog izveštaja bez merenja prenosa je:
+
+```json
+{"mode":"preflight","status":"NO-GO","reason":"MemAvailable below 9.75 GiB","samples":0,"seconds":0}
+```
+
+## Gašenje i oporavak
+
+Pritisni Ctrl+C jednom ili u drugom terminalu kreiraj prazan fajl `ABORT` u direktorijumu pokretanja koji je kontroler ispisao. Ne šalji signal celom Docker daemon-u. Kontroler zaustavlja sendere, do 12 s čeka pražnjenje redova, zaustavlja gateway-e i MediaMTX, čuva dokaze i uklanja proverene ID-jeve. Posle prinudnog prekida proveri da kontroler ne radi. Iz istog checkout-a pozovi `dev/soak/launch.sh cleanup --run kliper-soak-<16-hex>` sa stvarnim imenom iz ispisa. Kontroler proverava oznake i ID-jeve iz manifesta. Ako se identitet ne poklapa ili postoji strani priključak, sačuvaj resurse i proveri manifest. Bez globalnog prune-a, ručnog brisanja starih mreža i menjanja aktivnog pipeline-a.

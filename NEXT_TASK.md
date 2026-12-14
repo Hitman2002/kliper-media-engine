@@ -2,13 +2,17 @@
 
 **APPROVED WITH CONDITIONS.** Sledeći korak je preflight u zasebnom lokalnom projektu. Ovaj plan ne pokreće test. [Nezavisna revizija](docs/reviews/phase1a2.3-final-review.md) definiše granice prihvatanja. Meri se postojeći File Sink i Live HLS. Produkcioni DVR i shared-server pilot ostaju van testa.
 
+## Nastavak na grani feature/phase1a3-ten-channel-soak
+
+[Operativni vodič](docs/phase1a3.md) opisuje komande, izolaciju, budžete, mapu kanala i oporavak. Pri prvom pregledu nije bilo dovoljno raspoloživog RAM-a. Ne snižavati prag. Prvo proveriti čist checkout, SHA i CI, zatim pokrenuti `dev/soak/launch.sh sources` i `dev/soak/launch.sh preflight`. Posle GO i važećeg lokalnog opt-in-a sledi `dev/soak/launch.sh calibrate`. Proveriti sve izlaze i dvostruko čišćenje. Jednosatni test čeka zasebno odobrenje.
+
 ## Preflight i odluka o startu
 
 1. Zabeleži integrisani SHA, čistoću radnog stabla, uspešan GitHub CI za taj SHA, verzije OS-a, Docker Engine-a, Compose-a i digest-e slika. Proveri lokalni socket i guard. Ne podešavaj CI promenljive za zaobilaženje lokalnih provera. Privremeni opt-in opozovi na kraju samo ako ga je ovaj test napravio.
 2. Napravi manifest jedinstvenog projekta sa oznakom vlasništva, identifikatorom pokretanja, zasebnim mrežama, kanalima, slobodnim portovima, procesima, putanjama i imenima plejlista. Popiši postojeće resurse radi poređenja. Ne koristi aktivni dev projekat niti njegovu staru mrežu. Pre dugog rada kratko proveri gašenje, očuvanje podataka i ponovljeni cleanup samo nad testnim ID-jevima.
 3. Koristi 10 različitih unapred enkodiranih izvora sa proverljivim audio i video oznakama. Zabeleži kontrolne sume i mapiranje izvor → SRT kanal → fajl → HLS. Koristi stream copy, bez transkodovanja tokom prenosa. Proveri trajanje, vremenske oznake, eventualne granice ponavljanja i očekivani obim sa MPEG-TS overhead-om.
 4. Postavi 8 GiB po File Sink-u i najmanje 80 GiB zajedničkog recording budžeta. Podrazumevanih 20 GiB nije dovoljno. Na lokalnom testnom disku zahtevaj najmanje 150 GiB slobodno pre starta. Za svaki filesystem proveri preostali rast svih fajlova, izvore, HLS, health, logove i rezervu. Ako račun zahteva više prostora, primeni viši uslov. Aplikativna provera nije kvota.
-5. Početni zbirni RAM limit svih testnih procesa je 7,75 GiB. Neposredno pre starta očitaj MemAvailable, swap i cgroup limite. Predlog je ostaviti najmanje 2 GiB preko budžeta za OS i postojeće procese, više ako bazna merenja pokazuju veće oscilacije. Zabeleži dogovorenu marginu. Bez pokrića za limit i marginu odloži test. Ne oslobađaj RAM prekidanjem tuđih procesa.
+5. Početni zbirni RAM limit svih testnih procesa je 7,75 GiB. Neposredno pre starta očitaj MemAvailable, swap i cgroup limite. Obavezno ostaviti najmanje 2 GiB preko budžeta za OS i postojeće procese, više ako bazna merenja pokazuju veće oscilacije. Zabeleži dogovorenu marginu. Bez pokrića za limit i marginu odloži test. Ne oslobađaj RAM prekidanjem tuđih procesa.
 6. Ako neki uslov nije potvrđen, zabeleži NO-GO i razlog. Za GO sačuvaj manifest, plan prekida i rezultate kratke provere. Ne menjaj gateway radi prolaza.
 
 ## Merenje i prolaz

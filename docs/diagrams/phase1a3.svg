@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 525" role="img" aria-labelledby="title desc">
+<title id="title">Phase 1A.3 · Deset lokalnih SRT kanala</title>
+<desc id="desc">Svaki zaseban sender šalje izvor svom gateway-u. File Sink zapisuje fajl, Media Sink objavljuje na odvojenoj MediaMTX putanji. Kontroler prati health, snimke i HLS.</desc>
+<defs>
+ <marker id="end" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#10786d"/></marker>
+ <style>text{font-family:DejaVu Sans,sans-serif;fill:#153248;font-size:15px;text-anchor:middle}.h{font-size:18px;font-weight:bold}.edge{fill:none;stroke:#10786d;stroke-width:2;marker-end:url(#end)}.hint{font-size:13px;fill:#215b67}</style>
+</defs>
+<rect width="1080" height="525" fill="#f5f8fc"/>
+<text class="h" x="540" y="35">Phase 1A.3 · Lokalni tok jednog od deset kanala</text>
+<rect x="252" y="65" width="800" height="196" rx="18" fill="#dff3ef" stroke="#6db5ad" stroke-dasharray="6 4"/>
+<text x="652" y="92">Privatna Docker mreža · bez objavljenih portova</text>
+<g fill="white" stroke="#99b0c6">
+<rect x="22" y="133" width="178" height="85" rx="10"/><rect x="273" y="133" width="165" height="85" rx="10"/>
+<rect x="522" y="133" width="196" height="85" rx="10"/><rect x="815" y="133" width="213" height="85" rx="10"/>
+<rect x="22" y="348" width="208" height="100" rx="10"/><rect x="371" y="348" width="314" height="100" rx="10"/>
+<rect x="815" y="348" width="213" height="100" rx="10"/>
+</g>
+<g class="edge"><path d="M200 175H273"/><path d="M438 175H522"/><path d="M718 175H815"/><path d="M620 218V348" stroke-dasharray="4 4"/><path d="M815 398H685"/><path d="M371 398H230"/><path d="M921 218V305H681V348"/><path d="M560 218V282H976V348"/></g>
+<text x="111" y="168" class="h">Izvor TS</text><text x="111" y="193">slika + ton</text>
+<text x="355" y="168" class="h">FFmpeg</text><text x="355" y="193">stream copy</text>
+<text x="620" y="168" class="h">SRT gateway</text><text x="620" y="193">11020–11029</text>
+<text x="921" y="168" class="h">MediaMTX</text><text x="921" y="193">10 HLS putanja</text>
+<text x="126" y="386" class="h">Rezultati</text><text x="126" y="412">JSONL · JSON · MD</text>
+<text x="528" y="386" class="h">Kontroler i sonde</text><text x="528" y="412">1280 MiB · Zorin host</text>
+<text x="921" y="386" class="h">File Sink</text><text x="921" y="412">8 GiB po kanalu</text>
+<g class="hint"><text x="236" y="162">RO</text><text x="480" y="162">SRT</text><text x="766" y="162">SRT 8890</text>
+<text x="584" y="295">health</text><text x="805" y="327">HLS · HTTP 8888</text><text x="750" y="385">uzorci</text><text x="295" y="385">5 s</text>
+<text x="540" y="493">10 zasebnih sender-a i gateway-a · jedan MediaMTX · 10 odvojenih snimaka</text></g>
+</svg>

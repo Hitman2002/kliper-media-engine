@@ -1,0 +1,20 @@
+flowchart LR
+  subgraph host["Zorin · lokalni host"]
+    S["10 unapred kodiranih TS izvora"]
+    C["Kontroler i sonde · 1280 MiB"]
+    D["10 snimaka · po 8 GiB"]
+    R["Manifest, metrike i izveštaj"]
+    subgraph net["Interni Docker bridge · jedinstven projekat"]
+      T["10 FFmpeg sender-a · stream copy"]
+      G["10 SRT Listener gateway-a · UDP 11020–11029"]
+      M["MediaMTX · SRT 8890 · 10 Live HLS putanja"]
+      T -->|SRT| G
+      G -->|Media Sink| M
+    end
+    S -->|read only| T
+    G -->|File Sink| D
+    G -. health .-> C
+    D -. uzorci .-> C
+    M -->|HTTP 8888| C
+    C -->|5 s| R
+  end
