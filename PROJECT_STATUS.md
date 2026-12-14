@@ -1,0 +1,35 @@
+# Status razvoja · Phase 1A.2
+
+**Phase 1A.2 je završena i nezavisno prihvaćena.** [Phase 1A.3](NEXT_TASK.md) je APPROVED WITH CONDITIONS za lokalni preflight. Deset kanala tokom jednog sata još nije izmereno. **Shared-server pilot ostaje blokiran.**
+
+## Šta je potvrđeno
+
+- [Phase 0](docs/poc.md) i [0.1](docs/phase0.1-results.md) daju osnovu za SRT. [1A.1](docs/phase1a1-results.md), [1A.1.1](docs/phase1a1.1-results.md) i [1A.1.2](docs/phase1a1.2-results.md) pokrivaju native gateway i pouzdanost prenosa.
+- [1A.2](docs/phase1a2-results.md) povezuje lokalni gateway, dva izlaza i Live HLS. [1A.2.1](docs/phase1a2.1-results.md) donosi ispravke B1–B5 i razvojne zaštite. [1A.2.2](docs/phase1a2.2-results.md) zatvara R01, R02, R03 i R05. [Prethodna revizija](docs/reviews/phase1a2.2-targeted-review-2026-12-14.md) ostavila je R04-A i R04-B otvorenim.
+- [1A.2.3](docs/phase1a2.3-results.md) zatvara oba nalaza. [Originalni nezavisni izveštaj](docs/reviews/phase1a2.3-final-review.md) potvrđuje R04-A i R04-B na 467e402, 42/42 razvojna i 9/9 safe-stop testova. Mreža bez dokaza vlasništva ostaje netaknuta. Gašenje podnosi nestanak sender-a sa automatskim brisanjem i prijavljuje stvarne Docker greške.
+
+## Evidencija integracije
+
+Cilj je [feature/local-media-pipeline](https://github.com/Hitman2002/kliper-media-engine/tree/feature/local-media-pipeline), počev od `ec8583823e7ed66052969ce17d749243e457a127`. Obični merge commit-i čuvaju istoriju. Svaki link u poslednjoj koloni vodi do provere stvarnog merge commita.
+
+| Grana i PR | Odobreni SHA | Provera pre spajanja | Merge SHA i CI |
+|---|---|---|---|
+| [dev/zorin-linux-setup #1](https://github.com/Hitman2002/kliper-media-engine/pull/1) | `dfe90dd6a81167255011654e414a59a600991504` | [PASS](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49163740441) | `67823921883c7062bd85bb00a31ada9b0bbbba97` [PASS](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49286197915) |
+| [fix/media-pipeline-acceptance #2](https://github.com/Hitman2002/kliper-media-engine/pull/2) | `467e4029040c68a7bbed2f7f062a0a20c434df41` | [izvor PASS](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49280974086) · [PR PASS](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49286244649) | `f7045ae146a9cf211346773e519173cd430250f0` [PASS](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49290016568) |
+| [docs/project-scope-clarification #3](https://github.com/Hitman2002/kliper-media-engine/pull/3) | `b0df942764e1d97639aa12d79df0eb6928b1bbef` | [PR PASS](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49290029451) | `6722b9c0c8a21eceb30fb3963886fe5ef82f5144` [rezultat](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49293756232) |
+
+Završni dokumentacioni PR sa grane `docs/phase1a2-handoff` dodaje ovu evidenciju. Za konačni SHA i rezultat posle spajanja koristi GitHub evidenciju. Na svežem klonu proveri da SHA testiranog checkout-a odgovara izabranom uspešnom push run-u. Na kasnijim verzijama u istoriji pronađi merge dokumentacionog PR-a.
+
+```sh
+git fetch origin
+git log -5 --first-parent --format='%H %s' origin/feature/local-media-pipeline
+gh run list --branch feature/local-media-pipeline --event push --limit 5 --json headSha,conclusion,url
+```
+
+## Otvoreni rizici
+
+- **Lokalno.** Pre starta proveriti RAM marginu, rast MediaMTX memorije, disk i izdvojene resurse. Aplikativna rezerva nije atomska. SRT prihvatanje ne potvrđuje isporuku. Pratiti nepotvrđena zatvaranja, odstupanje raspoređivača, health na disku za snimanje i posledice zastoja writer-a. Stara dev mreža bez oznake ostaje na mestu. Up i send je odbijaju. Za soak koristiti nezavisan projekat.
+- **Prenosivost.** WSL sa Docker Desktop-om zahteva stvarni runtime test. Zorin rezultati ga ne pokrivaju.
+- **Pre servera.** Ostaju TSan upozorenja i provera oporavka mutex-a, filesystem kvota, deploy identitet, usklađivanje ADR-011 sa pravilima izolacije i [raniji nalazi R1–R3, N12, M1 i R8](docs/reviews/phase1a2-zorin-review-2026-12-13.md). Zelen CI ne daje dozvolu za pilot ili deployment.
+
+[Obim](PROJECT_CONTEXT.md) · [Naredni zadatak](NEXT_TASK.md) · [Roadmap](docs/roadmap.md) · [Standard dokumentacije](docs/documentation-plan.md)
