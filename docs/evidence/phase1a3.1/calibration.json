@@ -1,0 +1,620 @@
+{
+  "sha": "5493f6afb5f5ca0fcba3320b8dc98c9194a1d85c",
+  "mode": "calibrate",
+  "status": "PASS",
+  "samples": 8,
+  "peak_cores": 2.564130205726897,
+  "peak_bytes": 2189119488,
+  "seconds": 35.046303844079375,
+  "resources": {
+    "available": 10935308288,
+    "cpu_busy_percent": 8.11,
+    "disk_free": 902083710976,
+    "disk_required": 161061273600
+  },
+  "environment_before": {
+    "service-1": {
+      "status": "running",
+      "health": "healthy",
+      "restarts": 0,
+      "oom_killed": false,
+      "oom": 0
+    },
+    "service-2": {
+      "status": "running",
+      "health": "healthy",
+      "restarts": 0,
+      "oom_killed": false,
+      "oom": 0
+    }
+  },
+  "environment_latest": {
+    "service-1": {
+      "status": "running",
+      "health": "healthy",
+      "restarts": 0,
+      "oom_killed": false,
+      "oom": 0
+    },
+    "service-2": {
+      "status": "running",
+      "health": "healthy",
+      "restarts": 0,
+      "oom_killed": false,
+      "oom": 0
+    }
+  },
+  "resources_peak": {
+    "media_ram": 1361793024,
+    "media_curve": [
+      [
+        2.0302832126617432e-07,
+        175042560
+      ],
+      [
+        5.183921113028191,
+        332124160
+      ],
+      [
+        10.010632715071552,
+        519897088
+      ],
+      [
+        15.126524268998764,
+        675393536
+      ],
+      [
+        20.194619622081518,
+        860356608
+      ],
+      [
+        25.067870299099013,
+        1016946688
+      ],
+      [
+        30.15309016406536,
+        1193074688
+      ],
+      [
+        35.046303844079375,
+        1361793024
+      ]
+    ],
+    "swap": 0,
+    "oom": 0,
+    "throttled_us": 0,
+    "io_available_bytes": {
+      "rbytes": 253952,
+      "wbytes": 769875968
+    },
+    "disk_min_free": 901640044544
+  },
+  "limitations": [
+    "observer: io.stat unavailable"
+  ],
+  "load": {
+    "ch01": {
+      "ram_bytes": 75255808,
+      "cpu_cores": 0.054629201053131654
+    },
+    "ch02": {
+      "ram_bytes": 75497472,
+      "cpu_cores": 0.05404989072144775
+    },
+    "ch03": {
+      "ram_bytes": 75513856,
+      "cpu_cores": 0.05510243557617628
+    },
+    "ch04": {
+      "ram_bytes": 76009472,
+      "cpu_cores": 0.05501001472484484
+    },
+    "ch05": {
+      "ram_bytes": 75649024,
+      "cpu_cores": 0.058960282536767786
+    },
+    "ch06": {
+      "ram_bytes": 75776000,
+      "cpu_cores": 0.05976919905734337
+    },
+    "ch07": {
+      "ram_bytes": 75145216,
+      "cpu_cores": 0.056899209135504995
+    },
+    "ch08": {
+      "ram_bytes": 75005952,
+      "cpu_cores": 0.05574036276244189
+    },
+    "ch09": {
+      "ram_bytes": 74768384,
+      "cpu_cores": 0.0554942880098854
+    },
+    "ch10": {
+      "ram_bytes": 74285056,
+      "cpu_cores": 0.05560192233730903
+    }
+  },
+  "segments": {
+    "ch01": 19,
+    "ch02": 19,
+    "ch03": 19,
+    "ch04": 19,
+    "ch05": 19,
+    "ch06": 19,
+    "ch07": 19,
+    "ch08": 19,
+    "ch09": 19,
+    "ch10": 19
+  },
+  "hls_complete": true,
+  "hls": {
+    "ch01": {
+      "segments": 19,
+      "redirects": 1,
+      "audio_status": "PASS",
+      "video_status": "PASS",
+      "video_units": 950,
+      "audio_units": 1786,
+      "video_s": 36.08533333333333,
+      "audio_s": 36.053333333333335,
+      "verified": true
+    },
+    "ch02": {
+      "segments": 19,
+      "redirects": 1,
+      "audio_status": "PASS",
+      "video_status": "PASS",
+      "video_units": 950,
+      "audio_units": 1784,
+      "video_s": 36.08533333333333,
+      "audio_s": 36.010666666666665,
+      "verified": true
+    },
+    "ch03": {
+      "segments": 19,
+      "redirects": 1,
+      "audio_status": "PASS",
+      "video_status": "PASS",
+      "video_units": 950,
+      "audio_units": 1784,
+      "video_s": 36.08533333333333,
+      "audio_s": 36.010666666666665,
+      "verified": true
+    },
+    "ch04": {
+      "segments": 19,
+      "redirects": 1,
+      "audio_status": "PASS",
+      "video_status": "PASS",
+      "video_units": 950,
+      "audio_units": 1786,
+      "video_s": 36.08533333333333,
+      "audio_s": 36.20266666666667,
+      "verified": true
+    },
+    "ch05": {
+      "segments": 19,
+      "redirects": 1,
+      "audio_status": "PASS",
+      "video_status": "PASS",
+      "video_units": 950,
+      "audio_units": 1786,
+      "video_s": 36.08533333333333,
+      "audio_s": 36.181333333333335,
+      "verified": true
+    },
+    "ch06": {
+      "segments": 19,
+      "redirects": 1,
+      "audio_status": "PASS",
+      "video_status": "PASS",
+      "video_units": 950,
+      "audio_units": 1784,
+      "video_s": 36.08533333333333,
+      "audio_s": 36.010666666666665,
+      "verified": true
+    },
+    "ch07": {
+      "segments": 19,
+      "redirects": 1,
+      "audio_status": "PASS",
+      "video_status": "PASS",
+      "video_units": 950,
+      "audio_units": 1783,
+      "video_s": 36.08533333333333,
+      "audio_s": 35.989333333333335,
+      "verified": true
+    },
+    "ch08": {
+      "segments": 19,
+      "redirects": 1,
+      "audio_status": "PASS",
+      "video_status": "PASS",
+      "video_units": 950,
+      "audio_units": 1785,
+      "video_s": 36.08533333333333,
+      "audio_s": 36.181333333333335,
+      "verified": true
+    },
+    "ch09": {
+      "segments": 19,
+      "redirects": 1,
+      "audio_status": "PASS",
+      "video_status": "PASS",
+      "video_units": 950,
+      "audio_units": 1784,
+      "video_s": 36.08533333333333,
+      "audio_s": 36.010666666666665,
+      "verified": true
+    },
+    "ch10": {
+      "segments": 19,
+      "redirects": 1,
+      "audio_status": "PASS",
+      "video_status": "PASS",
+      "video_units": 950,
+      "audio_units": 1785,
+      "video_s": 36.08533333333333,
+      "audio_s": 36.181333333333335,
+      "verified": true
+    }
+  },
+  "cleanup": "verified twice",
+  "environment_after": {
+    "service-1": {
+      "status": "running",
+      "health": "healthy",
+      "restarts": 0,
+      "oom_killed": false,
+      "oom": 0
+    },
+    "service-2": {
+      "status": "running",
+      "health": "healthy",
+      "restarts": 0,
+      "oom_killed": false,
+      "oom": 0
+    }
+  },
+  "channels": {
+    "ch01": {
+      "status": "PASS",
+      "reason": "",
+      "seconds": 35.046303844079375,
+      "hls": {
+        "segments": 19,
+        "redirects": 1,
+        "audio_status": "PASS",
+        "video_status": "PASS",
+        "video_units": 950,
+        "audio_units": 1786,
+        "video_s": 36.08533333333333,
+        "audio_s": 36.053333333333335,
+        "verified": true
+      },
+      "ram_bytes": 75255808,
+      "cpu_cores": 0.054629201053131654,
+      "received": 45484156,
+      "written": 45484156,
+      "accepted": 45484156,
+      "file_drop": 0,
+      "media_drop": 0,
+      "sender_drop": 0,
+      "file_unknown": 0,
+      "media_unknown": 0,
+      "source_drop_packets": 0
+    },
+    "ch02": {
+      "status": "PASS",
+      "reason": "",
+      "seconds": 35.046303844079375,
+      "hls": {
+        "segments": 19,
+        "redirects": 1,
+        "audio_status": "PASS",
+        "video_status": "PASS",
+        "video_units": 950,
+        "audio_units": 1784,
+        "video_s": 36.08533333333333,
+        "audio_s": 36.010666666666665,
+        "verified": true
+      },
+      "ram_bytes": 75497472,
+      "cpu_cores": 0.05404989072144775,
+      "received": 45498256,
+      "written": 45498256,
+      "accepted": 45498256,
+      "file_drop": 0,
+      "media_drop": 0,
+      "sender_drop": 0,
+      "file_unknown": 0,
+      "media_unknown": 0,
+      "source_drop_packets": 0
+    },
+    "ch03": {
+      "status": "PASS",
+      "reason": "",
+      "seconds": 35.046303844079375,
+      "hls": {
+        "segments": 19,
+        "redirects": 1,
+        "audio_status": "PASS",
+        "video_status": "PASS",
+        "video_units": 950,
+        "audio_units": 1784,
+        "video_s": 36.08533333333333,
+        "audio_s": 36.010666666666665,
+        "verified": true
+      },
+      "ram_bytes": 75513856,
+      "cpu_cores": 0.05510243557617628,
+      "received": 45495436,
+      "written": 45495436,
+      "accepted": 45495436,
+      "file_drop": 0,
+      "media_drop": 0,
+      "sender_drop": 0,
+      "file_unknown": 0,
+      "media_unknown": 0,
+      "source_drop_packets": 0
+    },
+    "ch04": {
+      "status": "PASS",
+      "reason": "",
+      "seconds": 35.046303844079375,
+      "hls": {
+        "segments": 19,
+        "redirects": 1,
+        "audio_status": "PASS",
+        "video_status": "PASS",
+        "video_units": 950,
+        "audio_units": 1786,
+        "video_s": 36.08533333333333,
+        "audio_s": 36.20266666666667,
+        "verified": true
+      },
+      "ram_bytes": 76009472,
+      "cpu_cores": 0.05501001472484484,
+      "received": 45489044,
+      "written": 45489044,
+      "accepted": 45489044,
+      "file_drop": 0,
+      "media_drop": 0,
+      "sender_drop": 0,
+      "file_unknown": 0,
+      "media_unknown": 0,
+      "source_drop_packets": 0
+    },
+    "ch05": {
+      "status": "PASS",
+      "reason": "",
+      "seconds": 35.046303844079375,
+      "hls": {
+        "segments": 19,
+        "redirects": 1,
+        "audio_status": "PASS",
+        "video_status": "PASS",
+        "video_units": 950,
+        "audio_units": 1786,
+        "video_s": 36.08533333333333,
+        "audio_s": 36.181333333333335,
+        "verified": true
+      },
+      "ram_bytes": 75649024,
+      "cpu_cores": 0.058960282536767786,
+      "received": 44893084,
+      "written": 44893084,
+      "accepted": 44893084,
+      "file_drop": 0,
+      "media_drop": 0,
+      "sender_drop": 0,
+      "file_unknown": 0,
+      "media_unknown": 0,
+      "source_drop_packets": 0
+    },
+    "ch06": {
+      "status": "PASS",
+      "reason": "",
+      "seconds": 35.046303844079375,
+      "hls": {
+        "segments": 19,
+        "redirects": 1,
+        "audio_status": "PASS",
+        "video_status": "PASS",
+        "video_units": 950,
+        "audio_units": 1784,
+        "video_s": 36.08533333333333,
+        "audio_s": 36.010666666666665,
+        "verified": true
+      },
+      "ram_bytes": 75776000,
+      "cpu_cores": 0.05976919905734337,
+      "received": 44847588,
+      "written": 44847588,
+      "accepted": 44847588,
+      "file_drop": 0,
+      "media_drop": 0,
+      "sender_drop": 0,
+      "file_unknown": 0,
+      "media_unknown": 0,
+      "source_drop_packets": 0
+    },
+    "ch07": {
+      "status": "PASS",
+      "reason": "",
+      "seconds": 35.046303844079375,
+      "hls": {
+        "segments": 19,
+        "redirects": 1,
+        "audio_status": "PASS",
+        "video_status": "PASS",
+        "video_units": 950,
+        "audio_units": 1783,
+        "video_s": 36.08533333333333,
+        "audio_s": 35.989333333333335,
+        "verified": true
+      },
+      "ram_bytes": 75145216,
+      "cpu_cores": 0.056899209135504995,
+      "received": 44894212,
+      "written": 44894212,
+      "accepted": 44894212,
+      "file_drop": 0,
+      "media_drop": 0,
+      "sender_drop": 0,
+      "file_unknown": 0,
+      "media_unknown": 0,
+      "source_drop_packets": 0
+    },
+    "ch08": {
+      "status": "PASS",
+      "reason": "",
+      "seconds": 35.046303844079375,
+      "hls": {
+        "segments": 19,
+        "redirects": 1,
+        "audio_status": "PASS",
+        "video_status": "PASS",
+        "video_units": 950,
+        "audio_units": 1785,
+        "video_s": 36.08533333333333,
+        "audio_s": 36.181333333333335,
+        "verified": true
+      },
+      "ram_bytes": 75005952,
+      "cpu_cores": 0.05574036276244189,
+      "received": 44893084,
+      "written": 44893084,
+      "accepted": 44893084,
+      "file_drop": 0,
+      "media_drop": 0,
+      "sender_drop": 0,
+      "file_unknown": 0,
+      "media_unknown": 0,
+      "source_drop_packets": 0
+    },
+    "ch09": {
+      "status": "PASS",
+      "reason": "",
+      "seconds": 35.046303844079375,
+      "hls": {
+        "segments": 19,
+        "redirects": 1,
+        "audio_status": "PASS",
+        "video_status": "PASS",
+        "video_units": 950,
+        "audio_units": 1784,
+        "video_s": 36.08533333333333,
+        "audio_s": 36.010666666666665,
+        "verified": true
+      },
+      "ram_bytes": 74768384,
+      "cpu_cores": 0.0554942880098854,
+      "received": 44847588,
+      "written": 44847588,
+      "accepted": 44847588,
+      "file_drop": 0,
+      "media_drop": 0,
+      "sender_drop": 0,
+      "file_unknown": 0,
+      "media_unknown": 0,
+      "source_drop_packets": 0
+    },
+    "ch10": {
+      "status": "PASS",
+      "reason": "",
+      "seconds": 35.046303844079375,
+      "hls": {
+        "segments": 19,
+        "redirects": 1,
+        "audio_status": "PASS",
+        "video_status": "PASS",
+        "video_units": 950,
+        "audio_units": 1785,
+        "video_s": 36.08533333333333,
+        "audio_s": 36.181333333333335,
+        "verified": true
+      },
+      "ram_bytes": 74285056,
+      "cpu_cores": 0.05560192233730903,
+      "received": 44305584,
+      "written": 44305584,
+      "accepted": 44305584,
+      "file_drop": 0,
+      "media_drop": 0,
+      "sender_drop": 0,
+      "file_unknown": 0,
+      "media_unknown": 0,
+      "source_drop_packets": 0
+    }
+  },
+  "unchanged_existing_ids_and_start_times": true,
+  "samples_summary": [
+    {
+      "s": 2.0302832126617432e-07,
+      "cpu": null,
+      "ram": 652767232,
+      "media": 175042560,
+      "available": 10246402048,
+      "free": 902032642048
+    },
+    {
+      "s": 5.183921113028191,
+      "cpu": 2.4828721779245515,
+      "ram": 795029504,
+      "media": 332124160,
+      "available": 10109652992,
+      "free": 901975379968
+    },
+    {
+      "s": 10.010632715071552,
+      "cpu": 2.304041947584358,
+      "ram": 1091551232,
+      "media": 519897088,
+      "available": 9841213440,
+      "free": 901921005568
+    },
+    {
+      "s": 15.126524268998764,
+      "cpu": 2.433529887951399,
+      "ram": 1271689216,
+      "media": 675393536,
+      "available": 9728823296,
+      "free": 901863673856
+    },
+    {
+      "s": 20.194619622081518,
+      "cpu": 2.347105800360376,
+      "ram": 1566912512,
+      "media": 860356608,
+      "available": 9569005568,
+      "free": 901805903872
+    },
+    {
+      "s": 25.067870299099013,
+      "cpu": 2.4234220200689265,
+      "ram": 1731686400,
+      "media": 1016946688,
+      "available": 9432395776,
+      "free": 901751742464
+    },
+    {
+      "s": 30.15309016406536,
+      "cpu": 2.3237852666726733,
+      "ram": 2016468992,
+      "media": 1193074688,
+      "available": 9208213504,
+      "free": 901694173184
+    },
+    {
+      "s": 35.046303844079375,
+      "cpu": 2.564130205726897,
+      "ram": 2189119488,
+      "media": 1361793024,
+      "available": 9062363136,
+      "free": 901640044544
+    }
+  ],
+  "total_bytes": 450648032,
+  "total_segments": 190
+}

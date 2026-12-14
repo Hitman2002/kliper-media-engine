@@ -1,6 +1,29 @@
-# Phase 1A.3 · Lokalni test deset kanala
+# Phase 1B · Channel Manager i REST API
 
-**APPROVED WITH CONDITIONS.** Sledeći korak je preflight u zasebnom lokalnom projektu. Ovaj plan ne pokreće test. [Nezavisna revizija](docs/reviews/phase1a2.3-final-review.md) definiše granice prihvatanja. Meri se postojeći File Sink i Live HLS. Produkcioni DVR i shared-server pilot ostaju van testa.
+**APPROVED WITH CONDITIONS · plan implementacije.** [Phase 1A.3](docs/reviews/phase1a3-final-acceptance-2026-12-14.md) je prihvaćena. Pre početka 1B potrebno je posebno odobrenje vlasnika za merge, integracija grane `feature/phase1a3-ten-channel-soak` u `feature/local-media-pipeline` i provera zelenog CI-ja na stvarnom integrisanom SHA-u. Tek tada pripremiti razvojnu granu sa te osnove. Odobrenje za prethodni soak je iskorišćeno.
+
+## Redosled i kriterijumi prihvatanja
+
+1. Uskladiti [API ugovor](docs/api-contract.md) i OpenAPI sa modelom deset nezavisnih kanala. Definisati autentikaciju, prava čitanja i upravljanja, validaciju zahteva i greške. Testirati odbijanje neovlašćenog pristupa i neispravnog unosa pre promene stanja.
+2. Uvesti perzistenciju konfiguracije i željenog stanja. Za SRT Listener proveriti lokalnu adresu, dodelu i jedinstvenost portova, uključujući konkurentne zahteve. Za Caller proveriti remote host i remote port. Validirati opseg portova, režim, Stream ID politiku, passphrase i SRT latency sa eksplicitnom jedinicom. Tajne čuvati zaštićeno, izostaviti ih iz odgovora i logova. Proveriti oporavak posle restarta i odbijanje nevažeće izmene bez gubitka prethodne konfiguracije.
+3. Uvesti Start, Stop i Restart za pojedinačni kanal. Serijalizovati operacije po kanalu, obezbediti idempotentnost ponovljenog zahteva i sprečiti duple procese. Supervisor prati identitet procesa, izlazni kod i vreme promene, uz ograničene pokušaje oporavka. Proveriti izolaciju ostalih devet kanala.
+4. Prikazati tri odvojena stanja prema matrici ispod. Centralni monitoring prikazuje sve kanale, starost telemetrije, signal, bitrate, transport, oba sink-a i Live HLS URL kada je putanja spremna. Očekivani reconnect na granici izvora voditi zasebno od neočekivanog prekida. Razlikovati retransmisije od nepovratnog gubitka.
+5. Pokriti testovima konfiguraciju deset kanala, oba SRT režima, konflikte portova, restart kontrolera, pad procesa, zastareli health i namerni Stop. Ažurirati OpenAPI, operativni vodič, troubleshooting i dijagrame zajedno sa implementacijom prema [planu dokumentacije](docs/documentation-plan.md).
+
+## Obavezna semantika stanja
+
+| Događaj | desired_state | observed_state | process_health | Akcija |
+|---|---|---|---|---|
+| Uredan Stop završen | stopped | stopped | inactive | Ne restartovati |
+| Proces neočekivano izašao | running | failed | exited | Zabeležiti uzrok i primeniti ograničeni oporavak |
+| Listener čeka signal | running | listening | healthy | Prikazati odsustvo signala |
+| Zastarela telemetrija | running | unknown | unknown | Proveriti proces i vreme poslednjeg zapisa |
+
+Ovo su predložene vrednosti za API. Posle urednog gašenja writer-i mogu ostaviti sink health `Error` i raniju vrednost `signal_present=true`. Pre ocene kvara uporediti poslednju komandu, identitet i životni ciklus procesa sa svežinom telemetrije. Namerno zaustavljanje mora biti vidljivo bez lažnog alarma.
+
+File Sink ostaje testni izlaz. DVR sesije i retencija zahtevaju zaseban plan. Sečenje, montaža i eksport klipova pripadaju glavnoj aplikaciji. Shared-server pilot je blokiran prema [otvorenim rizicima](PROJECT_STATUS.md).
+
+## Arhivirani kriterijumi Phase 1A.3 za završeni pokušaj
 
 ## Preflight i odluka o startu
 
@@ -8,7 +31,7 @@
 2. Napravi manifest jedinstvenog projekta sa oznakom vlasništva, identifikatorom pokretanja, zasebnim mrežama, kanalima, slobodnim portovima, procesima, putanjama i imenima plejlista. Popiši postojeće resurse radi poređenja. Ne koristi aktivni dev projekat niti njegovu staru mrežu. Pre dugog rada kratko proveri gašenje, očuvanje podataka i ponovljeni cleanup samo nad testnim ID-jevima.
 3. Koristi 10 različitih unapred enkodiranih izvora sa proverljivim audio i video oznakama. Zabeleži kontrolne sume i mapiranje izvor → SRT kanal → fajl → HLS. Koristi stream copy, bez transkodovanja tokom prenosa. Proveri trajanje, vremenske oznake, eventualne granice ponavljanja i očekivani obim sa MPEG-TS overhead-om.
 4. Postavi 8 GiB po File Sink-u i najmanje 80 GiB zajedničkog recording budžeta. Podrazumevanih 20 GiB nije dovoljno. Na lokalnom testnom disku zahtevaj najmanje 150 GiB slobodno pre starta. Za svaki filesystem proveri preostali rast svih fajlova, izvore, HLS, health, logove i rezervu. Ako račun zahteva više prostora, primeni viši uslov. Aplikativna provera nije kvota.
-5. Početni zbirni RAM limit svih testnih procesa je 7,75 GiB. Neposredno pre starta očitaj MemAvailable, swap i cgroup limite. Predlog je ostaviti najmanje 2 GiB preko budžeta za OS i postojeće procese, više ako bazna merenja pokazuju veće oscilacije. Zabeleži dogovorenu marginu. Bez pokrića za limit i marginu odloži test. Ne oslobađaj RAM prekidanjem tuđih procesa.
+5. Početni zbirni RAM limit svih testnih procesa je 7,75 GiB. Neposredno pre starta očitaj MemAvailable, swap i cgroup limite. Obavezno ostaviti najmanje 2 GiB preko budžeta za OS i postojeće procese, više ako bazna merenja pokazuju veće oscilacije. Zabeleži dogovorenu marginu. Bez pokrića za limit i marginu odloži test. Ne oslobađaj RAM prekidanjem tuđih procesa.
 6. Ako neki uslov nije potvrđen, zabeleži NO-GO i razlog. Za GO sačuvaj manifest, plan prekida i rezultate kratke provere. Ne menjaj gateway radi prolaza.
 
 ## Merenje i prolaz

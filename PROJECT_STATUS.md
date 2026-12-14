@@ -1,6 +1,18 @@
-# Status razvoja · Phase 1A.2
+# Status razvoja · Phase 1A.3
 
-**Phase 1A.2 je završena i nezavisno prihvaćena.** [Phase 1A.3](NEXT_TASK.md) je APPROVED WITH CONDITIONS za lokalni preflight. Deset kanala tokom jednog sata još nije izmereno. **Shared-server pilot ostaje blokiran.**
+**Phase 1A.3 APPROVED.** Na `54f1515bcd57250a501fbb5cf139b48d6b782cf9` svih deset kanala ima najmanje 3609,600 s A/V pokrića. [Završni rezultati](docs/phase1a3-final-results.md) beleže 18.018 HLS segmenata i 37,886 GiB snimaka. Phase 1A.2 je prihvaćena. Shared-server pilot ostaje blokiran.
+
+[Nezavisna revizija](docs/reviews/phase1a3-final-acceptance-2026-12-14.md) potvrđuje potpune snimke i prihvata lokalni profil. [Dokumentacioni SHA 92b340a3d587948821e135ede775d91e55809b2f](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49382634375) sadrži originalne rezultate. Svaki Media Sink je pre merenja imao jedan očekivani reconnect. Uzrok retransmisija od 0,22% ostaje otvoren. Kratki prozori mogu preceniti trend memorije.
+
+**Phase 1B APPROVED WITH CONDITIONS.** Integracija čeka zeleni PR i posebno odobrenje vlasnika. [Plan implementacije](NEXT_TASK.md) polazi od integrisanog SHA. Za buduće probe uvrstiti automatsku proveru celih snimaka posle testa. Privatne originale, kontrolne sume i inventar čuvati van privremenih direktorijuma. Brisanje snimaka i testnih direktorijuma zahteva posebno odobrenje vlasnika.
+
+## Lokalna priprema 1A.3
+
+Osnova je [integrisani SHA 9a2e783793b3623df3b176a10babb2f89f6b0ffb](https://github.com/Hitman2002/kliper-media-engine/commit/9a2e783793b3623df3b176a10babb2f89f6b0ffb) posle [PR #4](https://github.com/Hitman2002/kliper-media-engine/pull/4) sa [uspešnim CI-jem](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49297782914).
+
+Na grani `feature/phase1a3-ten-channel-soak` [ispravke H01–H05](docs/phase1a3.1-results.md) prošle su kratku proveru sa 10 aktivnih HLS čitalaca na `5493f6afb5f5ca0fcba3320b8dc98c9194a1d85c`. Zajednički interval 35,046 s, 190 segmenata, bez utvrđenog gubitka. MediaMTX memorija je još rasla. Nije potvrđen dugotrajan kapacitet. [Nezavisna revizija](docs/reviews/phase1a3.1-acceptance-memory-2026-12-14.md) prihvatila je H01–H05.
+
+[Produžena kalibracija](docs/phase1a3.2-results.md) na `44c54a53f8f5fd386128eaba07e4fe9354199e03` posle [zelenog CI-ja](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49342767034) i GO preflight-a završila se sa **FAIL**. Tokom 610,153 s potvrđeno je 3060 segmenata bez prijavljenog gubitka. Vrh MediaMTX-a je 1681,40 MiB, trend −0,29 MiB/min. Pad krajnjih medijana od 67,27 MiB prekoračio je apsolutnu granicu 64 MiB. [Nezavisna revizija](docs/reviews/phase1a3.2-memory-acceptance-2026-12-14.md) potvrdila je funkciju i dala uslovno mišljenje o memorijskoj stabilnosti. [Phase 1A.3.3](docs/phase1a3.3-results.md) uvodi jednostrane kriterijume, HLS potvrdu i aktivni preventivni prag. Za sat rada primenjen je [operativni vodič](docs/phase1a3.md).
 
 ## Šta je potvrđeno
 
@@ -30,6 +42,7 @@ gh run list --branch feature/local-media-pipeline --event push --limit 5 --json 
 
 - **Lokalno.** Pre starta proveriti RAM marginu, rast MediaMTX memorije, disk i izdvojene resurse. Aplikativna rezerva nije atomska. SRT prihvatanje ne potvrđuje isporuku. Pratiti nepotvrđena zatvaranja, odstupanje raspoređivača, health na disku za snimanje i posledice zastoja writer-a. Stara dev mreža bez oznake ostaje na mestu. Up i send je odbijaju. Za soak koristiti nezavisan projekat.
 - **Prenosivost.** WSL sa Docker Desktop-om zahteva stvarni runtime test. Zorin rezultati ga ne pokrivaju.
+- **Pre produkcije.** Istražiti retransmisije i UDP bafere, testirati WAN gubitke, prekide izvora i oporavak, duže trajanje, više istovremenih HLS gledalaca po kanalu, različite bitrate, GOP i video profile. Definisati storage retention, kvote i kapacitet za oko 38 GiB/h na ovom profilu.
 - **Pre servera.** Ostaju TSan upozorenja i provera oporavka mutex-a, filesystem kvota, deploy identitet, usklađivanje ADR-011 sa pravilima izolacije i [raniji nalazi R1–R3, N12, M1 i R8](docs/reviews/phase1a2-zorin-review-2026-12-13.md). Zelen CI ne daje dozvolu za pilot ili deployment.
 
 [Obim](PROJECT_CONTEXT.md) · [Naredni zadatak](NEXT_TASK.md) · [Roadmap](docs/roadmap.md) · [Standard dokumentacije](docs/documentation-plan.md)

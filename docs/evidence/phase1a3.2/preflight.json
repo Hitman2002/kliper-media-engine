@@ -1,0 +1,47 @@
+{
+  "preflight": {
+    "cpu_busy_percent": 6.75,
+    "sha": "44c54a53f8f5fd386128eaba07e4fe9354199e03",
+    "dirty": false,
+    "ram_limit": 8321499136,
+    "margin": 2147483648,
+    "memory": {
+      "MemAvailable:": 10828259328,
+      "SwapTotal:": 2051010560,
+      "SwapFree:": 2051006464
+    },
+    "free": 900651565056,
+    "required": 161061273600,
+    "problems": []
+  },
+  "before-create": {
+    "cpu_busy_percent": 8.41,
+    "sha": "44c54a53f8f5fd386128eaba07e4fe9354199e03",
+    "dirty": false,
+    "ram_limit": 8321499136,
+    "margin": 2147483648,
+    "memory": {
+      "MemAvailable:": 10797895680,
+      "SwapTotal:": 2051010560,
+      "SwapFree:": 2051006464
+    },
+    "free": 900641992704,
+    "required": 161061273600,
+    "problems": []
+  },
+  "before-start": {
+    "cpu_busy_percent": 7.77,
+    "sha": "44c54a53f8f5fd386128eaba07e4fe9354199e03",
+    "dirty": false,
+    "ram_limit": 8321499136,
+    "margin": 2147483648,
+    "memory": {
+      "MemAvailable:": 10827472896,
+      "SwapTotal:": 2051010560,
+      "SwapFree:": 2051006464
+    },
+    "free": 900640464896,
+    "required": 161061273600,
+    "problems": []
+  }
+}

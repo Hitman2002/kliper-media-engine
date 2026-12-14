@@ -1,0 +1,92 @@
+{
+  "ch01": {
+    "sha256": "6e6d6236a0ab5318d146ee552473942da87f7d38a846b807d7b7353c073882fa",
+    "bytes": 9023248,
+    "tone_hz": 500,
+    "tag_x": 100,
+    "udp": 11020,
+    "hls": "/ch01/index.m3u8",
+    "recording": "ch01/out/record.ts"
+  },
+  "ch02": {
+    "sha256": "1591bbc8e61b4c2c50a418a647bd91bf55c95b7e4f1545f17ae1aa96facbe5a3",
+    "bytes": 9024752,
+    "tone_hz": 600,
+    "tag_x": 200,
+    "udp": 11021,
+    "hls": "/ch02/index.m3u8",
+    "recording": "ch02/out/record.ts"
+  },
+  "ch03": {
+    "sha256": "baccfa6c1dc604f3d85fe064f41e7533db412a38f13a5344e6d9795c81f36e7a",
+    "bytes": 9024188,
+    "tone_hz": 700,
+    "tag_x": 300,
+    "udp": 11022,
+    "hls": "/ch03/index.m3u8",
+    "recording": "ch03/out/record.ts"
+  },
+  "ch04": {
+    "sha256": "b7e5526b212a258a012558a6172a63e0b7a408e8f568df09dfdcab5c7ddd2ecc",
+    "bytes": 9021744,
+    "tone_hz": 800,
+    "tag_x": 400,
+    "udp": 11023,
+    "hls": "/ch04/index.m3u8",
+    "recording": "ch04/out/record.ts"
+  },
+  "ch05": {
+    "sha256": "94fa38fd17609f7e7b020364993595811aeac853d1f06cddce91a0c7aaac41d5",
+    "bytes": 9021744,
+    "tone_hz": 900,
+    "tag_x": 500,
+    "udp": 11024,
+    "hls": "/ch05/index.m3u8",
+    "recording": "ch05/out/record.ts"
+  },
+  "ch06": {
+    "sha256": "5418d5899096faff34b6d8bc2e101dd544951c2627ad9a7e2b8161f1e963ce00",
+    "bytes": 9024000,
+    "tone_hz": 1000,
+    "tag_x": 600,
+    "udp": 11025,
+    "hls": "/ch06/index.m3u8",
+    "recording": "ch06/out/record.ts"
+  },
+  "ch07": {
+    "sha256": "9729cc4939646c90a47e34abb9335a77be14a0e1414bd6e84099e0f0cfc70fbe",
+    "bytes": 9023436,
+    "tone_hz": 1100,
+    "tag_x": 700,
+    "udp": 11026,
+    "hls": "/ch07/index.m3u8",
+    "recording": "ch07/out/record.ts"
+  },
+  "ch08": {
+    "sha256": "1f09df73bb86d8cd2a1b4e97aba55e92aa0c11c0ae7a4ece38ef192ca9bada28",
+    "bytes": 9022496,
+    "tone_hz": 1200,
+    "tag_x": 800,
+    "udp": 11027,
+    "hls": "/ch08/index.m3u8",
+    "recording": "ch08/out/record.ts"
+  },
+  "ch09": {
+    "sha256": "6ec0718d9086eca599d231c45bfa202c62aa154143512e85a38ff69382edf5b3",
+    "bytes": 9023812,
+    "tone_hz": 1300,
+    "tag_x": 900,
+    "udp": 11028,
+    "hls": "/ch09/index.m3u8",
+    "recording": "ch09/out/record.ts"
+  },
+  "ch10": {
+    "sha256": "e3f130ff923ec2e10a1cb0e291908a852384d7eb9496a53d384771607cdebe3b",
+    "bytes": 9022872,
+    "tone_hz": 1400,
+    "tag_x": 1000,
+    "udp": 11029,
+    "hls": "/ch10/index.m3u8",
+    "recording": "ch10/out/record.ts"
+  }
+}
