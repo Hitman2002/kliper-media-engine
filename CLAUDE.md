@@ -15,3 +15,13 @@ Engine izdaje Live HLS URL po kanalu i DVR HLS URL po sesiji. DVR mora omogućit
 Korisnička politika izolacije u `AGENTS.md` ima prioritet nad drugim tehničkim pravilima projekta. Na zajedničkom serveru koristi samo naše resurse: Compose project `kliper-engine-staging`, root `/srv/kliper-engine-staging/`, sopstvene kontejnere, mreže, volumene i bazu. UDP 11020–11029 koristi samo ako su slobodni; prvi testovi ostaju na loopback ili kontrolisanoj privatnoj mreži.
 
 Ne menjaj i ne restartuj tuđe servise, kontejnere, mreže, volumene, baze, konfiguracije ili podatke. Ne menjaj globalni Docker, daemon, OS, NVIDIA driver/Toolkit, RAID, particije, mount lokacije ili firewall; ne radi globalni prune i ne preuzimaj zauzet port. Biblioteke instaliraj samo u naše image-e. Test, update i rollback ograniči na naš projekt. Kod konflikta prilagodi naš projekt ili zaustavi rad i prijavi blokadu.
+
+## Trajni standard kvaliteta koda
+
+- Održavaj jednostavne, čitljive i modularne komponente sa jasnim odgovornostima, doslednim imenima i preglednom strukturom direktorijuma.
+- Ponovo koristi postojeću logiku kada ugovor ostaje isti. Uvedi zavisnost ili apstrakciju kada rešava konkretan problem. Dokumentuj javne funkcije i interfejse.
+- Koristi standardizovane logove bez tajni, predvidivu obradu grešaka, automatizovane provere kvaliteta u CI-ju i regresione testove za kritična ponašanja.
+- Uz svaki relevantan novi izvorni fajl ažuriraj Source Code Reference i navigacioni indeks. Zabeleži putanju, namenu, odgovornosti, glavne funkcije ili javne interfejse, zavisnosti i pripadajuće testove.
+- Očuvaj prihvaćeno streaming jezgro. Svaka optimizacija zahteva obrazloženje, relevantne testove, uporediva merenja pre i posle i dokaz očuvanog ponašanja. Stilske promene same ne opravdavaju refactoring prihvaćenog jezgra.
+
+Održavaj [Source Code Reference](docs/source-code-reference.md) i [navigacioni indeks](docs/repository-index.md) u istom commitu ili PR-u kao implementaciju. [Roadmap](docs/roadmap.md) beleži završnu reviziju i optimizaciju.

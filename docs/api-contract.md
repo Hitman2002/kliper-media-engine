@@ -1,4 +1,21 @@
-# Predloženi API ugovor i model baze
+# REST API ugovor i model baze
+
+## Implementirano u Phase 1B.1
+
+| Metod i ruta pod `/api/v1/channels` | Ishod |
+|---|---|
+| GET zbirka i GET `/{id}` | Kanali i redigovana konfiguracija |
+| POST zbirka | Kreira slobodan slot od 1 do 10, sa stabilnim UUID-em |
+| GET i PUT `/{id}/configuration` | Čitanje i potpuna zamena uz `If-Match`. Red i audit menjaju se u istoj transakciji. |
+| GET `/{id}/status` | Odvojeni desired state, observed state i process health |
+| GET `/{id}/telemetry` | `available=false`, supervisor nije povezan |
+| POST `/{id}/start`, `/stop`, `/restart` | `501`, bez promene stanja |
+
+Bearer autentikacija koristi hashovane tokene i odvojene uloge `monitor` i `manage`. Passphrase je write-only i šifrovana je Fernet ključem iz privatnog fajla. Konflikt slota ili porta je 409, zastarela revizija 412, nedostajući If-Match 428, validacija vraća redigovani 422. Lokalni profil prihvata IPv4 loopback i UDP 12020–12029. Podrazumevani produkcioni port je 10019 + slot. PostgreSQL jedinstveni parcijalni indeks obuhvata sve omogućene bind portove, uključujući Caller lokalni bind. Rezervacija je na nivou ovog kontrolnog servisa i važi i za wildcard adresu. Provera stvarnog socket bind-a pripada supervisor-u.
+
+Vodič, OpenAPI i model baze opisani su u [Phase 1B.1 dokumentaciji](phase1b1-results.md).
+
+## Ciljni API nakon Phase 1B.1
 
 Ovo je dizajn `/api/v1`, još nije implementiran. JSON, UUID identifikatori, RFC 3339 UTC vreme, OpenAPI specifikacija u narednoj fazi. Mutacije koriste `Idempotency-Key`, `If-Match`/verziju resursa i transakcioni lock po kanalu. Dupli zahtev vraća isti operation ID; konflikt konfiguracije `409`, nevalidan zahtev `422`, neautorizovan `401/403`.
 

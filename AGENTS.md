@@ -30,3 +30,13 @@ Kliper Media Engine radi na zajedničkom serveru sa drugim aktivnim projektima. 
 Dozvoljeno je kreirati i upravljati samo našim kontejnerima, mrežama, volumenima, bazom i direktorijumima; koristiti slobodne portove i postojeći GPU runtime kontrolisano; instalirati biblioteke samo u našim Docker image-ima; testirati, restartovati i ažurirati samo naše servise.
 
 Zabranjeno je menjati, zaustavljati ili restartovati tuđe servise, aplikacije, konfiguracije, kontejnere, mreže, volumene, baze i podatke; menjati globalnu Docker konfiguraciju ili restartovati Docker daemon; ažurirati OS, NVIDIA driver ili CUDA Toolkit; menjati RAID, particije, mount lokacije ili globalni firewall; brisati postojeće fajlove, raditi globalni Docker prune ili preuzimati zauzete portove. Instalacija, ažuriranje i rollback moraju biti ograničeni na naš projekat. Postojeće resurse posmatraj samo radi konflikata i kapaciteta. Pri konfliktu prilagodi naš projekat; ako zadatak nije izvodljiv bez uticaja na druge, zaustavi operaciju i prijavi blokadu.
+
+## Trajni standard kvaliteta koda
+
+- Održavaj jednostavne, čitljive i modularne komponente sa jasnim odgovornostima, doslednim imenima i preglednom strukturom direktorijuma.
+- Ponovo koristi postojeću logiku kada ugovor ostaje isti. Uvedi zavisnost ili apstrakciju kada rešava konkretan problem. Dokumentuj javne funkcije i interfejse.
+- Koristi standardizovane logove bez tajni, predvidivu obradu grešaka, automatizovane provere kvaliteta u CI-ju i regresione testove za kritična ponašanja.
+- Uz svaki relevantan novi izvorni fajl ažuriraj Source Code Reference i navigacioni indeks. Zabeleži putanju, namenu, odgovornosti, glavne funkcije ili javne interfejse, zavisnosti i pripadajuće testove.
+- Očuvaj prihvaćeno streaming jezgro. Svaka optimizacija zahteva obrazloženje, relevantne testove, uporediva merenja pre i posle i dokaz očuvanog ponašanja. Stilske promene same ne opravdavaju refactoring prihvaćenog jezgra.
+
+Održavaj [Source Code Reference](docs/source-code-reference.md) i [navigacioni indeks](docs/repository-index.md) u istom commitu ili PR-u kao implementaciju. [Roadmap](docs/roadmap.md) beleži završnu reviziju i optimizaciju.

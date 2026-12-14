@@ -26,3 +26,13 @@ Ovo je plan izrade vodiča. Postojeći tehnički izvori su [arhitektura](archite
 ## Uslov za svaki funkcionalni PR
 
 Autor uz implementaciju menja pogođene vodiče, primere, konfiguraciju, dijagrame, ugovor i testove. Navodi verziju, ograničenja, bezbedan oporavak i izvršene provere. Ažurira status, roadmap i sledeći zadatak. Recenzent proverava relativne linkove, ponovljivost koraka, odsustvo tajni i usklađenost sa stvarnim ponašanjem. Ako neki dokument nije pogođen, dovoljno je objasniti zašto u PR-u. Funkcija je završena tek kada su pripadajuće izmene dokumentacije prihvaćene.
+
+## Trajni standard kvaliteta koda
+
+- Održavaj jednostavne, čitljive i modularne komponente sa jasnim odgovornostima, doslednim imenima i preglednom strukturom direktorijuma.
+- Ponovo koristi postojeću logiku kada ugovor ostaje isti. Uvedi zavisnost ili apstrakciju kada rešava konkretan problem. Dokumentuj javne funkcije i interfejse.
+- Koristi standardizovane logove bez tajni, predvidivu obradu grešaka, automatizovane provere kvaliteta u CI-ju i regresione testove za kritična ponašanja.
+- Uz svaki relevantan novi izvorni fajl ažuriraj Source Code Reference i navigacioni indeks. Zabeleži putanju, namenu, odgovornosti, glavne funkcije ili javne interfejse, zavisnosti i pripadajuće testove.
+- Očuvaj prihvaćeno streaming jezgro. Svaka optimizacija zahteva obrazloženje, relevantne testove, uporediva merenja pre i posle i dokaz očuvanog ponašanja. Stilske promene same ne opravdavaju refactoring prihvaćenog jezgra.
+
+Održavaj [Source Code Reference](source-code-reference.md) i [navigacioni indeks](repository-index.md) u istom commitu ili PR-u kao implementaciju. [Roadmap](roadmap.md) beleži završnu reviziju i optimizaciju.

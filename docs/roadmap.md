@@ -10,7 +10,7 @@
 
 ## Planirani rad i kriterijumi prihvatanja
 
-**Phase 1B · APPROVED WITH CONDITIONS.** Posle odobrene integracije i zelenog CI-ja na integrisanom SHA-u sledi [Channel Manager i REST API](../NEXT_TASK.md). Plan obuhvata deset konfiguracija, validaciju portova i SRT parametara, perzistenciju, autentikaciju, pojedinačne komande, nadzor procesa, centralni health i Live HLS URL. Željeno i zatečeno stanje kanala i zdravlje procesa imaju odvojena polja. Namerni Stop ne sme aktivirati oporavak.
+**Phase 1B · APPROVED WITH CONDITIONS.** Phase 1A.3 je integrisana sa zelenim CI-jem. [Phase 1B.1](phase1b1-results.md) donosi osnovu Channel Manager-a i REST API-ja. [Phase 1B.2](../NEXT_TASK.md) planira stvarni lifecycle gateway-a i telemetriju. Plan obuhvata deset konfiguracija, validaciju portova i SRT parametara, perzistenciju, autentikaciju, pojedinačne komande, nadzor procesa, centralni health i Live HLS URL. Željeno i zatečeno stanje kanala i zdravlje procesa imaju odvojena polja. Namerni Stop ne sme aktivirati oporavak.
 
 Za produkciju su otvoreni [serverski nalazi](../PROJECT_STATUS.md), kvote i retencija, TSan, WAN prekidi, duži testovi, različiti bitrate i video profili i više gledalaca po putanji.
 
@@ -27,3 +27,19 @@ Za produkciju su otvoreni [serverski nalazi](../PROJECT_STATUS.md), kvote i rete
 ## Integracija sa glavnom Kliper aplikacijom
 
 Glavna aplikacija koristi [REST API i Live/DVR HLS URL-ove](api-contract.md). Samo glavna aplikacija upravlja korisničkim video projektima i pruža video editor, sečenje, montažu, izdvajanje i eksport klipova. Te funkcije su van plana Media Engine-a.
+
+## Trajni standard kvaliteta koda
+
+- Održavaj jednostavne, čitljive i modularne komponente sa jasnim odgovornostima, doslednim imenima i preglednom strukturom direktorijuma.
+- Ponovo koristi postojeću logiku kada ugovor ostaje isti. Uvedi zavisnost ili apstrakciju kada rešava konkretan problem. Dokumentuj javne funkcije i interfejse.
+- Koristi standardizovane logove bez tajni, predvidivu obradu grešaka, automatizovane provere kvaliteta u CI-ju i regresione testove za kritična ponašanja.
+- Uz svaki relevantan novi izvorni fajl ažuriraj Source Code Reference i navigacioni indeks. Zabeleži putanju, namenu, odgovornosti, glavne funkcije ili javne interfejse, zavisnosti i pripadajuće testove.
+- Očuvaj prihvaćeno streaming jezgro. Svaka optimizacija zahteva obrazloženje, relevantne testove, uporediva merenja pre i posle i dokaz očuvanog ponašanja. Stilske promene same ne opravdavaju refactoring prihvaćenog jezgra.
+
+Održavaj [Source Code Reference](source-code-reference.md) i [navigacioni indeks](repository-index.md) u istom commitu ili PR-u kao implementaciju. [Roadmap](roadmap.md) beleži završnu reviziju i optimizaciju.
+
+## Završna faza · Code Quality, Architecture Audit, Refactoring, Performance Optimization & Technical Documentation
+
+Posle funkcionalnog razvoja sprovesti nezavisnu reviziju celog izvornog koda, arhitekture i bezbednosti. Na osnovu nalaza ukloniti mrtav i nepotrebno dupliran kod i refaktorisati kompleksne module. Za optimizacije CPU-a, RAM-a, diska, mreže i baze zabeležiti profil opterećenja, početne vrednosti, cilj, uporediva merenja i regresione provere.
+
+Dopuniti Source Code Reference, navigacioni indeks, dokumentaciju strukture i migracija baze, arhitektonske, procesne i sekvencijalne dijagrame i priručnike za korisnike, administratore i developere. Završiti regresione i performance testove i obezbediti nezavisno prihvatanje optimizovane verzije. Ova faza je planirana. Trenutna isporuka uvodi standard i primenjuje ga na novi kod.

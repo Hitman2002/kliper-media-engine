@@ -1,0 +1,78 @@
+# Lokalna instalacija · kontrolni servis 1B.1
+
+Koristi čist checkout, Linux, Python 3.12 i lokalni Docker Engine. API sluša samo na loopback-u. UDP opseg za razvoj je 12020–12029. Pokretanje API-ja ne otvara UDP sokete. Podrazumevani produkcioni opseg 10020–10029 je konfiguracioni profil i nije dozvola za korišćenje tog opsega na zajedničkom serveru.
+
+Iz korena repozitorijuma napravi virtualno okruženje van repozitorijuma.
+
+```bash
+umask 077
+export KLIPER_CONTROL_DIR="$(mktemp -d "${XDG_STATE_HOME:-$HOME/.local/state}/kliper-control.XXXXXXXX")"
+python3 -m venv "$KLIPER_CONTROL_DIR/venv"
+source "$KLIPER_CONTROL_DIR/venv/bin/activate"
+python -m pip install -r control_plane/requirements.txt
+export KLIPER_PROFILE=local
+```
+
+Roditeljski `XDG_STATE_HOME` ili `$HOME/.local/state` mora postojati. Proveri da su TCP 15432 i 18081 slobodni. Ako su zauzeti, izaberi slobodne loopback portove i uskladi donje komande i DSN. Koristi postojeći lokalni guard. Ako moraš da napraviš opt-in, opozovi samo svoj marker kada završiš sa sopstvenim resursima.
+
+```bash
+PYTHONPATH=dev python -c 'import local_docker; local_docker.require_local()'
+export KLIPER_DATABASE_FILE="$KLIPER_CONTROL_DIR/database"
+export KLIPER_FERNET_FILE="$KLIPER_CONTROL_DIR/fernet"
+export KLIPER_CREDENTIALS_FILE="$KLIPER_CONTROL_DIR/credentials.json"
+python - <<'PY'
+from hashlib import sha256
+import json, os
+from pathlib import Path
+from secrets import token_hex, token_urlsafe
+from cryptography.fernet import Fernet
+
+root = Path(os.environ["KLIPER_CONTROL_DIR"])
+def store(name, data):
+    with (root / name).open("x") as file:
+        file.write(data + "\n")
+
+password = token_hex(24)
+store("postgres-password", password)
+store("database", f"postgresql://postgres:{password}@127.0.0.1:15432/kliper")
+store("fernet", Fernet.generate_key().decode())
+credentials = []
+for role in ("monitor", "manage"):
+    token = token_urlsafe(32)
+    store(role + ".curl", 'header = "Authorization: Bearer ' + token + '"')
+    credentials.append(dict(actor="local-" + role, role=role, digest=sha256(token.encode()).hexdigest()))
+store("credentials.json", json.dumps(credentials))
+PY
+```
+
+Lokalna baza koristi odvojeni kontejner, automatski generisano ime i imenovani volumen. Ovaj primer koristi administratorsku ulogu samo za namensku lokalnu bazu. Za stvarno okruženje pripremiti odvojene runtime i migration naloge, backup i TLS.
+
+```bash
+pgimage=postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+docker --host unix:///var/run/docker.sock pull "$pgimage"
+pgvolume="$(docker --host unix:///var/run/docker.sock volume create --label io.kliper.control-local=true)"
+docker --host unix:///var/run/docker.sock run -d --pull never \
+  --label io.kliper.control-local=true --memory 512m \
+  -p 127.0.0.1:15432:5432 \
+  -v "$pgvolume:/var/lib/postgresql" \
+  -v "$KLIPER_CONTROL_DIR/postgres-password:/run/secrets/pg-password:ro" \
+  -e POSTGRES_PASSWORD_FILE=/run/secrets/pg-password -e POSTGRES_DB=kliper \
+  "$pgimage" >"$KLIPER_CONTROL_DIR/container-id"
+```
+
+Sačekaj da je PostgreSQL spreman, zatim primeni migracije i pokreni API. Ako image ne može da pročita bind-mounted secret, proveri podršku lokalnog Docker-a za vlasništvo bind mount-a. Zadrži host fajl u privatnom direktorijumu.
+
+```bash
+python -m control_plane.database migrate
+python -m uvicorn control_plane.app:create_app --factory --host 127.0.0.1 --port 18081 --no-access-log
+```
+
+| URL | Namena |
+|---|---|
+| http://127.0.0.1:18081/health/live | Proces API-ja odgovara |
+| http://127.0.0.1:18081/health/ready | Dostupne su tabele kontrolnog servisa |
+| http://127.0.0.1:18081/docs | Swagger UI |
+| http://127.0.0.1:18081/openapi.json | OpenAPI ugovor |
+| http://127.0.0.1:18081/api/v1/channels | Kanali uz Bearer token |
+
+Dvostepeno gašenje čuva perzistenciju. Zaustavi Uvicorn sa Ctrl+C. Proveri ID i oznaku svog PostgreSQL kontejnera pre `docker --host unix:///var/run/docker.sock stop <id>`. Ponovni `start` istog kontejnera koristi isti volumen. Nemoj zamenjivati Fernet ključ dok postoje šifrovane vrednosti. Bazu i ključ bekapuj odvojeno uz kontrolu pristupa. [Troubleshooting](phase1b1-troubleshooting.md)

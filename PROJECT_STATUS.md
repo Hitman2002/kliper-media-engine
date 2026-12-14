@@ -1,10 +1,10 @@
-# Status razvoja · Phase 1A.3
+# Status razvoja · Phase 1B.1
 
 **Phase 1A.3 APPROVED.** Na `54f1515bcd57250a501fbb5cf139b48d6b782cf9` svih deset kanala ima najmanje 3609,600 s A/V pokrića. [Završni rezultati](docs/phase1a3-final-results.md) beleže 18.018 HLS segmenata i 37,886 GiB snimaka. Phase 1A.2 je prihvaćena. Shared-server pilot ostaje blokiran.
 
 [Nezavisna revizija](docs/reviews/phase1a3-final-acceptance-2026-12-14.md) potvrđuje potpune snimke i prihvata lokalni profil. [Dokumentacioni SHA 92b340a3d587948821e135ede775d91e55809b2f](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49382634375) sadrži originalne rezultate. Svaki Media Sink je pre merenja imao jedan očekivani reconnect. Uzrok retransmisija od 0,22% ostaje otvoren. Kratki prozori mogu preceniti trend memorije.
 
-**Phase 1B APPROVED WITH CONDITIONS.** Integracija čeka zeleni PR i posebno odobrenje vlasnika. [Plan implementacije](NEXT_TASK.md) polazi od integrisanog SHA. Za buduće probe uvrstiti automatsku proveru celih snimaka posle testa. Privatne originale, kontrolne sume i inventar čuvati van privremenih direktorijuma. Brisanje snimaka i testnih direktorijuma zahteva posebno odobrenje vlasnika.
+**Phase 1B APPROVED WITH CONDITIONS.** Phase 1A.3 je integrisana u `21f7e8d463125d9815d7fbf09a48ea27946e66d8` uz [zeleni CI](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49404842108). [Phase 1B.1](docs/phase1b1-results.md) implementira konfiguraciju, autorizaciju, perzistenciju i audit. Za integraciju Phase 1B.1 potrebno je nezavisno prihvatanje. [Plan implementacije](NEXT_TASK.md) polazi od integrisanog SHA. Za buduće probe uvrstiti automatsku proveru celih snimaka posle testa. Privatne originale, kontrolne sume i inventar čuvati van privremenih direktorijuma. Brisanje snimaka i testnih direktorijuma zahteva posebno odobrenje vlasnika.
 
 ## Lokalna priprema 1A.3
 

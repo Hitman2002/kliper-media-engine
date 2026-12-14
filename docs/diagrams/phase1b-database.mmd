@@ -1,0 +1,24 @@
+erDiagram
+  CHANNELS ||--o{ CHANNEL_AUDIT : versions
+  CHANNELS {
+    uuid id PK
+    smallint slot UK
+    jsonb configuration
+    integer bind_port
+    boolean enabled
+    bigint revision
+    bytea passphrase_ciphertext
+  }
+  CHANNEL_AUDIT {
+    uuid channel_id PK,FK
+    bigint revision PK
+    text actor
+    timestamptz changed_at
+    jsonb configuration
+    text passphrase_action
+  }
+  SCHEMA_MIGRATIONS {
+    text version PK
+    text checksum
+    timestamptz applied_at
+  }
