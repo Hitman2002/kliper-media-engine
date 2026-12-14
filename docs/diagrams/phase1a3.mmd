@@ -16,5 +16,6 @@ flowchart LR
     G -. health .-> C
     D -. uzorci .-> C
     M -->|HTTP 8888| C
+    E["Postojeći servisi"] -. samo čitanje .-> C
     C -->|5 s| R
   end

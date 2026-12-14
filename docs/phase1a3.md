@@ -1,6 +1,6 @@
 # Phase 1A.3 · Operativni vodič za lokalni test
 
-**Status** · Pripremljen je testni alat za Zorin Linux i native Docker. Prvi lokalni pregled resursa pokazao je manje od 9,75 GiB raspoložive memorije. Preflight se mora ponoviti. Rad deset kanala i prolaz jednosatnog testa nisu potvrđeni. [Osnovni kriterijumi](../NEXT_TASK.md) i [prihvaćena revizija](reviews/phase1a2.3-final-review.md) ostaju merodavni.
+**Status** · [Kratka kalibracija 1A.3.1](phase1a3.1-results.md) uspešno je proverila svih deset HLS izlaza. Jednosatni rad čeka zasebno odobrenje. Svaki aktivan prenos zahteva svež GO, uključujući jedan kanal. [Osnovni kriterijumi](../NEXT_TASK.md) i [prihvaćena revizija](reviews/phase1a2.3-final-review.md) ostaju merodavni.
 
 ![Tok jednog kanala i nadzor](diagrams/phase1a3.svg)
 
@@ -51,7 +51,7 @@ Sačekaj GO. Proveri lokalni opt-in prema [lokalnom vodiču](local-media-pipelin
 )
 ```
 
-Ako već imaš važeći marker, pokreni samo `dev/soak/launch.sh calibrate`. Kalibracija meri 30 s posle zagrevanja. Pre narednog koraka pregledaj report, očuvanost postojećeg stack-a i uspešno dvostruko čišćenje. Samo posle posebnog odobrenja za puni test, PASS kalibracije na istom SHA i izvorima, zelenog CI-ja i svežeg GO, komanda uz važeći opt-in je `dev/soak/launch.sh soak`. Za privremeni marker primeni isti obrazac opoziva. Merenje traje najmanje 3600 s od spremnosti svih kanala. Trenutna faza ne pokreće ovu komandu.
+Ako već imaš važeći marker, pokreni samo `dev/soak/launch.sh calibrate`. Kalibracija zahteva najmanje 30 zajedničkih sekundi posle zagrevanja i potvrdu sledećeg segmenta na svakoj putanji. Zato merenje tipično traje 35–40 s. Pre narednog koraka pregledaj report, očuvanost postojećeg stack-a i uspešno dvostruko čišćenje. Samo posle posebnog odobrenja za puni test, PASS kalibracije na istom SHA i izvorima, zelenog CI-ja i svežeg GO, komanda uz važeći opt-in je `dev/soak/launch.sh soak`. Za privremeni marker primeni isti obrazac opoziva. Merenje traje najmanje 3600 s od spremnosti svih kanala. Trenutna faza ne pokreće ovu komandu.
 
 ## Budžet i odluka
 
@@ -77,9 +77,27 @@ Preflight beleži MemAvailable, swap, CPU hosta tokom jedne sekunde, cgroup limi
 
 Na svakih 5 s `metrics.jsonl` čuva brojače CPU, throttling, memoriju sa page cache-om, swap, OOM, I/O, PID, restart, prostor, kompletan health i poslednju HLS sekvencu. CPU cores je razlika zbirnih CPU sekundi kroz proteklo vreme. Zbir uključuje posmatrača. Peak vrednosti su maksimum uzoraka. Brojači i transportna statistika po kanalu tumače se prema [pravilu bilansa](../NEXT_TASK.md). SRT prihvatanje se proverava odvojeno od reprodukcije.
 
-Za svaku novu HLS sekvencu nakon prvog aktuelnog segmenta proveravaju se dostupnost, dekodiranje, broj frejmova prema EXTINF, kontinuitet početnog video PTS-a sa tolerancijom 120 ms i SHA-256 otisci H.264 i AAC paketa. Sonda odbija udaljene URI-je, diskontinuitete i zastoj. File Sink se uzorkuje na poslednjih 25.000 TS paketa svakih 5 s, uz izostavljanje graničnih jedinica. To je uzorak sadržaja, ne dokaz identiteta svakog bajta snimka. Konačna dužina mora odgovarati prijemu.
+### HTTP i kontinuitet
 
-`preflight.json` beleži ulazne uslove. `ids.json`, `images.json`, `sources.json` i `urls.json` služe identifikaciji. `final-health.json`, ograničeni logovi procesa i `cleanup.json` dokumentuju završetak. `report.json` i `report.md` daju odluku i rezultate po kanalu. Primer skraćenog izveštaja bez merenja prenosa je:
+Sonda prati najviše tri relativna preusmerenja samo na istom resursu kanala i fiksnom lokalnom endpoint-u, bez proksija i Cookie zaglavlja. MediaMTX može vratiti 302 sa upitom cookieCheck=1. Pri grešci proveri poslednji HTTP status u razlogu pada. Ne uključuj slanje delimičnog cookie-ja. Apsolutne destinacije, promena putanje ili porta i ponavljanje iste destinacije se odbijaju.
+
+Za svaku novu HLS sekvencu posle prvog uzorka proveravaju se dostupnost, dekodiranje, ordinal svakog H.264 i AAC otiska i PTS/DTS na zajedničkom satu od 90 kHz. Video nema B frejmove. Korak je 3600 za video i 1920 za AAC. Petlja sadrži 200 video i 376 audio jedinica. AAC počinje jednu jedinicu ranije i određuje ciklus od 721920 otkucaja. Proverava se prelaz preko 33-bitnog MPEG-TS brojača. Dva otkucaja dozvoljena su za zaokruživanje PTS/DTS i EXTINF. Pojedinačni video paket traje 3600 i kada je razmak do prvog frejma sledeće petlje 5520.
+
+AAC se grupiše po PES paketima. U stvarnoj probi segmenti su imali 88–97 AAC jedinica. Granica sme odstupati od video granice do 10 audio jedinica, ali naredni paket mora imati tačno sledeći ordinal i vreme. Kontinuitet se ne resetuje između segmenata. Ovaj model važi samo za generisane izvore. File Sink se uzorkuje na poslednjih 25.000 TS paketa svakih 5 s uz izostavljanje graničnih jedinica. Konačna dužina mora odgovarati prijemu.
+
+### Nadzor i ponavljanje provera
+
+Postojeći kontejneri se prate bez izmene preko početnog inventara. Nestanak ID-ja, promena health-a, PID-a ili vremena starta, restart ili OOM prekidaju test. Prekid cilja isključivo sopstveni manifest. Ako label provera posle čišćenja prijavi ostatak, ručno proveri vlasništvo. Ne uklanjaj resurse samo na osnovu imena. Disk I/O je opcioni podatak po cgroup-u. Kada io.stat nije dostupan, JSON beleži null, a zbir I/O pokriva samo dostupne grupe. RAM, CPU, stanje procesa, OOM i prostor na disku ostaju obavezni.
+
+Za offline probe posle pripreme izvora pokreni sledeće komande. Poslednja zahteva stvarni korisnički scope bez io.stat. Ako je kontroler delegiran, taj slučaj nije reprodukovan.
+
+```bash
+python3 -B -m unittest discover -s dev -v
+python3 -B dev/soak/check_loss.py
+systemd-run --user --scope --quiet -p MemoryMax=1280M -p MemorySwapMax=0 python3 -B dev/soak/check_scope.py
+```
+
+`preflight.json` beleži ulazne uslove. `ids.json`, `images.json`, `sources.json` i `urls.json` služe identifikaciji. `final-health.json`, ograničeni logovi procesa i `cleanup.json` dokumentuju završetak. `report.json` i `report.md` daju odluku i rezultate po kanalu. Izveštaj razlikuje PASS, FAIL i NOT VERIFIED, čuva poslednje brojače, stanje okruženja i krivu MediaMTX memorije. Bez potvrđena oba traga na svim putanjama kalibracija ne prolazi. Primer skraćenog izveštaja bez merenja prenosa je:
 
 ```json
 {"mode":"preflight","status":"NO-GO","reason":"MemAvailable below 9.75 GiB","samples":0,"seconds":0}

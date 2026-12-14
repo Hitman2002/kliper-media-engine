@@ -26,4 +26,8 @@
 <g class="hint"><text x="236" y="162">RO</text><text x="480" y="162">SRT</text><text x="766" y="162">SRT 8890</text>
 <text x="584" y="295">health</text><text x="805" y="327">HLS · HTTP 8888</text><text x="750" y="385">uzorci</text><text x="295" y="385">5 s</text>
 <text x="540" y="493">10 zasebnih sender-a i gateway-a · jedan MediaMTX · 10 odvojenih snimaka</text></g>
+<rect x="65" y="264" width="200" height="42" rx="10" fill="#fff" stroke="#99b0c6"/>
+<text x="165" y="290">Postojeći servisi</text>
+<path class="edge" stroke-dasharray="4 4" d="M265 285H440V348"/>
+<text class="hint" x="351" y="276">samo čitanje</text>
 </svg>

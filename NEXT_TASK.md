@@ -4,7 +4,7 @@
 
 ## Nastavak na grani feature/phase1a3-ten-channel-soak
 
-[Operativni vodič](docs/phase1a3.md) opisuje komande, izolaciju, budžete, mapu kanala i oporavak. Pri prvom pregledu nije bilo dovoljno raspoloživog RAM-a. Ne snižavati prag. Prvo proveriti čist checkout, SHA i CI, zatim pokrenuti `dev/soak/launch.sh sources` i `dev/soak/launch.sh preflight`. Posle GO i važećeg lokalnog opt-in-a sledi `dev/soak/launch.sh calibrate`. Proveriti sve izlaze i dvostruko čišćenje. Jednosatni test čeka zasebno odobrenje.
+[Operativni vodič](docs/phase1a3.md) opisuje komande, izolaciju, budžete, mapu kanala i oporavak. Pregledaj [rezultate H01–H05](docs/phase1a3.1-results.md). Sledeće je nezavisno prihvatanje ispravki i procena duže probe MediaMTX memorije od 5–10 minuta uz posebno odobrenje. Kratka kalibracija nije dokaz stabilnog platoa. Ne snižavati prag. Prvo proveriti čist checkout, SHA i CI, zatim pokrenuti `dev/soak/launch.sh sources` i `dev/soak/launch.sh preflight`. Posle GO i važećeg lokalnog opt-in-a sledi `dev/soak/launch.sh calibrate`. Proveriti sve izlaze i dvostruko čišćenje. Jednosatni test čeka zasebno odobrenje.
 
 ## Preflight i odluka o startu
 

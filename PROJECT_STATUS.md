@@ -1,4 +1,4 @@
-# Status razvoja · Phase 1A.3 priprema
+# Status razvoja · Phase 1A.3.1
 
 **Phase 1A.2 je završena i nezavisno prihvaćena.** [Phase 1A.3](NEXT_TASK.md) je APPROVED WITH CONDITIONS za lokalni preflight. Deset kanala tokom jednog sata još nije izmereno. **Shared-server pilot ostaje blokiran.**
 
@@ -6,9 +6,7 @@
 
 Osnova je [integrisani SHA 9a2e783793b3623df3b176a10babb2f89f6b0ffb](https://github.com/Hitman2002/kliper-media-engine/commit/9a2e783793b3623df3b176a10babb2f89f6b0ffb) posle [PR #4](https://github.com/Hitman2002/kliper-media-engine/pull/4) sa [uspešnim CI-jem](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49297782914).
 
-Na grani `feature/phase1a3-ten-channel-soak` dodat je [izolovani harness](docs/phase1a3.md). Pripremljeno je deset različitih lokalnih TS izvora, ukupno 90.232.292 B na ovom računaru. Offline provere obuhvatile su audio/video otiske, čitanje File Sink uzorka i ponovljeni izvor segmentiran lokalnim FFmpeg-om. MediaMTX je validirao generisanu konfiguraciju. Jedan privremeni sleep kontejner potvrdio je zaustavljanje i dva uzastopna čišćenja. To ne dokazuje rad deset kanala.
-
-**Početni NO-GO** · oko 9,0 GiB raspoloživo uz zahtev od 9,75 GiB. Slobodno oko 841 GiB na testnom disku. Testove sa aktivnim prenosom ponovo razmatrati tek uz [svež preflight](NEXT_TASK.md). Jednosatni test i shared-server pilot nisu pokrenuti.
+Na grani `feature/phase1a3-ten-channel-soak` [ispravke H01–H05](docs/phase1a3.1-results.md) prošle su kratku proveru sa 10 aktivnih HLS čitalaca na `5493f6afb5f5ca0fcba3320b8dc98c9194a1d85c`. Zajednički interval 35,046 s, 190 segmenata, bez utvrđenog gubitka. MediaMTX memorija je još rasla. Nije potvrđen dugotrajan kapacitet. [Sledeći zadatak](NEXT_TASK.md) zahteva nezavisnu proveru i novu odluku o dužem testu.
 
 ## Šta je potvrđeno
 
