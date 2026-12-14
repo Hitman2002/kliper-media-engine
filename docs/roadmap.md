@@ -1,5 +1,7 @@
 # Razvojni plan Kliper Media Engine-a
 
+[Phase 1B.1.1](phase1b1.1-results.md) učvršćuje konfiguraciju, lifecycle granicu, Listener ACL, Caller politiku, ograničenje tela zahteva i integracioni CI. [ADR-022](adr-phase1b2-supervisor.md) prethodi stvarnim lifecycle operacijama.
+
 ## Trenutno stanje
 
 - **Phase 1A.2, lokalno provereno.** Native SRT gateway, Caller i Listener, dva nezavisna izlaza, Live HLS preview preko MediaMTX-a, nadzor procesa i SRT statistika. [Rezultati](phase1a2-results.md) i [Zorin provere](zorin-development-setup.md) opisuju granice merenja. File Sink je testni izlaz.

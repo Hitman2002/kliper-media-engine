@@ -19,8 +19,8 @@
 <text x="347" y="305">Privatni fajlovi</text><text x="669" y="305">Supervisor · 1B.2</text>
 </g>
 <g font-size="14">
-<text x="53" y="204">Monitoring ili upravljanje</text><text x="368" y="204">REST i OpenAPI</text><text x="669" y="204">Konfiguracija i audit</text>
-<text x="347" y="333">Hash tokena i Fernet ključ</text><text x="669" y="333">Planirana kontrola gateway-a</text>
+<text x="53" y="204">Monitoring ili upravljanje</text><text x="368" y="204">REST · 16 KiB limit</text><text x="669" y="204">Konfiguracija i audit</text>
+<text x="347" y="333">Hash tokena i Fernet ključ</text><text x="669" y="333">Unix socket · SO_PEERCRED</text>
 <text x="271" y="176">Bearer</text><text x="575" y="176">SQL</text>
 </g>
 </g></svg>

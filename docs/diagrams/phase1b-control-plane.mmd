@@ -1,6 +1,6 @@
 flowchart LR
-  C[Ovlašćeni klijent] -->|REST Bearer| A[FastAPI]
+  C[Ovlašćeni klijent] -->|REST Bearer| A[FastAPI · auth pre tela · 16 KiB]
   K[Privatni fajlovi: token digest i Fernet ključ] --> A
   A -->|Transakcija: konfiguracija i audit| P[(PostgreSQL)]
-  A -.->|Plan 1B.2: ograničen Supervisor API| S[Supervisor]
+  A -.->|Plan 1B.2: Unix socket i SO_PEERCRED| S[Supervisor]
   S -.->|Vlasništvo po kanalu| G[Native SRT gateway]

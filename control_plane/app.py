@@ -9,10 +9,23 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import psycopg
-from psycopg.errors import UniqueViolation
+from psycopg.errors import (
+    DeadlockDetected,
+    LockNotAvailable,
+    SerializationFailure,
+    UniqueViolation,
+)
 
 from . import database
-from .models import Channel, ChannelCreate, ConfigWrite, Status, Telemetry
+from .models import (
+    Channel,
+    ChannelCreate,
+    ConfigPatch,
+    ConfigReplace,
+    Status,
+    Telemetry,
+)
+from .request_guard import ChannelMutationGuard
 from .settings import Credential, Settings
 
 logger = logging.getLogger("kliper.control")
@@ -27,12 +40,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except (OSError, ValueError, KeyError, TypeError):
             raise RuntimeError("invalid control-plane settings") from None
     app = FastAPI(title="Kliper Media Engine Control Plane", version="1.0.0")
+    app.add_middleware(ChannelMutationGuard, settings=settings)
     api = "/api/v1/channels"
 
     def identify(
         auth: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
     ) -> Credential:
-        actor = settings.authenticate(auth.credentials) if auth else None
+        actor = (
+            settings.authenticate_header(f"Bearer {auth.credentials}".encode())
+            if auth
+            else None
+        )
         if actor is None:
             raise HTTPException(
                 401, "Authentication required", headers={"WWW-Authenticate": "Bearer"}
@@ -51,7 +69,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     @app.exception_handler(UniqueViolation)
-    async def port_or_slot_conflict(_request, _error):
+    async def port_or_slot_conflict(_request, error):
+        if error.diag.constraint_name not in {
+            "channels_slot_key",
+            "channels_enabled_udp_port",
+        }:
+            return await database_unavailable(_request, error)
         return JSONResponse(
             {"detail": "Channel slot or enabled UDP binding already reserved"},
             status_code=409,
@@ -62,6 +85,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         logger.warning("event=control_database_unavailable")
         return JSONResponse(
             {"detail": "Database operation unavailable"}, status_code=503
+        )
+
+    @app.exception_handler(DeadlockDetected)
+    @app.exception_handler(LockNotAvailable)
+    @app.exception_handler(SerializationFailure)
+    async def database_contention(_request, _error):
+        logger.warning("event=control_database_contention")
+        return JSONResponse(
+            {"detail": "Database transaction contention"},
+            status_code=503,
+            headers={"Retry-After": "1"},
+        )
+
+    @app.exception_handler(database.InvalidStoredConfiguration)
+    async def invalid_stored_configuration(_request, _error):
+        logger.warning("event=control_invalid_stored_configuration")
+        return JSONResponse(
+            {"detail": "Stored configuration unavailable"}, status_code=503
+        )
+
+    @app.exception_handler(database.InvalidConfiguration)
+    async def invalid_configuration(_request, _error):
+        return JSONResponse(
+            {"detail": "Invalid merged configuration or destination policy violation"},
+            status_code=422,
         )
 
     @app.exception_handler(database.ProfileViolation)
@@ -92,9 +140,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         responses={503: {"description": "Database or schema unavailable"}},
     )
     def ready():
-        with database.connect(settings) as db:
-            db.execute("SELECT id FROM channels LIMIT 0")
-            db.execute("SELECT channel_id FROM channel_audit LIMIT 0")
+        database.check_readiness(settings)
         return {"status": "ready"}
 
     @app.get(api, dependencies=[Depends(identify)])
@@ -104,7 +150,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post(
         api,
         status_code=201,
-        responses={409: {"description": "Slot or UDP port conflict"}},
+        responses={
+            409: {"description": "Slot or UDP port conflict"},
+            413: {"description": "Request body exceeds 16 KiB"},
+        },
     )
     def create_channel(
         body: ChannelCreate,
@@ -123,23 +172,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["ETag"] = f'"{channel.revision}"'
         return channel
 
-    @app.put(
-        api + "/{channel_id}/configuration",
-        responses={
-            409: {"description": "UDP port conflict"},
-            412: {"description": "Stale revision"},
-            428: {"description": "If-Match required"},
-        },
-    )
-    def replace_config(
-        channel_id: UUID,
-        body: ConfigWrite,
-        actor: Annotated[Credential, Depends(manage)],
-        response: Response,
-        if_match: Annotated[str | None, Header(pattern=r'^"[1-9][0-9]{0,17}"$')] = None,
-    ) -> Channel:
+    mutation_responses = {
+        409: {"description": "UDP port conflict"},
+        412: {"description": "Stale revision"},
+        413: {"description": "Request body exceeds 16 KiB"},
+        428: {"description": "If-Match required"},
+    }
+
+    def write_configuration(channel_id, body, actor, response, if_match):
         if if_match is None:
             raise HTTPException(428, "If-Match required")
+        if isinstance(body, dict) and not body:
+            raise HTTPException(422, "Provide at least one configuration field")
         channel = database.save_channel(
             settings,
             body,
@@ -151,6 +195,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(404, "Channel not found")
         response.headers["ETag"] = f'"{channel.revision}"'
         return channel
+
+    Match = Annotated[str | None, Header(pattern=r'^"[1-9][0-9]{0,17}"$')]
+
+    @app.put(
+        api + "/{channel_id}/configuration",
+        responses=mutation_responses,
+    )
+    def replace_config(
+        channel_id: UUID,
+        body: ConfigReplace,
+        actor: Annotated[Credential, Depends(manage)],
+        response: Response,
+        if_match: Match = None,
+    ) -> Channel:
+        """Replace all public configuration fields using the active revision."""
+        return write_configuration(channel_id, body, actor, response, if_match)
+
+    @app.patch(api + "/{channel_id}/configuration", responses=mutation_responses)
+    def patch_config(
+        channel_id: UUID,
+        body: ConfigPatch,
+        actor: Annotated[Credential, Depends(manage)],
+        response: Response,
+        if_match: Match = None,
+    ) -> Channel:
+        """Update only supplied fields and validate the final configuration."""
+        return write_configuration(channel_id, body, actor, response, if_match)
 
     @app.get(api + "/{channel_id}/status", dependencies=[Depends(identify)])
     def status(channel_id: UUID) -> Status:

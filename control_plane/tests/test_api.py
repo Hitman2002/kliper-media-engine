@@ -83,7 +83,7 @@ class ChannelApiTests(unittest.TestCase):
         )
 
     def replace(self, channel, revision=1, **kwargs):
-        return self.client.put(
+        return self.client.patch(
             f"{API}/{channel}/configuration",
             json={"name": "Changed", **kwargs},
             headers={**auth(), "If-Match": f'"{revision}"'},
@@ -129,12 +129,320 @@ class ChannelApiTests(unittest.TestCase):
                     response.json()["configuration"]["bind_port"], 10019 + slot
                 )
             first = client.get(API, headers=auth()).json()[0]
-            response = client.put(
+            response = client.patch(
                 f"{API}/{first['id']}/configuration",
                 headers={**auth(), "If-Match": '"1"'},
                 json={"name": "conflict", "enabled": True, "bind_port": 10021},
             )
             self.assertEqual(response.status_code, 409)
+
+    def test_caller_rename_preserves_config_and_explicit_null(self):
+        created = self.create(
+            enabled=True,
+            mode="caller",
+            remote_host="127.0.0.1",
+            remote_port=40100,
+            outgoing_stream_id="source",
+            latency_ms=2000,
+            bind_port=12026,
+            passphrase="synthetic-passphrase",
+        )
+        self.assertEqual(created.status_code, 201, created.text)
+        old = created.json()
+        updated = self.replace(old["id"])
+        self.assertEqual(updated.status_code, 200, updated.text)
+        expected = old["configuration"] | {"name": "Changed"}
+        self.assertEqual(updated.json()["configuration"], expected)
+        self.assertTrue(updated.json()["passphrase_configured"])
+        self.assertEqual(
+            self.replace(old["id"], revision=2, remote_host=None).status_code, 422
+        )
+        cleared = self.replace(
+            old["id"], revision=2, outgoing_stream_id=None, passphrase=None
+        )
+        self.assertIsNone(cleared.json()["configuration"]["outgoing_stream_id"])
+        self.assertFalse(cleared.json()["passphrase_configured"])
+        self.assertEqual(
+            self.replace(old["id"], revision=3, bind_port=None).status_code, 422
+        )
+        self.assertEqual(
+            self.replace(old["id"], revision=3, enabled="true").status_code, 422
+        )
+
+    def test_put_complete_and_state_not_writable(self):
+        old = self.create(enabled=True).json()
+        path = f"{API}/{old['id']}/configuration"
+        headers = {**auth(), "If-Match": '"1"'}
+        self.assertEqual(
+            self.client.put(
+                path, headers=headers, json={"name": "name only"}
+            ).status_code,
+            422,
+        )
+        for desired in ("running", "stopped"):
+            self.assertEqual(self.create(2, desired_state=desired).status_code, 422)
+            self.assertEqual(
+                self.client.patch(
+                    path, headers=headers, json={"desired_state": desired}
+                ).status_code,
+                422,
+            )
+            self.assertEqual(
+                self.client.put(
+                    path,
+                    headers=headers,
+                    json=old["configuration"] | {"desired_state": desired},
+                ).status_code,
+                422,
+            )
+        after = self.client.put(
+            path, headers=headers, json=old["configuration"] | {"name": "Full"}
+        )
+        self.assertEqual(after.status_code, 200, after.text)
+        self.assertEqual(after.json()["status"]["desired_state"], "stopped")
+        self.assertEqual(
+            self.client.put(
+                path, headers=headers, json=old["configuration"]
+            ).status_code,
+            412,
+        )
+
+    def test_cidr_and_egress_policy(self):
+        for changes in (
+            {"allowed_cidrs": ["::1/128"]},
+            {"allowed_cidrs": ["127.0.0.1/033"]},
+            {"allowed_cidrs": ["127.0.0.1"]},
+            {"bind_host": 2130706433},
+            {"allowed_cidrs": ["0.0.0.0/0"]},
+            {"allowed_cidrs": ["::/0"]},
+            {"allowed_cidrs": ["0.0.0.0/0"], "allow_public_cidr": True},
+            {"allowed_cidrs": ["127.0.0.1/32"] * 33},
+            *(
+                {"mode": "caller", "remote_host": host, "remote_port": 9000}
+                for host in (
+                    "0x7f.1",
+                    "127.1",
+                    "0177.0.0.1",
+                    "127.0.0.1.",
+                    "0.0.0.0",
+                    "camera.example.test",
+                )
+            ),
+        ):
+            with self.subTest(changes=changes):
+                self.assertEqual(self.create(**changes).status_code, 422)
+        self.assertEqual(
+            self.create(1, allowed_cidrs=["127.4.5.6/8"]).json()["configuration"][
+                "allowed_cidrs"
+            ],
+            ["127.0.0.0/8"],
+        )
+        from ipaddress import IPv4Network
+
+        with TestClient(
+            create_app(
+                Settings(
+                    self.settings.dsn,
+                    self.settings.cipher,
+                    self.settings.credentials,
+                    "production",
+                    (IPv4Network("10.18.0.0/16"),),
+                )
+            )
+        ) as client:
+
+            def create(slot, **changes):
+                return client.post(
+                    API, headers=auth(), json={"slot": slot, "name": "P", **changes}
+                )
+
+            self.assertEqual(
+                create(
+                    2, allowed_cidrs=["0.0.0.0/0"], allow_public_cidr=True
+                ).status_code,
+                201,
+            )
+            for slot, host, code in [
+                (3, "10.18.2.1", 201),
+                (4, "10.19.2.1", 422),
+                (5, "camera.example.test", 201),
+            ]:
+                self.assertEqual(
+                    create(
+                        slot, mode="caller", remote_host=host, remote_port=9000
+                    ).status_code,
+                    code,
+                )
+            self.assertEqual(
+                create(
+                    6,
+                    mode="caller",
+                    remote_host="10.18.1.2",
+                    remote_port=9000,
+                    allowed_cidrs=["10.18.0.0/16"],
+                ).status_code,
+                422,
+            )
+
+    def test_port_swap_cannot_deadlock_or_mutate(self):
+        a = self.create(1, enabled=True).json()
+        b = self.create(2, enabled=True).json()
+
+        def swap(old, other, barrier):
+            barrier.wait(timeout=5)
+            return self.replace(
+                old["id"], bind_port=other["configuration"]["bind_port"]
+            ).status_code
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            for _ in range(12):
+                barrier = Barrier(2)
+                r1 = pool.submit(swap, a, b, barrier)
+                r2 = pool.submit(swap, b, a, barrier)
+                self.assertEqual([r1.result(), r2.result()], [409, 409])
+        self.assertEqual(self.client.get(API, headers=auth()).json(), [a, b])
+        with connect(self.settings) as db:
+            self.assertEqual(
+                db.execute("SELECT count(*) AS n FROM channel_audit").fetchone()["n"], 2
+            )
+
+    def test_legacy_migration_fences_running_and_appends_audit(self):
+        from control_plane.database import migration_files
+        from control_plane import database
+        from unittest.mock import patch
+        from uuid import uuid4
+        from psycopg.types.json import Jsonb
+
+        # A separate schema on the verified fixture allows testing the true old version.
+        schema = "legacy_" + uuid4().hex
+        with connect(self.settings) as owner:
+            owner.execute(f"CREATE SCHEMA {schema}")
+
+        def isolated(settings):
+            connection = connect(settings)
+            connection.execute(f"SET search_path TO {schema}")
+            return connection
+
+        self.addCleanup(self._drop_schema, schema)
+        versions = migration_files()
+        config = self.create().json()["configuration"]
+        with patch.object(database, "connect", isolated):
+            with patch.object(
+                database,
+                "migration_files",
+                return_value={"001_channels.sql": versions["001_channels.sql"]},
+            ):
+                migrate(self.settings)
+            channel_id = uuid4()
+            config.pop("allowed_cidrs")
+            config.pop("allow_public_cidr")
+            config.update(enabled=True, desired_state="running")
+            with isolated(self.settings) as db:
+                db.execute(
+                    "INSERT INTO channels (id,slot,configuration,bind_port,enabled) VALUES (%s,1,%s,12020,true)",
+                    (channel_id, Jsonb(config)),
+                )
+                db.execute(
+                    "INSERT INTO channel_audit (channel_id,revision,actor,configuration,passphrase_action)"
+                    " VALUES (%s,1,'legacy',%s,'unchanged')",
+                    (channel_id, Jsonb(config)),
+                )
+            migrate(self.settings)
+            migrated = database.get_channel(self.settings, channel_id)
+            self.assertEqual(migrated.status.desired_state, "stopped")
+            self.assertEqual(migrated.revision, 2)
+            self.assertEqual(migrated.configuration.allowed_cidrs, ["127.0.0.1/32"])
+            with isolated(self.settings) as db:
+                rows = db.execute(
+                    "SELECT configuration FROM channel_audit ORDER BY revision"
+                ).fetchall()
+                self.assertEqual(rows[0]["configuration"]["desired_state"], "running")
+                self.assertNotIn("desired_state", rows[1]["configuration"])
+
+    def _drop_schema(self, schema):
+        with connect(self.settings) as db:
+            db.execute(f"DROP SCHEMA {schema} CASCADE")
+
+    def test_audit_failure_and_stored_state_redaction(self):
+        from control_plane import database
+        from unittest.mock import patch
+
+        original = self.create().json()
+
+        def fail_audit(settings):
+            connection = connect(settings)
+            connection.execute("SET LOCAL statement_timeout = '5s'")
+            connection.execute(
+                "CREATE TEMP TABLE channel_audit (LIKE public.channel_audit, CHECK (false))"
+            )
+            return connection
+
+        with patch.object(database, "connect", fail_audit):
+            with self.assertLogs("kliper.control", level="WARNING") as logs:
+                response = self.replace(
+                    original["id"], passphrase="sensitive-test-phrase"
+                )
+            self.assertEqual(response.status_code, 503)
+            self.assertNotIn("sensitive-test-phrase", str(logs.output) + response.text)
+        self.assertEqual(self.client.get(API, headers=auth()).json(), [original])
+        with connect(self.settings) as db:
+            self.assertEqual(
+                db.execute("SELECT count(*) AS n FROM channel_audit").fetchone()["n"], 1
+            )
+            db.execute("UPDATE channels SET configuration = configuration - 'name'")
+        result = self.client.get(API, headers=auth())
+        self.assertEqual(result.status_code, 503)
+        self.assertNotIn("configuration.", result.text)
+
+    def test_readiness_migration_and_wrong_key(self):
+        from control_plane import database
+        from unittest.mock import patch
+
+        self.assertEqual(self.create(passphrase="secret-probe-only").status_code, 201)
+        with TestClient(
+            create_app(
+                Settings(
+                    self.settings.dsn,
+                    Fernet(Fernet.generate_key()),
+                    self.settings.credentials,
+                )
+            )
+        ) as client:
+            self.assertEqual(client.get("/health/ready").status_code, 503)
+            self.assertEqual(client.get("/health/live").status_code, 200)
+        versions = database.migration_files()
+        with patch.object(
+            database,
+            "migration_files",
+            return_value=versions
+            | {
+                "003_fail.sql": (
+                    "CREATE TABLE rollback_probe (id int); SELECT 1/0;",
+                    "test",
+                )
+            },
+        ):
+            self.assertEqual(self.client.get("/health/ready").status_code, 503)
+            with self.assertRaises(psycopg.Error):
+                migrate(self.settings)
+        with connect(self.settings) as db:
+            self.assertIsNone(
+                db.execute("SELECT to_regclass('rollback_probe') AS name").fetchone()[
+                    "name"
+                ]
+            )
+        name = "002_lifecycle_and_acl.sql"
+        with patch.object(
+            database,
+            "migration_files",
+            return_value=versions | {name: ("unused", "mismatch")},
+        ):
+            with self.assertRaisesRegex(RuntimeError, "migration"):
+                migrate(self.settings)
+        with patch.object(database, "connect", side_effect=psycopg.OperationalError):
+            self.assertEqual(self.client.get("/health/ready").status_code, 503)
+            self.assertEqual(self.client.get(API, headers=auth()).status_code, 503)
+        self.assertEqual(self.client.get("/health/ready").status_code, 200)
 
     def test_validation_preserves_previous_configuration(self):
         old = self.create(enabled=True).json()
@@ -171,7 +479,7 @@ class ChannelApiTests(unittest.TestCase):
             [
                 {
                     "mode": "caller",
-                    "remote_host": "camera.example.test",
+                    "remote_host": "127.0.0.1",
                     "remote_port": 9100,
                     "outgoing_stream_id": "camera-a",
                 },
@@ -220,13 +528,13 @@ class ChannelApiTests(unittest.TestCase):
             403,
         )
         self.assertEqual(
-            self.client.put(
+            self.client.patch(
                 path + "/configuration", json={"name": "x"}, headers=auth(MONITOR)
             ).status_code,
             403,
         )
         self.assertEqual(
-            self.client.put(
+            self.client.patch(
                 path + "/configuration", json={"name": "x"}, headers=auth()
             ).status_code,
             428,
@@ -350,6 +658,17 @@ class ChannelApiTests(unittest.TestCase):
                 response = httpx.get(url + API + "/" + channel_id, headers=auth())
                 self.assertEqual(response.status_code, 200)
             else:
+                large = b"x" * (16 * 1024 + 1)
+                unauth = httpx.post(url + API, content=large)
+                self.assertEqual(unauth.status_code, 401)
+                oversized = httpx.post(url + API, headers=auth(), content=large)
+                self.assertEqual(oversized.status_code, 413)
+                chunked = httpx.post(
+                    url + API,
+                    headers=auth(),
+                    content=iter([large[:9000], large[9000:]]),
+                )
+                self.assertEqual(chunked.status_code, 413)
                 response = httpx.post(
                     url + API,
                     headers=auth(),
@@ -362,7 +681,7 @@ class ChannelApiTests(unittest.TestCase):
                     },
                 )
                 self.assertEqual(response.status_code, 201)
-                invalid = httpx.put(
+                invalid = httpx.patch(
                     url + API + "/" + response.json()["id"] + "/configuration",
                     headers={**auth(), "If-Match": '"1"'},
                     json={"name": "Invalid", "bind_port": 0, "passphrase": secret},

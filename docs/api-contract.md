@@ -1,23 +1,31 @@
 # REST API ugovor i model baze
 
-## Implementirano u Phase 1B.1
+## Implementirano u Phase 1B.1.1
 
 | Metod i ruta pod `/api/v1/channels` | Ishod |
 |---|---|
 | GET zbirka i GET `/{id}` | Kanali i redigovana konfiguracija |
 | POST zbirka | Kreira slobodan slot od 1 do 10, sa stabilnim UUID-em |
-| GET i PUT `/{id}/configuration` | Čitanje i potpuna zamena uz `If-Match`. Red i audit menjaju se u istoj transakciji. |
+| GET, PATCH i PUT `/{id}/configuration` | Čitanje, parcijalna izmena i eksplicitna potpuna zamena. Mutacije zahtevaju `If-Match`. Red, rezervacija i audit menjaju se u istoj transakciji. |
 | GET `/{id}/status` | Odvojeni desired state, observed state i process health |
 | GET `/{id}/telemetry` | `available=false`, supervisor nije povezan |
 | POST `/{id}/start`, `/stop`, `/restart` | `501`, bez promene stanja |
 
 Bearer autentikacija koristi hashovane tokene i odvojene uloge `monitor` i `manage`. Passphrase je write-only i šifrovana je Fernet ključem iz privatnog fajla. Konflikt slota ili porta je 409, zastarela revizija 412, nedostajući If-Match 428, validacija vraća redigovani 422. Lokalni profil prihvata IPv4 loopback i UDP 12020–12029. Podrazumevani produkcioni port je 10019 + slot. PostgreSQL jedinstveni parcijalni indeks obuhvata sve omogućene bind portove, uključujući Caller lokalni bind. Rezervacija je na nivou ovog kontrolnog servisa i važi i za wildcard adresu. Provera stvarnog socket bind-a pripada supervisor-u.
 
+PATCH menja samo dostavljena polja. Null briše samo nullable vrednosti ako konačna konfiguracija ostaje ispravna. PUT zahteva sva javna konfiguraciona polja i konkretan bind port. Izostavljena passphrase se čuva i pri PUT-u. Null je briše. Novi kanali su stopped. API konfiguracije ne prihvata desired state. Migracija 002 čuva istorijski audit i povećava reviziju za svaki migrirani kanal.
+
+Listener prima do 32 IPv4 CIDR-a, lokalno samo loopback. Podrazumevani Listener ACL je `127.0.0.1/32`. Prazna lista odbija sve izvore. Otvaranje /0 zahteva `allow_public_cidr=true`. Caller koristi praznu izvornu listu. Lokalno Caller prihvata samo kanonski loopback IPv4 literal. Produkcioni Caller traži konfigurisane odobrene mreže i ponovnu proveru u budućem supervisor-u. API nema izlaznu DNS rezoluciju.
+
+Autentikacija i pravo upravljanja proveravaju se pre čitanja mutacija. Telo veće od 16 KiB vraća 413 i prekida čitanje pri prvom chunk-u koji prelazi granicu. Stvarni konflikt porta ili slota je 409. Zastarela revizija je 412. Baza, timeout zaključavanja i drugi SQL kvarovi vraćaju 503, sa posebnim kodiranjem contention greške u logu i Retry-After. Readiness zahteva tačnu verziju šeme i odgovarajući Fernet ključ.
+
+Stvarne tabele su `channels` sa odvojenom kolonom desired_state, `channel_audit` i `schema_migrations`. U Phase 1B.1.1 backend koristi parametrizovani SQL sa psycopg i Fernet šifrovanje passphrase vrednosti bez ORM-a. [Dijagram sadašnje baze](diagrams/phase1b-database.mmd) · [ADR za lifecycle](adr-phase1b2-supervisor.md)
+
 Vodič, OpenAPI i model baze opisani su u [Phase 1B.1 dokumentaciji](phase1b1-results.md).
 
 ## Ciljni API nakon Phase 1B.1
 
-Ovo je dizajn `/api/v1`, još nije implementiran. JSON, UUID identifikatori, RFC 3339 UTC vreme, OpenAPI specifikacija u narednoj fazi. Mutacije koriste `Idempotency-Key`, `If-Match`/verziju resursa i transakcioni lock po kanalu. Dupli zahtev vraća isti operation ID; konflikt konfiguracije `409`, nevalidan zahtev `422`, neautorizovan `401/403`.
+Ovaj odeljak opisuje predloženo proširenje izvan implementiranog skupa. JSON, UUID identifikatori, RFC 3339 UTC vreme, OpenAPI specifikacija u narednoj fazi. Mutacije koriste `Idempotency-Key`, `If-Match`/verziju resursa i transakcioni lock po kanalu. Dupli zahtev vraća isti operation ID; konflikt konfiguracije `409`, nevalidan zahtev `422`, neautorizovan `401/403`.
 
 | Metod i ruta | Svrha |
 |---|---|
@@ -88,7 +96,7 @@ Oba HLS zahteva su operacije čitanja. Uspešan odgovor (`200`) sadrži `kind` (
 
 `mode=caller` zahteva remote host/port; `listener` zahteva bind port. Caller koristi zaseban `outgoing_stream_id` i ne koristi listener politiku. Listener `disabled` prihvata efektivno prazan ID, `optional` prazan ili tačno očekivani, a `required` samo tačno očekivani. Najviše 512 UTF-8 bajtova; prazan i odsutan ID se ne razlikuju. Passphrase se čuva kao secret reference i nikada se ne vraća API-jem; runtime dobija samo putanju montiranog secret fajla. Odgovor razlikuje `desired_state`, `observed_state`, `signal_state`, `recording_state`, `outputs[]`, `last_error` i `configuration_revision`.
 
-## Relacioni model (PostgreSQL)
+## Ciljni relacioni model (PostgreSQL)
 
 | Tabela | Ključna polja i ograničenja |
 |---|---|

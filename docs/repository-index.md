@@ -12,3 +12,5 @@
 | `staging/`, `poc/` | Posebni server i istorijski PoC materijali | [Odluke i ograničenja](decisions.md) |
 
 Uz izmenu organizacije repozitorijuma ažuriraj ovaj indeks i [referencu izvornog koda](source-code-reference.md).
+
+Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR-022 za supervisor](adr-phase1b2-supervisor.md).

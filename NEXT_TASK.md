@@ -1,5 +1,7 @@
 # Phase 1B.2 · Supervisor i kontrola pojedinačnog kanala
 
+Pre implementacije potvrditi nezavisno prihvatanje [Phase 1B.1.1](docs/phase1b1.1-results.md), odobrenje merge-a i zeleni CI na integrisanom SHA-u. Primeni [ADR-022](docs/adr-phase1b2-supervisor.md) pri implementaciji.
+
 Posle nezavisnog prihvatanja i integracije [Phase 1B.1](docs/phase1b1-results.md) sa zelenim CI-jem, uvesti ograničenu komunikaciju sa lokalnim supervisor-om. Implementirati Start, Stop i Restart, vlasništvo procesa po kanalu, serijalizaciju akcija, idempotenciju, ograničeni oporavak i centralnu telemetriju. Razlikovati nameran Stop, neuspeh procesa, čekanje izvora i zastarele podatke. Testirati izolaciju ostalih devet kanala. Live HLS URL prikazati posle potvrde spremnosti putanje. Sačuvati [trajni standard kvaliteta](docs/documentation-plan.md). Shared-server pilot je blokiran.
 
 ## Plan i kriterijumi Phase 1B

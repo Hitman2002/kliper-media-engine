@@ -1,19 +1,30 @@
 """PostgreSQL migrations and atomic channel configuration operations."""
 
 import argparse
+import ipaddress
 from hashlib import sha256
 from pathlib import Path
 from uuid import UUID, uuid4
 
+from cryptography.fernet import InvalidToken
 import psycopg
+from pydantic import ValidationError
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from .models import Channel, ChannelCreate, Config, ConfigWrite, Status
+from .models import (
+    NUMERIC_HOST,
+    Channel,
+    ChannelCreate,
+    Config,
+    ConfigPatch,
+    ConfigWrite,
+    Status,
+)
 from .settings import Settings
 
 MIGRATIONS = Path(__file__).with_name("migrations")
-FIELDS = "id, slot, configuration, revision, passphrase_ciphertext IS NOT NULL AS has_passphrase"
+FIELDS = "id, slot, configuration, revision, desired_state, passphrase_ciphertext IS NOT NULL AS has_passphrase"
 
 
 class RevisionMismatch(Exception):
@@ -22,6 +33,51 @@ class RevisionMismatch(Exception):
 
 class ProfileViolation(Exception):
     """The binding is outside the permitted local test range."""
+
+
+class InvalidConfiguration(Exception):
+    """The combined request violates configuration or deployment policy."""
+
+
+class InvalidStoredConfiguration(Exception):
+    """Stored state or credentials failed a compatibility check."""
+
+
+def enforce_profile(settings: Settings, config: ConfigWrite, port: int) -> None:
+    """Apply environment policies without making outbound connections."""
+    local = settings.profile == "local"
+    if local and (
+        not config.bind_host.is_loopback
+        or not 12020 <= port <= 12029
+        or any(
+            not ipaddress.IPv4Network(cidr).subnet_of(
+                ipaddress.IPv4Network("127.0.0.0/8")
+            )
+            for cidr in config.allowed_cidrs
+        )
+    ):
+        raise ProfileViolation
+    if config.mode == "caller":
+        try:
+            ip = ipaddress.IPv4Address(config.remote_host)
+        except ipaddress.AddressValueError:
+            if NUMERIC_HOST.fullmatch(config.remote_host.removesuffix(".")):
+                raise InvalidConfiguration from None
+            ip = None
+        if local:
+            if ip is None or not ip.is_loopback:
+                raise InvalidConfiguration
+        elif not settings.caller_egress or (
+            ip is not None
+            and (
+                ip.is_unspecified
+                or ip.is_multicast
+                or ip.is_link_local
+                or ip.is_reserved
+                or not any(ip in network for network in settings.caller_egress)
+            )
+        ):
+            raise InvalidConfiguration
 
 
 def connect(settings: Settings):
@@ -34,12 +90,41 @@ def connect(settings: Settings):
     )
 
 
-def migrate(settings: Settings) -> None:
-    """Apply immutable SQL versions transactionally under a database lock."""
-    versions = {
+def migration_files() -> dict[str, tuple[str, str]]:
+    """Read immutable migrations and their checksums."""
+    return {
         path.name: (path.read_text(), sha256(path.read_bytes()).hexdigest())
         for path in sorted(MIGRATIONS.glob("*.sql"))
     }
+
+
+def schema_versions(db) -> dict[str, str]:
+    """Return installed versions and checksums."""
+    return {
+        row["version"]: row["checksum"]
+        for row in db.execute("SELECT version, checksum FROM schema_migrations")
+    }
+
+
+def check_readiness(settings: Settings) -> None:
+    """Require the exact schema and a key that decrypts configured passphrases."""
+    with connect(settings) as db:
+        expected = {name: checksum for name, (_, checksum) in migration_files().items()}
+        if not expected or expected != schema_versions(db):
+            raise InvalidStoredConfiguration
+        db.execute("SELECT channel_id FROM channel_audit LIMIT 0")
+        for row in db.execute(
+            "SELECT passphrase_ciphertext FROM channels WHERE passphrase_ciphertext IS NOT NULL"
+        ):
+            try:
+                settings.cipher.decrypt(row["passphrase_ciphertext"])
+            except InvalidToken:
+                raise InvalidStoredConfiguration from None
+
+
+def migrate(settings: Settings) -> None:
+    """Apply immutable SQL versions transactionally under a database lock."""
+    versions = migration_files()
     if not versions:
         raise RuntimeError("no SQL migrations available")
     with connect(settings) as db:
@@ -49,15 +134,11 @@ def migrate(settings: Settings) -> None:
             "version text PRIMARY KEY, checksum text NOT NULL, "
             "applied_at timestamptz NOT NULL DEFAULT now())"
         )
-        applied = {
-            row["version"]: row["checksum"]
-            for row in db.execute("SELECT version, checksum FROM schema_migrations")
-        }
-        if any(
-            name not in versions or versions[name][1] != checksum
-            for name, checksum in applied.items()
-        ):
-            raise RuntimeError("unknown or changed database migration")
+        applied = schema_versions(db)
+        if applied != {
+            name: versions[name][1] for name in list(versions)[: len(applied)]
+        }:
+            raise RuntimeError("unknown, missing or changed database migration")
         for name, (sql, checksum) in versions.items():
             if name not in applied:
                 db.execute(sql)
@@ -69,15 +150,17 @@ def migrate(settings: Settings) -> None:
 
 def channel_view(row: dict) -> Channel:
     """Construct a typed response using public database fields only."""
-    config = Config.model_validate(row["configuration"])
-    return Channel(
-        id=row["id"],
-        slot=row["slot"],
-        configuration=config,
-        revision=row["revision"],
-        passphrase_configured=row["has_passphrase"],
-        status=Status(desired_state=config.desired_state),
-    )
+    try:
+        return Channel(
+            id=row["id"],
+            slot=row["slot"],
+            configuration=Config.model_validate(row["configuration"]),
+            revision=row["revision"],
+            passphrase_configured=row["has_passphrase"],
+            status=Status(desired_state=row["desired_state"]),
+        )
+    except ValidationError:
+        raise InvalidStoredConfiguration from None
 
 
 def list_channels(settings: Settings) -> list[Channel]:
@@ -100,7 +183,7 @@ def get_channel(settings: Settings, channel_id: UUID) -> Channel | None:
 
 def save_channel(
     settings: Settings,
-    payload: ConfigWrite,
+    payload: ConfigWrite | ConfigPatch,
     actor: str,
     *,
     channel_id: UUID | None = None,
@@ -108,6 +191,8 @@ def save_channel(
 ) -> Channel | None:
     """Commit port reservation, configuration, encryption and audit together."""
     with connect(settings) as db:
+        # Acquire before any row or index lock. All ten-slot writers share this order.
+        db.execute("SELECT pg_advisory_xact_lock(1263292240, 2)")
         if channel_id is None:
             if not isinstance(payload, ChannelCreate):
                 raise TypeError("creation requires a channel slot")
@@ -115,7 +200,7 @@ def save_channel(
             channel_id = uuid4()
         else:
             row = db.execute(
-                "SELECT slot, revision FROM channels WHERE id = %s FOR UPDATE",
+                "SELECT slot, revision, configuration FROM channels WHERE id = %s FOR UPDATE",
                 (channel_id,),
             ).fetchone()
             if row is None:
@@ -123,12 +208,16 @@ def save_channel(
             if row["revision"] != revision:
                 raise RevisionMismatch
             slot = row["slot"]
+            if isinstance(payload, dict):
+                try:
+                    payload = ConfigWrite.model_validate(row["configuration"] | payload)
+                except ValidationError:
+                    raise InvalidConfiguration from None
 
         config = payload.model_dump(mode="json", exclude={"passphrase", "slot"})
         local = settings.profile == "local"
         port = payload.bind_port or (12020 if local else 10020) + slot - 1
-        if local and (not payload.bind_host.is_loopback or not 12020 <= port <= 12029):
-            raise ProfileViolation
+        enforce_profile(settings, payload, port)
         config["bind_port"] = port
         secret_changed = "passphrase" in payload.model_fields_set
         ciphertext = (

@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from hashlib import sha256
 from hmac import compare_digest
+from ipaddress import IPv4Network
 import json
 import os
 
@@ -43,6 +44,7 @@ class Settings:
     cipher: Fernet = field(repr=False)
     credentials: tuple[Credential, ...] = field(repr=False)
     profile: str = "local"
+    caller_egress: tuple[IPv4Network, ...] = ()
 
     @classmethod
     def load(cls):
@@ -66,7 +68,14 @@ class Settings:
             )
         ):
             raise ValueError("invalid control-plane settings")
-        return cls(dsn, cipher, credentials, profile)
+        caller_egress = tuple(
+            IPv4Network(item)
+            for item in os.getenv("KLIPER_CALLER_EGRESS_CIDRS", "").split(",")
+            if item
+        )
+        if any(network.prefixlen == 0 for network in caller_egress):
+            raise ValueError("caller egress requires scoped IPv4 CIDRs")
+        return cls(dsn, cipher, credentials, profile, caller_egress)
 
     def authenticate(self, token: str) -> Credential | None:
         """Compare token digests in constant time per configured credential."""
@@ -76,3 +85,12 @@ class Settings:
             if compare_digest(credential.digest, digest):
                 match = credential
         return match
+
+    def authenticate_header(self, header: bytes) -> Credential | None:
+        """Check a bounded ASGI Bearer header before reading the request body."""
+        if len(header) > 4096 or not header.isascii():
+            return None
+        scheme, _, token = header.decode().partition(" ")
+        if scheme.lower() != "bearer" or not token or any(c.isspace() for c in token):
+            return None
+        return self.authenticate(token)

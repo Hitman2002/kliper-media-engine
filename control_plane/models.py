@@ -5,13 +5,34 @@ import re
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    field_validator,
+    model_validator,
+    with_config,
+)
+from typing_extensions import TypedDict
 
 Desired = Literal["stopped", "running"]
 Port = Annotated[int, Field(strict=True, ge=1024, le=65535)]
 RemotePort = Annotated[int, Field(strict=True, ge=1, le=65535)]
 Slot = Annotated[int, Field(strict=True, ge=1, le=10)]
 HOST_LABEL = re.compile(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?")
+
+
+NUMERIC_HOST = re.compile(
+    r"(?:[0-9]+|0[xX][a-fA-F0-9]+)(?:\.(?:[0-9]+|0[xX][a-fA-F0-9]+))*"
+)
+
+
+def ipv4_network(value: str) -> ipaddress.IPv4Network:
+    """Match native CIDR syntax and normalize masked host bits."""
+    if not re.fullmatch(r"[0-9.]+/(?:0|[1-9][0-9]?)", value):
+        raise ValueError("invalid IPv4 CIDR")
+    return ipaddress.IPv4Network(value, strict=False)
 
 
 class Config(BaseModel):
@@ -29,7 +50,16 @@ class Config(BaseModel):
     expected_stream_id: Annotated[str, Field(max_length=512)] | None = None
     outgoing_stream_id: Annotated[str, Field(max_length=512)] | None = None
     latency_ms: int = Field(default=120, strict=True, ge=20, le=8000)
-    desired_state: Desired = "stopped"
+    allowed_cidrs: list[str] = Field(default_factory=list, max_length=32)
+    allow_public_cidr: bool = Field(default=False, strict=True)
+
+    @field_validator("bind_host", mode="before")
+    @classmethod
+    def check_bind_host(cls, value):
+        """Require textual IPv4 in client and persisted JSON."""
+        if not isinstance(value, str):
+            raise ValueError("bind host must be an IPv4 string")
+        return value
 
     @model_validator(mode="after")
     def validate_mode(self):
@@ -43,16 +73,22 @@ class Config(BaseModel):
                 not 1 <= len(value.encode("utf-8")) <= 512 or "\x00" in value
             ):
                 raise ValueError("invalid stream ID")
-        if not self.enabled and self.desired_state == "running":
-            raise ValueError("disabled channel cannot request running")
+        if "allowed_cidrs" not in self.model_fields_set and self.mode == "listener":
+            self.allowed_cidrs = ["127.0.0.1/32"]
+        networks = [ipv4_network(value) for value in self.allowed_cidrs]
+        self.allowed_cidrs = [str(network) for network in networks]
+        if self.allow_public_cidr != any(
+            network.prefixlen == 0 for network in networks
+        ):
+            raise ValueError("open listener network requires explicit approval")
         if self.mode == "caller":
+            if networks:
+                raise ValueError("caller has no source ACL")
             if not self.remote_host or self.remote_port is None:
                 raise ValueError("caller requires remote endpoint")
             host = self.remote_host.removesuffix(".")
             if not all(HOST_LABEL.fullmatch(label) for label in host.split(".")):
                 raise ValueError("invalid remote host")
-            if all(part.isdecimal() for part in host.split(".")):
-                ipaddress.IPv4Address(host)
             if (
                 self.stream_id_policy != "disabled"
                 or self.expected_stream_id is not None
@@ -88,6 +124,50 @@ class ConfigWrite(Config):
             ):
                 raise ValueError("invalid passphrase")
         return self
+
+
+def require_replacement_fields(schema: dict) -> None:
+    """Advertise full replacement while keeping passphrase optional."""
+    schema["required"] = [key for key in schema["properties"] if key != "passphrase"]
+
+
+class ConfigReplace(ConfigWrite):
+    """Explicit replacement of every public configuration field."""
+
+    model_config = ConfigDict(json_schema_extra=require_replacement_fields)
+    bind_port: Port = Field()
+
+    @model_validator(mode="before")
+    @classmethod
+    def verify_complete(cls, value):
+        """Check explicit presence, including nullable fields."""
+        if isinstance(value, dict) and (
+            Config.model_fields.keys() - value.keys() or value["bind_port"] is None
+        ):
+            raise ValueError("PUT requires all public fields and a concrete bind port")
+        return value
+
+
+@with_config(ConfigDict(extra="forbid", strict=True))
+class ConfigPatch(TypedDict, total=False):
+    """A supplied-key-only change set. Validate the merged model before writing."""
+
+    name: str
+    enabled: bool
+    mode: Literal["caller", "listener"]
+    bind_host: str
+    bind_port: Port
+    remote_host: str | None
+    remote_port: RemotePort | None
+    stream_id_policy: Literal["disabled", "optional", "required"]
+    expected_stream_id: str | None
+    outgoing_stream_id: str | None
+    latency_ms: Annotated[int, Field(strict=True, ge=20, le=8000)]
+    allowed_cidrs: list[str]
+    allow_public_cidr: bool
+    passphrase: Annotated[
+        SecretStr | None, Field(json_schema_extra={"writeOnly": True})
+    ]
 
 
 class ChannelCreate(ConfigWrite):

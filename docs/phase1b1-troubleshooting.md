@@ -13,3 +13,5 @@
 | TCP port je zauzet | Odaberi slobodan loopback port za svoj kontejner ili API. Očuvaj postojeće procese i mreže. |
 
 [Instalacija](phase1b1-installation.md) · [API vodič](phase1b1-api.md)
+
+Za 413 smanji telo mutacije ispod 16 KiB. Za 422 pri PATCH-u proveri konačnu kombinaciju sa postojećim redom. Pri promeni režima eksplicitno uskladi CIDR, Stream ID i remote endpoint. Za 503 proveri checksum šeme i originalni Fernet ključ. `event=control_database_contention` označava prolazni SQL konflikt zaključavanja. Ponovo pročitaj ETag pre ponavljanja.

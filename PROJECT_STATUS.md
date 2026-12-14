@@ -1,5 +1,7 @@
 # Status razvoja · Phase 1B.1
 
+[Phase 1B.1.1](docs/phase1b1.1-results.md) rešava nalaze nezavisne revizije pre integracije. [ADR-022](docs/adr-phase1b2-supervisor.md) utvrđuje granice 1B.2. Shared-server pilot ostaje blokiran.
+
 **Phase 1A.3 APPROVED.** Na `54f1515bcd57250a501fbb5cf139b48d6b782cf9` svih deset kanala ima najmanje 3609,600 s A/V pokrića. [Završni rezultati](docs/phase1a3-final-results.md) beleže 18.018 HLS segmenata i 37,886 GiB snimaka. Phase 1A.2 je prihvaćena. Shared-server pilot ostaje blokiran.
 
 [Nezavisna revizija](docs/reviews/phase1a3-final-acceptance-2026-12-14.md) potvrđuje potpune snimke i prihvata lokalni profil. [Dokumentacioni SHA 92b340a3d587948821e135ede775d91e55809b2f](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49382634375) sadrži originalne rezultate. Svaki Media Sink je pre merenja imao jedan očekivani reconnect. Uzrok retransmisija od 0,22% ostaje otvoren. Kratki prozori mogu preceniti trend memorije.

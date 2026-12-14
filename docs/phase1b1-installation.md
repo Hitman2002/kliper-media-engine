@@ -9,7 +9,7 @@ umask 077
 export KLIPER_CONTROL_DIR="$(mktemp -d "${XDG_STATE_HOME:-$HOME/.local/state}/kliper-control.XXXXXXXX")"
 python3 -m venv "$KLIPER_CONTROL_DIR/venv"
 source "$KLIPER_CONTROL_DIR/venv/bin/activate"
-python -m pip install -r control_plane/requirements.txt
+python -m pip install --require-hashes -r control_plane/requirements-runtime.lock
 export KLIPER_PROFILE=local
 ```
 
@@ -76,3 +76,5 @@ python -m uvicorn control_plane.app:create_app --factory --host 127.0.0.1 --port
 | http://127.0.0.1:18081/api/v1/channels | Kanali uz Bearer token |
 
 Dvostepeno gašenje čuva perzistenciju. Zaustavi Uvicorn sa Ctrl+C. Proveri ID i oznaku svog PostgreSQL kontejnera pre `docker --host unix:///var/run/docker.sock stop <id>`. Ponovni `start` istog kontejnera koristi isti volumen. Nemoj zamenjivati Fernet ključ dok postoje šifrovane vrednosti. Bazu i ključ bekapuj odvojeno uz kontrolu pristupa. [Troubleshooting](phase1b1-troubleshooting.md)
+
+Hash lock je proveren za Linux x86_64 i CPython 3.12. Testni lock je `control_plane/requirements-test.lock`. Posle nadogradnje primeni migraciju 002 pre pokretanja API-ja. Lokalni Caller koristi kanonsku IPv4 loopback adresu. U budućem produkcionom okruženju operater podešava `KLIPER_CALLER_EGRESS_CIDRS` kao listu odobrenih IPv4 mreža odvojenih zarezom. Postavka ne pokreće gateway. [ADR](adr-phase1b2-supervisor.md)
