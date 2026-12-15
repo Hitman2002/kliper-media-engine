@@ -1,0 +1,47 @@
+{
+  "run_id": 49611496278,
+  "run_attempt": 1,
+  "id": 152781762319,
+  "head_sha": "8e353e5d2d3d82af3003a920afb1480506cfaabe",
+  "conclusion": "failure",
+  "html_url": "https://github.com/Hitman2002/kliper-media-engine/actions/runs/49611496278/job/152781762319",
+  "started_at": "2026-12-15T18:10:13Z",
+  "completed_at": "2026-12-15T18:22:06Z",
+  "original_log_sha256": "596b6c63d89510e7edb87ce6b09c7a3a162b9b275ef8ced1a8934f1177ed011b",
+  "steps": {
+    "Set up job": "success",
+    "Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683": "success",
+    "Check shell script syntax": "success",
+    "Run development guard and budget tests": "success",
+    "Check the bounded queue lock deadline deterministically": "success",
+    "Build pinned native gateway image": "success",
+    "Build test-only libsrt peer": "success",
+    "Build isolated output-hook image": "success",
+    "Check pinned FFmpeg SRT capability": "success",
+    "Run gateway integration tests on ephemeral runner": "failure",
+    "Verify partial-write path in test-only image": "skipped",
+    "Verify writer lock isolation with test-only fault injection": "skipped",
+    "Verify in-flight byte accounting with test-only fault injection": "skipped",
+    "Build glibc ASan and UBSan gateway": "skipped",
+    "Build sanitizer gateway with test-only hooks": "skipped",
+    "Run writer lock isolation under ASan and UBSan": "skipped",
+    "Run byte accounting and disk reserve under ASan and UBSan": "skipped",
+    "Run targeted sanitizer regressions": "skipped",
+    "Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683": "success",
+    "Complete job": "success"
+  },
+  "unittest_counts": [
+    "79",
+    "62"
+  ],
+  "diagnostic_lines": [
+    "2026-12-15T18:10:16.9696550Z Ran 79 tests in 0.885s",
+    "2026-12-15T18:10:16.9696745Z OK",
+    "2026-12-15T18:15:55.7943905Z test_aborted_and_rapid_disconnect_recovery (test_gateway.GatewayTest.test_aborted_and_rapid_disconnect_recovery) ... FAIL",
+    "2026-12-15T18:22:04.2102950Z FAIL: test_aborted_and_rapid_disconnect_recovery (test_gateway.GatewayTest.test_aborted_and_rapid_disconnect_recovery)",
+    "2026-12-15T18:22:04.2104476Z AssertionError: '' != 'ready'",
+    "2026-12-15T18:22:04.2104923Z Ran 62 tests in 686.647s",
+    "2026-12-15T18:22:04.2105057Z FAILED (failures=1, skipped=10)",
+    "2026-12-15T18:22:04.2247715Z ##[error]Process completed with exit code 1."
+  ]
+}

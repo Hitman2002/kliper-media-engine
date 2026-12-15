@@ -1,5 +1,7 @@
 # Sledeći korak · nezavisna provera 1B.2.3
 
+U nezavisnu proveru uključiti [oba ishoda Gateway CI](docs/phase1b2.3-results.md) i dijagnostički commit dde8cc3. Potvrditi završni Channel Manager i Gateway CI. Pri novom padu sačuvati režim, indeks, sliku, izlazni kod i oba izlazna toka pre bilo kakvog ponavljanja. Uzrok prvog pada ostaje otvoren.
+
 Proveriti [rezultate](docs/phase1b2.3-results.md), restrikcije migracije 004, restart bez prethodne memorije, atomski manifest, karantin i starost statusa. Pregledati [paket P-1–P-4](lab/review/README.md) i [ugovor R-4](docs/adr-phase1b2-supervisor.md#r-4). Nova grana nije odobrena za merge. VM i stvarni Start zahtevaju nezavisnu potvrdu i zasebno odobrenje vlasnika.
 
 ## Prvi sintetički Listener, tek po odobrenju

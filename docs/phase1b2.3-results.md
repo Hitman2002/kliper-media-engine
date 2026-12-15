@@ -20,3 +20,22 @@ Na zasebnom PostgreSQL 18.7 uz Python 3.12 prošlo je 67 kontrolnih i 79 razvojn
 ## Odluka
 
 [Laboratorijski manifesti](../lab/review/README.md) su za pregled. [Plan jednog Listener-a](../NEXT_TASK.md) je uslovan. Testovi sa disk zapisima ne dokazuju ponašanje pri nestanku napajanja, stvarni bind, stvarni InvocationID, zaštitu od kompromitovanog servisnog UID-a ili OS izolaciju. OCI identitet konačne slike, ELF i rootfs hash i nezavisno odobrenje još nedostaju. VM, prvo paljenje i shared-server pilot ostaju NO-GO.
+
+## Gateway CI dijagnostika · 15.12.2026.
+
+Na istom SHA-u `8e353e5d2d3d82af3003a920afb1480506cfaabe` sačuvana su oba ishoda run-a 49611496278. Jednom je ponovljen samo neuspešni job, pre izmene bilo kog fajla. U odnosu na merge f43f324 nema promene u gateway/ ni u komandama workflow-a. Dodata je grana za push.
+
+| Pokušaj | Integracioni skup | Dalji koraci |
+|---|---|---|
+| [1 · FAIL](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49611496278/job/152781762319) · [izvod](evidence/phase1b2.3-gateway-ci/job1.json) | 62 otkrivena, 51 uspešan, 1 pad, 10 zahteva testnu sliku | Koraci 11–18 preskočeni |
+| [2 · PASS](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49611496278/job/152852246311) · [izvod](evidence/phase1b2.3-gateway-ci/job2.json) | 52 uspešna na osnovnoj slici, svih 10 preostalih potvrđeno po imenu na slici sa testnim hook-ovima | Svih osam koraka prošlo. Dodatno 17 izvršavanja sa hook-ovima (1 + 8 + 8) i 30 pod ASan/UBSan (8 + 8 + 1 + 1 + 1 + 11). Brojevi se preklapaju. |
+
+**Uzrok prvog pada ostaje nepotvrđen.** Na [liniji 577](https://github.com/Hitman2002/kliper-media-engine/blob/8e353e5d2d3d82af3003a920afb1480506cfaabe/gateway/tests/test_gateway.py#L577) prvi red posle strip bio je prazan. Nije moguće razlikovati EOF od praznog reda. Izlazni kod 1 u logu pripada testnom koraku. Stderr, izlazni kod Docker klijenta, režim i iteracija nisu zabeleženi. Upozorenja o nezatvorenim pipe-ovima posle pada ne utvrđuju razlog izlaska.
+
+Dockerfile.peer gradi /peer i /race sa Alpine 3.20.3 i libsrt 1.5.3-r0. Test bira /race preko --entrypoint. Ista slika je neposredno pre pada prošla 100 sinhronizovanih pokušaja. U race.c pre puts i fflush postoje izlazi 2 (argumenti, režim, razrešavanje gateway) i 3 (SRT inicijalizacija, socket, TRANSTYPE, SNDSYN za abort). Moguć je i raniji neuspeh Docker pokretanja. Čekanje barijere (4), povezivanje (10) i slanje (11 za send) dolaze tek posle ready. Log ne dokazuje DNS kvar, problem SRT-a ili regresiju streaming jezgra.
+
+[Pregled prethodnih 45 izvršavanja](evidence/phase1b2.3-gateway-ci/history.tsv) daje 36 uspeha ovog testa, osam bez zabeleženog testa i jedan [drugačiji pad](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49103511713) pri završnoj proveri received_bytes (0 umesto više od 10000). Nema prethodne iste greške u pregledanim logovima.
+
+Posle pokušaja 2, izolovani commit `dde8cc31864a55be19e5e1151319a7e9d3c8cb74` dodaje oznaku neuspelog koraka u gateway/tests/race.c i ograničeni ispis režima, indeksa od nule, slike, izlaznog koda, stdout i stderr u gateway/tests/test_gateway.py. Samo posle neuspele provere reda prikupljaju se dodatni podaci. Sintetički izlazi 2, 3 i 125 zadržali su pad i prikazali kontekst. To nisu reprodukcije originalnog uzroka. Oba režima i po deset pokušaja, barijera, assertions i postojeći rokovi za uspešnu putanju ostaju isti. Bez automatskog ponavljanja ili izmene jezgra.
+
+**Odluka za pregled.** Posle oba zelena workflow-a na završnom dokumentacionom SHA-u grana je spremna za nezavisnu reviziju. Uzrok ostaje otvoren. Pri ponavljanju prvo sačuvati nove detalje. Merge i provisioning ostaju blokirani.
