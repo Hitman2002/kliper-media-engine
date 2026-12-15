@@ -14,3 +14,9 @@
 Uz izmenu organizacije repozitorijuma ažuriraj ovaj indeks i [referencu izvornog koda](source-code-reference.md).
 
 Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR-022 za supervisor](adr-phase1b2-supervisor.md).
+
+## Dizajn Phase 1B.2
+
+- [ADR-022](adr-phase1b2-supervisor.md) · [Mermaid arhitektura](diagrams/phase1b2-supervisor.mmd) · [SVG arhitektura](diagrams/phase1b2-supervisor.svg)
+- [Matrica stanja i sekvence](phase1b2-lifecycle.md) · [DB privilegije](phase1b2-db-permissions.md)
+- [Lokalni provisioning i artefakt](phase1b2-local-provisioning.md) · [Threat model i acceptance plan](phase1b2-acceptance-plan.md)

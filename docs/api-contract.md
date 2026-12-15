@@ -23,7 +23,7 @@ Stvarne tabele su `channels` sa odvojenom kolonom desired_state, `channel_audit`
 
 Vodič, OpenAPI i model baze opisani su u [Phase 1B.1 dokumentaciji](phase1b1-results.md).
 
-## Ciljni API nakon Phase 1B.1
+## Ciljni API posle Phase 1B.1.1
 
 Ovaj odeljak opisuje predloženo proširenje izvan implementiranog skupa. JSON, UUID identifikatori, RFC 3339 UTC vreme, OpenAPI specifikacija u narednoj fazi. Mutacije koriste `Idempotency-Key`, `If-Match`/verziju resursa i transakcioni lock po kanalu. Dupli zahtev vraća isti operation ID; konflikt konfiguracije `409`, nevalidan zahtev `422`, neautorizovan `401/403`.
 

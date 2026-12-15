@@ -1,0 +1,20 @@
+sequenceDiagram
+  actor O as Operater
+  participant A as API
+  participant D as PostgreSQL
+  participant S as Supervisor
+  participant M as Unit broker → Systemd
+  O->>A: Restart i latest revision
+  A->>D: Intent running i nova operacija
+  A-->>O: 202 + operation_id
+  S->>D: Claim i validacija snapshot-a
+  S->>M: Potvrdi vlasništvo stare generacije i pošalji StopUnit
+  M-->>S: Potvrda izlaza
+  S->>D: Ponovo proveri reviziju, policy, noviji Stop i lease
+  alt važeća namera i revizija
+    S->>M: StartUnit nove generacije
+    M-->>S: Potvrda bind-a i identiteta
+    S->>D: Applied revision i succeeded
+  else Stop ima prednost ili je revizija zastarela
+    S->>D: Superseded ili failed; bez starta
+  end

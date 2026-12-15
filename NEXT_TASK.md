@@ -1,8 +1,8 @@
-# Phase 1B.2 · Supervisor i kontrola pojedinačnog kanala
+# Phase 1B.2 · Ciljana nezavisna potvrda dizajna
 
-Pre implementacije potvrditi nezavisno prihvatanje [Phase 1B.1.1](docs/phase1b1.1-results.md), odobrenje merge-a i zeleni CI na integrisanom SHA-u. Primeni [ADR-022](docs/adr-phase1b2-supervisor.md) pri implementaciji.
+Phase 1B.1 je integrisana na `e779128c8565f03fb5b5da7d51a284c53f62a6d7` sa oba zelena workflow-a. Sledeći korak je ciljana revizija [ADR-022](docs/adr-phase1b2-supervisor.md) i [acceptance plana](docs/phase1b2-acceptance-plan.md). Potvrditi svih pet nalaza pre početka implementacije: servisne UID-ove, DB grantove i trajne operacije, provisioning i recovery, artefakt i MediaMTX mrežu, kao i celu [matricu stanja](docs/phase1b2-lifecycle.md). Za primenu lokalnog provisioninga i stvarno pokretanje procesa potrebno je odobrenje.
 
-Posle nezavisnog prihvatanja i integracije [Phase 1B.1](docs/phase1b1-results.md) sa zelenim CI-jem, uvesti ograničenu komunikaciju sa lokalnim supervisor-om. Implementirati Start, Stop i Restart, vlasništvo procesa po kanalu, serijalizaciju akcija, idempotenciju, ograničeni oporavak i centralnu telemetriju. Razlikovati nameran Stop, neuspeh procesa, čekanje izvora i zastarele podatke. Testirati izolaciju ostalih devet kanala. Live HLS URL prikazati posle potvrde spremnosti putanje. Sačuvati [trajni standard kvaliteta](docs/documentation-plan.md). Shared-server pilot je blokiran.
+Posle potvrde slediti redosled iz plana. Prvo šema, privilege i operacioni red. Zatim izolovana laboratorija i artefakt. Potom testovi statusa i oporavka sa lažnim worker-om, stvarni gateway na jednom sintetičkom kanalu i provera izolacije svih deset. Očuvati [trajni standard kvaliteta](docs/documentation-plan.md). Shared-server pilot je blokiran.
 
 ## Plan i kriterijumi Phase 1B
 

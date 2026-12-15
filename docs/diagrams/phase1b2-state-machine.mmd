@@ -1,0 +1,25 @@
+stateDiagram-v2
+  [*] --> stopped
+  stopped --> starting: autorizovani Start i rezervacija
+  starting --> listening: potvrđen Listener bind
+  starting --> connecting: potvrđen Caller start
+  starting --> failed: bind ili validacija nisu uspeli
+  listening --> streaming: validan izvor
+  connecting --> streaming: validna veza
+  connecting --> failed: istekao rok Caller-a
+  streaming --> reconnecting: prekid ili granica izvora
+  reconnecting --> streaming: potvrđen ponovni prijem
+  listening --> stopping: Stop ili Disable
+  connecting --> stopping: Stop ili Disable
+  starting --> stopping: Stop supersedes Start
+  streaming --> stopping: Stop ili Restart
+  reconnecting --> stopping: Stop ili Restart
+  stopping --> stopped: potvrđen izlaz i lease release
+  stopping --> starting: Restart posle potvrđenog izlaza
+  streaming --> failed: potvrđen neočekivani izlaz
+  failed --> starting: autorizovana nova generacija i budžet
+  failed --> stopped: Stop uz potvrđen izlaz
+  streaming --> unknown: telemetrija zastarela
+  unknown --> streaming: potvrđen proces i sveža telemetrija
+  unknown --> orphaned: ownership nije dokaziv
+  orphaned --> stopped: izolovan i potvrđen izlaz
