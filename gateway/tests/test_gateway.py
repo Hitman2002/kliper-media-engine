@@ -574,7 +574,18 @@ class GatewayTest(unittest.TestCase):
                     PEER_IMAGE, str(self.port), "A", f"/sync/{barrier.name}", mode],
                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
                 try:
-                    self.assertEqual(peer.stdout.readline().strip(), "ready")
+                    line = peer.stdout.readline()
+                    detail = f"mode={mode} attempt={attempt} image={PEER_IMAGE}"
+                    if line.strip() != "ready":
+                        try:
+                            out, err = peer.communicate(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            peer.terminate()
+                            out, err = peer.communicate(timeout=5)
+                            detail += " terminated_by_test=True"
+                        detail += (f" exit={peer.returncode} stdout={(line + out)[:512]!r}"
+                                   f" stderr={err[-1500:]!r}")
+                    self.assertEqual(line.strip(), "ready", detail)
                     barrier.touch()
                     out, err = peer.communicate(timeout=8)
                     self.assertEqual(peer.returncode, 0, out + err)

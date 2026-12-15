@@ -8,20 +8,30 @@
 #include <sys/stat.h>
 #include <time.h>
 
+static int startup_error(const char *stage) {
+    fprintf(stderr, "race: %s: %s\n", stage, srt_getlasterror_str());
+    return 3;
+}
+
 int main(int argc, char **argv) {
     if ((argc != 4 && argc != 5) || strlen(argv[2]) != 1) return 2;
     const char *mode = argc == 5 ? argv[4] : "send";
     if (strcmp(mode, "send") && strcmp(mode, "disconnect") && strcmp(mode, "abort")) return 2;
     struct addrinfo hints = {.ai_family = AF_INET, .ai_socktype = SOCK_DGRAM};
     struct addrinfo *address = NULL;
-    if (getaddrinfo("gateway", argv[1], &hints, &address)) return 2;
-    if (srt_startup()) return 3;
+    int lookup = getaddrinfo("gateway", argv[1], &hints, &address);
+    if (lookup) {
+        fprintf(stderr, "race: getaddrinfo(gateway): %s\n", gai_strerror(lookup));
+        return 2;
+    }
+    if (srt_startup()) return startup_error("srt_startup");
     SRTSOCKET sock = srt_create_socket();
     int live = SRTT_LIVE;
-    if (sock == SRT_INVALID_SOCK || srt_setsockflag(sock, SRTO_TRANSTYPE, &live, sizeof live)) return 3;
+    if (sock == SRT_INVALID_SOCK) return startup_error("srt_create_socket");
+    if (srt_setsockflag(sock, SRTO_TRANSTYPE, &live, sizeof live)) return startup_error("SRTO_TRANSTYPE");
     if (!strcmp(mode, "abort")) {
         int no = 0;
-        if (srt_setsockflag(sock, SRTO_SNDSYN, &no, sizeof no)) return 3;
+        if (srt_setsockflag(sock, SRTO_SNDSYN, &no, sizeof no)) return startup_error("SRTO_SNDSYN");
     }
     puts("ready"); fflush(stdout);
     struct stat st;
