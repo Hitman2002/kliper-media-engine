@@ -24,3 +24,9 @@ Osnova je `63aced2d7bb6e0fc1987cee8fab712e9b95429ff`. [Originalna nezavisna revi
 Lokalno je prošlo 20/20 kontrolnih testova sa PostgreSQL 18.7 i 79/79 postojećih razvojnih testova, uz Ruff lint i format. [Vodič za API](phase1b1-api.md), [Installation](phase1b1-installation.md), [Troubleshooting](phase1b1-troubleshooting.md), [Source Code Reference](source-code-reference.md) i [indeks](repository-index.md) opisuju primenu.
 
 Shared-server pilot ostaje blokiran. ADR je projektna odluka za lokalnu Phase 1B.2 koja zahteva zasebno odobrenje. Gateway, postojeće razvojne zaštite i istorijski dokazi zadržavaju testirane verzije.
+
+## Prihvatanje kontrolnog sloja
+
+Ciljana nezavisna revizija prihvata implementaciju na `25adeb0a21913d287f7cde3977cefaf9ff698298` uz uslove. Odobrenje vlasnika obuhvata dokumentacioni commit i običan merge, posle obe zelene provere na PR-u. Za nastavak je potreban zeleni Channel Manager i Gateway CI na stvarnom merge SHA-u. Sledeći korak je dizajn supervisora i njegova ciljana nezavisna potvrda. [Ciljana nezavisna revizija](reviews/phase1b1.1-acceptance-2026-12-15.md)
+
+Migracija 002 postavlja postojeću nameru na stopped, menja reviziju i dopunjuje ACL. Povratak zahteva kompatibilan, proveren backup iz vremena pre migracije. Stari binar sa novom bazom nije bezbedan rollback. [Vodič za lokalnu instalaciju i rollback](phase1b1-installation.md)
