@@ -1,0 +1,30 @@
+sequenceDiagram
+  participant T as Test
+  participant D as PostgreSQL
+  participant W as Worker
+  participant B as Simulacija
+  T->>D: enqueue + commit
+  W->>D: poll, claim, boot i fencing
+  alt Start ili Restart ili recovery
+    W->>D: read_launch_config
+    W->>W: Validacija snapshot-a
+    alt Odbijena politika
+      W->>D: finish(false,false), očuvaj prethodni lease
+    else Prihvaćen plan
+      opt Restart ili recovery prethodne generacije
+        W->>D: check_action
+        W->>B: Proveri manifest i potvrdi izlazak
+      end
+      W->>D: prepare_launch i check_action
+      W->>B: Potvrdi postojeći ID ili simuliraj Start
+      W->>D: Novo opažanje u ovom epoch-u, finish
+    end
+  else Stop ili Disable
+    W->>D: check_action
+    W->>B: Proveri InvocationID i prazan slot
+    alt Neizvestan izlazak
+      W->>D: unknown ili orphaned, zadrži lease
+    else Potvrđeno
+      W->>D: finish sa inactive, oslobodi lease
+    end
+  end

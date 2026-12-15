@@ -26,3 +26,7 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 [Rezultati](phase1b2.1-results.md) · [Bootstrap](../control_plane/bootstrap.sql) · [003](../control_plane/migrations/003_operations.sql) · [Testovi](../control_plane/tests/test_lifecycle.py) · [Matrica privilegija](phase1b2-db-permissions.md) · [ER](diagrams/phase1b-database.mmd) · [Izvorni kod](source-code-reference.md)
 
 [DB remediation](phase1b2.1-remediation-results.md) · [ACL posle obnove](../control_plane/database_acl.sql) · [Nezavisna revizija DB](reviews/phase1b2.1-acceptance-2026-12-15.md)
+
+## Testni worker
+
+[Rezultati i mapa testova](phase1b2.2-results.md) · [Radna petlja](../control_plane/worker.py) · [Politika](../control_plane/policy.py) · [Interfejs](../control_plane/process_backend.py) · [Simulacija](../control_plane/simulation.py) · [Testovi](../control_plane/tests/test_worker.py) · [Dijagram](diagrams/phase1b22-worker.svg) · [Sekvenca](diagrams/phase1b22-sequence.mmd)

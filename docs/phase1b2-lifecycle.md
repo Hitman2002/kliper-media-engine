@@ -51,3 +51,7 @@
 ### Odbijanje i preuzimanje
 
 Prilikom provere Restart-a stari vlasnik lease-a i dalje prijavljuje opažanja. Ako je plan odbijen pre gašenja, finish(false,false) vraća prethodni uspešan current_op i njegovu generaciju. Novi brojevi se dodeljuju iz istorije bez recikliranja. Pri Stop/Disable status odmah gubi healthy. Trenutni Stop može prijaviti unknown ili orphaned i posle neuspeha. Nepotvrđen izlazak zadržava port. Ponovni prepare sopstvenog lease-a koristi zamrznuti snapshot i posle PATCH-a. Potvrda zahteva opažanje iz novog epoch-a.
+
+### Simulacija 1B.2.2
+
+[Tok komandi](diagrams/phase1b22-sequence.mmd) razlikuje neuspešan bind, potvrđen izlazak, stale signal i pogrešan InvocationID. Stale zastavica daje unknown bez recovery-ja. Ako nema dokaza o vlasništvu, slot ide u karantin. Pri preuzimanju bez dokazanog identiteta nema prava upisa preko starog tokena. U tom slučaju karantin je lokalni, prethodno DB opažanje može biti zastarelo do autorizovanog Stop-a. Poslednji red se uvek tumači uz vreme i generaciju.

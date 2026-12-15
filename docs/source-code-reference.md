@@ -56,3 +56,15 @@ Phase 1B.2 ima implementiranu DB osnovu. Planirane sistemske komponente opisuje 
 | finish_operation | Potvrda ishoda, Disable ili očuvanje odbijene prethodne generacije |
 | begin_recovery | Vremenski budžet i kopiranje autorizovanog snapshot-a |
 | adopt_operation | Novi token za potvrđenu generaciju na istom boot-u |
+
+## Phase 1B.2.2 · Simulacija
+
+Sve putanje su relativne u odnosu na control_plane/. Glavna regresija je tests/test_worker.py, a tests/test_api.py i tests/test_lifecycle.py proveravaju kompatibilnost.
+
+| Fajl | Odgovornost i interfejs | Zavisnosti |
+|---|---|---|
+| policy.py | enforce_profile proverava lokalni bind, mreže i Caller za API i worker. ProfileViolation i InvalidConfiguration ostaju dostupni preko database.py. | ipaddress, models, settings |
+| process_backend.py | Target povezuje slot, UUID i generaciju. Backend definiše inspect, start i stop. BackendError izoluje grešku slota. | dataclasses, typing, uuid |
+| simulation.py | SimulatedBackend modeluje identitet, zauzet port, neizvestan izlazak i stale stanje. crash simulira potvrđeni izlazak. | process_backend, uuid |
+| worker.py | kernel_boot čita host, validate_snapshot proverava konfiguraciju i tajnu. Worker.poll preuzima poslove, potvrđuje identitet i prati stanje. close oslobađa sesiju. | psycopg, database, policy, models, process_backend, Fernet |
+| tests/test_worker.py | WorkerTests proverava ugovor u PostgreSQL-u i prekide u simulaciji. | DatabaseFixture, unittest, psycopg, worker, simulation |

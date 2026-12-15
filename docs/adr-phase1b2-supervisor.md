@@ -58,3 +58,9 @@ Supervisor samostalno ponavlja validaciju cele konfiguracije, profila, efektivne
 | Prihvatanje | Dokazati negativne testove pristupa drugim kanalima, netns, memorijske limite, Caller/Listener, ACL, Stream ID, šifrovanje, reconnect, HLS, bilans, Stop i Restart. | Ista matrica i poređenje transporta i izlaza sa referentnim Alpine-om. |
 
 Oba kandidata koriste zaseban netns po slotu. MediaMTX ima jednu privatnu servisnu adresu sa /32 rutama, ip_forward=0 i statičkim egress pravilima. Isključiti RTSP, RTMP, WebRTC i API. Autentikovan HLS samo na čitalačkom linku. Dinamički egress zahteva zaseban model upravljanja pre produkcije. P-1 do P-4 i stvarni Start ostaju blokirani.
+
+## Granica proverena u Phase 1B.2.2
+
+[Arhitektura simulacije](diagrams/phase1b22-worker.mmd) · [SVG](diagrams/phase1b22-worker.svg) · [Sekvenca](diagrams/phase1b22-sequence.mmd)
+
+Test poziva jedan prolaz Worker.poll po koraku. Svi slotovi dele jednu serijalizovanu sesiju sa kratkim SQL transakcijama. Testni backend ne otvara sokete i ne pokreće programe. Lokalne mape modeluju manifest i stanje slota kroz zamenu Worker instance. Poseban broker, trajnost manifesta na disku i provera stvarnog cgroup-a ostaju plan. SQL check_action je poslednja provera pred mutaciju. Preostala trka sa novijom namerom između DB odgovora i akcije zahteva budući broker i usklađivanje.

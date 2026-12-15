@@ -26,3 +26,7 @@ Potvrde izlaska, boot ID i identitet operatera dolaze od poverljivih klijenata. 
 ## Revizija 003 pre integracije
 
 DBA izvršava [database_acl.sql](../control_plane/database_acl.sql) nakon bootstrap-a i nakon restore-a u privatnoj namenskoj bazi. Menja prava nad pg_catalog funkcijama za tu bazu. Sve varijante zauzimanja advisory brave uskraćene su PUBLIC i runtime prijavama. kl_worker koristi dve odobrene funkcije, kl_config i kl_owner samo transakcionu. API proverava reviziju unutar save_config. kl_supervisor dodatno dobija check_action. queue i status prikazuju stabilan slot, status i runtime_op, runtime_generation, runtime_state i config_revision. Nema direktnog SELECT nad konfiguracijom. Worker odbija izolaciju različitu od READ COMMITTED.
+
+### Testni worker
+
+Worker prihvata samo kl_supervisor na trajnoj autocommit sesiji. Koristi queue i status, zatim isključivo dodeljene funkcije. Nema novih grantova u 1B.2.2. Posle lock_timeout pokušaj se nastavlja u sledećem poll-u. Posle gubitka konekcije obavezna je nova registracija.

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="390" viewBox="0 0 1040 390" role="img" aria-labelledby="title desc">
+<title id="title">Phase 1B.2.2 · Izolovana simulacija</title>
+<desc id="desc">Testni API upisuje PostgreSQL red. Worker proverava snapshot i token, zatim upravlja isključivo simuliranim slotovima.</desc>
+<defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#166657"/></marker></defs>
+<rect width="1040" height="390" fill="#f5f9fc"/>
+<g font-family="DejaVu Sans,sans-serif" fill="#143148">
+<text x="36" y="46" font-size="24" font-weight="bold">Phase 1B.2.2 · Izolovana simulacija</text>
+<g fill="white" stroke="#94b3c4"><rect x="36" y="88" width="240" height="86" rx="10"/><rect x="36" y="232" width="240" height="86" rx="10"/><rect x="368" y="232" width="274" height="86" rx="10" fill="#d5f6ed"/><rect x="368" y="88" width="274" height="86" rx="10"/><rect x="734" y="232" width="270" height="86" rx="10"/><rect x="734" y="88" width="270" height="86" rx="10"/></g>
+<g fill="none" stroke="#166657" stroke-width="2" marker-end="url(#tip)"><path d="M156 174V230"/><path d="M276 260H366"/><path d="M368 292H278"/><path d="M505 232V176"/><path d="M642 275H732"/><path d="M869 232V176"/></g>
+<g text-anchor="middle" font-size="17" font-weight="bold"><text x="156" y="123">Test · kl_api</text><text x="156" y="268">PostgreSQL 003</text><text x="505" y="268">Worker.poll</text><text x="505" y="123">Validacija snapshot-a</text><text x="869" y="268">Backend · Target</text><text x="869" y="123">SimulatedBackend</text></g>
+<g text-anchor="middle" font-size="14"><text x="156" y="149">enqueue_operation</text><text x="156" y="294">Red, status, token i audit</text><text x="505" y="294">Trajna sesija kl_supervisor</text><text x="505" y="149">Šema, ACL, Caller i Fernet</text><text x="869" y="294">Slot, UUID i generacija</text><text x="869" y="149">10 slotova i InvocationID</text></g>
+<text x="36" y="360" font-size="15">Samo testni pozivi · Javni lifecycle vraća HTTP 501 · Bez sistemskih akcija</text>
+</g></svg>
