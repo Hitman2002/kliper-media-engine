@@ -1,6 +1,10 @@
-# Phase 1B · Channel Manager i REST API
+# Phase 1B.2 · Supervisor i kontrola pojedinačnog kanala
 
-**APPROVED WITH CONDITIONS · plan implementacije.** [Phase 1A.3](docs/reviews/phase1a3-final-acceptance-2026-12-14.md) je prihvaćena. Pre početka 1B potrebno je posebno odobrenje vlasnika za merge, integracija grane `feature/phase1a3-ten-channel-soak` u `feature/local-media-pipeline` i provera zelenog CI-ja na stvarnom integrisanom SHA-u. Tek tada pripremiti razvojnu granu sa te osnove. Odobrenje za prethodni soak je iskorišćeno.
+Pre implementacije potvrditi nezavisno prihvatanje [Phase 1B.1.1](docs/phase1b1.1-results.md), odobrenje merge-a i zeleni CI na integrisanom SHA-u. Primeni [ADR-022](docs/adr-phase1b2-supervisor.md) pri implementaciji.
+
+Posle nezavisnog prihvatanja i integracije [Phase 1B.1](docs/phase1b1-results.md) sa zelenim CI-jem, uvesti ograničenu komunikaciju sa lokalnim supervisor-om. Implementirati Start, Stop i Restart, vlasništvo procesa po kanalu, serijalizaciju akcija, idempotenciju, ograničeni oporavak i centralnu telemetriju. Razlikovati nameran Stop, neuspeh procesa, čekanje izvora i zastarele podatke. Testirati izolaciju ostalih devet kanala. Live HLS URL prikazati posle potvrde spremnosti putanje. Sačuvati [trajni standard kvaliteta](docs/documentation-plan.md). Shared-server pilot je blokiran.
+
+## Plan i kriterijumi Phase 1B
 
 ## Redosled i kriterijumi prihvatanja
 

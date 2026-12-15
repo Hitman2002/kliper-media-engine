@@ -27,3 +27,13 @@ git worktree list
 U postojećem klonu prvo pregledaj sve worktree direktorijume i lokalne izmene. Pokreni `git fetch origin`, pa uporedi HEAD sa `origin/feature/local-media-pipeline`. Ne prepisuj tuđi rad. Za novi zadatak koristi zasebnu granu sa proverenog integrisanog commita.
 
 Pročitaj [status](PROJECT_STATUS.md), [sledeći zadatak](NEXT_TASK.md), [roadmap](docs/roadmap.md), [AGENTS.md](AGENTS.md) i [CLAUDE.md](CLAUDE.md). Za lokalni Linux prati [Zorin setup](docs/zorin-development-setup.md) i [lokalni pipeline](docs/local-media-pipeline.md). Pre Docker testova proveri lokalni Unix socket, identitet mašine i odsustvo serverskih resursa. Ne preuzimaj staru mrežu bez oznake vlasnika. Ne koristi zajednički server, staging, GPU ili Storage Box za lokalno merenje.
+
+## Trajni standard kvaliteta koda
+
+- Održavaj jednostavne, čitljive i modularne komponente sa jasnim odgovornostima, doslednim imenima i preglednom strukturom direktorijuma.
+- Ponovo koristi postojeću logiku kada ugovor ostaje isti. Uvedi zavisnost ili apstrakciju kada rešava konkretan problem. Dokumentuj javne funkcije i interfejse.
+- Koristi standardizovane logove bez tajni, predvidivu obradu grešaka, automatizovane provere kvaliteta u CI-ju i regresione testove za kritična ponašanja.
+- Uz svaki relevantan novi izvorni fajl ažuriraj Source Code Reference i navigacioni indeks. Zabeleži putanju, namenu, odgovornosti, glavne funkcije ili javne interfejse, zavisnosti i pripadajuće testove.
+- Očuvaj prihvaćeno streaming jezgro. Svaka optimizacija zahteva obrazloženje, relevantne testove, uporediva merenja pre i posle i dokaz očuvanog ponašanja. Stilske promene same ne opravdavaju refactoring prihvaćenog jezgra.
+
+Održavaj [Source Code Reference](docs/source-code-reference.md) i [navigacioni indeks](docs/repository-index.md) u istom commitu ili PR-u kao implementaciju. [Roadmap](docs/roadmap.md) beleži završnu reviziju i optimizaciju.

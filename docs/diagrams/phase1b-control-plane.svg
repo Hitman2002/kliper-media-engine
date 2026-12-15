@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="415" viewBox="0 0 920 415" role="img" aria-labelledby="title desc">
+<title id="title">Phase 1B.1 — kontrolni servis</title>
+<desc id="desc">Klijent pristupa FastAPI-ju uz Bearer token. API čita privatne fajlove i koristi PostgreSQL. Supervisor i gateway kontrola su planirani za Phase 1B.2.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#52738a"/></marker></defs>
+<rect width="920" height="415" fill="#f5f8fb"/>
+<g font-family="DejaVu Sans" fill="#17354b">
+<text x="38" y="48" font-size="28" font-weight="700">Phase 1B.1 — kontrolni servis</text>
+<text x="38" y="76" font-size="15">REST konfiguracija • autentikacija • perzistencija</text>
+<g fill="#fff" stroke="#b4cad9">
+<rect x="36" y="144" width="223" height="88" rx="12"/><rect x="350" y="144" width="205" height="88" rx="12"/>
+<rect x="650" y="144" width="233" height="88" rx="12"/><rect x="330" y="271" width="243" height="87" rx="12"/>
+<rect x="650" y="271" width="233" height="87" rx="12" stroke-dasharray="6 4"/>
+</g>
+<g stroke="#52738a" fill="none" stroke-width="2" marker-end="url(#arrow)">
+<path d="M260 188H345"/><path d="M556 188H645"/><path d="M450 270V236"/><path d="M555 210L645 304" stroke-dasharray="6 4"/>
+</g>
+<g font-size="18" font-weight="700">
+<text x="53" y="176">API klijent</text><text x="368" y="176">FastAPI</text><text x="669" y="176">PostgreSQL</text>
+<text x="347" y="305">Privatni fajlovi</text><text x="669" y="305">Supervisor · 1B.2</text>
+</g>
+<g font-size="14">
+<text x="53" y="204">Monitoring ili upravljanje</text><text x="368" y="204">REST · 16 KiB limit</text><text x="669" y="204">Konfiguracija i audit</text>
+<text x="347" y="333">Hash tokena i Fernet ključ</text><text x="669" y="333">Unix socket · SO_PEERCRED</text>
+<text x="271" y="176">Bearer</text><text x="575" y="176">SQL</text>
+</g>
+</g></svg>

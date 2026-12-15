@@ -27,3 +27,5 @@
 **Otvoren konflikt (Phase 1A.4):** `AGENTS.md`/`CLAUDE.md` dozvoljavaju na zajedničkom serveru samo Compose projekat `kliper-engine-staging` pod `/srv/kliper-engine-staging/`, a ADR-011 i gateway pilot wrapper koriste `kliper-engine-gateway-pilot` pod `/srv/kliper-engine-gateway-pilot`. Korisnička politika ima prioritet; pilot ostaje blokiran i ovaj konflikt ne autorizuje deployment.
 
 Otvoreno: RTMPS/HLS pull, codec interoperabilnost, deset simultanih kanala, recording segment finalizacija i Storage Box dostupnost. Phase 0 FFmpeg transportni PoC ne dokazuje Stream ID validaciju; ta provera pripada native gateway-u. Verzije image tagova proveriti i zaključati digest pre deployment-a.
+
+- [ADR-022 · Lokalni supervisor i bezbednosni ugovor](adr-phase1b2-supervisor.md)
