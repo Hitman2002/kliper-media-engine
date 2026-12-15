@@ -68,3 +68,19 @@ Sve putanje su relativne u odnosu na control_plane/. Glavna regresija je tests/t
 | simulation.py | SimulatedBackend modeluje identitet, zauzet port, neizvestan izlazak i stale stanje. crash simulira potvrđeni izlazak. | process_backend, uuid |
 | worker.py | kernel_boot čita host, validate_snapshot proverava konfiguraciju i tajnu. Worker.poll preuzima poslove, potvrđuje identitet i prati stanje. close oslobađa sesiju. | psycopg, database, policy, models, process_backend, Fernet |
 | tests/test_worker.py | WorkerTests proverava ugovor u PostgreSQL-u i prekide u simulaciji. | DatabaseFixture, unittest, psycopg, worker, simulation |
+
+## Phase 1B.2.3 · Trajni identitet i karantin
+
+Putanje su od korena repozitorijuma. RT označava control_plane/tests/test_runtime.py, WR control_plane/tests/test_worker.py, DB control_plane/tests/test_lifecycle.py i LAB control_plane/tests/test_lab_review.py.
+
+| Putanja | Ulaz, izlaz i odgovornost | Zavisnosti i greške | Provera |
+|---|---|---|---|
+| control_plane/manifest.py | Records.read i write prevode privatni JSON u rečnik i obratno. _directory šeta po deskriptorima. | Linux os, stat, json. Missing vraća None, ostale greške BackendError. | RT parent_link, invalid_manifests, crash_after_manifest |
+| control_plane/persistent_simulation.py | identity i DiskSimulation.inspect/start/stop porede Target sa dva disk zapisa i vraćaju opažanje ili menjaju simulirani slot. | Records, UUID, SHA-256, boot iz proc. Nepodudaranje daje orphaned ili BackendError. | RT new_interpreter, recovery, crash_after_activation |
+| control_plane/process_backend.py | Target dobija operation, revision i boot iz runtime lease-a. Backend prima Target i vraća stanje. | UUID i dataclass. BackendError za nepoznate dokaze. | RT i WR |
+| control_plane/worker.py | Worker._quarantine povezuje tekuću operaciju i lease. _poll čita runtime i dozvoljava samo Stop/Disable u karantinu. | psycopg, procesni interfejs. Greške ostaju lokalne, gubitak sesije prekida rad. | RT i WR |
+| control_plane/migrations/004_runtime.sql | record_quarantine prima kanal, generaciju i razlog. guard_quarantine ograničava promene, track_observation čuva poslednju potvrdu. runtime daje redigovani pogled. | Šema 003 i worker_session. Nevažeći lease, staro opažanje ili zabranjena akcija poništavaju transakciju. | RT upgrade, stale_and_permissions, DB |
+| control_plane/database.py i control_plane/models.py | runtime_status prevodi red runtime u Status za API i OpenAPI. | psycopg i Pydantic. Nepouzdano daje unknown, neispravan red 503. | RT i control_plane/tests/test_api.py |
+| control_plane/tests/test_runtime.py | RuntimeTests priprema izolovane direktorijume, restartuje worker i proverava API i DB. | DatabaseFixture, novi Python interpreter, TestClient. Neslaganje obara test. | Channel Manager CI |
+| control_plane/tests/test_lab_review.py | LabReviewTests čita statičke predloške i proverava granice paketa, slotove, IP i putanje. | csv, json, pathlib. Bez sistemskog izvršavanja. | Channel Manager CI |
+| lab/review/ | [Inventar i postupak](../lab/review/README.md) opisuju ulaze i ciljne jedinice za svaki slot, filtere, policy i predloške. | Samo pregled. Nedostajuće poreklo, ID, hash ili odobrenje znače NO-GO. | LAB, budući testovi u VM-u |

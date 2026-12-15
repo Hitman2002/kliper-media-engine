@@ -1,13 +1,16 @@
-# Nezavisna provera 1B.2.1 i 1B.2.2
+# Sledeći korak · nezavisna provera 1B.2.3
 
-Pre integracije proveriti [ispravke](docs/phase1b2.1-remediation-results.md) i [devet uslova](docs/phase1b2.2-results.md). Ponoviti preuzimanje posle PATCH-a, odbijanje Restart-a, gubitak sesije i identiteta, Stop tokom prelaza, ACL posle restore-a i izolaciju deset slotova. Zadržati javne odgovore 501. Merge i laboratorija čekaju zasebna odobrenja.
+Proveriti [rezultate](docs/phase1b2.3-results.md), restrikcije migracije 004, restart bez prethodne memorije, atomski manifest, karantin i starost statusa. Pregledati [paket P-1–P-4](lab/review/README.md) i [ugovor R-4](docs/adr-phase1b2-supervisor.md#r-4). Nova grana nije odobrena za merge. VM i stvarni Start zahtevaju nezavisnu potvrdu i zasebno odobrenje vlasnika.
 
-## Plan izolovane laboratorije i prvog paljenja
+## Prvi sintetički Listener, tek po odobrenju
 
-1. Pripremiti za pregled inventar, uninstall i rollback, verifikaciju OCI digest-a i Alpine RootDirectory, tačne UID-ove, unit-e, polkit, broker i privatnu MediaMTX topologiju prema [ADR-022](docs/adr-phase1b2-supervisor.md). Rešiti trajni manifest i prikaz karantina posle pada. Pregledati P-1 do P-4.
-2. Isključivo uz odobrenje vlasnika koristiti izdvojen VM sa početnim snapshot-om i bez pristupa postojećem dev stack-u. Proveriti negativne testove UID, mount, tajni, D-Bus, netns, egress, broker generacije i resursne granice. Pri odstupanju prekinuti i vratiti snapshot.
-3. Zasebno potvrditi S-1 do S-6 i odobrenje za prvo paljenje. Prvo jedan sintetički Listener bez File Sink-a, privatni SRT ingest i autentikovani HLS. Dokazati bind, identitet, kontinuitet, Stop, prazan cgroup i oslobađanje porta. Ponoviti sa Caller-om, konfliktom porta i restartom supervisora. Tek uz prihvatanje proširiti na deset izolovanih kanala.
-4. Arhivirati rezultate, sprovesti nezavisnu proveru i kontrolisano uklanjanje samo sopstvenih resursa. Shared-server pilot ostaje blokiran. Završna revizija, refactoring i optimizacija ostaju obavezni prema [roadmap-u](docs/roadmap.md).
+1. Posle potvrde R-1–R-3 popuniti potpisani inventar, dokazati poreklo Alpine rootfs-a i MediaMTX-a. Uz odobrenje napraviti zaseban VM i početni snapshot. Primeniti pregledanu proceduru i proveriti rollback. Zabranjeno je korišćenje postojećeg dev stack-a.
+2. Pre prvog paljenja implementirati i nezavisno dokazati R-4 i R-5, uključujući stvarni autoritet, manifest na disku, broker, ugovorne testove i S-1–S-6. Proveriti negativne UID, mount, polkit, IPC, netns, egress, tajne i resursne limite. Potvrditi da ostalih devet jedinica nije aktivno. Posebno odobriti jedno paljenje.
+3. Samo u VM-u odabrati slot 01, potvrditi da je 127.0.0.1 UDP 12020 slobodan u kl-gw01, koristiti stvarni UUID i reviziju vezane za snapshot, ACL 127.0.0.1/32, latency 120 ms, Stream ID disabled i File Sink isključen. Proveriti privatnu MediaMTX putanju ch01. U ovoj verziji API komande vraćaju 501. Buduću aktivaciju omogućiti samo u laboratorijskom profilu.
+4. Poslati jedan autorizovan Start sa idempotency ključem. Potvrditi tačan InvocationID, cgroup, UID, generaciju, applied revision, bind i listening bez izvora. Tek potom sintetički MPEG-TS Caller na loopback-u i proverljiv A/V marker. Tražiti napredovanje RX i Media Sink brojača bez gubitaka, privatni SRT 10.63.1.1:8890 i autentikovan HLS 10.63.2.1:8888/ch01/index.m3u8 sa rastućim sekvencama.
+5. Prekinuti pri neslaganju identiteta, tajni u logu, neočekivanoj mrežnoj dostupnosti, gubitku paketa, OOM-u ili restartu. Ne gasiti nepoznat proces. Potvrđenom vlasniku poslati Stop, proveriti prazan cgroup i oslobođen runtime port. Konfiguraciona rezervacija ostaje do Disable. Proveriti odsustvo spontanog recovery-ja i sačuvati redigovane dokaze. Dalje pokušaje posebno odobriti.
+
+Završna revizija, refactoring, optimizacija i dokumentovanje ostaju obavezni po [roadmap-u](docs/roadmap.md). Shared-server pilot je blokiran.
 
 ## Redosled i kriterijumi prihvatanja
 

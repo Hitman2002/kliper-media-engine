@@ -30,3 +30,7 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 ## Testni worker
 
 [Rezultati i mapa testova](phase1b2.2-results.md) · [Radna petlja](../control_plane/worker.py) · [Politika](../control_plane/policy.py) · [Interfejs](../control_plane/process_backend.py) · [Simulacija](../control_plane/simulation.py) · [Testovi](../control_plane/tests/test_worker.py) · [Dijagram](diagrams/phase1b22-worker.svg) · [Sekvenca](diagrams/phase1b22-sequence.mmd)
+
+## Phase 1B.2.3
+
+[Rezultati](phase1b2.3-results.md) · [004](../control_plane/migrations/004_runtime.sql) · [Privatni zapisi](../control_plane/manifest.py) · [Trajna simulacija](../control_plane/persistent_simulation.py) · [Testovi](../control_plane/tests/test_runtime.py) · [Laboratorijski paket](../lab/review/README.md) · [Statičke provere](../control_plane/tests/test_lab_review.py) · [Arhitektura](diagrams/phase1b23-runtime.mmd) · [Sekvenca](diagrams/phase1b23-adoption.mmd)

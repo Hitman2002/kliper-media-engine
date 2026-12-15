@@ -1,0 +1,9 @@
+flowchart LR
+  A["Ovlašćeni API"] -->|"status i istorija"| D[("PostgreSQL 004")]
+  W["Worker · trajna sesija"] -->|"claim i karantin"| D
+  D -->|"UUID · lease · revizija · boot"| W
+  W --> B["DiskSimulation"]
+  B --> M[("Privatni manifest")]
+  B --> U[("Opažanje simuliranog slota")]
+  W -.-> F["Planirani broker · R-4 otvoren"]
+  F -.-> V["Planirani autoritet operacije"]

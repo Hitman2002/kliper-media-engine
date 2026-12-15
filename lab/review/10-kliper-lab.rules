@@ -1,0 +1,10 @@
+// Review only. No installation until separate approval.
+polkit.addRule(function(action, subject) {
+    if (subject.user !== "kl-broker") return;
+    var unit = action.lookup("unit");
+    var verb = action.lookup("verb");
+    if (action.id === "org.freedesktop.systemd1.manage-units" &&
+        typeof unit === "string" && /^kliper-gw@(0[1-9]|10)\.service$/.test(unit) &&
+        (verb === "start" || verb === "stop")) return polkit.Result.YES;
+    return polkit.Result.NO;
+});

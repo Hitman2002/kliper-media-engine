@@ -55,3 +55,15 @@ Prilikom provere Restart-a stari vlasnik lease-a i dalje prijavljuje opažanja. 
 ### Simulacija 1B.2.2
 
 [Tok komandi](diagrams/phase1b22-sequence.mmd) razlikuje neuspešan bind, potvrđen izlazak, stale signal i pogrešan InvocationID. Stale zastavica daje unknown bez recovery-ja. Ako nema dokaza o vlasništvu, slot ide u karantin. Pri preuzimanju bez dokazanog identiteta nema prava upisa preko starog tokena. U tom slučaju karantin je lokalni, prethodno DB opažanje može biti zastarelo do autorizovanog Stop-a. Poslednji red se uvek tumači uz vreme i generaciju.
+
+## Trajni karantin 004
+
+| Događaj | Odluka |
+|---|---|
+| PATCH tokom rada | Za identitet i recovery koristiti runtime_revision iz operacije, zadržati staru rezervaciju |
+| Nepotpun manifest, nepoznat ID, neizvestan izlazak ili prethodni boot | Trajni karantin, zadržan lease, API orphaned/unknown i poslednja potvrda odvojeno |
+| Restart API-ja ili worker-a | Čitati karantin iz DB pre akcije, odbiti Start/Restart/recovery |
+| Status stariji od 15 s ili prethodni epoch | unknown, bez zaključka o izlasku |
+| Odobren Stop ili Disable | Potvrditi kompletan identitet i izlazak. Tek tada finish oslobađa rezervaciju i uklanja karantin |
+
+Za incident sačuvati DB i obe privatne evidencije, zaustaviti automatiku slota i proveriti poreklo. Dopuštena je obnova originalnog proverenog manifesta iz pouzdanog bekapa iste generacije, uz ponovnu proveru nezavisnog opažanja. Ne konstruisati manifest na osnovu PID-a ili samog zatečenog ID-a. Bez dokaza ostaviti kanal blokiran. Ne postoji administrativna ruta za brisanje karantina. Novi boot bez dokaza izlaska prethodne generacije zahteva buduću proceduru nezavisnog dokazivanja. [Sekvenca](diagrams/phase1b23-adoption.mmd)

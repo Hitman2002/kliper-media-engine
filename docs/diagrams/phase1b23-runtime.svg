@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 400" width="1040" height="400" role="img" aria-labelledby="title desc">
+<title id="title">1B.2.3 · Identitet simulirane generacije</title>
+<desc id="desc">Worker povezuje nameru iz PostgreSQL-a sa privatnim manifestom i zasebnim opažanjem slota. Neslaganje trajno blokira kanal.</desc>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#235f70"/></marker></defs>
+<rect width="1040" height="400" fill="#f5f8fa"/>
+<g font-family="DejaVu Sans,sans-serif" fill="#18354a">
+<text x="35" y="45" font-size="24" font-weight="bold">1B.2.3 · Identitet simulirane generacije</text>
+<g stroke="#96afbc" fill="white">
+<rect x="35" y="90" width="260" height="80" rx="10"/><rect x="35" y="245" width="260" height="80" rx="10" fill="#fcecd9"/>
+<rect x="390" y="90" width="260" height="80" rx="10"/><rect x="390" y="245" width="260" height="80" rx="10" fill="#d9f3ee"/>
+<rect x="745" y="90" width="260" height="80" rx="10"/><rect x="745" y="245" width="260" height="80" rx="10"/>
+</g>
+<g fill="none" stroke="#235f70" stroke-width="2" marker-end="url(#a)">
+<path d="M295 130H388"/><path d="M520 170V243"/><path d="M390 285H297"/><path d="M165 245V172"/><path d="M745 130H705V270H652"/><path d="M745 300H652"/>
+</g>
+<g font-size="17" font-weight="bold" text-anchor="middle">
+<text x="165" y="122">API status</text><text x="520" y="122">PostgreSQL 004</text><text x="875" y="122">Privatni manifest</text>
+<text x="165" y="277">Trajni karantin</text><text x="520" y="277">Worker i DiskSimulation</text><text x="875" y="277">Simulirani slot</text>
+</g>
+<g font-size="14" text-anchor="middle">
+<text x="165" y="148">Starost, pouzdanost, istorija</text><text x="520" y="148">Namera, revizija, generacija</text><text x="875" y="148">Očekivani InvocationID</text>
+<text x="165" y="303">Port ostaje rezervisan</text><text x="520" y="303">Poređenje identiteta</text><text x="875" y="303">Zaseban zapis na disku</text>
+</g>
+<text x="35" y="370" font-size="15">Neslaganje sprečava adoption i recovery. Za uklanjanje karantina potreban je potvrđen Stop ili Disable.</text>
+</g></svg>

@@ -30,3 +30,9 @@ DBA izvršava [database_acl.sql](../control_plane/database_acl.sql) nakon bootst
 ### Testni worker
 
 Worker prihvata samo kl_supervisor na trajnoj autocommit sesiji. Koristi queue i status, zatim isključivo dodeljene funkcije. Nema novih grantova u 1B.2.2. Posle lock_timeout pokušaj se nastavlja u sledećem poll-u. Posle gubitka konekcije obavezna je nova registracija.
+
+## Migracija 004
+
+kl_supervisor dobija EXECUTE record_quarantine(channel, generation, reason). Funkcija zahteva worker_session i postojeći lease iste generacije. Vlasnik kl_worker može SELECT i INSERT karantina. kl_api i kl_supervisor čitaju lifecycle.runtime bez šifrata i fencing tokena. Login uloge nemaju direktan DML. Trigger guard_quarantine odbija pokretanje i recovery. Uklanjanje reda i upis događaja quarantine_resolved deo su uspešnog završetka odgovarajućeg Stop ili Disable posla posle provere stopped/inactive i nestanka lease-a. track_observation održava poslednju potvrdu i odbija stariju generaciju, vreme i vraćanje exited u healthy. Obe trigger funkcije su zatvorene za PUBLIC. SQL veruje dokazima worker-a o izlasku. Stvarna provera cgroup-a ostaje R-5.
+
+Nadogradnja sa integrisane 003 zahteva zamrzavanje upisa, privatni backup i proveru restore-a po [uputstvu](phase1b1-installation.md). Migrator primenjuje 004 transakciono, zatim proveriti checksum, audit, privilegije i API readiness. Povratak samo uz kompatibilan API i obnovu odvojene 003 kopije uz popis kasnijih promena. Ne puštati automatske akcije iz obnovljene baze.

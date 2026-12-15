@@ -4,6 +4,7 @@ import ipaddress
 import re
 from typing import Annotated, Literal
 from uuid import UUID
+from datetime import datetime
 
 from pydantic import (
     BaseModel,
@@ -177,11 +178,25 @@ class ChannelCreate(ConfigWrite):
 
 
 class Status(BaseModel):
-    """Phase 1B.1 persists intent and reports missing process observations."""
+    """Simulator observations with separately qualified historical evidence."""
 
     desired_state: Desired
-    observed_state: Literal["unknown"] = "unknown"
-    process_health: Literal["unknown"] = "unknown"
+    observed_state: str = "unknown"
+    process_health: str = "unknown"
+    source: Literal["simulation", "none"] = "none"
+    reliable: bool = False
+    age_seconds: float | None = None
+    runtime_generation: int | None = None
+    applied_revision: int | None = None
+    last_confirmed_state: str | None = None
+    last_confirmed_health: str | None = None
+    confirmed_at: datetime | None = None
+    confirmed_generation: int | None = None
+    quarantined: bool = False
+    quarantine_reason: str | None = None
+    quarantine_since: datetime | None = None
+    quarantine_generation: int | None = None
+    exit_confirmed: bool = False
 
 
 class Channel(BaseModel):

@@ -81,3 +81,18 @@ erDiagram
     boolean singleton PK
     bytea probe
   }
+  CHANNELS ||--o| QUARANTINE : isolates
+  CHANNELS ||--o| CONFIRMED : remembers
+  QUARANTINE {
+    uuid channel PK,FK
+    bigint generation
+    text reason
+    timestamptz since
+  }
+  CONFIRMED {
+    uuid channel PK,FK
+    bigint generation
+    text state
+    text health
+    timestamptz confirmed_at
+  }
