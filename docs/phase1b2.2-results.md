@@ -27,3 +27,7 @@ test_concurrent_replay_after_api_exit proverava osam konkurentnih ponavljanja is
 [Worker](../control_plane/worker.py) se poziva iz testova. Jedan poll obrađuje slotove redom, bez pozadinskog servisa. [Simulacija](../control_plane/simulation.py) čuva manifest u memoriji između instanci worker-a. Prekid je ubrizgan na granicama koraka. Stale telemetrija, bind i cgroup su modelovani. U karantinu bez adoption-a poslednje DB opažanje može ostati zastarelo. Nije dokazano ponašanje posle stvarnog nestanka napajanja, realni bind, trajni manifest, mrežna izolacija ili ponašanje systemd-a. Nema javne aktivacije niti dokaza streaming kapaciteta iz ovih testova.
 
 [Arhitektura](diagrams/phase1b22-worker.mmd) · [SVG](diagrams/phase1b22-worker.svg) · [Sekvenca](diagrams/phase1b22-sequence.mmd) · [Naredni korak](../NEXT_TASK.md)
+
+## Nezavisno prihvatanje i zabrana provisioninga
+
+[Revizija 15.12.2026.](reviews/phase1b2.2-acceptance-2026-12-15.md) prihvata fazu uz uslove. Pre provisioninga VM-a obavezni su pregled i potvrda R-1 (trajni manifest), R-2 (trajni karantin) i R-3 (pouzdanost, izvor i starost opažanja). Sve tri stavke su otvorene na 35479e7. Dodatni uslovi su pregled P-1 do P-4, inventar, potvrda OCI porekla, uninstall i rollback, početni snapshot i posebno odobrenje vlasnika. Stvarni Start i shared-server pilot ostaju blokirani.

@@ -28,3 +28,21 @@ sequenceDiagram
       W->>D: finish sa inactive, oslobodi lease
     end
   end
+  loop Monitoring posle potvrde ili novog epoch-a
+    W->>D: Pročitaj current_op, runtime_op, boot i generaciju
+    W->>B: Upari slot, manifest i InvocationID
+    alt Nepotvrđen identitet
+      W->>W: Lokalni karantin bez preuzimanja, zadrži lease
+    else Prepoznat vlasnik
+      opt Nova sesija na istom boot-u
+        W->>D: adopt_operation i novi fencing token
+      end
+      W->>D: record_observation za runtime generaciju
+      alt Potvrđen neočekivani izlazak
+        W->>D: begin_recovery sa istim boot-om i snapshot-om
+        D-->>W: Odloženi posao ili odbijanje zbog budžeta ili Stop-a
+      else Stale telemetrija
+        W->>D: unknown bez recovery-ja
+      end
+    end
+  end

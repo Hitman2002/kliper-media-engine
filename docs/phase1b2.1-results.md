@@ -1,6 +1,6 @@
 # Phase 1B.2.1 · Lifecycle Database Foundation
 
-Osnova je dizajn 5dc41b2 na integraciji e779128. [Claudeova revizija](reviews/phase1b2-design-acceptance-2026-12-15.md) uslovno prihvata dizajn. Implementacija čeka nezavisnu proveru. [ADR-022](adr-phase1b2-supervisor.md) · [Grantovi i protokol](phase1b2-db-permissions.md) · [ER](diagrams/phase1b-database.mmd) · [Stanja](phase1b2-lifecycle.md)
+Osnova je dizajn 5dc41b2 na integraciji e779128. [Claudeova revizija](reviews/phase1b2-design-acceptance-2026-12-15.md) uslovno prihvata dizajn. Prvobitna odluka je CHANGES REQUIRED. Ovaj istorijski izveštaj i broj testova zamenjuju [rezultati ispravki](phase1b2.1-remediation-results.md). [Nezavisna revizija](reviews/phase1b2.2-acceptance-2026-12-15.md) potvrđuje B-1 do B-4 kao APPROVED i fazu posle ispravki kao APPROVED WITH CONDITIONS. [ADR-022](adr-phase1b2-supervisor.md) · [Grantovi i protokol](phase1b2-db-permissions.md) · [ER](diagrams/phase1b-database.mmd) · [Stanja](phase1b2-lifecycle.md)
 
 | Nalaz | Implementacija i lokalni dokaz |
 |---|---|
