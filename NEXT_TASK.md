@@ -1,4 +1,8 @@
-# Sledeći korak · Phase 1B.2.4
+# Sledeći korak · ciljana provera GW-FLAKE-1
+
+Pregledati [dokaze](docs/evidence/phase1b2.3-gateway-ci/gw-flake-1.json), odvojeno istražiti kod 10 posle barijere u disconnect i proveriti sva četiri CI ishoda. Za sledeću odobrenu dijagnostiku sačuvati indeks, grešku libsrt, stanje Listener-a i brojač odbijanja u trenutku pada. Ne menjati očekivane kodove ili rokove. Merge PR #8 i nastavak zahtevaju ciljanu Claude potvrdu i odobrenje vlasnika.
+
+## Phase 1B.2.4 posle prihvatanja
 
 Posle integracije i zelenog CI-ja izraditi backend, authority i broker samo u kodu sa dvojnicima. [Revizija](docs/reviews/phase1b2.3-acceptance-2026-12-15.md) zahteva G-1–G-3, R-4/R-5 i P-2. P-1 predviđa 2 vCPU, 4 GiB RAM i disk 20 GiB za slot 01. File Sink, DVR i GPU ostaju isključeni. Provisioning i prvo paljenje traže zasebna odobrenja. Kod GW-FLAKE-1 prvo sačuvati dijagnostiku.
 

@@ -48,3 +48,13 @@ Posle pokušaja 2, izolovani commit `dde8cc31864a55be19e5e1151319a7e9d3c8cb74` d
 - G-2. Dokaz za Stop proverava worker. U 004 supervisor može direktno pozvati finish_operation sa pozitivnim ishodom i osloboditi lease i karantin bez nezavisnog dokaza.
 - G-3. Posle 15 s i zaustavljeni kanal bez novog opažanja postaje unknown. Prag pretpostavlja tri ciklusa od 5 s. Periodični servis još ne postoji. Proveriti i skok sata unazad.
 - P-2 zahteva ispravke dozvola, identiteta i zavisnosti iz [laboratorijskog plana](../lab/review/README.md). GW-FLAKE-1 ostaje otvoren.
+
+## GW-FLAKE-1 · Izbor IPv4 adrese za /race
+
+[Push na d729816](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49654921943/job/152937527441) je pao pre ready u abort iteraciji 9 (brojanje od nule). Peer je prijavio getaddrinfo(gateway) Try again i kod 2. [PR provera](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49654933033) prošla je zasebno. Nije utvrđeno zašto je Docker DNS privremeno zakazao. Za stariji FAIL na 8e353e5 nema potvrde istog uzroka.
+
+Na `e7a686db27092cffa1350ebfa00d8221ec024552` oba testa koriste Docker ID iz privatnog cidfile-a, tačno ime, aktivno stanje i ID sopstvene mreže. /race prihvata samo numerički IPv4. Završni FFmpeg koristi isti endpoint. Ostali senderi zadržavaju hostname. Nema naknadnog DNS pokušaja, promena barijere, rokova ili očekivanih kodova.
+
+[Lokalni dokazi](evidence/phase1b2.3-gateway-ci/gw-flake-1.json) sadrže redigovane izvode i SHA-256 originalnih logova. Dva negativna testa su prošla, uključujući stvarni neuspešni connect na susednom portu. Od pet unapred zadatih uzastopnih izvršavanja oporavka prvo je palo posle ready i barijere. Kod 10 umesto 0 u disconnect označava neuspešan srt_connect. Indeks i razlog odbijanja nisu zabeleženi. Naredna četiri prošla su uključujući audio i video. Svih 100 sinhronizovanih A/B pokušaja prošlo je sa kodovima [0,10] i bez mešanja sadržaja. Privremeni opt-in opozvan. Stanje kontejnera pre i posle je jednako.
+
+**Odluka** · Zavisnost od DNS-a na ovim putanjama uklonjena. Stabilnost pet uzastopnih testova nije potvrđena. Posebno ispitati SRT pad. Za integraciju se čekaju ciljana revizija i odobrenje vlasnika.
