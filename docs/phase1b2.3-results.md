@@ -39,3 +39,12 @@ Dockerfile.peer gradi /peer i /race sa Alpine 3.20.3 i libsrt 1.5.3-r0. Test bir
 Posle pokušaja 2, izolovani commit `dde8cc31864a55be19e5e1151319a7e9d3c8cb74` dodaje oznaku neuspelog koraka u gateway/tests/race.c i ograničeni ispis režima, indeksa od nule, slike, izlaznog koda, stdout i stderr u gateway/tests/test_gateway.py. Samo posle neuspele provere reda prikupljaju se dodatni podaci. Sintetički izlazi 2, 3 i 125 zadržali su pad i prikazali kontekst. To nisu reprodukcije originalnog uzroka. Oba režima i po deset pokušaja, barijera, assertions i postojeći rokovi za uspešnu putanju ostaju isti. Bez automatskog ponavljanja ili izmene jezgra.
 
 **Odluka za pregled.** Posle oba zelena workflow-a na završnom dokumentacionom SHA-u grana je spremna za nezavisnu reviziju. Uzrok ostaje otvoren. Pri ponavljanju prvo sačuvati nove detalje. Merge i provisioning ostaju blokirani.
+
+## Granice prihvatanja na 69055a3
+
+[Nezavisna revizija](reviews/phase1b2.3-acceptance-2026-12-15.md) prihvata simulaciju uz uslove.
+
+- G-1. Promena boot ID-a, gubitak manifesta ili prekid pre njegove objave mogu trajno zadržati karantin i rezervaciju porta. Potrebna je auditovana potvrda praznog slota.
+- G-2. Dokaz za Stop proverava worker. U 004 supervisor može direktno pozvati finish_operation sa pozitivnim ishodom i osloboditi lease i karantin bez nezavisnog dokaza.
+- G-3. Posle 15 s i zaustavljeni kanal bez novog opažanja postaje unknown. Prag pretpostavlja tri ciklusa od 5 s. Periodični servis još ne postoji. Proveriti i skok sata unazad.
+- P-2 zahteva ispravke dozvola, identiteta i zavisnosti iz [laboratorijskog plana](../lab/review/README.md). GW-FLAKE-1 ostaje otvoren.

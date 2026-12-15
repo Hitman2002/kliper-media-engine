@@ -1,8 +1,6 @@
-# Sledeći korak · nezavisna provera 1B.2.3
+# Sledeći korak · Phase 1B.2.4
 
-U nezavisnu proveru uključiti [oba ishoda Gateway CI](docs/phase1b2.3-results.md) i dijagnostički commit dde8cc3. Potvrditi završni Channel Manager i Gateway CI. Pri novom padu sačuvati režim, indeks, sliku, izlazni kod i oba izlazna toka pre bilo kakvog ponavljanja. Uzrok prvog pada ostaje otvoren.
-
-Proveriti [rezultate](docs/phase1b2.3-results.md), restrikcije migracije 004, restart bez prethodne memorije, atomski manifest, karantin i starost statusa. Pregledati [paket P-1–P-4](lab/review/README.md) i [ugovor R-4](docs/adr-phase1b2-supervisor.md#r-4). Nova grana nije odobrena za merge. VM i stvarni Start zahtevaju nezavisnu potvrdu i zasebno odobrenje vlasnika.
+Posle integracije i zelenog CI-ja izraditi backend, authority i broker samo u kodu sa dvojnicima. [Revizija](docs/reviews/phase1b2.3-acceptance-2026-12-15.md) zahteva G-1–G-3, R-4/R-5 i P-2. P-1 predviđa 2 vCPU, 4 GiB RAM i disk 20 GiB za slot 01. File Sink, DVR i GPU ostaju isključeni. Provisioning i prvo paljenje traže zasebna odobrenja. Kod GW-FLAKE-1 prvo sačuvati dijagnostiku.
 
 ## Prvi sintetički Listener, tek po odobrenju
 
