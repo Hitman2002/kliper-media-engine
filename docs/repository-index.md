@@ -14,3 +14,19 @@
 Uz izmenu organizacije repozitorijuma ažuriraj ovaj indeks i [referencu izvornog koda](source-code-reference.md).
 
 Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR-022 za supervisor](adr-phase1b2-supervisor.md).
+
+## Dizajn Phase 1B.2
+
+- [ADR-022](adr-phase1b2-supervisor.md) · [Mermaid arhitektura](diagrams/phase1b2-supervisor.mmd) · [SVG arhitektura](diagrams/phase1b2-supervisor.svg)
+- [Matrica stanja i sekvence](phase1b2-lifecycle.md) · [DB privilegije](phase1b2-db-permissions.md)
+- [Lokalni provisioning i artefakt](phase1b2-local-provisioning.md) · [Threat model i acceptance plan](phase1b2-acceptance-plan.md)
+
+## Lifecycle DB
+
+[Rezultati](phase1b2.1-results.md) · [Bootstrap](../control_plane/bootstrap.sql) · [003](../control_plane/migrations/003_operations.sql) · [Testovi](../control_plane/tests/test_lifecycle.py) · [Matrica privilegija](phase1b2-db-permissions.md) · [ER](diagrams/phase1b-database.mmd) · [Izvorni kod](source-code-reference.md)
+
+[DB remediation](phase1b2.1-remediation-results.md) · [ACL posle obnove](../control_plane/database_acl.sql) · [Nezavisna revizija DB](reviews/phase1b2.1-acceptance-2026-12-15.md)
+
+## Testni worker
+
+[Rezultati i mapa testova](phase1b2.2-results.md) · [Radna petlja](../control_plane/worker.py) · [Politika](../control_plane/policy.py) · [Interfejs](../control_plane/process_backend.py) · [Simulacija](../control_plane/simulation.py) · [Testovi](../control_plane/tests/test_worker.py) · [Dijagram](diagrams/phase1b22-worker.svg) · [Sekvenca](diagrams/phase1b22-sequence.mmd)

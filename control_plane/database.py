@@ -1,7 +1,6 @@
 """PostgreSQL migrations and atomic channel configuration operations."""
 
 import argparse
-import ipaddress
 from hashlib import sha256
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -13,7 +12,6 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from .models import (
-    NUMERIC_HOST,
     Channel,
     ChannelCreate,
     Config,
@@ -21,63 +19,27 @@ from .models import (
     ConfigWrite,
     Status,
 )
+from .policy import (
+    InvalidConfiguration as InvalidConfiguration,
+    ProfileViolation as ProfileViolation,
+    enforce_profile,
+)
 from .settings import Settings
 
 MIGRATIONS = Path(__file__).with_name("migrations")
-FIELDS = "id, slot, configuration, revision, desired_state, passphrase_ciphertext IS NOT NULL AS has_passphrase"
+FIELDS = "id, slot, configuration, revision, desired_state, has_passphrase"
+
+
+class LifecycleConflict(Exception):
+    """A runtime reservation or pending operation blocks this change."""
 
 
 class RevisionMismatch(Exception):
     """The supplied revision is stale."""
 
 
-class ProfileViolation(Exception):
-    """The binding is outside the permitted local test range."""
-
-
-class InvalidConfiguration(Exception):
-    """The combined request violates configuration or deployment policy."""
-
-
 class InvalidStoredConfiguration(Exception):
     """Stored state or credentials failed a compatibility check."""
-
-
-def enforce_profile(settings: Settings, config: ConfigWrite, port: int) -> None:
-    """Apply environment policies without making outbound connections."""
-    local = settings.profile == "local"
-    if local and (
-        not config.bind_host.is_loopback
-        or not 12020 <= port <= 12029
-        or any(
-            not ipaddress.IPv4Network(cidr).subnet_of(
-                ipaddress.IPv4Network("127.0.0.0/8")
-            )
-            for cidr in config.allowed_cidrs
-        )
-    ):
-        raise ProfileViolation
-    if config.mode == "caller":
-        try:
-            ip = ipaddress.IPv4Address(config.remote_host)
-        except ipaddress.AddressValueError:
-            if NUMERIC_HOST.fullmatch(config.remote_host.removesuffix(".")):
-                raise InvalidConfiguration from None
-            ip = None
-        if local:
-            if ip is None or not ip.is_loopback:
-                raise InvalidConfiguration
-        elif not settings.caller_egress or (
-            ip is not None
-            and (
-                ip.is_unspecified
-                or ip.is_multicast
-                or ip.is_link_local
-                or ip.is_reserved
-                or not any(ip in network for network in settings.caller_egress)
-            )
-        ):
-            raise InvalidConfiguration
 
 
 def connect(settings: Settings):
@@ -107,19 +69,33 @@ def schema_versions(db) -> dict[str, str]:
 
 
 def check_readiness(settings: Settings) -> None:
-    """Require the exact schema and a key that decrypts configured passphrases."""
+    """Require the exact schema and the pinned migration key."""
     with connect(settings) as db:
         expected = {name: checksum for name, (_, checksum) in migration_files().items()}
         if not expected or expected != schema_versions(db):
             raise InvalidStoredConfiguration
-        db.execute("SELECT channel_id FROM channel_audit LIMIT 0")
-        for row in db.execute(
-            "SELECT passphrase_ciphertext FROM channels WHERE passphrase_ciphertext IS NOT NULL"
-        ):
-            try:
-                settings.cipher.decrypt(row["passphrase_ciphertext"])
-            except InvalidToken:
-                raise InvalidStoredConfiguration from None
+        db.execute("SELECT id FROM lifecycle.channels LIMIT 0")
+        probe = db.execute("SELECT probe FROM lifecycle.key_probe").fetchone()
+        try:
+            if not probe or settings.cipher.decrypt(probe["probe"]) != b"kliper-key-v1":
+                raise InvalidStoredConfiguration
+        except InvalidToken:
+            raise InvalidStoredConfiguration from None
+
+
+def install_probe(db, settings: Settings) -> None:
+    """Verify legacy ciphertext once under the migrator, then pin a non-secret canary."""
+    for row in db.execute(
+        "SELECT passphrase_ciphertext FROM public.channels WHERE passphrase_ciphertext IS NOT NULL"
+    ):
+        try:
+            settings.cipher.decrypt(row["passphrase_ciphertext"])
+        except InvalidToken:
+            raise InvalidStoredConfiguration from None
+    db.execute(
+        "INSERT INTO lifecycle.key_probe VALUES(true,%s)",
+        (settings.cipher.encrypt(b"kliper-key-v1"),),
+    )
 
 
 def migrate(settings: Settings) -> None:
@@ -128,6 +104,8 @@ def migrate(settings: Settings) -> None:
     if not versions:
         raise RuntimeError("no SQL migrations available")
     with connect(settings) as db:
+        db.execute("SET LOCAL ROLE kl_owner")
+        db.execute("SET LOCAL search_path=public,pg_temp")
         db.execute("SELECT pg_advisory_xact_lock(1263292240, 1)")
         db.execute(
             "CREATE TABLE IF NOT EXISTS schema_migrations ("
@@ -142,6 +120,8 @@ def migrate(settings: Settings) -> None:
         for name, (sql, checksum) in versions.items():
             if name not in applied:
                 db.execute(sql)
+                if name == "003_operations.sql":
+                    install_probe(db, settings)
                 db.execute(
                     "INSERT INTO schema_migrations (version, checksum) VALUES (%s, %s)",
                     (name, checksum),
@@ -168,7 +148,9 @@ def list_channels(settings: Settings) -> list[Channel]:
     with connect(settings) as db:
         return [
             channel_view(row)
-            for row in db.execute(f"SELECT {FIELDS} FROM channels ORDER BY slot")
+            for row in db.execute(
+                f"SELECT {FIELDS} FROM lifecycle.channels ORDER BY slot"
+            )
         ]
 
 
@@ -176,7 +158,7 @@ def get_channel(settings: Settings, channel_id: UUID) -> Channel | None:
     """Read one channel using its stable UUID."""
     with connect(settings) as db:
         row = db.execute(
-            f"SELECT {FIELDS} FROM channels WHERE id = %s", (channel_id,)
+            f"SELECT {FIELDS} FROM lifecycle.channels WHERE id = %s", (channel_id,)
         ).fetchone()
         return channel_view(row) if row else None
 
@@ -191,8 +173,7 @@ def save_channel(
 ) -> Channel | None:
     """Commit port reservation, configuration, encryption and audit together."""
     with connect(settings) as db:
-        # Acquire before any row or index lock. All ten-slot writers share this order.
-        db.execute("SELECT pg_advisory_xact_lock(1263292240, 2)")
+        # save_config rechecks the revision under its transaction lock.
         if channel_id is None:
             if not isinstance(payload, ChannelCreate):
                 raise TypeError("creation requires a channel slot")
@@ -200,7 +181,7 @@ def save_channel(
             channel_id = uuid4()
         else:
             row = db.execute(
-                "SELECT slot, revision, configuration FROM channels WHERE id = %s FOR UPDATE",
+                "SELECT slot, revision, configuration FROM lifecycle.channels WHERE id = %s",
                 (channel_id,),
             ).fetchone()
             if row is None:
@@ -225,32 +206,28 @@ def save_channel(
             if payload.passphrase is not None
             else None
         )
-        action = ("set" if ciphertext else "cleared") if secret_changed else "unchanged"
-        if revision is None:
-            row = db.execute(
-                "INSERT INTO channels (id, slot, configuration, bind_port, enabled, passphrase_ciphertext) "
-                f"VALUES (%s,%s,%s,%s,%s,%s) RETURNING {FIELDS}",
-                (channel_id, slot, Jsonb(config), port, payload.enabled, ciphertext),
-            ).fetchone()
-        else:
-            row = db.execute(
-                "UPDATE channels SET configuration=%s, bind_port=%s, enabled=%s, revision=revision+1, "
-                "passphrase_ciphertext=CASE WHEN %s THEN %s ELSE passphrase_ciphertext END "
-                f"WHERE id=%s RETURNING {FIELDS}",
+        try:
+            db.execute(
+                "SELECT lifecycle.save_config(%s,%s,%s,%s,%s,%s,%s)",
                 (
+                    channel_id,
+                    slot,
+                    revision,
                     Jsonb(config),
-                    port,
-                    payload.enabled,
                     secret_changed,
                     ciphertext,
-                    channel_id,
+                    actor,
                 ),
-            ).fetchone()
-        db.execute(
-            "INSERT INTO channel_audit (channel_id, revision, actor, configuration, passphrase_action) "
-            "VALUES (%s,%s,%s,%s,%s)",
-            (channel_id, row["revision"], actor, Jsonb(config), action),
-        )
+            )
+        except psycopg.Error as exc:
+            if exc.sqlstate == "K0002":
+                raise RevisionMismatch from None
+            if exc.sqlstate == "K0001":
+                raise LifecycleConflict from None
+            raise
+        row = db.execute(
+            f"SELECT {FIELDS} FROM lifecycle.channels WHERE id=%s", (channel_id,)
+        ).fetchone()
         return channel_view(row)
 
 
@@ -261,7 +238,14 @@ def main() -> None:
     parser.parse_args()
     try:
         migrate(Settings.load())
-    except (OSError, ValueError, KeyError, RuntimeError, psycopg.Error):
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        RuntimeError,
+        InvalidStoredConfiguration,
+        psycopg.Error,
+    ):
         parser.exit(
             1,
             "Migration failed. Check private settings, database availability and migration versions.\n",

@@ -1,0 +1,18 @@
+sequenceDiagram
+  actor O as Operater
+  participant A as API
+  participant D as PostgreSQL
+  participant S as Supervisor
+  participant M as Unit broker → Systemd
+  O->>A: Stop za kanal
+  A->>D: Intent stopped i ciljna generacija, supersede Restart
+  A-->>O: 202 + operation_id
+  S->>D: Claim i potvrda ciljne generacije
+  S->>M: Proveri unit, InvocationID i cgroup
+  alt potvrđen identitet
+    S->>M: StopUnit replace · generacija i InvocationID
+    M-->>S: Unit i cgroup neaktivni
+    S->>D: Stopped, ukloni runtime lease, zaključi Disable
+  else nejasan identitet
+    S->>D: Orphaned, zadrži lease
+  end

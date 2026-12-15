@@ -6,8 +6,8 @@ Referenca opisuje nove relevantne izvorne fajlove od Phase 1B.1. Uz svaki konkre
 |---|---|---|---|
 | [control_plane/app.py](../control_plane/app.py) | HTTP rute, kontrola prava, redakcija grešaka, OpenAPI i health | `create_app`, rute i modeli odgovora | FastAPI, settings, database, models. PostgreSQL API testovi za prava, bezbedne greške i odložene operacije. |
 | [control_plane/models.py](../control_plane/models.py) | Tipovi konfiguracije i invarijante SRT režima | `Config`, `ConfigWrite`, `ConfigReplace`, `ConfigPatch`, `ChannelCreate`, `Channel`, `Status`, `Telemetry` | Pydantic i standardna biblioteka. API testovi za Caller/Listener, Stream ID, port i rollback. |
-| [control_plane/settings.py](../control_plane/settings.py) | Čitanje privatnih fajlova, konfiguracija i provera hashovanih tokena | `private_file`, `Settings.load`, `Settings.authenticate` | Fernet i standardna biblioteka. API test prava, tajni i pokretanja novog procesa. |
-| [control_plane/database.py](../control_plane/database.py) | Migracije sa checksumom, redakcija reprezentacije baze, transakcije za konfiguraciju i audit | `connect`, `migrate`, `get_channel`, `list_channels`, `save_channel`, CLI `migrate` | psycopg, PostgreSQL, modeli i settings. Testovi konkurentnosti, šifrovanja, ponovljive migracije i restartovanja. |
+| [control_plane/settings.py](../control_plane/settings.py) | Čitanje privatnih fajlova, konfiguracija i provera hashovanih tokena | `private_file`, `Settings.load`, `Settings.authenticate`, `Settings.authenticate_header` | Fernet i standardna biblioteka. API test prava, tajni i pokretanja novog procesa. |
+| [control_plane/database.py](../control_plane/database.py) | Migracije sa checksumom, redakcija reprezentacije baze, transakcije za konfiguraciju i audit | `connect`, `migrate`, `check_readiness`, `enforce_profile`, `get_channel`, `list_channels`, `save_channel`, CLI `migrate` | psycopg, PostgreSQL, modeli i settings. Testovi konkurentnosti, šifrovanja, ponovljive migracije i restartovanja. |
 | [control_plane/migrations/001_channels.sql](../control_plane/migrations/001_channels.sql) | Slotovi, jedinstvena aktivna UDP rezervacija i audit istorija | `channels`, `channels_enabled_udp_port`, `channel_audit` | PostgreSQL migrator. Testovi ograničenja, konflikta i audita. |
 | [control_plane/tests/test_api.py](../control_plane/tests/test_api.py) | Integracija sa namenskim PostgreSQL kontejnerom i stvarnim restartom API i DB procesa | `ChannelApiTests` | unittest, httpx, FastAPI TestClient i Docker isključivo u testu. Izvršava se lokalno i u CI-ju. |
 | [control-plane-ci.yml](../.github/workflows/control-plane-ci.yml) | Pokreće lint, format, izolovanu PostgreSQL integraciju i postojeće razvojne testove | GitHub Actions posao `postgres` | Zaključana PG slika i Python 3.12. Provera na novoj grani i PR-u. |
@@ -21,3 +21,50 @@ Referenca opisuje nove relevantne izvorne fajlove od Phase 1B.1. Uz svaki konkre
 | [control_plane/migrations/002_lifecycle_and_acl.sql](../control_plane/migrations/002_lifecycle_and_acl.sql) | Odvojena lifecycle namera, bezbedna ACL početna vrednost i istorija migracije | `channels.desired_state`, revizija i audit | PostgreSQL. Test migracije stare šeme i running reda. |
 | [control_plane/tests/test_request_guard.py](../control_plane/tests/test_request_guard.py) | Provera granice ASGI prijema i prekida čitanja | `RequestGuardTests` | unittest i ASGI guard. Izvršava se lokalno i u CI-ju. |
 | [control_plane/requirements-runtime.lock](../control_plane/requirements-runtime.lock) i [test lock](../control_plane/requirements-test.lock) | Pinovane direktne i tranzitivne verzije i wheel hash-evi za CPython 3.12/Linux x86_64 | pip `--require-hashes` | Instalacija bez rezolucije promenljivih verzija, proverena u CI-ju. |
+
+Phase 1B.2 ima implementiranu DB osnovu. Planirane sistemske komponente opisuje [ADR-022](adr-phase1b2-supervisor.md).
+
+## Phase 1B.2.1
+
+| Putanja | Odgovornost i interfejs | Zavisnosti i provera |
+|---|---|---|
+| control_plane/bootstrap.sql | Jednokratno kreira PostgreSQL identitete, ograničava CONNECT/TEMP, prenosi vlasništvo starih tabela. | DBA na namenskom klasteru. DatabaseFixture i test_real_privileges_and_readiness. |
+| control_plane/migrations/003_operations.sql | Trajne operacije, generacije, host, rezervacije, snapshot, događaji i [rutine](phase1b2-db-permissions.md). | Bootstrap i 001–002. test_lifecycle.py, legacy i rollback testovi. |
+| control_plane/database.py | migrate, install_probe, check_readiness i save_channel odvajaju migrator od API-ja. | Psycopg, Fernet, save_config i redigovani pogledi. test_api.py. |
+| control_plane/app.py | lifecycle_conflict prevodi konflikt u 409. | FastAPI i database.LifecycleConflict. test_lifecycle.py. |
+| control_plane/tests/test_api.py | DatabaseFixture proverava vlasništvo test kontejnera, prijave i migracije. | unittest, Docker i PostgreSQL. ChannelApiTests i LifecycleTests. |
+| control_plane/tests/test_lifecycle.py | LifecycleTests simulira transakcije i proverava privilegije, boot, recovery i konkurentnost. | DatabaseFixture i psycopg, pokreće Channel Manager CI. |
+
+### Granice funkcija 003
+
+[SQL migracija](../control_plane/migrations/003_operations.sql) zavisi od bootstrap uloga, 001, 002 i [DB ACL](../control_plane/database_acl.sql). Poslednja skripta ograničava CONNECT, TEMP i advisory brave u namenskoj bazi. Izvršava je DBA pri instalaciji i posle obnove. Testovi su u test_api.py i test_lifecycle.py.
+
+| Funkcija | Odgovornost |
+|---|---|
+| save_config | Provera revizije, rezervacija, konfiguracija i audit u jednoj transakciji |
+| set_enabled | Interna sinhronizacija enabled, revizije, porta i audita |
+| enqueue_operation | Deduplikacija i serijalizacija namere, snapshot i supersede |
+| register_worker | Boot ograda i registracija epoch-a pod sesijskom bravom |
+| worker_session | Provera nivoa izolacije, PID-a i brave |
+| claim_operation | Preuzimanje posla uz novi token |
+| checked | Provera trenutnog posla i tokena |
+| check_action | Ponovna provera autorizacije i revizije pred akciju |
+| read_launch_config | Čitanje snapshot-a uz preuzet posao |
+| release_runtime | Uklanjanje odgovarajuće runtime rezervacije |
+| prepare_launch | Prenos ili potvrda postojećeg lease-a |
+| record_observation | Opažanje za konkretni lease i epoch |
+| finish_operation | Potvrda ishoda, Disable ili očuvanje odbijene prethodne generacije |
+| begin_recovery | Vremenski budžet i kopiranje autorizovanog snapshot-a |
+| adopt_operation | Novi token za potvrđenu generaciju na istom boot-u |
+
+## Phase 1B.2.2 · Simulacija
+
+Sve putanje su relativne u odnosu na control_plane/. Glavna regresija je tests/test_worker.py, a tests/test_api.py i tests/test_lifecycle.py proveravaju kompatibilnost.
+
+| Fajl | Odgovornost i interfejs | Zavisnosti |
+|---|---|---|
+| policy.py | enforce_profile proverava lokalni bind, mreže i Caller za API i worker. ProfileViolation i InvalidConfiguration ostaju dostupni preko database.py. | ipaddress, models, settings |
+| process_backend.py | Target povezuje slot, UUID i generaciju. Backend definiše inspect, start i stop. BackendError izoluje grešku slota. | dataclasses, typing, uuid |
+| simulation.py | SimulatedBackend modeluje identitet, zauzet port, neizvestan izlazak i stale stanje. crash simulira potvrđeni izlazak. | process_backend, uuid |
+| worker.py | kernel_boot čita host, validate_snapshot proverava konfiguraciju i tajnu. Worker.poll preuzima poslove, potvrđuje identitet i prati stanje. close oslobađa sesiju. | psycopg, database, policy, models, process_backend, Fernet |
+| tests/test_worker.py | WorkerTests proverava ugovor u PostgreSQL-u i prekide u simulaciji. | DatabaseFixture, unittest, psycopg, worker, simulation |

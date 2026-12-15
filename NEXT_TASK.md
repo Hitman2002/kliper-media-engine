@@ -1,10 +1,13 @@
-# Phase 1B.2 · Supervisor i kontrola pojedinačnog kanala
+# Nezavisna provera 1B.2.1 i 1B.2.2
 
-Pre implementacije potvrditi nezavisno prihvatanje [Phase 1B.1.1](docs/phase1b1.1-results.md), odobrenje merge-a i zeleni CI na integrisanom SHA-u. Primeni [ADR-022](docs/adr-phase1b2-supervisor.md) pri implementaciji.
+Pre integracije proveriti [ispravke](docs/phase1b2.1-remediation-results.md) i [devet uslova](docs/phase1b2.2-results.md). Ponoviti preuzimanje posle PATCH-a, odbijanje Restart-a, gubitak sesije i identiteta, Stop tokom prelaza, ACL posle restore-a i izolaciju deset slotova. Zadržati javne odgovore 501. Merge i laboratorija čekaju zasebna odobrenja.
 
-Posle nezavisnog prihvatanja i integracije [Phase 1B.1](docs/phase1b1-results.md) sa zelenim CI-jem, uvesti ograničenu komunikaciju sa lokalnim supervisor-om. Implementirati Start, Stop i Restart, vlasništvo procesa po kanalu, serijalizaciju akcija, idempotenciju, ograničeni oporavak i centralnu telemetriju. Razlikovati nameran Stop, neuspeh procesa, čekanje izvora i zastarele podatke. Testirati izolaciju ostalih devet kanala. Live HLS URL prikazati posle potvrde spremnosti putanje. Sačuvati [trajni standard kvaliteta](docs/documentation-plan.md). Shared-server pilot je blokiran.
+## Plan izolovane laboratorije i prvog paljenja
 
-## Plan i kriterijumi Phase 1B
+1. Pripremiti za pregled inventar, uninstall i rollback, verifikaciju OCI digest-a i Alpine RootDirectory, tačne UID-ove, unit-e, polkit, broker i privatnu MediaMTX topologiju prema [ADR-022](docs/adr-phase1b2-supervisor.md). Rešiti trajni manifest i prikaz karantina posle pada. Pregledati P-1 do P-4.
+2. Isključivo uz odobrenje vlasnika koristiti izdvojen VM sa početnim snapshot-om i bez pristupa postojećem dev stack-u. Proveriti negativne testove UID, mount, tajni, D-Bus, netns, egress, broker generacije i resursne granice. Pri odstupanju prekinuti i vratiti snapshot.
+3. Zasebno potvrditi S-1 do S-6 i odobrenje za prvo paljenje. Prvo jedan sintetički Listener bez File Sink-a, privatni SRT ingest i autentikovani HLS. Dokazati bind, identitet, kontinuitet, Stop, prazan cgroup i oslobađanje porta. Ponoviti sa Caller-om, konfliktom porta i restartom supervisora. Tek uz prihvatanje proširiti na deset izolovanih kanala.
+4. Arhivirati rezultate, sprovesti nezavisnu proveru i kontrolisano uklanjanje samo sopstvenih resursa. Shared-server pilot ostaje blokiran. Završna revizija, refactoring i optimizacija ostaju obavezni prema [roadmap-u](docs/roadmap.md).
 
 ## Redosled i kriterijumi prihvatanja
 

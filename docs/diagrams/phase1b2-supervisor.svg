@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="710" viewBox="0 0 1120 710" role="img" aria-labelledby="title desc">
+<title id="title">Phase 1B.2 — Lokalni supervisor</title>
+<desc id="desc">REST pristup API-ju, trajni red u PostgreSQL-u, ograničeni Unix socket ka supervisor-u, unit broker i systemd unit po kanalu. Gateway namespace-ovi su izolovani i koriste privatni MediaMTX ingest.</desc>
+<defs>
+  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#276678"/></marker>
+</defs>
+<rect width="1120" height="710" fill="#f7fafc"/>
+<g font-family="DejaVu Sans, sans-serif" fill="#16364b">
+  <text x="44" y="54" font-size="31" font-weight="700">Phase 1B.2 · Lokalni supervisor</text>
+  <text x="44" y="88" font-size="16" fill="#4a6474">Predlog za izolovanu Linux laboratoriju</text>
+  <g fill="#ecf5fb" stroke="#bdd5e2"><rect x="44" y="124" width="1032" height="264" rx="18"/></g>
+  <g fill="#f0f9f5" stroke="#b8d8cb"><rect x="44" y="424" width="1032" height="236" rx="18"/></g>
+  <g font-size="16" font-weight="700">
+    <text x="70" y="157">Kontrolni sloj</text>
+    <text x="70" y="457">Privatni namespace-ovi za prenos</text>
+  </g>
+  <g fill="white" stroke="#afc7d5" stroke-width="1.4">
+    <rect x="72" y="192" width="150" height="72" rx="10"/>
+    <rect x="310" y="192" width="176" height="72" rx="10"/>
+    <rect x="602" y="192" width="180" height="72" rx="10"/>
+    <rect x="898" y="192" width="150" height="72" rx="10"/>
+    <rect x="420" y="307" width="254" height="58" rx="10"/>
+    <rect x="72" y="500" width="225" height="76" rx="10"/>
+    <rect x="403" y="500" width="245" height="76" rx="10"/>
+    <rect x="748" y="500" width="300" height="76" rx="10"/>
+  </g>
+  <g fill="none" stroke="#276678" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M224 227H305"/>
+    <path d="M488 227H597" stroke-dasharray="7 4"/>
+    <path d="M784 227H893"/>
+    <path d="M400 265V287H478V302"/>
+    <path d="M691 265V285H613V302"/>
+    <path d="M972 266V405H57V478H184V494"/>
+    <path d="M299 539H398"/>
+    <path d="M650 539H743"/>
+  </g>
+  <g font-size="18" font-weight="700">
+    <text x="88" y="221">Operater</text>
+    <text x="326" y="221">FastAPI</text>
+    <text x="618" y="221">Supervisor</text>
+    <text x="914" y="221">Systemd</text>
+    <text x="438" y="331">PostgreSQL</text>
+    <text x="90" y="529">Gateway ch01–ch10</text>
+    <text x="421" y="529">MediaMTX</text>
+    <text x="766" y="529">HLS čitalac</text>
+  </g>
+  <g font-size="14" fill="#486271">
+    <text x="88" y="244">REST klijent</text>
+    <text x="326" y="244">Namenski API UID</text>
+    <text x="618" y="244">Zaseban servisni UID</text>
+    <text x="914" y="244">Broker · fiksni unit-i</text>
+    <text x="438" y="352">Namera, operacije, status, audit</text>
+    <text x="90" y="554">UID i netns po kanalu</text>
+    <text x="421" y="554">SRT ingest u privatnom netns-u</text>
+    <text x="766" y="554">Pristup preko privatnog linka</text>
+    <text x="243" y="215">Bearer</text>
+    <text x="503" y="215">Unix socket</text>
+    <text x="795" y="215">Broker IPC</text>
+    <text x="304" y="526">SRT / UDP</text>
+    <text x="672" y="526">HLS</text>
+    <text x="70" y="625">Supervisor isporučuje zaseban read-only snapshot i tajnu samo UID-u konkretnog kanala.</text>
+  </g>
+</g>
+</svg>

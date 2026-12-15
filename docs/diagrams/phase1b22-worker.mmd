@@ -1,0 +1,8 @@
+flowchart LR
+  T["Test · kl_api"] -->|"enqueue_operation"| D[("PostgreSQL 003")]
+  W["Worker.poll · kl_supervisor"] -->|"claim / check_action / finish"| D
+  D -->|"queue / status / snapshot"| W
+  W --> P["Šema · CIDR · profil · Fernet"]
+  W --> B["Backend · Target"]
+  B --> S["SimulatedBackend · deset slotova"]
+  S -->|"InvocationID i potvrda izlaska"| W
