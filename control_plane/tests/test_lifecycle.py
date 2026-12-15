@@ -263,3 +263,158 @@ class LifecycleTests(DatabaseFixture):
         with self.assertRaises(psycopg.Error):
             self.enqueue("restart")
         self.assertIsNone(self.row("SELECT * FROM lifecycle.queue"))
+
+    def test_rejected_restart_preserves_owner(self):
+        op = self.enqueue("start")
+        token = self.launch(op)
+        self.replace(self.ch, bind_port=12021)
+        restart = self.enqueue("restart", 2)
+        self.call("record_observation", op, token, "streaming", "healthy", "present")
+        rejected = self.call("claim_operation", restart)
+        self.call("finish_operation", restart, rejected, False, False)
+        self.call("record_observation", op, token, "listening", "healthy", "absent")
+        self.worker.close()
+        self.register()
+        token = self.call("adopt_operation", op, 1)
+        self.call("record_observation", op, token, "failed", "exited", "absent")
+        self.call("begin_recovery", self.ch, 1, self.boot)
+        self.assertEqual(
+            self.row("SELECT generation,revision FROM lifecycle.queue"),
+            dict(generation=3, revision=1),
+        )
+
+    def test_unconfirmed_stop_and_slot(self):
+        self.launch(self.enqueue("start"))
+        stop = self.enqueue("stop", None)
+        token = self.call("claim_operation", stop)
+        self.assertEqual(
+            self.worker.execute("SELECT slot,channel FROM lifecycle.queue").fetchone(),
+            dict(slot=1, channel=self.ch),
+        )
+        for state in ("unknown", "orphaned"):
+            self.call("record_observation", stop, token, state, "unknown", "unknown")
+        self.call("finish_operation", stop, token, False, False)
+        self.assertEqual(
+            self.worker.execute(
+                "SELECT slot,channel,runtime_generation,observed_state,process_health FROM lifecycle.status"
+            ).fetchone(),
+            dict(
+                slot=1,
+                channel=self.ch,
+                runtime_generation=1,
+                observed_state="orphaned",
+                process_health="unknown",
+            ),
+        )
+        with self.assertRaises(psycopg.Error):
+            self.enqueue("start")
+
+    def test_takeover_after_patch_needs_new_observation(self):
+        op = self.enqueue("start")
+        t = self.call("claim_operation", op)
+        self.call("prepare_launch", op, t, None)
+        self.call("record_observation", op, t, "listening", "healthy", "absent")
+        self.worker.close()
+        self.assertEqual(self.replace(self.ch, bind_port=12021).status_code, 200)
+        self.register()
+        t = self.call("claim_operation", op)
+        self.call("prepare_launch", op, t, None)
+        with self.assertRaises(psycopg.Error):
+            self.call("finish_operation", op, t, True, False)
+        self.call("record_observation", op, t, "listening", "healthy", "absent")
+        self.call("finish_operation", op, t, True, False)
+        self.assertEqual(
+            self.row("SELECT applied_revision FROM lifecycle.status")[
+                "applied_revision"
+            ],
+            1,
+        )
+
+    def test_no_ciphertext_detail(self):
+        from psycopg.types.json import Jsonb
+
+        for cfg in (
+            {"enabled": False},
+            {"bind_port": 12020},
+            {"bind_port": 0, "enabled": True},
+        ):
+            with (
+                self.assertRaises(psycopg.Error) as error,
+                connect(self.settings) as db,
+            ):
+                db.execute(
+                    "SELECT lifecycle.save_config(%s,1,1,%s,false,NULL,'x')",
+                    (self.ch, Jsonb(cfg)),
+                )
+            self.assertIsNone(error.exception.diag.message_detail)
+            self.assertNotIn("Failing row", str(error.exception))
+
+    def test_auditor_cannot_block_worker_or_writer(self):
+        self.worker.close()
+        with connect(self.kl_auditor) as auditor:
+            auditor.autocommit = True
+            for key in (2, 3):
+                for fn in ("pg_advisory_lock", "pg_try_advisory_xact_lock_shared"):
+                    with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                        auditor.execute(f"SELECT {fn}(1263292240,{key})")
+            self.register()
+            self.assertEqual(self.replace(self.ch).status_code, 200)
+            self.launch(self.enqueue("start", 2))
+
+    def test_repeatable_read_cannot_use_stale_snapshot(self):
+        op = self.enqueue("start")
+        t = self.launch(op)
+        self.worker.autocommit = False
+        self.worker.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
+        self.worker.execute("SELECT 1")
+        self.enqueue("stop", None)
+        with self.assertRaisesRegex(psycopg.Error, "require read committed"):
+            self.call("record_observation", op, t, "streaming", "healthy", "present")
+
+    def test_restore_runtime_acl(self):
+        from pathlib import Path
+        import subprocess
+        from psycopg.conninfo import make_conninfo
+
+        name = "restore_" + uuid4().hex
+        with psycopg.connect(self.admin.dsn, autocommit=True) as db:
+            db.execute(f"CREATE DATABASE {name}")
+        cmd = [*self.docker, "exec", "-i", self.container]
+        dump = subprocess.check_output(
+            [*cmd, "pg_dump", "-U", "postgres", "-Fc", "kliper"]
+        )
+        subprocess.run(
+            [*cmd, "pg_restore", "-U", "postgres", "-e", "-d", name],
+            input=dump,
+            check=True,
+        )
+        grants = """
+            SELECT rolname, has_database_privilege(rolname,current_database(),'CONNECT') AS conn,
+                has_database_privilege(rolname,current_database(),'TEMP') AS temp,
+                has_database_privilege(rolname,current_database(),'CREATE') AS create_db_objects,
+                ARRAY(SELECT concat_ws('.',table_schema,table_name,privilege_type)
+                    FROM information_schema.table_privileges WHERE grantee=rolname ORDER BY 1) AS tables,
+                ARRAY(SELECT concat_ws('.',table_schema,table_name,column_name,privilege_type)
+                    FROM information_schema.column_privileges WHERE grantee=rolname ORDER BY 1) AS cols,
+                ARRAY(SELECT oid::regprocedure::text FROM pg_proc
+                    WHERE (pronamespace='lifecycle'::regnamespace OR proname LIKE 'pg%advisory%lock%')
+                    AND has_function_privilege(rolname,oid,'execute') ORDER BY 1) AS routines,
+                has_sequence_privilege(rolname,'lifecycle.fence','USAGE') AS seq,
+                has_schema_privilege(rolname,'lifecycle','CREATE') AS ddl,
+                has_schema_privilege(rolname,'lifecycle','USAGE') AS usage
+            FROM pg_roles WHERE rolname IN ('kl_api','kl_supervisor','kl_auditor','kl_migrator')
+            ORDER BY rolname
+        """
+        with (
+            psycopg.connect(self.admin.dsn) as source,
+            psycopg.connect(make_conninfo(self.admin.dsn, dbname=name)) as restored,
+        ):
+            restored.execute(Path("control_plane/database_acl.sql").read_text())
+            self.assertEqual(
+                source.execute(grants).fetchall(), restored.execute(grants).fetchall()
+            )
+            self.assertFalse(
+                restored.execute(
+                    "SELECT has_database_privilege('kl_api',current_database(),'TEMP')"
+                ).fetchone()[0]
+            )

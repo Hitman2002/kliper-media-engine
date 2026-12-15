@@ -74,6 +74,7 @@ root = Path(os.environ["KLIPER_CONTROL_DIR"])
 admin = (root / "admin").read_text().strip()
 with psycopg.connect(admin) as db:
     db.execute(Path("control_plane/bootstrap.sql").read_text())
+    db.execute(Path("control_plane/database_acl.sql").read_text())
     for role, name in [("kl_migrator","migrator"),("kl_api","database")]:
         password = token_hex(24)
         db.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(sql.Identifier(role),sql.Literal(password)))
@@ -103,3 +104,9 @@ Pre nadogradnje zaustavi upise u namensku bazu. Napravi konzistentan PostgreSQL 
 ## Nadogradnja 003
 
 Zaustaviti upise u namensku bazu, bekapovati bazu i odvojeno originalni ključ. Proveriti restore i odsustvo prethodnih klasterskih uloga kl_*. Bootstrap prenosi vlasništvo postojećih tabela. Koristiti originalni ključ i zasebne DSN fajlove za migrator i API. Administrator uklanja stara runtime prava i proverava matricu privilegija. Supervisor i auditor ostaju bez lozinki do zasebnog podešavanja. Vraćanje na 002 zahteva obnovu bekapa u odvojenom klasteru uz odgovarajuću verziju API-ja i popis naknadnih promena koje bi bile izgubljene.
+
+### Obnova 003
+
+DBA najpre izoluje cilj od svih aplikacionih veza. Sačuvati privatni dump u custom formatu, manifest verzija, vlasnika i članstava i odvojeni ključ. Na novom namenskom klasteru kreirati uloge sa istim NOLOGIN i članstvima kroz bootstrap.sql pre vraćanja objekata. U istom klasteru proveriti postojeće uloge umesto ponovnog kreiranja. Koristiti pg_restore --exit-on-error uz vlasništvo i grantove. Pre pristupa servisa obavezno izvršiti control_plane/database_acl.sql kao DBA i proveriti efektivne privilegije prema test_restore_runtime_acl, uključujući odsustvo TEMP i prava zauzimanja advisory brava. Obnoviti privatne pristupne podatke i proveriti readiness i checksum. Ne aktivirati stare poslove bez usklađivanja identiteta i boot-a.
+
+Stara razvojna 003 ima drugi checksum. Za testove kreirati nov namenski klaster sa slobodnim loopback portom, bootstrap, ACL i originalne migracije iz istog checkout-a. Ako su podaci potrebni, sačuvati stari klaster i koristiti provereni pre-003 backup u zasebnoj bazi. Ne menjati schema_migrations i ne prepisivati postojeću 003 bazu. Direktna nadogradnja stare razvojne 003 nije podržana.

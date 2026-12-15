@@ -215,8 +215,7 @@ def save_channel(
 ) -> Channel | None:
     """Commit port reservation, configuration, encryption and audit together."""
     with connect(settings) as db:
-        # Acquire before any row or index lock. All ten-slot writers share this order.
-        db.execute("SELECT pg_advisory_xact_lock(1263292240, 2)")
+        # save_config rechecks the revision under its transaction lock.
         if channel_id is None:
             if not isinstance(payload, ChannelCreate):
                 raise TypeError("creation requires a channel slot")

@@ -22,7 +22,7 @@ Referenca opisuje nove relevantne izvorne fajlove od Phase 1B.1. Uz svaki konkre
 | [control_plane/tests/test_request_guard.py](../control_plane/tests/test_request_guard.py) | Provera granice ASGI prijema i prekida čitanja | `RequestGuardTests` | unittest i ASGI guard. Izvršava se lokalno i u CI-ju. |
 | [control_plane/requirements-runtime.lock](../control_plane/requirements-runtime.lock) i [test lock](../control_plane/requirements-test.lock) | Pinovane direktne i tranzitivne verzije i wheel hash-evi za CPython 3.12/Linux x86_64 | pip `--require-hashes` | Instalacija bez rezolucije promenljivih verzija, proverena u CI-ju. |
 
-Phase 1B.2 je dokumentacioni dizajn. Planirane komponente i obavezne provere su u [ADR-u](adr-phase1b2-supervisor.md) i [acceptance planu](phase1b2-acceptance-plan.md). Uz prvu implementaciju ovde evidentirati konkretne putanje, funkcije, zavisnosti i testove.
+Phase 1B.2 ima implementiranu DB osnovu. Planirane sistemske komponente opisuje [ADR-022](adr-phase1b2-supervisor.md).
 
 ## Phase 1B.2.1
 
@@ -34,3 +34,25 @@ Phase 1B.2 je dokumentacioni dizajn. Planirane komponente i obavezne provere su 
 | control_plane/app.py | lifecycle_conflict prevodi konflikt u 409. | FastAPI i database.LifecycleConflict. test_lifecycle.py. |
 | control_plane/tests/test_api.py | DatabaseFixture proverava vlasništvo test kontejnera, prijave i migracije. | unittest, Docker i PostgreSQL. ChannelApiTests i LifecycleTests. |
 | control_plane/tests/test_lifecycle.py | LifecycleTests simulira transakcije i proverava privilegije, boot, recovery i konkurentnost. | DatabaseFixture i psycopg, pokreće Channel Manager CI. |
+
+### Granice funkcija 003
+
+[SQL migracija](../control_plane/migrations/003_operations.sql) zavisi od bootstrap uloga, 001, 002 i [DB ACL](../control_plane/database_acl.sql). Poslednja skripta ograničava CONNECT, TEMP i advisory brave u namenskoj bazi. Izvršava je DBA pri instalaciji i posle obnove. Testovi su u test_api.py i test_lifecycle.py.
+
+| Funkcija | Odgovornost |
+|---|---|
+| save_config | Provera revizije, rezervacija, konfiguracija i audit u jednoj transakciji |
+| set_enabled | Interna sinhronizacija enabled, revizije, porta i audita |
+| enqueue_operation | Deduplikacija i serijalizacija namere, snapshot i supersede |
+| register_worker | Boot ograda i registracija epoch-a pod sesijskom bravom |
+| worker_session | Provera nivoa izolacije, PID-a i brave |
+| claim_operation | Preuzimanje posla uz novi token |
+| checked | Provera trenutnog posla i tokena |
+| check_action | Ponovna provera autorizacije i revizije pred akciju |
+| read_launch_config | Čitanje snapshot-a uz preuzet posao |
+| release_runtime | Uklanjanje odgovarajuće runtime rezervacije |
+| prepare_launch | Prenos ili potvrda postojećeg lease-a |
+| record_observation | Opažanje za konkretni lease i epoch |
+| finish_operation | Potvrda ishoda, Disable ili očuvanje odbijene prethodne generacije |
+| begin_recovery | Vremenski budžet i kopiranje autorizovanog snapshot-a |
+| adopt_operation | Novi token za potvrđenu generaciju na istom boot-u |

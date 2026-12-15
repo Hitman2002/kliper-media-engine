@@ -81,6 +81,7 @@ class DatabaseFixture(unittest.TestCase):
                 "SELECT 1 FROM pg_roles WHERE rolname='kl_owner'"
             ).fetchone():
                 db.execute(Path("control_plane/bootstrap.sql").read_text())
+                db.execute(Path("control_plane/database_acl.sql").read_text())
             for role in ("kl_migrator", "kl_api", "kl_supervisor", "kl_auditor"):
                 password = token_hex(24)
                 db.execute(

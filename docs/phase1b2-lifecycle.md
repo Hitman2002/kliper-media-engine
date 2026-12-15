@@ -47,3 +47,7 @@
 ## Ugovor 003
 
 [DB matrica](phase1b2-db-permissions.md) definiše claim, adoption i granice poverenja. Novi boot vraća nameru na stopped, ostavlja staru rezervaciju do potvrde i zahteva novi Start. PATCH/PUT sa enabled=false dok postoji runtime ili running namera vraća 409. Disable je interna operacija do povezivanja supervisora. Caller posle 30 s bez veze ostaje živ i prijavljuje failed/degraded. Posle ručne intervencije obavezno usklađivanje statičkog slota. Dijagrami prikazuju buduće HTTP 202 i sistemske akcije. Javni lifecycle i dalje vraća 501.
+
+### Odbijanje i preuzimanje
+
+Prilikom provere Restart-a stari vlasnik lease-a i dalje prijavljuje opažanja. Ako je plan odbijen pre gašenja, finish(false,false) vraća prethodni uspešan current_op i njegovu generaciju. Novi brojevi se dodeljuju iz istorije bez recikliranja. Pri Stop/Disable status odmah gubi healthy. Trenutni Stop može prijaviti unknown ili orphaned i posle neuspeha. Nepotvrđen izlazak zadržava port. Ponovni prepare sopstvenog lease-a koristi zamrznuti snapshot i posle PATCH-a. Potvrda zahteva opažanje iz novog epoch-a.

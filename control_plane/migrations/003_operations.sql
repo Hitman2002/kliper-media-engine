@@ -22,6 +22,7 @@ CREATE TABLE lifecycle.port_reservations (
     configured boolean NOT NULL, runtime_generation bigint,
     CHECK(configured OR runtime_generation IS NOT NULL)
 );
+CREATE UNIQUE INDEX one_runtime ON lifecycle.port_reservations(channel) WHERE runtime_generation IS NOT NULL;
 INSERT INTO lifecycle.port_reservations SELECT bind_port,id,true,NULL FROM public.channels WHERE enabled;
 
 CREATE TABLE lifecycle.snapshots (
@@ -36,7 +37,7 @@ CREATE TABLE lifecycle.operations (
     generation bigint NOT NULL, target_generation bigint,
     boot uuid NOT NULL, revision bigint NOT NULL,
     actor text NOT NULL, request_id uuid NOT NULL, expected_revision bigint,
-    UNIQUE(channel,actor,action,request_id),
+    UNIQUE(channel,actor,action,request_id), UNIQUE(channel,generation),
     state text NOT NULL DEFAULT 'queued' CHECK(state IN ('queued','claimed','running','failed','succeeded','superseded')),
     token bigint, epoch uuid, created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     due timestamptz NOT NULL DEFAULT clock_timestamp()
@@ -45,7 +46,7 @@ CREATE INDEX operations_recovery ON lifecycle.operations(channel,created_at) WHE
 CREATE TABLE lifecycle.channel_observations (
     channel uuid PRIMARY KEY REFERENCES public.channels, generation bigint NOT NULL,
     observed_state text NOT NULL, process_health text NOT NULL, signal_state text NOT NULL,
-    applied_revision bigint, exit_status integer, observed_at timestamptz NOT NULL
+    applied_revision bigint, exit_status integer, observed_at timestamptz NOT NULL, observation_epoch uuid
 );
 CREATE TABLE lifecycle.events (
     operation uuid NOT NULL REFERENCES lifecycle.operations,
@@ -61,11 +62,17 @@ CREATE VIEW lifecycle.channels AS
            c.passphrase_ciphertext IS NOT NULL AS has_passphrase
     FROM public.channels c JOIN lifecycle.channel_intent i ON c.id=i.channel;
 CREATE VIEW lifecycle.queue AS
-    SELECT id,channel,action,generation,target_generation,revision,state,due,boot
-    FROM lifecycle.operations WHERE state IN ('queued','claimed','running');
+    SELECT o.id,o.channel,c.slot,o.action,o.generation,o.target_generation,o.revision,o.state,o.due,o.boot
+    FROM lifecycle.operations o JOIN public.channels c ON c.id=o.channel
+    WHERE o.state IN ('queued','claimed','running');
 CREATE VIEW lifecycle.status AS
-    SELECT i.*,o.generation AS observed_generation,o.observed_state,o.process_health,o.signal_state,o.applied_revision,o.observed_at,o.exit_status
-    FROM lifecycle.channel_intent i LEFT JOIN lifecycle.channel_observations o USING(channel);
+    SELECT i.*, c.slot, c.revision AS config_revision,p.runtime_generation,r.id AS runtime_op,
+           r.state AS runtime_state, o.generation AS observed_generation,
+           o.observed_state,o.process_health,o.signal_state,o.applied_revision,o.observed_at,o.exit_status
+    FROM lifecycle.channel_intent i JOIN public.channels c ON c.id=i.channel
+    LEFT JOIN lifecycle.channel_observations o ON o.channel=i.channel
+    LEFT JOIN lifecycle.port_reservations p ON p.channel=i.channel AND p.runtime_generation IS NOT NULL
+    LEFT JOIN lifecycle.operations r ON r.channel=i.channel AND r.generation=p.runtime_generation;
 
 -- Configuration writes and the synchronous enabled transition on inactive slots.
 CREATE FUNCTION lifecycle.save_config(ch uuid, n integer, expected bigint, cfg jsonb,
@@ -77,7 +84,9 @@ DECLARE
     rev bigint;
 BEGIN
     PERFORM pg_advisory_xact_lock(1263292240,2);
-    IF cfg ?| ARRAY['passphrase','passphrase_ciphertext'] OR changed IS NULL THEN
+    IF p IS NULL OR p NOT BETWEEN 1024 AND 65535 OR active IS NULL OR ch IS NULL
+       OR n IS NULL OR n NOT BETWEEN 1 AND 10 OR who IS NULL
+       OR cfg ?| ARRAY['passphrase','passphrase_ciphertext','desired_state'] OR changed IS NULL THEN
         RAISE EXCEPTION 'invalid config';
     END IF;
     IF expected IS NULL THEN
@@ -104,6 +113,11 @@ BEGIN
     END IF;
     INSERT INTO public.channel_audit(channel_id,revision,actor,configuration,passphrase_action)
     VALUES(ch,rev,who,cfg,CASE WHEN NOT changed THEN 'unchanged' WHEN secret IS NULL THEN 'cleared' ELSE 'set' END);
+EXCEPTION
+    WHEN unique_violation THEN
+        RAISE EXCEPTION 'reservation conflict' USING ERRCODE='K0001';
+    WHEN integrity_constraint_violation THEN
+        RAISE EXCEPTION 'configuration rejected' USING ERRCODE='K0003';
 END $$;
 ALTER FUNCTION lifecycle.save_config OWNER TO kl_config;
 
@@ -160,7 +174,12 @@ BEGIN
         WHERE id=i.current_op AND state IN ('queued','claimed','running') RETURNING id
     ) INSERT INTO lifecycle.events SELECT id,'superseded' FROM stale;
 
-    i.generation := i.generation+1;
+    -- A rejected plan may restore an older current_op. Never reuse its sequence number.
+    SELECT coalesce(max(generation),0)+1 INTO i.generation FROM lifecycle.operations WHERE channel=ch;
+    IF cmd IN ('stop','disable') THEN
+        UPDATE lifecycle.channel_observations SET observed_state='unknown',process_health='unknown',
+            signal_state='unknown',observed_at=clock_timestamp() WHERE channel=ch;
+    END IF;
     INSERT INTO lifecycle.operations(channel,action,generation,target_generation,boot,revision,actor,request_id,expected_revision)
     VALUES(ch,cmd,i.generation,old_gen,b,c.revision,who,key_id,expected) RETURNING id INTO op;
     INSERT INTO lifecycle.events(operation,event) VALUES(op,'queued');
@@ -184,6 +203,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 DECLARE
     instance uuid := gen_random_uuid();
 BEGIN
+    IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'require read committed'; END IF;
     IF NOT pg_try_advisory_lock(1263292240,3) THEN RAISE EXCEPTION 'worker busy'; END IF;
     PERFORM pg_advisory_xact_lock(1263292240,2);
     INSERT INTO lifecycle.host VALUES(true,host_boot,instance,pg_backend_pid())
@@ -205,6 +225,7 @@ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 DECLARE h lifecycle.host;
 BEGIN
     PERFORM pg_advisory_xact_lock(1263292240,2);
+    IF current_setting('transaction_isolation') <> 'read committed' THEN RAISE EXCEPTION 'require read committed'; END IF;
     SELECT * INTO STRICT h FROM lifecycle.host WHERE backend=pg_backend_pid()
       AND EXISTS (SELECT FROM pg_locks WHERE pid=pg_backend_pid() AND locktype='advisory'
                   AND classid=1263292240 AND objid=3 AND objsubid=2 AND granted AND mode='ExclusiveLock');
@@ -269,7 +290,8 @@ BEGIN
     SELECT (s.configuration->>'bind_port')::integer INTO STRICT p FROM lifecycle.snapshots s
       JOIN public.channels c ON c.id=s.channel
       WHERE s.channel=job.channel AND s.generation=job.generation AND c.enabled
-      AND (job.action='recover' OR c.revision=s.revision);
+      AND (job.action='recover' OR c.revision=s.revision OR EXISTS (
+          SELECT FROM lifecycle.port_reservations WHERE channel=job.channel AND runtime_generation=job.generation));
     IF NOT EXISTS (SELECT FROM lifecycle.port_reservations WHERE channel=job.channel AND runtime_generation=job.generation) THEN
         PERFORM lifecycle.release_runtime(job.channel,exited_generation);
         INSERT INTO lifecycle.port_reservations AS r VALUES(p,job.channel,false,job.generation)
@@ -287,19 +309,26 @@ DECLARE
     h lifecycle.host := lifecycle.worker_session();
     job lifecycle.operations;
 BEGIN
-    SELECT o.* INTO STRICT job FROM lifecycle.operations o JOIN lifecycle.channel_intent i ON i.current_op=o.id
-      JOIN lifecycle.port_reservations p ON p.channel=o.channel AND p.runtime_generation=o.generation
-      WHERE o.id=op AND o.boot=h.boot AND o.epoch=h.epoch AND o.token=fence AND o.state IN ('running','succeeded')
-      AND i.desired_state='running';
+    SELECT o.* INTO STRICT job FROM lifecycle.operations o JOIN lifecycle.channel_intent i ON i.channel=o.channel
+      JOIN lifecycle.port_reservations p ON p.channel=o.channel AND p.runtime_generation IS NOT NULL
+      WHERE o.id=op AND o.boot=h.boot AND o.epoch=h.epoch AND o.token=fence AND (
+        (i.desired_state='running' AND p.runtime_generation=o.generation AND o.state IN ('running','succeeded'))
+        OR (i.current_op=o.id AND o.action IN ('stop','disable','restart') AND o.target_generation=p.runtime_generation
+            AND o.state IN ('claimed','failed') AND observed IN ('unknown','orphaned') AND health='unknown'));
+    IF job.action IN ('stop','disable') OR (job.action='restart' AND job.state IN ('claimed','failed')) THEN
+        job.generation := job.target_generation;
+        job.revision := NULL;
+        signal := 'unknown';
+    END IF;
     IF observed NOT IN ('listening','connecting','streaming','reconnecting','unknown','failed','orphaned')
        OR health NOT IN ('healthy','degraded','unknown','exited')
        OR signal NOT IN ('present','absent','unknown')
        OR (health='exited' AND observed<>'failed') THEN RAISE EXCEPTION 'invalid observation'; END IF;
     INSERT INTO lifecycle.channel_observations VALUES(job.channel,job.generation,observed,health,signal,
-        CASE WHEN health='exited' THEN NULL ELSE job.revision END,exit_code,clock_timestamp())
+        CASE WHEN health='exited' THEN NULL ELSE job.revision END,exit_code,clock_timestamp(),h.epoch)
     ON CONFLICT(channel) DO UPDATE SET generation=excluded.generation,observed_state=observed,
         process_health=health,signal_state=signal,applied_revision=excluded.applied_revision,
-        exit_status=exit_code,observed_at=excluded.observed_at;
+        exit_status=exit_code,observed_at=excluded.observed_at,observation_epoch=h.epoch;
 END $$;
 
 CREATE FUNCTION lifecycle.finish_operation(op uuid, fence bigint, success boolean, inactive boolean)
@@ -319,14 +348,22 @@ BEGIN
                 PERFORM lifecycle.set_enabled(job.channel,false,job.actor);
             END IF;
         END IF;
-        INSERT INTO lifecycle.channel_observations VALUES(job.channel,job.generation,'stopped','inactive','absent',NULL,NULL,clock_timestamp())
+        INSERT INTO lifecycle.channel_observations VALUES(job.channel,job.generation,'stopped','inactive','absent',NULL,NULL,clock_timestamp(),job.epoch)
         ON CONFLICT(channel) DO UPDATE SET generation=job.generation,observed_state='stopped',
           process_health='inactive',signal_state='absent',applied_revision=NULL,exit_status=NULL,observed_at=clock_timestamp();
     ELSIF success THEN
         IF job.state<>'running' OR inactive IS DISTINCT FROM false OR NOT EXISTS (
             SELECT FROM lifecycle.channel_observations WHERE channel=job.channel AND generation=job.generation
-            AND observed_state IN ('listening','streaming','connecting') AND process_health IN ('healthy','degraded')
+            AND observation_epoch=job.epoch AND observed_state IN ('listening','streaming','connecting') AND process_health IN ('healthy','degraded')
         ) THEN RAISE EXCEPTION 'no launch confirmation'; END IF;
+    END IF;
+    IF success IS FALSE AND inactive IS FALSE AND job.action='restart' AND job.state='claimed' THEN
+        -- Rejection before teardown preserves the authorized owner of the live lease.
+        UPDATE lifecycle.channel_intent i SET current_op=o.id,generation=o.generation
+        FROM lifecycle.operations o JOIN lifecycle.port_reservations p
+          ON p.channel=o.channel AND p.runtime_generation=o.generation
+        WHERE i.channel=job.channel AND o.channel=i.channel AND o.generation=job.target_generation
+          AND o.state='succeeded' AND o.boot=job.boot;
     END IF;
     UPDATE lifecycle.operations SET state=outcome WHERE id=op;
     INSERT INTO lifecycle.events(operation,event) VALUES(op,outcome);
@@ -338,6 +375,7 @@ DECLARE
     h lifecycle.host := lifecycle.worker_session();
     src lifecycle.operations;
     attempts integer;
+    next_gen bigint;
     op uuid;
 BEGIN
     SELECT o.* INTO STRICT src FROM lifecycle.channel_intent i JOIN lifecycle.operations o ON o.id=i.current_op
@@ -354,13 +392,14 @@ BEGIN
         WHERE channel=ch AND action='recover' AND created_at BETWEEN src.created_at-interval '5 minutes' AND src.created_at)>=3
     THEN RAISE EXCEPTION 'budget exhausted'; END IF;
     IF attempts>=3 THEN RAISE EXCEPTION 'budget exhausted'; END IF;
-    INSERT INTO lifecycle.snapshots SELECT ch,prior+1,revision,configuration,ciphertext
+    SELECT max(generation)+1 INTO next_gen FROM lifecycle.operations WHERE channel=ch;
+    INSERT INTO lifecycle.snapshots SELECT ch,next_gen,revision,configuration,ciphertext
         FROM lifecycle.snapshots WHERE channel=ch AND generation=prior AND revision=src.revision;
     IF NOT FOUND THEN RAISE EXCEPTION 'missing snapshot'; END IF;
     INSERT INTO lifecycle.operations(channel,action,generation,target_generation,boot,revision,actor,request_id,due)
-        VALUES(ch,'recover',prior+1,prior,h.boot,src.revision,'recovery',gen_random_uuid(),
+        VALUES(ch,'recover',next_gen,prior,h.boot,src.revision,'recovery',gen_random_uuid(),
                clock_timestamp()+make_interval(secs=>power(2,attempts))) RETURNING id INTO op;
-    UPDATE lifecycle.channel_intent SET current_op=op,generation=prior+1 WHERE channel=ch;
+    UPDATE lifecycle.channel_intent SET current_op=op,generation=next_gen WHERE channel=ch;
     INSERT INTO lifecycle.events(operation,event) VALUES(op,'queued');
     RETURN op;
 END $$;
@@ -373,13 +412,27 @@ DECLARE
     fence bigint;
 BEGIN
     UPDATE lifecycle.operations o SET token=nextval('lifecycle.fence'),epoch=h.epoch
-      FROM lifecycle.channel_intent i WHERE o.id=op AND i.current_op=o.id AND i.desired_state='running'
+      FROM lifecycle.channel_intent i JOIN lifecycle.port_reservations p ON p.channel=i.channel
+      WHERE o.id=op AND o.channel=i.channel AND p.runtime_generation=o.generation AND i.desired_state='running'
         AND o.boot=h.boot AND o.state='succeeded' AND o.generation=gen AND o.epoch<>h.epoch
     RETURNING o.token INTO STRICT fence;
     INSERT INTO lifecycle.events(operation,event) VALUES(op,'adopted');
     RETURN fence;
 END $$;
 
+-- Revalidate immediately before a process action, outside any longer transaction.
+CREATE FUNCTION lifecycle.check_action(op uuid, fence bigint) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE job lifecycle.operations := lifecycle.checked(op,fence);
+BEGIN
+    RETURN job.action NOT IN ('start','restart') OR EXISTS (
+        SELECT FROM public.channels c WHERE c.id=job.channel AND c.revision=job.revision
+    ) OR EXISTS (
+        SELECT FROM lifecycle.port_reservations p
+        WHERE p.channel=job.channel AND p.runtime_generation=job.generation
+    );
+END $$;
+ALTER FUNCTION lifecycle.check_action OWNER TO kl_worker;
 ALTER FUNCTION lifecycle.register_worker OWNER TO kl_worker;
 ALTER FUNCTION lifecycle.claim_operation OWNER TO kl_worker;
 ALTER FUNCTION lifecycle.read_launch_config OWNER TO kl_worker;
@@ -396,13 +449,14 @@ GRANT SELECT ON public.schema_migrations,lifecycle.key_probe,lifecycle.channels,
 GRANT SELECT ON lifecycle.audit,lifecycle.config_history TO kl_auditor;
 GRANT SELECT ON lifecycle.queue,lifecycle.status TO kl_supervisor;
 GRANT EXECUTE ON FUNCTION lifecycle.save_config,lifecycle.enqueue_operation TO kl_api;
-GRANT EXECUTE ON FUNCTION lifecycle.register_worker,lifecycle.claim_operation,lifecycle.read_launch_config,
+GRANT EXECUTE ON FUNCTION lifecycle.check_action,lifecycle.register_worker,lifecycle.claim_operation,lifecycle.read_launch_config,
     lifecycle.prepare_launch,lifecycle.record_observation,lifecycle.finish_operation,lifecycle.begin_recovery,
     lifecycle.adopt_operation TO kl_supervisor;
 
 GRANT SELECT ON public.channels,lifecycle.host,lifecycle.queue TO kl_config;
 GRANT INSERT,UPDATE(configuration,revision,bind_port,enabled,passphrase_ciphertext) ON public.channels TO kl_config;
 GRANT INSERT ON lifecycle.snapshots TO kl_config;
+GRANT SELECT(channel),UPDATE(observed_state,process_health,signal_state,observed_at) ON lifecycle.channel_observations TO kl_config;
 GRANT SELECT,INSERT,UPDATE ON lifecycle.channel_intent TO kl_config;
 GRANT SELECT,INSERT,UPDATE(state) ON lifecycle.operations TO kl_config;
 GRANT INSERT ON public.channel_audit,lifecycle.events TO kl_config,kl_worker;
