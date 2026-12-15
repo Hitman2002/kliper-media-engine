@@ -15,8 +15,8 @@ Predmet nezavisne provere je dizajn, zatim zasebno buduća implementacija. Pover
 ## Redosled implementacije posle potvrde dizajna
 
 1. Definisati schema migration, grantove i operacioni ugovor. Testirati rollback, konkurentnost, status i append-only audit pre priključivanja gateway-a.
-2. Napraviti izolovanu laboratorijsku instalaciju, build recept i test granica UID-a i namespace-a. Potvrditi artefakt, systemd allowlist i IP/port egress. Ako je izolacija neuspešna, zaustaviti se pre stvarnog Start-a.
-3. Najpre povezati status, polling i recovery sa lažnim worker-om. Potvrditi fencing, idempotentnost, restart i ponašanje nejasnog vlasništva.
+2. Najpre povezati status, polling i recovery sa lažnim worker-om. Potvrditi fencing, idempotentnost, restart i ponašanje nejasnog vlasništva.
+3. Uz zasebno odobrenje napraviti izolovanu laboratorijsku instalaciju, build recept i test granica UID-a i namespace-a. Potvrditi artefakt, systemd allowlist i IP/port egress. Ako je izolacija neuspešna, zaustaviti se pre stvarnog Start-a.
 4. Tek tada povezati stvarni gateway za jedan sintetički kanal sa ograničenim uticajem. Potvrditi bind, stream, gašenje i tajne. Zatim dodati devet kanala i pokriti matricu uz izolaciju.
 5. Priložiti automatizovane regresije, nove dijagrame, logove i artefakte bez tajni, pa tražiti nezavisno prihvatanje pre integracije.
 

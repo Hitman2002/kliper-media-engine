@@ -33,7 +33,10 @@ def auth(token=MANAGE):
     return {"Authorization": f"Bearer {token}"}
 
 
-class ChannelApiTests(unittest.TestCase):
+FIXTURE_KEY = Fernet.generate_key()
+
+
+class DatabaseFixture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         container = os.environ["KLIPER_TEST_PG_CONTAINER"]
@@ -57,7 +60,7 @@ class ChannelApiTests(unittest.TestCase):
             raise RuntimeError(
                 "test database must belong to the labeled loopback fixture"
             )
-        cls.key = Fernet.generate_key()
+        cls.key = FIXTURE_KEY
         cls.settings = Settings(
             os.environ["KLIPER_TEST_DSN"],
             Fernet(cls.key),
@@ -66,12 +69,40 @@ class ChannelApiTests(unittest.TestCase):
                 for role, token in (("monitor", MONITOR), ("manage", MANAGE))
             ),
         )
-        migrate(cls.settings)
-        migrate(cls.settings)
+        from dataclasses import replace
+        from secrets import token_hex
+        from psycopg import sql
+        from psycopg.conninfo import make_conninfo
+
+        cls.admin = cls.settings
+        with connect(cls.admin) as db:
+            db.execute("SELECT pg_advisory_xact_lock(1263292240, 4)")
+            if not db.execute(
+                "SELECT 1 FROM pg_roles WHERE rolname='kl_owner'"
+            ).fetchone():
+                db.execute(Path("control_plane/bootstrap.sql").read_text())
+            for role in ("kl_migrator", "kl_api", "kl_supervisor", "kl_auditor"):
+                password = token_hex(24)
+                db.execute(
+                    sql.SQL("ALTER ROLE {} PASSWORD {}").format(
+                        sql.Identifier(role), sql.Literal(password)
+                    )
+                )
+                setattr(
+                    cls,
+                    role,
+                    replace(
+                        cls.admin,
+                        dsn=make_conninfo(cls.admin.dsn, user=role, password=password),
+                    ),
+                )
+        cls.settings = cls.kl_api
+        migrate(cls.kl_migrator)
+        migrate(cls.kl_migrator)
 
     def setUp(self):
-        with connect(self.settings) as db:
-            db.execute("TRUNCATE channel_audit, channels")
+        with connect(self.admin) as db:
+            db.execute("TRUNCATE channels, lifecycle.host CASCADE")
         self.client = TestClient(create_app(self.settings))
         self.addCleanup(self.client.close)
 
@@ -89,6 +120,8 @@ class ChannelApiTests(unittest.TestCase):
             headers={**auth(), "If-Match": f'"{revision}"'},
         )
 
+
+class ChannelApiTests(DatabaseFixture):
     def test_ten_slots_and_default_ports(self):
         for slot in range(1, 11):
             response = self.create(slot, enabled=True)
@@ -301,7 +334,7 @@ class ChannelApiTests(unittest.TestCase):
                 r2 = pool.submit(swap, b, a, barrier)
                 self.assertEqual([r1.result(), r2.result()], [409, 409])
         self.assertEqual(self.client.get(API, headers=auth()).json(), [a, b])
-        with connect(self.settings) as db:
+        with connect(self.admin) as db:
             self.assertEqual(
                 db.execute("SELECT count(*) AS n FROM channel_audit").fetchone()["n"], 2
             )
@@ -313,79 +346,92 @@ class ChannelApiTests(unittest.TestCase):
         from uuid import uuid4
         from psycopg.types.json import Jsonb
 
-        # A separate schema on the verified fixture allows testing the true old version.
-        schema = "legacy_" + uuid4().hex
-        with connect(self.settings) as owner:
-            owner.execute(f"CREATE SCHEMA {schema}")
+        from dataclasses import replace
+        from psycopg.conninfo import make_conninfo
 
-        def isolated(settings):
-            connection = connect(settings)
-            connection.execute(f"SET search_path TO {schema}")
-            return connection
-
-        self.addCleanup(self._drop_schema, schema)
+        name = "legacy_" + uuid4().hex
+        with psycopg.connect(self.admin.dsn, autocommit=True) as db:
+            db.execute(f"CREATE DATABASE {name} OWNER kl_owner")
+        legacy = replace(self.admin, dsn=make_conninfo(self.admin.dsn, dbname=name))
         versions = migration_files()
         config = self.create().json()["configuration"]
-        with patch.object(database, "connect", isolated):
-            with patch.object(
-                database,
-                "migration_files",
-                return_value={"001_channels.sql": versions["001_channels.sql"]},
-            ):
-                migrate(self.settings)
-            channel_id = uuid4()
-            config.pop("allowed_cidrs")
-            config.pop("allow_public_cidr")
-            config.update(enabled=True, desired_state="running")
-            with isolated(self.settings) as db:
-                db.execute(
-                    "INSERT INTO channels (id,slot,configuration,bind_port,enabled) VALUES (%s,1,%s,12020,true)",
-                    (channel_id, Jsonb(config)),
-                )
-                db.execute(
-                    "INSERT INTO channel_audit (channel_id,revision,actor,configuration,passphrase_action)"
-                    " VALUES (%s,1,'legacy',%s,'unchanged')",
-                    (channel_id, Jsonb(config)),
-                )
-            migrate(self.settings)
-            migrated = database.get_channel(self.settings, channel_id)
-            self.assertEqual(migrated.status.desired_state, "stopped")
-            self.assertEqual(migrated.revision, 2)
-            self.assertEqual(migrated.configuration.allowed_cidrs, ["127.0.0.1/32"])
-            with isolated(self.settings) as db:
-                rows = db.execute(
-                    "SELECT configuration FROM channel_audit ORDER BY revision"
-                ).fetchall()
-                self.assertEqual(rows[0]["configuration"]["desired_state"], "running")
-                self.assertNotIn("desired_state", rows[1]["configuration"])
-
-    def _drop_schema(self, schema):
-        with connect(self.settings) as db:
-            db.execute(f"DROP SCHEMA {schema} CASCADE")
+        with patch.object(
+            database,
+            "migration_files",
+            return_value={"001_channels.sql": versions["001_channels.sql"]},
+        ):
+            migrate(legacy)
+        channel_id = uuid4()
+        config.pop("allowed_cidrs")
+        config.pop("allow_public_cidr")
+        config.update(enabled=True, desired_state="running")
+        with connect(legacy) as db:
+            db.execute(
+                "INSERT INTO channels (id,slot,configuration,bind_port,enabled) VALUES (%s,1,%s,12020,true)",
+                (channel_id, Jsonb(config)),
+            )
+            db.execute(
+                "INSERT INTO channel_audit (channel_id,revision,actor,configuration,passphrase_action)"
+                " VALUES (%s,1,'legacy',%s,'unchanged')",
+                (channel_id, Jsonb(config)),
+            )
+        with patch.object(
+            database, "migration_files", return_value=dict(list(versions.items())[:2])
+        ):
+            migrate(legacy)
+        with connect(legacy) as db:
+            db.execute(
+                "UPDATE channels SET desired_state='running', passphrase_ciphertext=%s",
+                (legacy.cipher.encrypt(b"fixture-legacy"),),
+            )
+        with self.assertRaises(database.InvalidStoredConfiguration):
+            migrate(replace(legacy, cipher=Fernet(Fernet.generate_key())))
+        migrate(legacy)
+        with connect(legacy) as db:
+            self.assertEqual(
+                db.execute("SELECT port FROM lifecycle.port_reservations").fetchone()[
+                    "port"
+                ],
+                12020,
+            )
+            self.assertEqual(
+                legacy.cipher.decrypt(
+                    db.execute("SELECT passphrase_ciphertext FROM channels").fetchone()[
+                        "passphrase_ciphertext"
+                    ]
+                ),
+                b"fixture-legacy",
+            )
+        migrated = database.get_channel(legacy, channel_id)
+        self.assertEqual(migrated.status.desired_state, "stopped")
+        self.assertEqual(migrated.revision, 2)
+        self.assertEqual(migrated.configuration.allowed_cidrs, ["127.0.0.1/32"])
+        with connect(legacy) as db:
+            rows = db.execute(
+                "SELECT configuration FROM channel_audit ORDER BY revision"
+            ).fetchall()
+            self.assertEqual(rows[0]["configuration"]["desired_state"], "running")
+            self.assertNotIn("desired_state", rows[1]["configuration"])
 
     def test_audit_failure_and_stored_state_redaction(self):
-        from control_plane import database
-        from unittest.mock import patch
-
         original = self.create().json()
 
-        def fail_audit(settings):
-            connection = connect(settings)
-            connection.execute("SET LOCAL statement_timeout = '5s'")
-            connection.execute(
-                "CREATE TEMP TABLE channel_audit (LIKE public.channel_audit, CHECK (false))"
+        with connect(self.admin) as db:
+            db.execute(
+                "ALTER TABLE channel_audit ADD CONSTRAINT audit_fault CHECK(false) NOT VALID"
             )
-            return connection
-
-        with patch.object(database, "connect", fail_audit):
+        try:
             with self.assertLogs("kliper.control", level="WARNING") as logs:
                 response = self.replace(
                     original["id"], passphrase="sensitive-test-phrase"
                 )
             self.assertEqual(response.status_code, 503)
             self.assertNotIn("sensitive-test-phrase", str(logs.output) + response.text)
+        finally:
+            with connect(self.admin) as db:
+                db.execute("ALTER TABLE channel_audit DROP CONSTRAINT audit_fault")
         self.assertEqual(self.client.get(API, headers=auth()).json(), [original])
-        with connect(self.settings) as db:
+        with connect(self.admin) as db:
             self.assertEqual(
                 db.execute("SELECT count(*) AS n FROM channel_audit").fetchone()["n"], 1
             )
@@ -424,8 +470,8 @@ class ChannelApiTests(unittest.TestCase):
         ):
             self.assertEqual(self.client.get("/health/ready").status_code, 503)
             with self.assertRaises(psycopg.Error):
-                migrate(self.settings)
-        with connect(self.settings) as db:
+                migrate(self.kl_migrator)
+        with connect(self.admin) as db:
             self.assertIsNone(
                 db.execute("SELECT to_regclass('rollback_probe') AS name").fetchone()[
                     "name"
@@ -438,7 +484,7 @@ class ChannelApiTests(unittest.TestCase):
             return_value=versions | {name: ("unused", "mismatch")},
         ):
             with self.assertRaisesRegex(RuntimeError, "migration"):
-                migrate(self.settings)
+                migrate(self.kl_migrator)
         with patch.object(database, "connect", side_effect=psycopg.OperationalError):
             self.assertEqual(self.client.get("/health/ready").status_code, 503)
             self.assertEqual(self.client.get(API, headers=auth()).status_code, 503)
@@ -469,7 +515,7 @@ class ChannelApiTests(unittest.TestCase):
         self.assertEqual(
             self.client.get(f"{API}/{old['id']}", headers=auth()).json(), old
         )
-        with connect(self.settings) as db:
+        with connect(self.admin) as db:
             self.assertEqual(
                 db.execute("SELECT count(*) AS n FROM channel_audit").fetchone()["n"], 1
             )
@@ -511,7 +557,7 @@ class ChannelApiTests(unittest.TestCase):
         loser = next(c for c in channels if c["revision"] == 1)
         self.assertEqual(loser["configuration"]["name"], f"Channel {loser['slot']}")
         self.assertEqual(race([loser["id"], loser["id"]], 12029), [200, 412])
-        with connect(self.settings) as db:
+        with connect(self.admin) as db:
             self.assertEqual(
                 db.execute("SELECT count(*) AS n FROM channel_audit").fetchone()["n"], 4
             )
@@ -568,7 +614,7 @@ class ChannelApiTests(unittest.TestCase):
             self.assertNotIn("passphrase_ciphertext", result.text)
         self.assertEqual(bad.status_code, 422)
         self.assertTrue(self.replace(channel).json()["passphrase_configured"])
-        with connect(self.settings) as db:
+        with connect(self.admin) as db:
             row = db.execute("SELECT passphrase_ciphertext FROM channels").fetchone()
             self.assertNotIn(secret.encode(), row["passphrase_ciphertext"])
             self.assertEqual(
@@ -615,7 +661,7 @@ class ChannelApiTests(unittest.TestCase):
                 )
                 for attempt in range(30):
                     try:
-                        migrate(self.settings)
+                        migrate(self.kl_migrator)
                         break
                     except psycopg.OperationalError:
                         if attempt == 29:

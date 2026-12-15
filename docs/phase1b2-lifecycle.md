@@ -43,3 +43,7 @@
 | Potrošen budžet | running / failed / exited ili degraded / absent | Najviše tri automatska pokušaja po kanalu u pet minuta uz eksponencijalni backoff. Brojač preživljava restart supervisora. Traži novu autorizovanu operaciju. |
 
 [State machine](diagrams/phase1b2-state-machine.mmd) · [Start sekvenca](diagrams/phase1b2-start.mmd) · [Stop sekvenca](diagrams/phase1b2-stop.mmd) · [Restart sekvenca](diagrams/phase1b2-restart.mmd) · [ADR-022](adr-phase1b2-supervisor.md)
+
+## Ugovor 003
+
+[DB matrica](phase1b2-db-permissions.md) definiše claim, adoption i granice poverenja. Novi boot vraća nameru na stopped, ostavlja staru rezervaciju do potvrde i zahteva novi Start. PATCH/PUT sa enabled=false dok postoji runtime ili running namera vraća 409. Disable je interna operacija do povezivanja supervisora. Caller posle 30 s bez veze ostaje živ i prijavljuje failed/degraded. Posle ručne intervencije obavezno usklađivanje statičkog slota. Dijagrami prikazuju buduće HTTP 202 i sistemske akcije. Javni lifecycle i dalje vraća 501.

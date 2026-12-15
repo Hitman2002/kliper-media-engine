@@ -1,7 +1,7 @@
 name: Native gateway isolated CI
 on:
   push:
-    branches: [feature/native-srt-gateway, fix/native-srt-gateway-hardening, fix/gateway-broadcast-reliability, feature/local-media-pipeline, fix/media-pipeline-acceptance]
+    branches: [feature/phase1b2-supervisor, feature/native-srt-gateway, fix/native-srt-gateway-hardening, fix/gateway-broadcast-reliability, feature/local-media-pipeline, fix/media-pipeline-acceptance]
   pull_request:
     branches: [feature/local-media-pipeline]
   workflow_dispatch:

@@ -68,6 +68,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {"detail": "Invalid request configuration"}, status_code=422
         )
 
+    @app.exception_handler(database.LifecycleConflict)
+    async def lifecycle_conflict(_request, _error):
+        return JSONResponse(
+            {"detail": "Runtime reservation or lifecycle conflict"}, status_code=409
+        )
+
     @app.exception_handler(UniqueViolation)
     async def port_or_slot_conflict(_request, error):
         if error.diag.constraint_name not in {

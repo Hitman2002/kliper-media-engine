@@ -1,10 +1,13 @@
-# Phase 1B.2 · Ciljana nezavisna potvrda dizajna
+# Phase 1B.2.2 · Testni worker
 
-Phase 1B.1 je integrisana na `e779128c8565f03fb5b5da7d51a284c53f62a6d7` sa oba zelena workflow-a. Sledeći korak je ciljana revizija [ADR-022](docs/adr-phase1b2-supervisor.md) i [acceptance plana](docs/phase1b2-acceptance-plan.md). Potvrditi svih pet nalaza pre početka implementacije: servisne UID-ove, DB grantove i trajne operacije, provisioning i recovery, artefakt i MediaMTX mrežu, kao i celu [matricu stanja](docs/phase1b2-lifecycle.md). Za primenu lokalnog provisioninga i stvarno pokretanje procesa potrebno je odobrenje.
+Prvo nezavisno proveriti [DB osnovu](docs/phase1b2.1-results.md). Ne spajati bez odobrenja.
 
-Posle potvrde slediti redosled iz plana. Prvo šema, privilege i operacioni red. Zatim izolovana laboratorija i artefakt. Potom testovi statusa i oporavka sa lažnim worker-om, stvarni gateway na jednom sintetičkom kanalu i provera izolacije svih deset. Očuvati [trajni standard kvaliteta](docs/documentation-plan.md). Shared-server pilot je blokiran.
+1. U zasebnom PostgreSQL fixture-u uvesti testni worker bez OS procesa i D-Bus pristupa. Koristiti kl_supervisor, trajnu sesiju i proveru boot ID-a. Polling mora preuzeti posao i kada API nestane posle commit-a.
+2. Simulirati slotove, InvocationID, izlazak, bind grešku, stale status i orphan. Proveriti validaciju snapshot-a, CIDR uniju i Caller politiku pre simuliranog Start-a.
+3. Ubrizgati prekide pre i posle claim-a, prenosa lease-a i potvrde. Proveriti fencing, preuzimanje, Stop tokom Restart-a, Disable, budžet i nezavisnost ostalih devet slotova.
+4. Potvrditi da nema duplog izvršenja, oslobađanja nepotvrđenog porta, tajni u logovima ili implicitnog Start-a posle promene boot-a. Ažurirati dokumentaciju i tražiti nezavisnu potvrdu.
 
-## Plan i kriterijumi Phase 1B
+Javni lifecycle ostaje 501. Provisioning, stvarni procesi i shared-server pilot ostaju blokirani. [ADR](docs/adr-phase1b2-supervisor.md) i [plan](docs/phase1b2-acceptance-plan.md) određuju naredne granice.
 
 ## Redosled i kriterijumi prihvatanja
 

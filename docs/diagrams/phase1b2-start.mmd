@@ -10,9 +10,9 @@ sequenceDiagram
   opt IPC u režimu best effort
     A-->>S: Obaveštenje o operaciji
   end
-  S->>D: Claim, snapshot, revizija i lease
+  S->>D: Claim, boot, token, snapshot i prepare_launch
   S->>S: Proveri mrežu, artefakt i zapiši manifest
-  S->>M: StartUnit odobrenog kanala
+  S->>M: StartUnit fail · slot i generacija
   M-->>S: InvocationID i status procesa
   alt potvrđen bind
     S->>D: Applied revision i succeeded

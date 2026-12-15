@@ -4,7 +4,7 @@ flowchart LR
   A -.->|"Unix IPC · provereni peer UID"| S["Supervisor · kliper-supervisor"]
   S -->|"Claim, snapshot, opažanje i ishod"| DB
   S -->|"Unix socket · provereni supervisor UID"| B["Unit broker · statički slot/akcija"]
-  B -->|"StartUnit / StopUnit · job mode fail"| M["Systemd manager"]
+  B -->|"StartUnit fail · StopUnit replace"| M["Systemd manager"]
   S -->|"Odvojeni fajlovi po kanalu"| C["Privatni direktorijumi ch01–ch10"]
   M -->|"Fiksni unit i UID po kanalu"| G["Gateway ch01–ch10 · odvojeni netns"]
   C -->|"Read-only sopstveni snapshot"| G

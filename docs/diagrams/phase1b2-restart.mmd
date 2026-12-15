@@ -8,11 +8,11 @@ sequenceDiagram
   A->>D: Intent running i nova operacija
   A-->>O: 202 + operation_id
   S->>D: Claim i validacija snapshot-a
-  S->>M: Potvrdi vlasništvo stare generacije i pošalji StopUnit
+  S->>M: Potvrdi vlasništvo stare generacije i pošalji StopUnit replace
   M-->>S: Potvrda izlaza
   S->>D: Ponovo proveri reviziju, policy, noviji Stop i lease
   alt važeća namera i revizija
-    S->>M: StartUnit nove generacije
+    S->>M: StartUnit fail nove generacije
     M-->>S: Potvrda bind-a i identiteta
     S->>D: Applied revision i succeeded
   else Stop ima prednost ili je revizija zastarela

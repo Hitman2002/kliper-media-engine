@@ -23,3 +23,14 @@ Referenca opisuje nove relevantne izvorne fajlove od Phase 1B.1. Uz svaki konkre
 | [control_plane/requirements-runtime.lock](../control_plane/requirements-runtime.lock) i [test lock](../control_plane/requirements-test.lock) | Pinovane direktne i tranzitivne verzije i wheel hash-evi za CPython 3.12/Linux x86_64 | pip `--require-hashes` | Instalacija bez rezolucije promenljivih verzija, proverena u CI-ju. |
 
 Phase 1B.2 je dokumentacioni dizajn. Planirane komponente i obavezne provere su u [ADR-u](adr-phase1b2-supervisor.md) i [acceptance planu](phase1b2-acceptance-plan.md). Uz prvu implementaciju ovde evidentirati konkretne putanje, funkcije, zavisnosti i testove.
+
+## Phase 1B.2.1
+
+| Putanja | Odgovornost i interfejs | Zavisnosti i provera |
+|---|---|---|
+| control_plane/bootstrap.sql | Jednokratno kreira PostgreSQL identitete, ograničava CONNECT/TEMP, prenosi vlasništvo starih tabela. | DBA na namenskom klasteru. DatabaseFixture i test_real_privileges_and_readiness. |
+| control_plane/migrations/003_operations.sql | Trajne operacije, generacije, host, rezervacije, snapshot, događaji i [rutine](phase1b2-db-permissions.md). | Bootstrap i 001–002. test_lifecycle.py, legacy i rollback testovi. |
+| control_plane/database.py | migrate, install_probe, check_readiness i save_channel odvajaju migrator od API-ja. | Psycopg, Fernet, save_config i redigovani pogledi. test_api.py. |
+| control_plane/app.py | lifecycle_conflict prevodi konflikt u 409. | FastAPI i database.LifecycleConflict. test_lifecycle.py. |
+| control_plane/tests/test_api.py | DatabaseFixture proverava vlasništvo test kontejnera, prijave i migracije. | unittest, Docker i PostgreSQL. ChannelApiTests i LifecycleTests. |
+| control_plane/tests/test_lifecycle.py | LifecycleTests simulira transakcije i proverava privilegije, boot, recovery i konkurentnost. | DatabaseFixture i psycopg, pokreće Channel Manager CI. |

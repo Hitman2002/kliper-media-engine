@@ -17,9 +17,11 @@ stateDiagram-v2
   stopping --> stopped: potvrđen izlaz i lease release
   stopping --> starting: Restart posle potvrđenog izlaza
   streaming --> failed: potvrđen neočekivani izlaz
-  failed --> starting: autorizovana nova generacija i budžet
   failed --> stopped: Stop uz potvrđen izlaz
   streaming --> unknown: telemetrija zastarela
   unknown --> streaming: potvrđen proces i sveža telemetrija
   unknown --> orphaned: ownership nije dokaziv
   orphaned --> stopped: izolovan i potvrđen izlaz
+  failed --> starting: isti boot i snapshot, recovery 3 u 5 min
+  failed --> unknown: drugi boot, zabrani recovery
+  unknown --> stopped: Stop i potvrđeno prazan cgroup

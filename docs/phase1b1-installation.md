@@ -34,7 +34,7 @@ def store(name, data):
 
 password = token_hex(24)
 store("postgres-password", password)
-store("database", f"postgresql://postgres:{password}@127.0.0.1:15432/kliper")
+store("admin", f"postgresql://postgres:{password}@127.0.0.1:15432/kliper")
 store("fernet", Fernet.generate_key().decode())
 credentials = []
 for role in ("monitor", "manage"):
@@ -63,7 +63,24 @@ docker --host unix:///var/run/docker.sock run -d --pull never \
 Sačekaj da je PostgreSQL spreman, zatim primeni migracije i pokreni API. Ako image ne može da pročita bind-mounted secret, proveri podršku lokalnog Docker-a za vlasništvo bind mount-a. Zadrži host fajl u privatnom direktorijumu.
 
 ```bash
-python -m control_plane.database migrate
+# Samo jednom u novom namenskom klasteru, iz korena checkout-a.
+python - <<'PYBOOT'
+from pathlib import Path
+from secrets import token_hex
+import os, psycopg
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
+root = Path(os.environ["KLIPER_CONTROL_DIR"])
+admin = (root / "admin").read_text().strip()
+with psycopg.connect(admin) as db:
+    db.execute(Path("control_plane/bootstrap.sql").read_text())
+    for role, name in [("kl_migrator","migrator"),("kl_api","database")]:
+        password = token_hex(24)
+        db.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(sql.Identifier(role),sql.Literal(password)))
+        with (root / name).open("x") as target:
+            target.write(make_conninfo(admin,user=role,password=password))
+PYBOOT
+KLIPER_DATABASE_FILE="$KLIPER_CONTROL_DIR/migrator" python -m control_plane.database migrate
 python -m uvicorn control_plane.app:create_app --factory --host 127.0.0.1 --port 18081 --no-access-log
 ```
 
@@ -82,3 +99,7 @@ Hash lock je proveren za Linux x86_64 i CPython 3.12. Testni lock je `control_pl
 ## Povratak pre migracije 002
 
 Pre nadogradnje zaustavi upise u namensku bazu. Napravi konzistentan PostgreSQL backup i proveri obnovu u odvojenoj lokalnoj bazi. Sačuvaj verzije API-ja i šeme, vreme bekapa, Fernet ključ i kontrolne sume u odvojenim privatnim lokacijama. Za povratak zamrzni upise, bekapuj i trenutno stanje radi analize, obnovi backup pre 002 u novoj izolovanoj bazi i pokreni kompatibilni API iz prethodne verzije. Proveri šemu, readiness, čitanje kanala, audit i mogućnost čitanja šifrovanih vrednosti pre promene DSN-a. Migracija 001 ostaje nepromenjena. Povratak starog API-ja direktno nad bazom sa 002 nije podržan. Restore iz starijeg snapshot-a gubi konfiguraciju i audit unete posle bekapa, pa ih posebno popiši i potvrdi plan ručnog prenosa pre prebacivanja. Produkcioni backup i restore zahtevaju zasebnu probu.
+
+## Nadogradnja 003
+
+Zaustaviti upise u namensku bazu, bekapovati bazu i odvojeno originalni ključ. Proveriti restore i odsustvo prethodnih klasterskih uloga kl_*. Bootstrap prenosi vlasništvo postojećih tabela. Koristiti originalni ključ i zasebne DSN fajlove za migrator i API. Administrator uklanja stara runtime prava i proverava matricu privilegija. Supervisor i auditor ostaju bez lozinki do zasebnog podešavanja. Vraćanje na 002 zahteva obnovu bekapa u odvojenom klasteru uz odgovarajuću verziju API-ja i popis naknadnih promena koje bi bile izgubljene.

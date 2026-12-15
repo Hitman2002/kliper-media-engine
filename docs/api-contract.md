@@ -19,7 +19,7 @@ Listener prima do 32 IPv4 CIDR-a, lokalno samo loopback. Podrazumevani Listener 
 
 Autentikacija i pravo upravljanja proveravaju se pre čitanja mutacija. Telo veće od 16 KiB vraća 413 i prekida čitanje pri prvom chunk-u koji prelazi granicu. Stvarni konflikt porta ili slota je 409. Zastarela revizija je 412. Baza, timeout zaključavanja i drugi SQL kvarovi vraćaju 503, sa posebnim kodiranjem contention greške u logu i Retry-After. Readiness zahteva tačnu verziju šeme i odgovarajući Fernet ključ.
 
-Stvarne tabele su `channels` sa odvojenom kolonom desired_state, `channel_audit` i `schema_migrations`. U Phase 1B.1.1 backend koristi parametrizovani SQL sa psycopg i Fernet šifrovanje passphrase vrednosti bez ORM-a. [Dijagram sadašnje baze](diagrams/phase1b-database.mmd) · [ADR za lifecycle](adr-phase1b2-supervisor.md)
+Od 003 desired_state je u lifecycle.channel_intent. [DB ugovor](phase1b2-db-permissions.md) je interni. Aktivni Disable preko PATCH/PUT i konflikt runtime porta daju 409. Start, Stop i Restart ostaju 501. Readiness proverava verzije i Fernet probe. U Phase 1B.1.1 backend koristi parametrizovani SQL sa psycopg i Fernet šifrovanje passphrase vrednosti bez ORM-a. [Dijagram sadašnje baze](diagrams/phase1b-database.mmd) · [ADR za lifecycle](adr-phase1b2-supervisor.md)
 
 Vodič, OpenAPI i model baze opisani su u [Phase 1B.1 dokumentaciji](phase1b1-results.md).
 

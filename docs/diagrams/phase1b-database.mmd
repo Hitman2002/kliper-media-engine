@@ -7,7 +7,6 @@ erDiagram
     integer bind_port
     boolean enabled
     bigint revision
-    text desired_state
     bytea passphrase_ciphertext
   }
   CHANNEL_AUDIT {
@@ -22,4 +21,63 @@ erDiagram
     text version PK
     text checksum
     timestamptz applied_at
+  }
+  CHANNELS ||--|| CHANNEL_INTENT : owns
+  CHANNELS ||--o{ OPERATIONS : authorizes
+  CHANNELS ||--o{ PORT_RESERVATIONS : reserves
+  CHANNELS ||--o{ SNAPSHOTS : freezes
+  CHANNELS ||--o| CHANNEL_OBSERVATIONS : reports
+  OPERATIONS ||--|{ EVENTS : records
+  CHANNEL_INTENT {
+    uuid channel PK
+    text desired_state
+    bigint generation
+    uuid current_op
+    uuid boot
+    boolean disable_pending
+  }
+  OPERATIONS {
+    uuid id PK
+    uuid channel FK
+    text action
+    uuid request_id
+    bigint generation
+    bigint target_generation
+    bigint revision
+    uuid boot
+    uuid epoch
+    bigint token
+    text state
+    timestamptz due
+  }
+  PORT_RESERVATIONS {
+    integer port PK
+    uuid channel FK
+    boolean configured
+    bigint runtime_generation
+  }
+  SNAPSHOTS {
+    uuid channel PK
+    bigint generation PK
+    bigint revision
+    jsonb configuration
+    bytea ciphertext
+  }
+  CHANNEL_OBSERVATIONS {
+    uuid channel PK
+    bigint generation
+    bigint applied_revision
+    text observed_state
+    text process_health
+    text signal_state
+  }
+  HOST {
+    boolean singleton PK
+    uuid boot
+    uuid epoch
+    integer backend
+  }
+  KEY_PROBE {
+    boolean singleton PK
+    bytea probe
   }

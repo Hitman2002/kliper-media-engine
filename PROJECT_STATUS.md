@@ -1,6 +1,6 @@
-# Status razvoja · Phase 1B.2 dizajn
+# Status razvoja · Phase 1B.2.1
 
-**Phase 1B.1 je integrisana.** [PR #6](https://github.com/Hitman2002/kliper-media-engine/pull/6) je spojen običnim merge commitom `e779128c8565f03fb5b5da7d51a284c53f62a6d7`. [Channel Manager CI](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49429397504) i [Gateway CI](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49429397480) prošli su na istom integrisanom SHA-u. [Nezavisna re-revizija](docs/reviews/phase1b1.1-acceptance-2026-12-15.md) ostaje merodavna za uslove. [Dizajn supervisora](docs/adr-phase1b2-supervisor.md) čeka ciljanu nezavisnu potvrdu. Shared-server pilot je blokiran.
+**Phase 1B.1 je integrisana.** [PR #6](https://github.com/Hitman2002/kliper-media-engine/pull/6) je spojen običnim merge commitom `e779128c8565f03fb5b5da7d51a284c53f62a6d7`. [Channel Manager CI](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49429397504) i [Gateway CI](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49429397480) prošli su na istom integrisanom SHA-u. [Nezavisna re-revizija](docs/reviews/phase1b1.1-acceptance-2026-12-15.md) ostaje merodavna za uslove. [Dizajn supervisora](docs/adr-phase1b2-supervisor.md) je uslovno prihvaćen. [DB osnova](docs/phase1b2.1-results.md) čeka nezavisnu reviziju. Sledeći je testni worker bez procesnih akcija. Shared-server pilot je blokiran.
 
 **Phase 1A.3 APPROVED.** Na `54f1515bcd57250a501fbb5cf139b48d6b782cf9` svih deset kanala ima najmanje 3609,600 s A/V pokrića. [Završni rezultati](docs/phase1a3-final-results.md) beleže 18.018 HLS segmenata i 37,886 GiB snimaka. Phase 1A.2 je prihvaćena. Shared-server pilot ostaje blokiran.
 
