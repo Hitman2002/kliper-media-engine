@@ -144,3 +144,12 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 | lab/media/disc.sh, application.sh | genisoimage, isoinfo i git archive, provera svakog fajla | spoljni manifesti i SHA256SUMS |
 | lab/vm/check_disk.py, common.sh, 30-run.sh, 40-rollback.sh | check koristi qemu-img info, VM pinovi i kontrolisani rollback | test_installation.py i read-only provera lanca |
 | control_plane/tests/test_installation.py | InstallationTests, unittest i privremeni direktorijumi za negativne probe | Channel Manager CI |
+
+## Zaštita instalacionih skripti (B1, B2)
+
+| Fajl | Uloga | Test |
+|---|---|---|
+| lab/install/guest.sh | require_guest, putanje gosta. Učitava se samo posle provere digesta | test_installation.py |
+| lab/install/{packages,application,runtime,database}.sh | Isti zaštitni blok: prazno okruženje, provera fajla, provera gosta, argumenti, izlaz 70 | test_guard_refuses_before_any_mutation |
+| control_plane/tests/guard_probe.sh | Dvojnici naredbi u privremenom kontejneru, matrica slučajeva | test_installation.py |
+| control_plane/tests/sysusers_probe.sh | Stvarni systemd-sysusers gosta, očekivani UID i GID | test_identities_with_the_guest_systemd_build |

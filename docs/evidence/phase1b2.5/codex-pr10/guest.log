@@ -1,0 +1,41 @@
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+dpkg/status equality bd3876a7d9fdd7239a62853a867159ff7ae0eaa826ef29ac2e753c660aed1632 475
+/etc/postgresql-common False
+/etc/postgresql False
+/var/lib/postgresql False
+/usr/bin/chvt True
+/usr/bin/flock True
+/usr/sbin/runuser True
+/usr/bin/openssl True
+/usr/bin/gpgv True
+/usr/bin/systemd-sysusers True
+/usr/bin/unshare True
+/usr/bin/findmnt True
+/usr/bin/mount True
+/usr/bin/sha256sum True
+/usr/bin/diff True
+/usr/bin/cmp True
+/usr/share/keyrings/ubuntu-archive-keyring.gpg True
+/usr/bin/ls True
+/usr/bin/grep True
+/etc/polkit-1/rules.d True
+/usr/bin/lsblk True
+/usr/bin/awk True
+/usr/bin/realpath True
+/usr/bin/getent True
+/usr/bin/mountpoint True
+/usr/bin/python3 True
+/usr/sbin/ip True
+/usr/sbin/sysctl True
+/usr/bin/ss True
+/usr/bin/pgrep True
+/usr/bin/hostname True
+/usr/bin/tar True
+/usr/bin/sort True
+/usr/bin/cut True
+/usr/bin/install True
+/usr/bin/kmod True
+/usr/bin/bash True
+groups ['audio', 'video', 'render']
+/usr/bin/systemd-sysusers 91a6cc97dad6f841b83431ea2374b341c17a26c2b81ce9e06829d5b0f218cf71
+/usr/lib/x86_64-linux-gnu/systemd/libsystemd-shared-255.so 356f170e9e3a9dfb8026448b81d999863794e30f9c7136b4dfdd0b7abbf73116

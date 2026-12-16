@@ -61,6 +61,8 @@ bash database.sh --prepare-private-cluster
 bash database.sh --prepare-private-cluster
 ~~~
 
+Svaka instalaciona skripta pre bilo kakve izmene proverava `guest.sh` (pinovan SHA-256, root vlasništvo) i identitet gosta. Izlaz 70 i poruka `installer guard` znače da ništa nije urađeno: stati, ne menjati skripte. Pokretati ih iz celog medijuma, a ne kao pojedinačno prekopirane fajlove. application.sh kreira identitete iz `/mnt/app/slot/kliper.conf`.
+
 Prvi korak postavlja create_main_cluster=false pre instalacije. pg_lsclusters mora biti prazan. Instalater odbija zauzete identitete i putanje, koristi sistemski Gio iz venv-a, pip bez indeksa sa hash proverama i kreira lokalne tajne samo jednom. Nikada ih ne kopirati u Git ili snimak ekrana. Pregledati slot/kliper.conf, grupe, tmpfiles, polkit pravilo za kl-broker i unit-e. Jedinice se ne omogućavaju za boot. Jedino DB skripta sme pokrenuti kliper-db. Posle prekida delimične instalacije vratiti overlay, ne popravljati nepoznatu bazu.
 
 Runtime montira SquashFS ro,nosuid,nodev, proverava svih 531 stavku uključujući vlasnike, modove, linkove i hash sadržaja. systemd-analyze verify u privatnom mount namespace-u vidi stvarni ExecStart u /usr/local/bin samo tokom provere. Ručno proveriti odsustvo drop-in i automatskih zavisnosti. Mrežni plan pravi samo kl-gw01, kl-mtx i kl-reader, bez default rute, sa nft pre podizanja veza, bez prosleđivanja. Ne ponavljati runtime.sh preko aktivnih namespace-ova. Posle reboot-a prvo nova provera slotova i dozvola.

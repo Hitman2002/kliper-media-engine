@@ -1,4 +1,6 @@
-# Phase 1B.2.5 · ispravke za nezavisnu proveru
+# Phase 1B.2.5 · B1 i B2 ispravljeni, čeka kratka nezavisna potvrda
+
+[B1 i B2](docs/phase1b2.5-results.md) iz [nezavisne revizije](docs/reviews/phase1b2.5-pr10-codex-2026-12-16.md) su ispravljeni i pokriveni testovima. PR #10 ostaje draft. Instalacija u gostu nije izvršena. Gateway provenance i GW-SRT-1 su otvorene odluke.
 
 [Rezultati](docs/phase1b2.5-results.md) · D-1 i D-1b prolaze na dvojniku i PostgreSQL-u. Dva offline medija, APT simulacija bez nerešenih zavisnosti i [instalacioni vodič](docs/lab-installation.md). PR #10 ostaje draft. Prazan gost i streaming jezgro su nepromenjeni. Javni lifecycle 501.
 

@@ -1,12 +1,15 @@
 """Offline lab regression checks. No system manager, guest or network required."""
 
+from contextlib import chdir
 import json
+import os
 from hashlib import sha256
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.request import urlopen
 
 from control_plane.lab_gate import LabGate
 from control_plane.runtime_integrity import verify_runtime
@@ -76,16 +79,28 @@ class InstallationTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 create(directory, template)
 
-    def test_guest_installers_fail_closed(self):
-        for path in Path("lab/install").glob("*.sh"):
+    def test_installer_guard_is_identical_and_pins_guest_check(self):
+        install = Path("lab/install")
+        digest = sha256((install / "guest.sh").read_bytes()).hexdigest()
+        blocks = set()
+        for path in install.glob("*.sh"):
             subprocess.run(["bash", "-n", path], check=True)
-            if path.name != "guest.sh":
-                self.assertIn('source "$(dirname "$0")/guest.sh"', path.read_text())
-                self.assertNotIn("systemctl start kliper-gw", path.read_text())
-                self.assertNotEqual(
-                    subprocess.run(["bash", path], capture_output=True).returncode, 0
-                )
-        db = Path("lab/install/database.sh").read_text()
+            if path.name == "guest.sh":
+                continue
+            text = path.read_text()
+            block = text[: text.index("# --- end guard ---")]
+            blocks.add(block)
+            self.assertIn(f"= {digest} ]]", block)
+            self.assertNotIn("systemctl start kliper-gw", text)
+            self.assertNotEqual(
+                subprocess.run(["bash", path], capture_output=True).returncode, 0
+            )
+        self.assertEqual(len(blocks), 1)
+        application = (install / "application.sh").read_text()
+        self.assertIn("conf=/mnt/app/slot/kliper.conf\n", application)
+        self.assertIn('systemd-sysusers "$conf"\n', application)
+        self.assertNotIn("sysusers ./", application)
+        db = (install / "database.sh").read_text()
         for check_text in (
             "pg_controldata",
             "system_identifier",
@@ -121,8 +136,6 @@ class InstallationTests(unittest.TestCase):
 
     def test_service_boundaries(self):
         with tempfile.TemporaryDirectory() as temp:
-            from contextlib import chdir
-
             with chdir(temp):
                 out = Path("slot")
                 render(out)
@@ -149,3 +162,95 @@ class InstallationTests(unittest.TestCase):
                 ):
                     self.assertIn(item, live)
                 self.assertNotIn("Authorization", live)
+
+
+# Ubuntu 24.04, the guest's distribution. CI pulls it before the tests run.
+UBUNTU = "ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18"
+# The exact systemd build installed in the guest image, and the one library the container lacks.
+SYSTEMD = {
+    "libkmod2_31+20240202-2ubuntu7.2_amd64.deb": "a9cbdc424bc0a5c8af3d6445488a48de76df5ff4d76b7dab8aaf88f712358bbc",
+    "libsystemd-shared_255.4-1ubuntu8.17_amd64.deb": "8722a69d99c1a7e6f72c5389e9c6d8053d95d2f5f4fede5dc83118f735812518",
+    "systemd_255.4-1ubuntu8.17_amd64.deb": "250345b73e42a97ee71cae7c1e470897dfad3c639eb0a7aafe4f9a3a29871cb2",
+}
+ENTRYPOINTS = ("packages.sh", "application.sh", "runtime.sh", "database.sh")
+
+
+def in_container(mounts, script, *args):
+    """Throwaway offline container on the local engine. Nothing is pulled here."""
+    command = ["docker", "-H", "unix:///var/run/docker.sock", "run", "--rm"]
+    command += ["--pull", "never", "--network", "none"]
+    command += ["--label", "io.kliper.control-test=true"]
+    for source, target in [*mounts, (Path(script).resolve(), "/probe.sh")]:
+        command += ["-v", f"{Path(source).resolve()}:{target}:ro"]
+    return subprocess.check_output(
+        [*command, UBUNTU, "bash", "/probe.sh", *args], text=True, timeout=600
+    )
+
+
+@unittest.skipUnless(
+    os.environ.get("KLIPER_TEST_PG_CONTAINER"), "needs the isolated Docker test setup"
+)
+class InstallerContainerTests(unittest.TestCase):
+    def test_guard_refuses_before_any_mutation(self):
+        refused = (
+            "missing blank truncated altered replaced symlink directory owner writable "
+            "vendor uuid network arch codename argument env_function env_shadow "
+            "env_variable env_startup"
+        ).split()
+        output = in_container(
+            [("lab/install", "/src")],
+            "control_plane/tests/guard_probe.sh",
+            "/src",
+            "good",
+            "install",
+            *refused,
+        )
+        results = {}
+        for line in output.splitlines():
+            if line.startswith("RESULT "):
+                _, script, case, *fields = line.split()
+                results[script, case] = dict(f.split("=") for f in fields)
+        self.assertEqual(len(results), len(ENTRYPOINTS) * (len(refused) + 2))
+        clean = dict(rc="70", reached="0", mutations="0", files="0")
+        for script in ENTRYPOINTS:
+            for case in refused:
+                with self.subTest(script=script, case=case):
+                    self.assertEqual(results[script, case], clean)
+            for case in ("good", "install"):
+                with self.subTest(script=script, case=case):
+                    self.assertEqual(results[script, case]["rc"], "0")
+                    self.assertNotEqual(results[script, case]["mutations"], "0")
+        for line in output.splitlines():
+            if line.startswith("SYSUSERS "):
+                self.assertTrue(line.endswith(" /mnt/app/slot/kliper.conf"), line)
+
+    def test_identities_with_the_guest_systemd_build(self):
+        with tempfile.TemporaryDirectory() as temp:
+            temp = Path(temp)
+            root = temp / "root"
+            for name, digest in SYSTEMD.items():
+                url = "https://launchpad.net/ubuntu/+archive/primary/+files/" + name
+                with urlopen(url, timeout=120) as response:
+                    data = response.read()
+                self.assertEqual(sha256(data).hexdigest(), digest, name)
+                (temp / name).write_bytes(data)
+                subprocess.run(["dpkg-deb", "-x", temp / name, root], check=True)
+            with chdir(temp):
+                render(Path("slot"))
+            output = in_container(
+                [(root, "/x"), (temp / "slot", "/slot")],
+                "control_plane/tests/sysusers_probe.sh",
+            )
+        lines = [line.split() for line in output.splitlines()]
+        self.assertEqual([x[2] for x in lines if x[0] == "DRY"], ["0"] * 5)
+        self.assertIn(["RELATIVE", "1"], lines)
+        self.assertIn(["CREATE", "0"], lines)
+        users = dict(api=24101, supervisor=24102, broker=24103, mtx=24104)
+        users |= dict(authority=24105, reader=24106, source=24107, gw01=24201)
+        self.assertEqual(
+            {x[1]: (int(x[2]), int(x[3])) for x in lines if x[0] == "USER"},
+            {f"kl-{name}": (uid, uid) for name, uid in users.items()},
+        )
+        groups = {f"kl-{name}": uid for name, uid in users.items()}
+        groups |= {"kl-db": 24112, "kl-ipc": 24110, "kl-proof": 24111}
+        self.assertEqual({x[1]: int(x[2]) for x in lines if x[0] == "GROUP"}, groups)

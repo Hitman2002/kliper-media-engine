@@ -1,7 +1,27 @@
 #!/bin/bash
+# --- guard: identical in every installer, checked by control_plane/tests/test_installation.py ---
+# In POSIX mode exec, set, shift and source win over shell functions inherited from the caller.
+# The installer then restarts itself with an empty environment.
+POSIXLY_CORRECT=1
+[[ ${1:-} = --clean-env ]] || exec /usr/bin/env -i HOME=/root /bin/bash -p -- "${BASH_SOURCE[0]}" --clean-env "$@"
+set -euo pipefail
+shift
+unset POSIXLY_CORRECT
+fail() { /usr/bin/printf 'installer guard: %s\n' "$1" >&2; exit 70; }
+guard=$(/usr/bin/realpath -e -- "${BASH_SOURCE[0]}") || fail 'installer path'
+guard=${guard%/*}/guest.sh
+[[ -f $guard && ! -L $guard && -r $guard ]] || fail 'guest.sh is missing or not a regular file'
+meta=$(/usr/bin/stat -c '%u %a' -- "$guard") || fail 'guest.sh metadata'
+[[ ${meta% *} = 0 ]] && (( (8#${meta#* } & 8#022) == 0 )) || fail 'guest.sh ownership or mode'
+sum=$(/usr/bin/sha256sum -- "$guard") || fail 'guest.sh is unreadable'
+[[ ${sum%% *} = d4e36974c96999c284506da0466b24da4d8fd199bbb11ae41f2f027b5dbbdc53 ]] || fail 'guest.sh content differs'
+unset -f require_guest
+source "$guard" || fail 'guest.sh did not load'
+[[ $(type -t require_guest) = function ]] || fail 'guest check is missing'
+require_guest || fail 'this is not the approved guest'
+# --- end guard ---
 # No distro cluster, TCP listener, implicit role reuse or automatic gateway activation.
-source "$(dirname "$0")/guest.sh"
-[[ ${1:-} = --prepare-private-cluster ]]
+[[ $# = 1 && $1 = --prepare-private-cluster ]] || fail 'usage: database.sh --prepare-private-cluster'
 cd /opt/kliper-lab
 pg=/usr/lib/postgresql/18/bin
 data=/var/lib/kl-pg

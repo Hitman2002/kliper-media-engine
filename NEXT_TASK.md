@@ -1,4 +1,6 @@
-# Sledeći zadatak · nezavisna revizija PR #10
+# Sledeći zadatak · kratka nezavisna potvrda B1 i B2
+
+Proveriti diff od 2b7d6fc, regresije u test_installation.py i novi KLIPER_APP (SOURCE_SHA jednak završnom SHA). Bez merge-a i bez pokretanja gosta.
 
 Pratiti [korake ponavljanja](docs/phase1b2.5-results.md#nezavisno-ponavljanje). Uporediti šest proba, oba medijuma, izolaciju, bazu i odbijanje promenjenog runtime-a. Bez merge-a ili instalacije. Za gostujući OS tražiti posebno odobrenje. Pre prvog Start-a potrebni su gateway provenance ili pisani izuzetak, odluka GW-SRT-1, negativne OS probe i saglasnost vlasnika.
 

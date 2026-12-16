@@ -1,5 +1,19 @@
 # Phase 1B.2.5 · Lab spremnost i priprema prvog Live testa
 
+## B1 i B2 posle nezavisne revizije · 16.12.2026.
+
+[Nezavisna revizija na 2b7d6fc](reviews/phase1b2.5-pr10-codex-2026-12-16.md) (original, neizmenjen) je dala CHANGES REQUIRED zbog B1 i B2. [Izabrani dokazi recenzenta](evidence/phase1b2.5/codex-pr10/). Kompletna arhiva sa lokalnim putanjama čuva se van javnog repozitorijuma.
+
+| Nalaz | Pre (2b7d6fc) | Posle |
+|---|---|---|
+| B1 · `systemd-sysusers ./slot/kliper.conf` | rc=1, identiteti se ne kreiraju | `/mnt/app/slot/kliper.conf`, provera tipa, vlasnika, režima i `--dry-run` pre prvog upisa. rc=0, 8 korisnika i 11 grupa |
+| B2 · odsutan ili prazan guest.sh, četiri skripte | svih 8 slučajeva izvršava mutirajuće naredbe | rc=70, nula naredbi, nula upisa |
+
+- Svaka skripta pre `source` sama proverava `guest.sh` (običan fajl, root, bez pisanja za druge, pinovan SHA-256), zatim zahteva uspeh funkcije `require_guest`. Skripta se prvo ponovo pokreće sa praznim okruženjem. Izmena `guest.sh` traži novi digest u četiri skripte, što test proverava.
+- [Regresije](../control_plane/tests/test_installation.py): 4 skripte × 18 negativnih slučajeva i 2 pozitivna do kraja, u kontejneru bez mreže sa dvojnicima koji beleže naredbe i proverom upisa na fajl sistemu. Identiteti se proveravaju binarima `systemd 255.4-1ubuntu8.17`, istim po SHA-256 kao u gostu.
+- Ostali pozivi: `systemd-tmpfiles`, `systemd-analyze`, `mount`, `pip` i `nft` koriste apsolutne putanje ili putanje koje ti alati tumače prema radnom direktorijumu. Generisani `slot/network.sh` nije ulazna skripta i nema svoju zaštitu. Poziva ga samo `runtime.sh`.
+- Nije izvršeno: instalacija u gostu. KLIPER_DEPS nije menjan. KLIPER_APP se gradi iz završnog commita, pa mu je SOURCE_SHA jednak završnom SHA grane. Digest se predaje van repozitorijuma.
+
 ## Ispravke posle autorske provere · 16.12.2026.
 
 [Originalni izveštaj](reviews/phase1b2.5-acceptance-2026-12-16.md) je **autorska tehnička provera** na 78debd5d6e8d5d2675796e950b0862cacf5c259f. Za nezavisno prihvatanje potreban je drugi recenzent. Izvorni [probe-b25.log](evidence/phase1b2.5/remediation/probe-b25.log) ostaje sačuvan. Status OK u istraživačkoj probi znači samo da je proba završena. Porediti polja posle Stop-a u [pre](evidence/phase1b2.5/remediation/before.log) i [posle](evidence/phase1b2.5/remediation/after.log).
@@ -23,7 +37,7 @@ Svih šest završava bez runtime generacije i karantina. Neuspeh komunikacije sa
 
 ## Nezavisno ponavljanje
 
-1. Uporediti diff sa 78debd5 za gateway i control_plane/migrations. Ponoviti Channel Manager CI na posebnom označenom PostgreSQL 18.7 sa development proverama. U istom izolovanom okruženju dodati control_plane/tests i docs/evidence/phase1b2.5/remediation na PYTHONPATH. Pokrenuti python -m unittest sa imenima probe_b25.Probe.test_a… do test_e… i probe_b25.Reboot.test_f… iz probe_b25.py. Proveriti sadržaj svih šest after_stop zapisa i regresije u test_systemd.py.
+1. Uporediti diff sa 78debd5 za gateway i control_plane/migrations. Ponoviti Channel Manager CI na posebnom označenom PostgreSQL 18.7 sa development proverama. U istom izolovanom okruženju dodati control_plane/tests i docs/evidence/phase1b2.5/remediation na PYTHONPATH. Pokrenuti python -m unittest sa imenima probe_b25.Probe.test_a… do test_e… i probe_b25.Reboot.test_f… iz probe_b25.py. Probe pokretati nad zasebnom svežom bazom, ne nad bazom iz prethodnog Python procesa, jer drugi procesni ključ obara readiness. Proveriti sadržaj svih šest after_stop zapisa i regresije u test_systemd.py.
 2. Proveriti spoljne hash-eve ISO-a, SOURCE_SHA, SHA256SUMS i poređenje sa git archive. Iz lokalne kopije DEPS pokrenuti python3 lab/media/provenance.py PUTANJA i uporediti manifest.tsv. U svež prazan direktorijum kopirati debs i originalni guest-dpkg-status sa potvrđenim hash-om. Pokrenuti bash lab/media/resolve.sh DIREKTORIJUM offline. Uporediti Inst i Conf sa offline.sim. Režim online koristi nove potpisane indekse i može dati druge verzije.
 3. Iz APP izvući runtime.sqfs i candidate.json. Pokrenuti unsquashfs -pf tree.pseudo runtime.sqfs pa python3 -m lab.media.check_tree tree.pseudo candidate.json. Iz OCI layout-a ponoviti lab.media.runtime i porediti inventar. Ne izvršavati gateway. Ponoviti Sigstore proveru prema identitetu izdavača i proveriti zasebnu odluku o gateway poreklu.
 4. Pregledati skripte, odsustvo markera, odbijanje stranih putanja i nepoznate baze, četvorostruki uslov LabGate, razdvojene UID i zabranu aktivacije. [Provere u gostu](lab-installation.md) zahtevaju sledeće odobrenje.
@@ -91,7 +105,7 @@ Ispravke tokom instalacije: `updates: none` nije važeća vrednost, `systemd-net
 
 ## Prvi vizuelni Live test (plan)
 
-U QEMU prozoru, bez mreže i bez host portova. U gostu, unutar `kl-reader` namespace-a, `mpv --vo=drm --ao=alsa` čita autentikovani HLS sa MediaMTX-a (kredencijali iz privatnog fajla, ne u argv). Zvuk ide preko emuliranog Intel HDA na host PipeWire. Za dokaz: kratak snimak upisati na `export.img` (drugi virtuelni disk), ugasiti gosta, pa na hostu pustiti `ffplay`. Fajl iz gosta tretirati kao nepouzdan ulaz. Nije izvršeno. Prikaz preko DRM-a i zvuk treba potvrditi pri prvom pokretanju.
+Aktuelni postupak je u [vodiču, korak 5](lab-installation.md): `mpv` u `kl-reader` čita autentikovani HLS dok stream traje. Nema dodatnog export diska. Nije izvršeno.
 
 ## Istorijski testovi pre ispravki
 
