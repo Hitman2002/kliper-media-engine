@@ -2,8 +2,8 @@
 DO $$
 DECLARE fn regprocedure;
 BEGIN
-    EXECUTE format('REVOKE ALL ON DATABASE %I FROM PUBLIC, kl_api, kl_supervisor, kl_auditor, kl_migrator',current_database());
-    EXECUTE format('GRANT CONNECT ON DATABASE %I TO kl_migrator, kl_api, kl_supervisor, kl_auditor',current_database());
+    EXECUTE format('REVOKE ALL ON DATABASE %I FROM PUBLIC, kl_api, kl_supervisor, kl_authority, kl_auditor, kl_migrator',current_database());
+    EXECUTE format('GRANT CONNECT ON DATABASE %I TO kl_migrator, kl_api, kl_supervisor, kl_authority, kl_auditor',current_database());
     EXECUTE format('GRANT CREATE ON DATABASE %I TO kl_owner',current_database());
     FOR fn IN SELECT oid::regprocedure FROM pg_proc
               WHERE pronamespace='pg_catalog'::regnamespace

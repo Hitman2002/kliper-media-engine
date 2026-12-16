@@ -1,0 +1,28 @@
+[Unit]
+Description=Kliper lab authority (manual)
+AssertPathExists=/opt/kliper-lab/venv/bin/python
+[Service]
+Type=exec
+User=kl-authority
+Group=kl-authority
+NetworkNamespacePath=/run/netns/kl-gw01
+SupplementaryGroups=kl-proof
+StateDirectory=kl-authority
+StateDirectoryMode=0700
+ReadWritePaths=/run/kl-authority
+LoadCredential=database:/etc/kliper-lab/authority.dsn
+ExecStart=/opt/kliper-lab/venv/bin/python -I -m control_plane.lab_service
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+PrivateDevices=yes
+PrivateTmp=yes
+InaccessiblePaths=-/run/docker.sock
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+UMask=0077
+TasksMax=32
+LimitCORE=0
+MemoryMax=128M
+Restart=no

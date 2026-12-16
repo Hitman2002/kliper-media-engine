@@ -1,21 +1,26 @@
 [Unit]
-Description=Future lab supervisor (not the simulated worker)
-AssertPathExists=/opt/kliper-lab/bin/supervisor
+Description=Kliper lab supervisor (manual)
+AssertPathExists=/opt/kliper-lab/venv/bin/python
 [Service]
+Type=exec
 User=kl-supervisor
 Group=kl-supervisor
-SupplementaryGroups=kl-ipc kl-gw01 kl-gw02 kl-gw03 kl-gw04 kl-gw05 kl-gw06 kl-gw07 kl-gw08 kl-gw09 kl-gw10
-ExecStart=/opt/kliper-lab/bin/supervisor
-ReadWritePaths=/run/kliper-lab /var/lib/kliper-lab
+SupplementaryGroups=kl-ipc kl-gw01
+ReadWritePaths=/run/kliper-lab/ch01/input /var/lib/kliper-lab
+LoadCredential=database:/etc/kliper-lab/supervisor.dsn
+LoadCredential=fernet:/etc/kliper-lab/supervisor.key
+ExecStart=/opt/kliper-lab/venv/bin/python -I -m control_plane.lab_service
 ProtectSystem=strict
 ProtectHome=yes
-NoNewPrivileges=yes
+ProtectProc=invisible
 PrivateDevices=yes
-RestrictAddressFamilies=AF_UNIX AF_INET
+PrivateTmp=yes
 InaccessiblePaths=-/run/docker.sock
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
+NoNewPrivileges=yes
 UMask=0077
-LimitCORE=0
 TasksMax=32
+LimitCORE=0
 MemoryMax=256M
 Restart=no

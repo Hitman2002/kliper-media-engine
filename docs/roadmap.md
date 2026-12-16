@@ -45,3 +45,7 @@ Održavaj [Source Code Reference](source-code-reference.md) i [navigacioni indek
 Posle funkcionalnog razvoja sprovesti nezavisnu reviziju celog izvornog koda, arhitekture i bezbednosti. Na osnovu nalaza ukloniti mrtav i nepotrebno dupliran kod i refaktorisati kompleksne module. Za optimizacije CPU-a, RAM-a, diska, mreže i baze zabeležiti profil opterećenja, početne vrednosti, cilj, uporediva merenja i regresione provere.
 
 Dopuniti Source Code Reference, navigacioni indeks, dokumentaciju strukture i migracija baze, arhitektonske, procesne i sekvencijalne dijagrame i priručnike za korisnike, administratore i developere. Završiti regresione i performance testove i obezbediti nezavisno prihvatanje optimizovane verzije. Ova faza je planirana. Trenutna isporuka uvodi standard i primenjuje ga na novi kod.
+
+## 16.12.2026 · Sledeća kontrolna tačka
+
+PR #8 je integrisan u 1076155. [1B.2.4](phase1b2.4-results.md) uvodi kod za sistemski slot 01. Potrebna je nezavisna provera 005, brokera, authority, pripreme artefakata i paketa. Posebno zatvoriti ili formalno prihvatiti GW-SRT-1 pre izgradnje artefakta. Odobrenja za hipervizor, VM, promene u gostu, REST adapter i prvo paljenje su odvojena. Tek posle dokaza u gostu razmatrati proširenje na Caller i druge slotove. Shared-server pilot je blokiran.

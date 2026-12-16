@@ -139,7 +139,9 @@ def runtime_status(row: dict) -> Status:
         desired_state=row["desired_state"],
         reliable=reliable,
         quarantined=quarantined,
-        source="simulation" if r["observed_at"] else "none",
+        source=("systemd" if r["systemd_observer"] else "simulation")
+        if r["observed_at"]
+        else "none",
         observed_state="orphaned"
         if quarantined
         else r["observed_state"]

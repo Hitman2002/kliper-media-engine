@@ -27,7 +27,7 @@ class WorkerTests(DatabaseFixture):
         self.register()
 
     def register(self):
-        self.worker = Worker(self.kl_supervisor, self.backend)
+        self.worker = Worker(self.kl_supervisor, self.backend, evidence=self)
         self.addCleanup(self.worker.close)
 
     def enqueue(self, action="start", revision=1, key=None, ch=None):

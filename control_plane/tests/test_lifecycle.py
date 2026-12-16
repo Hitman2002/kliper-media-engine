@@ -44,6 +44,8 @@ class LifecycleTests(DatabaseFixture):
 
     def launch(self, op, prior=None):
         token = self.call("claim_operation", op)
+        if prior is not None:
+            self.certify()
         self.call("prepare_launch", op, token, prior)
         self.call("record_observation", op, token, "listening", "healthy", "absent")
         self.call("finish_operation", op, token, True, False)
@@ -135,6 +137,7 @@ class LifecycleTests(DatabaseFixture):
             self.call("prepare_launch", restart, token, 1)
         self.assertEqual(self.create(3, enabled=True, bind_port=12020).status_code, 409)
         token = self.call("claim_operation", stop)
+        self.certify()
         self.call("finish_operation", stop, token, True, True)
         self.assertEqual(self.create(3, enabled=True, bind_port=12020).status_code, 201)
         self.assertEqual(self.create(4, enabled=True, bind_port=12021).status_code, 409)
@@ -149,6 +152,7 @@ class LifecycleTests(DatabaseFixture):
         self.assertTrue(self.row("SELECT enabled FROM channels")["enabled"])
         with self.assertRaises(psycopg.Error):
             self.enqueue("enable")
+        self.certify()
         self.call("finish_operation", op, token, True, True)
         self.assertFalse(self.row("SELECT enabled FROM channels")["enabled"])
         self.assertIsNone(self.row("SELECT * FROM lifecycle.port_reservations"))
@@ -180,9 +184,9 @@ class LifecycleTests(DatabaseFixture):
             "stopped",
         )
         stop = self.enqueue("stop")
-        self.call(
-            "finish_operation", stop, self.call("claim_operation", stop), True, True
-        )
+        token = self.call("claim_operation", stop)
+        self.certify()
+        self.call("finish_operation", stop, token, True, True)
         self.launch(self.enqueue("start"))
 
     def test_recovery_snapshot_and_budget(self):

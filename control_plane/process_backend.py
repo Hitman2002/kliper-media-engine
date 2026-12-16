@@ -33,5 +33,9 @@ class Backend(Protocol):
         ...
 
 
+class JobPending(Exception):
+    """A known Stop job is draining. Retain authorization and the lease."""
+
+
 class BackendError(Exception):
     """One slot cannot provide trustworthy process evidence."""

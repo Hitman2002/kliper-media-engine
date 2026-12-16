@@ -4,6 +4,8 @@ sequenceDiagram
   participant D as PostgreSQL
   participant S as Supervisor
   participant M as Unit broker → Systemd
+  participant V as Authority 005
+  Note over O,A: Plan posle odobrenja, danas 501
   O->>A: Start, revizija i ključ idempotencije
   A->>D: Transakcija: intent running, queued, audit
   A-->>O: 202 + operation_id
@@ -11,8 +13,9 @@ sequenceDiagram
     A-->>S: Obaveštenje o operaciji
   end
   S->>D: Claim, boot, token, snapshot i prepare_launch
-  S->>S: Proveri mrežu, artefakt i zapiši manifest
+  S->>S: Objavi channel.json 0640
   S->>M: StartUnit fail · slot i generacija
+  M->>V: Provera namere, identiteta i bind-a
   M-->>S: InvocationID i status procesa
   alt potvrđen bind
     S->>D: Applied revision i succeeded

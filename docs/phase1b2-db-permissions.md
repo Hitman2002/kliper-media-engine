@@ -36,3 +36,14 @@ Worker prihvata samo kl_supervisor na trajnoj autocommit sesiji. Koristi queue i
 kl_supervisor dobija EXECUTE record_quarantine(channel, generation, reason). Funkcija zahteva worker_session i postojeći lease iste generacije. Vlasnik kl_worker može SELECT i INSERT karantina. kl_api i kl_supervisor čitaju lifecycle.runtime bez šifrata i fencing tokena. Login uloge nemaju direktan DML. Trigger guard_quarantine odbija pokretanje i recovery. Uklanjanje reda i upis događaja quarantine_resolved deo su uspešnog završetka odgovarajućeg Stop ili Disable posla posle provere stopped/inactive i nestanka lease-a. track_observation održava poslednju potvrdu i odbija stariju generaciju, vreme i vraćanje exited u healthy. Obe trigger funkcije su zatvorene za PUBLIC. SQL veruje dokazima worker-a o izlasku. Stvarna provera cgroup-a ostaje R-5.
 
 Nadogradnja sa integrisane 003 zahteva zamrzavanje upisa, privatni backup i proveru restore-a po [uputstvu](phase1b1-installation.md). Migrator primenjuje 004 transakciono, zatim proveriti checksum, audit, privilegije i API readiness. Povratak samo uz kompatibilan API i obnovu odvojene 003 kopije uz popis kasnijih promena. Ne puštati automatske akcije iz obnovljene baze.
+
+## 005 · Dokaz izlaza
+
+| Uloga | Šta sme | Šta je zabranjeno |
+|---|---|---|
+| kl_authority LOGIN | CONNECT, USAGE lifecycle, EXECUTE authority_state, authority_pulse, certify_exit i confirm_empty | Nema direktnog pristupa tabelama, konfiguraciji, tajnama, promeni namere ili finish_operation |
+| kl_supervisor | Postojeće funkcije 003–004, čita indikator systemd_observer | Ne može izdati dokaz niti direktnim finish_operation ili prepare_launch ukloniti aktivnu rezervaciju bez dokaza |
+| kl_owner NOLOGIN | Definer sa pg_catalog,pg_temp, trigger guard_release | Ne koristi se za izvršni servis |
+| kl_api, kl_auditor, broker, gateway | Prava API-ja i auditora ostaju ograničena. Poslednja dva nemaju login | Nema izdavanja ili potrošnje dokaza van kontrolisanog SQL prelaza |
+
+exit_proofs čuva nonce, UUID komande i runtime operacije, generaciju, slot, unit, InvocationID, oba boot ID-a, epoch, fence i vremena. Nonce je primarni ključ. guard_release u transakciji troši dokaz star najviše 2 s uz potvrdu aktuelne komande. Ograničenje jedinstvenosti sprečava drugu potrošnju. Rollback vraća rezervaciju i potrošnju. SQL ne posmatra PID ili cgroup. Authority je zasebna granica poverenja. observer_session vezuje svežinu za worker epoch i sesijsku bravu. [ER](diagrams/phase1b-database.mmd).

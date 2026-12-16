@@ -1,0 +1,12 @@
+flowchart LR
+  A[Loopback API · lifecycle 501] --> DB[(PostgreSQL 005)]
+  S[Worker · UID 24102] -->|claim, finish| DB
+  S -->|SO_PEERCRED| B[Broker · 24103]
+  B -->|nonce · 100 ms| C[Authority · 24105]
+  C -->|intent, exit proof| DB
+  B -->|StartUnit fail / StopUnit replace| D[systemd]
+  C -->|inspect only| D
+  D --> G[Gateway 01 · 24201]
+  X[Source] -->|SRT 12020| G
+  G -->|private SRT| M[MediaMTX]
+  R[Reader] -->|authenticated HLS| M

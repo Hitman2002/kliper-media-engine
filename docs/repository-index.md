@@ -35,3 +35,7 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 ## Phase 1B.2.3
 
 [Rezultati](phase1b2.3-results.md) · [004](../control_plane/migrations/004_runtime.sql) · [Privatni zapisi](../control_plane/manifest.py) · [Trajna simulacija](../control_plane/persistent_simulation.py) · [Testovi](../control_plane/tests/test_runtime.py) · [Laboratorijski paket](../lab/review/README.md) · [Statičke provere](../control_plane/tests/test_lab_review.py) · [Arhitektura](diagrams/phase1b23-runtime.mmd) · [Sekvenca](diagrams/phase1b23-adoption.mmd)
+
+## Slot 01 · 1B.2.4
+
+[Rezultati i otvoreni uslovi](phase1b2.4-results.md) · [Kod i testovi](source-code-reference.md#phase-1b24--slot-01) · [Agent](../control_plane/systemd_backend.py) · [Broker](../control_plane/unit_broker.py) · [Authority](../control_plane/slot_authority.py) · [D-Bus](../control_plane/systemd_slot.py) · [IPC](../control_plane/lab_service.py) · [SQL 005](../control_plane/migrations/005_authority.sql) · [VM i artefakti](../lab/review/README.md).

@@ -1,0 +1,23 @@
+[Unit]
+Description=Kliper lab source (manual)
+AssertPathExists=/usr/bin/ffmpeg
+[Service]
+Type=exec
+User=kl-source
+Group=kl-source
+NetworkNamespacePath=/run/netns/kl-gw01
+ExecStart=/usr/bin/ffmpeg -nostdin -loglevel error -re -stream_loop -1 -i /opt/kliper-lab/source.ts -map 0:v -map 0:a -c copy -f mpegts srt://127.0.0.1:12020?mode=caller&latency=120000
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+PrivateDevices=yes
+PrivateTmp=yes
+InaccessiblePaths=-/run/docker.sock
+RestrictAddressFamilies=AF_INET AF_UNIX
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+UMask=0077
+TasksMax=32
+LimitCORE=0
+MemoryMax=192M
+Restart=no

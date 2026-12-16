@@ -96,3 +96,26 @@ erDiagram
     text health
     timestamptz confirmed_at
   }
+  OPERATIONS ||--o{ EXIT_PROOFS : authorizes
+  OPERATIONS ||--o{ EXIT_PROOFS : runtime
+  HOST ||--o| OBSERVER_SESSION : epoch
+  OBSERVER_SESSION {
+    boolean singleton PK
+    uuid epoch
+    timestamptz seen_at
+  }
+  EXIT_PROOFS {
+    uuid nonce PK
+    uuid operation FK
+    uuid runtime_op FK
+    bigint generation
+    uuid boot
+    uuid prior_boot
+    uuid epoch
+    bigint fence
+    integer slot
+    uuid invocation
+    text service
+    timestamptz observed
+    timestamptz consumed
+  }
