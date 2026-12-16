@@ -1,4 +1,6 @@
-# Phase 1B.2.5 · B2 granica poverenja ispravljena, čeka ciljana potvrda
+# Phase 1B.2.6 · instalacija zaustavljena na R-1 · NO-GO za Start
+
+PR #10 je spojen (`962e7be`). Praktična instalacija je stala: `runtime.sh` pada na proveri inventara ([rezultati](docs/phase1b2.6-results.md)). Overlay je vraćen na čist. Gateway nije pokretan.
 
 [B2](docs/phase1b2.5-results.md) iz [ciljane revizije](docs/reviews/phase1b2.5-pr10-b1b2-codex-2026-12-16.md) je ispravljen, B1 je prihvaćen. PR #10 ostaje draft. Instalacija u gostu nije izvršena. Gateway provenance i GW-SRT-1 su otvorene odluke.
 

@@ -1,4 +1,6 @@
-# Sledeći zadatak · ciljana nezavisna potvrda B2
+# Sledeći zadatak · ispravka R-1, pa ponovljena instalacija
+
+Odluka vlasnika: ispraviti obradu `ENOTSUP` u `disk_records`, po mogućstvu i vremensku osetljivost `test_fence`, izgraditi novi APP ISO i dobiti nezavisnu potvrdu. Zatim instalacija od čistog overlay-a. Prvi Start ostaje neodobren.
 
 Proveriti diff od c12b606, matricu u guard_probe.sh i novi KLIPER_APP (SOURCE_SHA jednak završnom SHA). Bez merge-a i bez pokretanja gosta.
 
