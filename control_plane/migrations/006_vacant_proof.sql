@@ -53,3 +53,15 @@ BEGIN
  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
  RETURN NEW;
 END $$;
+
+-- Read-only view of one operation for the lab REST adapter. No secrets, no snapshots.
+CREATE FUNCTION lifecycle.operation_status(op uuid)
+RETURNS TABLE(id uuid, channel uuid, action text, state text, generation bigint,
+              created_at timestamptz, events text[])
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+ SELECT o.id,o.channel,o.action,o.state,o.generation,o.created_at,
+        ARRAY(SELECT e.event FROM lifecycle.events e WHERE e.operation=o.id ORDER BY e.recorded_at)
+ FROM lifecycle.operations o WHERE o.id=op
+$$;
+REVOKE EXECUTE ON FUNCTION lifecycle.operation_status FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION lifecycle.operation_status TO kl_api;

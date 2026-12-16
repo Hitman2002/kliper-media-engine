@@ -270,6 +270,34 @@ def save_channel(
         return channel_view(row)
 
 
+def enqueue_operation(settings, channel_id, action, actor, key, revision):
+    """Queue one lifecycle operation. None means the channel does not exist."""
+    with connect(settings) as db:
+        try:
+            return db.execute(
+                "SELECT lifecycle.enqueue_operation(%s,%s,%s,%s,%s) AS id",
+                (channel_id, action, actor, key, revision),
+            ).fetchone()["id"]
+        except psycopg.errors.NoDataFound:
+            return None
+        except psycopg.errors.RaiseException as exc:
+            if exc.diag.message_primary in (
+                "invalid transition",
+                "key conflict",
+                "quarantined",
+            ):
+                raise LifecycleConflict from None
+            raise
+
+
+def operation_status(settings, operation_id):
+    """One operation with its event names, or None."""
+    with connect(settings) as db:
+        return db.execute(
+            "SELECT * FROM lifecycle.operation_status(%s)", (operation_id,)
+        ).fetchone()
+
+
 def main() -> None:
     """Apply database migrations without printing sensitive diagnostics."""
     parser = argparse.ArgumentParser(description=__doc__)

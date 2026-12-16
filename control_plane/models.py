@@ -215,3 +215,22 @@ class Telemetry(BaseModel):
 
     available: Literal[False] = False
     reason: Literal["supervisor_not_connected"] = "supervisor_not_connected"
+
+
+class OperationAccepted(BaseModel):
+    """A queued lifecycle operation. The result is observed through status."""
+
+    operation_id: UUID
+    status_url: str
+
+
+class OperationView(BaseModel):
+    """Operation progress without snapshots or secrets."""
+
+    id: UUID
+    channel: UUID
+    action: str
+    state: str
+    generation: int
+    created_at: datetime
+    events: list[str]
