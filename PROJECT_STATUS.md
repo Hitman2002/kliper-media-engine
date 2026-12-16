@@ -1,4 +1,4 @@
-# Status razvoja · Phase 1B.2.4
+# Status razvoja · Phase 1B.2.4 prihvaćena uz uslove, sledi 1B.2.5
 
 [PR #8](https://github.com/Hitman2002/kliper-media-engine/pull/8) je spojen na feature/local-media-pipeline kroz 1076155a853146be7f18a7ecb6097f2535b5a428. Oba integraciona workflow-a su prošla. [Kod i izolovani testovi za slot 01](docs/phase1b2.4-results.md) čekaju nezavisno prihvatanje. HTTP 501 ostaje. VM, instalacija, prvo paljenje i shared-server pilot su blokirani. G-1–G-3 i P-2 imaju implementaciju za proveru. Garancije R-4/R-5 na stvarnom OS-u ostaju otvorene.
 

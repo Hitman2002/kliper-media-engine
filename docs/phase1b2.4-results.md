@@ -24,3 +24,24 @@ Lokalni testovi pre push-a na grani feature/phase1b2-systemd-backend, PostgreSQL
 Samo za pregled. Host ima 8 dostupnih niti, vmx i pristupačan KVM, u trenutku provere 13898 MiB MemAvailable i 840 GiB diska. QEMU, qemu-img, virsh i virt-install nisu pronađeni. Procena 3520 od 4096 MiB za jedan kanal. Nema merenja u gostu. [Postupak i odobrenja](../lab/review/README.md) opisuju resurse, proveru artefakta, gostujuće promene, rollback i prvi REST zahtev. Nema potpisanog OCI manifesta, proverenih slojeva i porekla, nezavisnih inventara rootfs-a, potvrđenog ELF-a bez hook-ova ili odobrenog MediaMTX binara. Nije izgrađen artefakt za prvo paljenje.
 
 [ADR-022](adr-phase1b2-supervisor.md) · [DB](phase1b2-db-permissions.md) · [Stanja](phase1b2-lifecycle.md) · [Arhitektura](diagrams/phase1b24.svg) · [Izvorni kod](source-code-reference.md). Ne spajati ovu granu pre nezavisnog prihvatanja. VM, stvarni Start, javni lifecycle i shared-server pilot ostaju blokirani.
+
+## Nezavisna revizija i odluka (2026-12-16)
+
+Phase 1B.2.4 je **APPROVED WITH CONDITIONS** za SHA 059a4a7. [Izveštaj](reviews/phase1b2.4-acceptance-2026-12-16.md). Git integracija nema tehničke blokade. Gio/D-Bus, polkit, JobRemoved i kernel bind nisu provereni uživo, pa OS garancije nisu dokazane.
+
+Otvoreni nalazi, svi zatvaraju se u Phase 1B.2.5 pre prvog stvarnog Start-a:
+
+| Nalaz | Opis |
+|---|---|
+| D-1 | Neuspeo StartUnit job ostavlja trajan karantin. Stop ostaje claimed, novi Start daje invalid transition, jer inspect praznog slota traži fence.phase=stop |
+| D-1b | Pad između dispatch-a i upisa evidencije ostavlja aktivan unit bez zapisa. Isto važi za izgubljene zapise posle reboot-a |
+| D-2 | serve() ne hvata psycopg QueryCanceled, OperationalError, RuntimeError i GLib.GError. Jedna greška gasi servis, a unit-i imaju Restart=no |
+| D-3 | Jedna spora razmena od 120 ms ili pad authority-ja stavlja zdrav kanal u karantin. Oporavak ide samo preko Stop-a |
+| A-1 | artifact_check.candidate() ne obrađuje docker save raspored sa ugneždenim indeksom bez platform polja |
+| A-2 | artifact_check.inventory() razrešava apsolutne symlink-ove Alpine rootfs-a na hostu (310 linkova) |
+| A-3 | Rootfs nema /config ni /output, a unit ih montira u read-only RootDirectory |
+| PG | PostgreSQL 18.7 nije u Ubuntu 24.04, offline paket nije opisan |
+
+GW-SRT-1: vlasnik je formalno prihvatio preostali rizik samo za izolovani jednokanalni laboratorijski test. Dijagnostika ostaje. Ponovni pad zaustavlja lab i pokreće instrumentisanu kampanju.
+
+Artefakti ostaju neverifikovani: artifact.json je prazan, nema proveravanog porekla, ELF, rootfs i MediaMTX hash-eva. Javni Start/Stop/Restart ostaju HTTP 501. Shared-server pilot je blokiran.

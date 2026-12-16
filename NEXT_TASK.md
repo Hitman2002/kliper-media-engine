@@ -1,4 +1,4 @@
-# Sledeći zadatak · nezavisna revizija Phase 1B.2.4
+# Sledeći zadatak · Phase 1B.2.5 lab spremnost (D-1..D-3, artefakti, prazan VM)
 
 [GW-SRT-1](docs/phase1b2.3-results.md) ostaje otvoren. Pri ponavljanju sačuvati stderr, mode, indeks, health i logove i primeniti instrumentisanu kampanju po §4 i §8 revizije. Pre izgradnje artefakta za prvo paljenje zahtevati zatvaranje nalaza ili posebno formalno prihvatanje rizika.
 
