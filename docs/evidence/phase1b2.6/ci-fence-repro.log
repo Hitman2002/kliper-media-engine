@@ -1,0 +1,5 @@
+FAIL: test_fence (test_systemd.SlotTests.test_fence)
+  File "control_plane/tests/test_systemd.py", line 255, in test_fence
+AssertionError: {'boot': '8e2d1fac-0a55-479e-999d-6aec20a69164', 'slot': 1, 'epoch': 'c72af118-3cb9-435b-b2d5-21cd738c2218', 'fence': None, 'state': 'queued', 'action': 'stop', 'origin': '1d77ca7f-04e
+Ran 1 test in 0.684s
+FAILED (failures=1)

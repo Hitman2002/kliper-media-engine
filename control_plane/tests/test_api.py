@@ -37,6 +37,24 @@ FIXTURE_KEY = Fernet.generate_key()
 
 
 class DatabaseFixture(unittest.TestCase):
+    def close_worker(self, worker):
+        """Close and wait until PostgreSQL has released the session lock.
+
+        close() returns before the server backend has exited. Authority is bound to
+        the lock, so asserting or registering again straight away can race.
+        """
+        db = getattr(worker, "db", worker)  # a Worker or a raw supervisor session
+        if db.closed:
+            return worker.close()
+        pid = db.info.backend_pid
+        worker.close()
+        held = "SELECT 1 FROM pg_locks WHERE pid=%s AND locktype='advisory'"
+        deadline = time.monotonic() + 10
+        with connect(self.admin) as db:
+            while db.execute(held, (pid,)).fetchone():
+                self.assertLess(time.monotonic(), deadline, "session lock not released")
+                time.sleep(0.01)
+
     @classmethod
     def setUpClass(cls):
         container = os.environ["KLIPER_TEST_PG_CONTAINER"]

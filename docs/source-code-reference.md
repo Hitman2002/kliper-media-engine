@@ -153,3 +153,5 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 | lab/install/{packages,application,runtime,database}.sh | Isti zaštitni blok: dokaz čistog procesa iz /proc, restart, provera fajla, gosta i argumenata, fail-closed | test_guard_refuses_before_any_mutation |
 | control_plane/tests/guard_probe.sh | Dvojnici naredbi u privremenom kontejneru, matrica slučajeva | test_installation.py |
 | control_plane/tests/sysusers_probe.sh | Stvarni systemd-sysusers gosta, očekivani UID i GID | test_identities_with_the_guest_systemd_build |
+
+`lab/review/artifact_check.py`, `disk_attrs`: čita proširene atribute; `ENOTSUP` (SquashFS bez xattr tabele) znači da ih nema.

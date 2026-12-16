@@ -1,5 +1,6 @@
 """Synthetic OCI layouts. No Docker, no network, nothing is executed."""
 
+import errno
 import gzip
 import hashlib
 import io
@@ -11,6 +12,7 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from lab.review import artifact_check as ac
 
@@ -309,6 +311,41 @@ class ArtifactTests(unittest.TestCase):
         layout = self.layout("media")
         with self.assertRaisesRegex(ValueError, "not the pinned"):
             ac.mediamtx(layout, "sha256:" + "1" * 64)
+
+
+class DiskAttributeTests(unittest.TestCase):
+    def test_filesystem_without_xattr_support_has_no_attributes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "bin").mkdir()
+            refuse = OSError(errno.ENOTSUP, "not supported")
+            with patch.object(ac.os, "listxattr", side_effect=refuse):
+                self.assertEqual([r[4] for r in ac.disk_records(Path(tmp))], [{}])
+
+    def test_other_xattr_errors_are_not_hidden(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "bin").mkdir()
+            for code in (errno.EIO, errno.EACCES, errno.ENODATA):
+                with self.subTest(code=errno.errorcode[code]):
+                    with patch.object(
+                        ac.os, "listxattr", side_effect=OSError(code, "failed")
+                    ):
+                        with self.assertRaises(OSError):
+                            ac.disk_records(Path(tmp))
+
+    @unittest.skipUnless(
+        os.environ.get("KLIPER_TEST_SQUASHFS"), "needs a mounted SquashFS fixture"
+    )
+    def test_mounted_squashfs_matches_its_source(self):
+        base = Path(os.environ["KLIPER_TEST_SQUASHFS"])
+        self.assertTrue(os.path.ismount(base / "mount"))
+        try:
+            raw = os.listxattr(base / "mount" / "bin", follow_symlinks=False)
+        except OSError as error:
+            raw = errno.errorcode[error.errno]
+        print(f"SquashFS directory listxattr: {raw}")
+        self.assertEqual(
+            ac.disk_records(base / "mount"), ac.disk_records(base / "source")
+        )
 
 
 if __name__ == "__main__":

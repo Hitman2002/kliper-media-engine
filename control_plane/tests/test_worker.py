@@ -134,7 +134,7 @@ class WorkerTests(DatabaseFixture):
         with patch.object(self.worker, "_call", crash), self.assertRaises(Interrupted):
             self.worker.poll()
         token = self.worker.tokens.get(op)
-        self.worker.close()
+        self.close_worker(self.worker)
         self.register()
         self.worker.poll()
         self.assertEqual(len(self.backend.starts), 1)
@@ -159,14 +159,14 @@ class WorkerTests(DatabaseFixture):
         ):
             self.worker.poll()
         identity = self.backend.live[1]
-        self.worker.close()
+        self.close_worker(self.worker)
         self.replace(self.ch, bind_port=12021)
         for _ in range(2):
             self.register()
             self.worker.poll()
             self.assertEqual(self.status()["applied_revision"], 1)
             self.assertEqual(self.backend.live[1], identity)
-            self.worker.close()
+            self.close_worker(self.worker)
         self.assertEqual(len(self.backend.starts), 1)
 
     def test_session_loss_prevents_launch(self):
@@ -205,7 +205,7 @@ class WorkerTests(DatabaseFixture):
 
     def test_boot_change_and_wrong_role(self):
         self.start()
-        self.worker.close()
+        self.close_worker(self.worker)
         with self.assertRaises(PermissionError):
             Worker(self.settings, self.backend)
         with patch("control_plane.worker.kernel_boot", return_value=uuid4()):
@@ -314,14 +314,14 @@ class WorkerTests(DatabaseFixture):
             self.worker.poll()
         self.assertFalse(self.backend.live)
         self.assertFalse(self.backend.starts)
-        self.worker.close()
+        self.close_worker(self.worker)
         self.register()
         self.worker.poll()
         self.assertEqual(len(self.backend.starts), 1)
 
     def test_worker_restart_with_foreign_invocation(self):
         self.start()
-        self.worker.close()
+        self.close_worker(self.worker)
         self.backend.live[1] = uuid4()
         self.register()
         with patch.object(self.worker, "_call", wraps=self.worker._call) as calls:

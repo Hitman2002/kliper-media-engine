@@ -35,7 +35,7 @@ class RuntimeTests(DatabaseFixture):
 
     def new(self):
         if self.worker:
-            self.worker.close()
+            self.close_worker(self.worker)
         self.worker = Worker(
             self.kl_supervisor,
             DiskSimulation(self.root / "manifest", self.root / "observer"),
@@ -71,7 +71,7 @@ class RuntimeTests(DatabaseFixture):
         self.assertNotIn("hidden-fixture-secret", self.path.read_text())
         self.assertEqual(json.loads(self.path.read_text())["operation"], str(op))
         previous = self.unit.read_bytes()
-        self.worker.close()
+        self.close_worker(self.worker)
         self.worker = None
         self.replace(self.ch, bind_port=12021)
         script = """
@@ -229,7 +229,7 @@ worker.close()
         self.start()
         with self.assertRaises(psycopg.Error):
             self.worker._call("record_quarantine", self.ch, 0, "identity")
-        self.worker.close()
+        self.close_worker(self.worker)
         with patch("control_plane.worker.kernel_boot", return_value=uuid4()):
             self.new()
         self.worker.poll()

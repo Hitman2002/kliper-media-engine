@@ -1,0 +1,21 @@
+import errno, os
+from pathlib import Path
+import lab.review.artifact_check as check
+os.chdir("/opt/kliper-lab")
+for name in ("alpine", "alpine/bin", "alpine/usr/local/bin/kliper-gateway", "."):
+    try:
+        print(name, "listxattr", os.listxattr(name, follow_symlinks=False))
+    except OSError as error:
+        print(name, "listxattr errno", errno.errorcode[error.errno])
+real = os.listxattr
+def tolerant(path, **keywords):
+    try:
+        return real(path, **keywords)
+    except OSError as error:
+        if error.errno != errno.ENOTSUP:
+            raise
+        return []
+os.listxattr = tolerant
+value = check.inventory(Path("alpine"))
+print("inventory treating ENOTSUP as none:", value)
+print("matches expected:", value == "7aff1ed1fb11a1802b41e4ea153d5405de92e805ff3340e8d05db0b32e5fa956")

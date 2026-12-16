@@ -1,0 +1,293 @@
+[19:25:49] # umask 077; echo BASH_ENV=${BASH_ENV:-unset}; id -u; cat /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/product_uuid; ls /sys/class/net; grep -E "PRETTY|CODENAME" /etc/os-release; dpkg-query -W | wc -l; nproc; free -m; df -h /; getent passwd | grep -c ^kl; systemctl list-unit-files "kliper*" --no-legend | wc -l; lsblk -o NAME,SIZE,RO,TYPE,LABEL
+BASH_ENV=unset
+0
+QEMU
+5b0e1d1a-6c0e-4f6f-9a43-6b7e0c2f1a01
+lo
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+VERSION_CODENAME=noble
+UBUNTU_CODENAME=noble
+475
+2
+               total        used        free      shared  buff/cache   available
+Mem:            3915         397        3510           0         228        3518
+Swap:           3914           0        3914
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/vda2        20G  5.9G   13G  32% /
+1
+0
+NAME     SIZE RO TYPE LABEL
+sr0    285.4M  1 rom  KLIPER_DEPS
+sr1    105.4M  1 rom  KLIPER_APP
+vda       20G  0 disk 
+├─vda1     1M  0 part 
+└─vda2    20G  0 part
+[rc=0]
+
+[19:26:06] # mkdir /mnt/deps /mnt/app && mount -o ro,nodev,nosuid,noexec LABEL=KLIPER_DEPS /mnt/deps && mount -o ro,nodev,nosuid,noexec LABEL=KLIPER_APP /mnt/app
+
+[rc=0]
+
+[19:26:25] # for d in /mnt/deps /mnt/app; do (cd $d && sha256sum --quiet -c SHA256SUMS) && echo OK $d; done; sha256sum /mnt/app/SHA256SUMS; cat /mnt/app/SOURCE_SHA; echo; findmnt -no TARGET,OPTIONS /mnt/deps; findmnt -no TARGET,OPTIONS /mnt/app; blockdev --getro /dev/sr0 /dev/sr1
+OK /mnt/deps
+OK /mnt/app
+00d5e2355c3002d21448cbbccd7af0be68c009b493f3298ba2945c35560dbc16  /mnt/app/SHA256SUMS
+4d3bfe426d5aebdaf9cf7febb4acec8fdae371fd
+
+/mnt/deps ro,nosuid,nodev,noexec,relatime,nojoliet,check=s,map=n,blocksize=2048,iocharset=utf8
+/mnt/app ro,nosuid,nodev,noexec,relatime,nojoliet,check=s,map=n,blocksize=2048,iocharset=utf8
+1
+1
+[rc=0]
+
+[19:26:34] # bash /mnt/app/lab/install/packages.sh
+gpgv: Signature made Tue Dec 15 13:31:20 2026 UTC
+gpgv:                using RSA key B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+gpgv: Good signature from "PostgreSQL Debian Repository"
+gpgv: Signature made Wed Dec 16 10:19:45 2026 UTC
+gpgv:                using RSA key F6ECB3762474EDA9D21B7022871920D1991BC93C
+gpgv: Good signature from "Ubuntu Archive Automatic Signing Key (2018) <ftpmaster@ubuntu.com>"
+gpgv: Signature made Wed Dec 16 05:30:10 2026 UTC
+gpgv:                using RSA key F6ECB3762474EDA9D21B7022871920D1991BC93C
+gpgv: Good signature from "Ubuntu Archive Automatic Signing Key (2018) <ftpmaster@ubuntu.com>"
+gpgv: Signature made Thu Apr 25 15:11:21 2024 UTC
+gpgv:                using RSA key F6ECB3762474EDA9D21B7022871920D1991BC93C
+gpgv: Good signature from "Ubuntu Archive Automatic Signing Key (2018) <ftpmaster@ubuntu.com>"
+Get:1 file:/mnt/deps/debs ./ InRelease
+Ign:1 file:/mnt/deps/debs ./ InRelease
+Get:2 file:/mnt/deps/debs ./ Release
+Ign:2 file:/mnt/deps/debs ./ Release
+Get:3 file:/mnt/deps/debs ./ Packages
+Ign:3 file:/mnt/deps/debs ./ Packages
+Get:4 file:/mnt/deps/debs ./ Translation-en
+Ign:4 file:/mnt/deps/debs ./ Translation-en
+Get:3 file:/mnt/deps/debs ./ Packages
+Ign:3 file:/mnt/deps/debs ./ Packages
+Get:4 file:/mnt/deps/debs ./ Translation-en
+Ign:4 file:/mnt/deps/debs ./ Translation-en
+Get:3 file:/mnt/deps/debs ./ Packages
+Ign:3 file:/mnt/deps/debs ./ Packages
+Get:4 file:/mnt/deps/debs ./ Translation-en
+Ign:4 file:/mnt/deps/debs ./ Translation-en
+Get:3 file:/mnt/deps/debs ./ Packages
+Ign:3 file:/mnt/deps/debs ./ Packages
+Get:4 file:/mnt/deps/debs ./ Translation-en
+Ign:4 file:/mnt/deps/debs ./ Translation-en
+Get:3 file:/mnt/deps/debs ./ Packages
+Ign:3 file:/mnt/deps/debs ./ Packages
+Get:4 file:/mnt/deps/debs ./ Translation-en
+Ign:4 file:/mnt/deps/debs ./ Translation-en
+Get:3 file:/mnt/deps/debs ./ Packages
+Ign:3 file:/mnt/deps/debs ./ Packages
+Get:4 file:/mnt/deps/debs ./ Translation-en
+Ign:4 file:/mnt/deps/debs ./ Translation-en
+Get:3 file:/mnt/deps/debs ./ Packages [295 kB]
+Get:4 file:/mnt/deps/debs ./ Translation-en
+Ign:4 file:/mnt/deps/debs ./ Translation-en
+Reading package lists...
+W: Download is performed unsandboxed as root as file '/var/tmp/kl-apt.zOhItqA8/lists/partial/_mnt_deps_debs_._InRelease' couldn't be accessed by user '_apt'. - pkgAcquire::Run (13: Permission denied)
+[rc=0]
+
+[19:26:52] # p=$(ls -t /var/tmp/kl-apt.*/plan | head -1); echo upgraded=$(grep -cE "^Inst [^ ]+ \[" $p) new=$(grep -cE "^Inst [^ ]+ \(" $p) removed=$(grep -c "^Remv" $p)
+upgraded=43 new=200 removed=0
+[rc=0]
+
+[19:27:50] # bash /mnt/app/lab/install/packages.sh --install-dependencies >/root/packages.log 2>&1; R=$?; grep -E "^(E:|W:|dpkg:|Errors)|upgraded,|installer guard" /root/packages.log; tail -n 5 /root/packages.log; (exit $R)
+W: Download is performed unsandboxed as root as file '/var/tmp/kl-apt.jp6oTGa7/lists/partial/_mnt_deps_debs_._InRelease' couldn't be accessed by user '_apt'. - pkgAcquire::Run (13: Permission denied)
+43 upgraded, 200 newly installed, 0 to remove and 0 not upgraded.
+User sessions running outdated binaries:
+ klab @ session #1: bash[1060], login[880]
+ klab @ user manager service: systemd[1005]
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+[rc=0]
+
+[19:28:08] # echo "clusters=[$(pg_lsclusters -h)]"; cat /etc/postgresql-common/createcluster.conf; dpkg-query -W postgresql-18 systemd mpv ffmpeg polkitd nftables; systemctl is-system-running; systemctl --failed --no-legend | wc -l
+clusters=[]
+create_main_cluster = false
+ffmpeg	7:6.1.1-3ubuntu5
+mpv	0.37.0-1ubuntu4
+nftables	1.0.9-1ubuntu0.2
+polkitd	124-2ubuntu1.24.04.4
+postgresql-18	18.7-1.pgdg24.04+5
+systemd	255.4-1ubuntu8.17
+running
+0
+[rc=0]
+
+[19:28:20] # bash /mnt/app/lab/install/application.sh --stage-only
+Creating group 'kl-db' with GID 24112.
+Creating group 'kl-ipc' with GID 24110.
+Creating group 'kl-proof' with GID 24111.
+Creating group 'kl-api' with GID 24101.
+Creating user 'kl-api' (n/a) with UID 24101 and GID 24101.
+Creating group 'kl-supervisor' with GID 24102.
+Creating user 'kl-supervisor' (n/a) with UID 24102 and GID 24102.
+Creating group 'kl-broker' with GID 24103.
+Creating user 'kl-broker' (n/a) with UID 24103 and GID 24103.
+Creating group 'kl-mtx' with GID 24104.
+Creating user 'kl-mtx' (n/a) with UID 24104 and GID 24104.
+Creating group 'kl-authority' with GID 24105.
+Creating user 'kl-authority' (n/a) with UID 24105 and GID 24105.
+Creating group 'kl-reader' with GID 24106.
+Creating user 'kl-reader' (n/a) with UID 24106 and GID 24106.
+Creating group 'kl-source' with GID 24107.
+Creating user 'kl-source' (n/a) with UID 24107 and GID 24107.
+Creating group 'kl-gw01' with GID 24201.
+Creating user 'kl-gw01' (n/a) with UID 24201 and GID 24201.
+Would write /etc/group...
+Would write /etc/gshadow...
+Would write /etc/passwd...
+Would write /etc/shadow...
+Looking in links: wheels
+Processing ./wheels/annotated_doc-0.0.7-py3-none-any.whl (from -r control_plane/requirements-runtime.lock (line 2))
+Processing ./wheels/annotated_types-0.8.0-py3-none-any.whl (from -r control_plane/requirements-runtime.lock (line 3))
+Processing ./wheels/anyio-4.16.0-py3-none-any.whl (from -r control_plane/requirements-runtime.lock (line 4))
+Processing ./wheels/cffi-2.1.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (from -r control_plane/requirements-runtime.lock (line 5))
+Processing ./wheels/click-8.5.1-py3-none-any.whl (from -r control_plane/requirements-runtime.lock (line 6))
+Processing ./wheels/cryptography-46.0.5-cp311-abi3-manylinux_2_34_x86_64.whl (from -r control_plane/requirements-runtime.lock (line 7))
+Processing ./wheels/fastapi-0.128.0-py3-none-any.whl (from -r control_plane/requirements-runtime.lock (line 8))
+Processing ./wheels/h11-0.16.0-py3-none-any.whl (from -r control_plane/requirements-runtime.lock (line 9))
+Processing ./wheels/idna-3.22-py3-none-any.whl (from -r control_plane/requirements-runtime.lock (line 10))
+Processing ./wheels/psycopg-3.3.2-py3-none-any.whl (from -r control_plane/requirements-runtime.lock (line 11))
+Processing ./wheels/psycopg_binary-3.3.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (from -r control_plane/requirements-runtime.lock (line 12))
+Processing ./wheels/pycparser-3.12-py3-none-any.whl (from -r control_plane/requirements-runtime.lock (line 13))
+Processing ./wheels/pydantic-2.14.4-py3-none-any.whl (from -r control_plane/requirements-runtime.lock (line 14))
+Processing ./wheels/pydantic_core-2.50.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (from -r control_plane/requirements-runtime.lock (line 15))
+Processing ./wheels/starlette-0.50.0-py3-none-any.whl (from -r control_plane/requirements-runtime.lock (line 16))
+Processing ./wheels/typing_inspection-0.4.5-py3-none-any.whl (from -r control_plane/requirements-runtime.lock (line 17))
+Processing ./wheels/typing_extensions-4.16.0-py3-none-any.whl (from -r control_plane/requirements-runtime.lock (line 18))
+Processing ./wheels/uvicorn-0.40.0-py3-none-any.whl (from -r control_plane/requirements-runtime.lock (line 19))
+Installing collected packages: typing_extensions, pycparser, psycopg-binary, idna, h11, click, annotated-types, annotated-doc, uvicorn, typing-inspection, pydantic_core, psycopg, cffi, anyio, starlette, pydantic, cryptography, fastapi
+Successfully installed annotated-doc-0.0.7 annotated-types-0.8.0 anyio-4.16.0 cffi-2.1.1 click-8.5.1 cryptography-46.0.5 fastapi-0.128.0 h11-0.16.0 idna-3.22 psycopg-3.3.2 psycopg-binary-3.3.2 pycparser-3.12 pydantic-2.14.4 pydantic_core-2.50.5 starlette-0.50.0 typing-inspection-0.4.5 typing_extensions-4.16.0 uvicorn-0.40.0
+No broken requirements found.
+Creating group 'kl-db' with GID 24112.
+Creating group 'kl-ipc' with GID 24110.
+Creating group 'kl-proof' with GID 24111.
+Creating group 'kl-api' with GID 24101.
+Creating user 'kl-api' (n/a) with UID 24101 and GID 24101.
+Creating group 'kl-supervisor' with GID 24102.
+Creating user 'kl-supervisor' (n/a) with UID 24102 and GID 24102.
+Creating group 'kl-broker' with GID 24103.
+Creating user 'kl-broker' (n/a) with UID 24103 and GID 24103.
+Creating group 'kl-mtx' with GID 24104.
+Creating user 'kl-mtx' (n/a) with UID 24104 and GID 24104.
+Creating group 'kl-authority' with GID 24105.
+Creating user 'kl-authority' (n/a) with UID 24105 and GID 24105.
+Creating group 'kl-reader' with GID 24106.
+Creating user 'kl-reader' (n/a) with UID 24106 and GID 24106.
+Creating group 'kl-source' with GID 24107.
+Creating user 'kl-source' (n/a) with UID 24107 and GID 24107.
+Creating group 'kl-gw01' with GID 24201.
+Creating user 'kl-gw01' (n/a) with UID 24201 and GID 24201.
+Staged only. No approval or service activation.
+[rc=0]
+
+[19:28:30] # cd /opt/kliper-lab && bash runtime.sh --prepare-empty-slot
+Traceback (most recent call last):
+  File "<stdin>", line 3, in <module>
+  File "/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/review/artifact_check.py", line 369, in inventory
+    for path, mode, uid, gid, attrs, content in disk_records(root):
+                                                ^^^^^^^^^^^^^^^^^^
+  File "/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/review/artifact_check.py", line 362, in disk_records
+    visit(root)
+  File "/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/review/artifact_check.py", line 339, in visit
+    for name in os.listxattr(path, follow_symlinks=False)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+OSError: [Errno 95] Operation not supported: 'alpine/bin'
+[rc=1]
+
+[19:28:38] # bash database.sh --prepare-private-cluster
+The files belonging to this database system will be owned by user "postgres".
+This user must also own the server process.
+
+The database cluster will be initialized with locale "C.UTF-8".
+The default database encoding has accordingly been set to "UTF8".
+The default text search configuration will be set to "english".
+
+Data page checksums are enabled.
+
+fixing permissions on existing directory /var/lib/kl-pg ... ok
+creating subdirectories ... ok
+selecting dynamic shared memory implementation ... posix
+selecting default "max_connections" ... 100
+selecting default "shared_buffers" ... 128MB
+selecting default time zone ... Etc/UTC
+creating configuration files ... ok
+running bootstrap script ... ok
+performing post-bootstrap initialization ... ok
+syncing data to disk ... ok
+
+Success. You can now start the database server using:
+
+    /usr/lib/postgresql/18/bin/pg_ctl -D /var/lib/kl-pg -l logfile start
+
+NOTICE:  relation "schema_migrations" does not exist, skipping
+NOTICE:  relation "channels" does not exist, skipping
+NOTICE:  relation "channel_audit" does not exist, skipping
+Dedicated cluster ready
+[rc=0]
+
+[19:31:57] # : >/root/diag.b64
+
+[rc=0]
+
+[19:32:21] # printf %s aW1wb3J0IGVycm5vLCBvcwpmcm9tIHBhdGhsaWIgaW1wb3J0IFBhdGgKaW1wb3J0IGxhYi5yZXZpZXcuYXJ0aWZhY3RfY2hlY2sgYXMgY2hlY2sKb3MuY2hkaXIoIi9vcHQva2xpcGVyLWxhYiIpCmZvciBuYW1lIGluICgiYWxwaW5lIiwgImFscGluZS9iaW4iLCAi >>/root/diag.b64
+
+[rc=0]
+
+[19:32:45] # printf %s YWxwaW5lL3Vzci9sb2NhbC9iaW4va2xpcGVyLWdhdGV3YXkiLCAiLiIpOgogICAgdHJ5OgogICAgICAgIHByaW50KG5hbWUsICJsaXN0eGF0dHIiLCBvcy5saXN0eGF0dHIobmFtZSwgZm9sbG93X3N5bWxpbmtzPUZhbHNlKSkKICAgIGV4Y2VwdCBPU0Vycm9yIGFz >>/root/diag.b64
+
+[rc=0]
+
+[19:33:08] # printf %s IGVycm9yOgogICAgICAgIHByaW50KG5hbWUsICJsaXN0eGF0dHIgZXJybm8iLCBlcnJuby5lcnJvcmNvZGVbZXJyb3IuZXJybm9dKQpyZWFsID0gb3MubGlzdHhhdHRyCmRlZiB0b2xlcmFudChwYXRoLCAqKmtleXdvcmRzKToKICAgIHRyeToKICAgICAgICByZXR1 >>/root/diag.b64
+
+[rc=0]
+
+[19:33:32] # printf %s cm4gcmVhbChwYXRoLCAqKmtleXdvcmRzKQogICAgZXhjZXB0IE9TRXJyb3IgYXMgZXJyb3I6CiAgICAgICAgaWYgZXJyb3IuZXJybm8gIT0gZXJybm8uRU5PVFNVUDoKICAgICAgICAgICAgcmFpc2UKICAgICAgICByZXR1cm4gW10Kb3MubGlzdHhhdHRyID0gdG9s >>/root/diag.b64
+
+[rc=0]
+
+[19:33:56] # printf %s ZXJhbnQKdmFsdWUgPSBjaGVjay5pbnZlbnRvcnkoUGF0aCgiYWxwaW5lIikpCnByaW50KCJpbnZlbnRvcnkgdHJlYXRpbmcgRU5PVFNVUCBhcyBub25lOiIsIHZhbHVlKQpwcmludCgibWF0Y2hlcyBleHBlY3RlZDoiLCB2YWx1ZSA9PSAiN2FmZjFlZDFmYjExYTE4 >>/root/diag.b64
+
+[rc=0]
+
+[19:34:10] # printf %s MDJiNDFlNGVhMTUzZDU0MDVkZTkyZTgwNWZmMzM0MGU4ZDA1ZGIwYjMyZTVmYTk1NiIpCg== >>/root/diag.b64
+
+[rc=0]
+
+[19:34:23] # base64 -d /root/diag.b64 >/root/diag.py; sha256sum /root/diag.py | cut -c1-16
+fdbd15f482869a54
+[rc=0]
+
+[19:34:38] # cd /opt/kliper-lab && venv/bin/python -I -B /root/diag.py
+alpine listxattr errno ENOTSUP
+alpine/bin listxattr errno ENOTSUP
+alpine/usr/local/bin/kliper-gateway listxattr []
+. listxattr []
+inventory treating ENOTSUP as none: 7aff1ed1fb11a1802b41e4ea153d5405de92e805ff3340e8d05db0b32e5fa956
+matches expected: True
+[rc=0]
+
+[19:34:59] # findmnt -no FSTYPE,OPTIONS -M /opt/kliper-lab/alpine; ip netns list | wc -l; systemctl is-active kliper-db kliper-api kliper-gw@01; systemctl show kliper-gw@01 -p MainPID -p ActiveState -p Job
+squashfs ro,nosuid,nodev,relatime,errors=continue,threads=single
+0
+active
+inactive
+inactive
+MainPID=0
+ActiveState=inactive
+Job=
+[rc=0]
+
+[19:35:29] # free -m; df -h /; systemctl --failed --no-legend | wc -l; ss -lntuH | wc -l; grep -c . /etc/passwd
+               total        used        free      shared  buff/cache   available
+Mem:            3915         448        2194          25        1544        3467
+Swap:           3914           0        3914
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/vda2        20G  6.5G   13G  36% /
+0
+4
+36
+[rc=0]
+
