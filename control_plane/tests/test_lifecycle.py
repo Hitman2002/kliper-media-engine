@@ -163,14 +163,14 @@ class LifecycleTests(DatabaseFixture):
     def test_session_fence_and_boot(self):
         op = self.enqueue("start")
         old = self.call("claim_operation", op)
-        self.worker.close()
+        self.close_worker(self.worker)
         self.register()
         token = self.call("claim_operation", op)
         self.assertGreater(token, old)
         with self.assertRaises(psycopg.Error):
             self.call("read_launch_config", op, old)
         self.call("prepare_launch", op, token, None)
-        self.worker.close()
+        self.close_worker(self.worker)
         self.boot = uuid4()
         self.register()
         with self.assertRaises(psycopg.Error):
@@ -225,7 +225,7 @@ class LifecycleTests(DatabaseFixture):
     def test_restart_and_same_boot_adoption(self):
         op = self.enqueue("start")
         old = self.launch(op)
-        self.worker.close()
+        self.close_worker(self.worker)
         self.register()
         new = self.call("adopt_operation", op, 1)
         with self.assertRaises(psycopg.Error):
@@ -257,7 +257,7 @@ class LifecycleTests(DatabaseFixture):
         self.call("record_observation", op, token, "streaming", "healthy", "present")
         self.call("finish_operation", op, token, True, False)
         self.call("record_observation", op, token, "failed", "exited", "absent", 1)
-        self.worker.close()
+        self.close_worker(self.worker)
         old = self.boot
         self.boot = uuid4()
         self.register()
@@ -277,7 +277,7 @@ class LifecycleTests(DatabaseFixture):
         rejected = self.call("claim_operation", restart)
         self.call("finish_operation", restart, rejected, False, False)
         self.call("record_observation", op, token, "listening", "healthy", "absent")
-        self.worker.close()
+        self.close_worker(self.worker)
         self.register()
         token = self.call("adopt_operation", op, 1)
         self.call("record_observation", op, token, "failed", "exited", "absent")
@@ -318,7 +318,7 @@ class LifecycleTests(DatabaseFixture):
         t = self.call("claim_operation", op)
         self.call("prepare_launch", op, t, None)
         self.call("record_observation", op, t, "listening", "healthy", "absent")
-        self.worker.close()
+        self.close_worker(self.worker)
         self.assertEqual(self.replace(self.ch, bind_port=12021).status_code, 200)
         self.register()
         t = self.call("claim_operation", op)
@@ -354,7 +354,7 @@ class LifecycleTests(DatabaseFixture):
             self.assertNotIn("Failing row", str(error.exception))
 
     def test_auditor_cannot_block_worker_or_writer(self):
-        self.worker.close()
+        self.close_worker(self.worker)
         with connect(self.kl_auditor) as auditor:
             auditor.autocommit = True
             for key in (2, 3):

@@ -141,7 +141,7 @@ class SlotTests(DatabaseFixture):
 
     def test_adopt_restart_disable(self):
         self.start()
-        self.worker.close()
+        self.close_worker(self.worker)
         self.register()
         self.worker.poll()
         self.assertEqual(self.system.calls, ["start"])
@@ -154,7 +154,7 @@ class SlotTests(DatabaseFixture):
 
     def test_boot_reconciliation(self):
         self.start()
-        self.worker.close()
+        self.close_worker(self.worker)
         boot = uuid4()
         self.system.obs = Observation(str(boot), pending=8)
         with patch("control_plane.worker.kernel_boot", return_value=boot):
@@ -213,7 +213,7 @@ class SlotTests(DatabaseFixture):
         self.start()
         self.op("stop")
         self.worker.poll()
-        self.worker.close()
+        self.close_worker(self.worker)
         self.register()
         self.assertFalse(self.status()["reliable"])
         self.worker.poll()
@@ -251,7 +251,7 @@ class SlotTests(DatabaseFixture):
         self.op("stop")
         with self.assertRaises(BackendError):
             self.backend.stop(target)
-        self.worker.close()
+        self.close_worker(self.worker)
         self.assertIsNone(self.ledger.state(self.ch))
         self.assertEqual(self.system.calls, ["start"])
 
@@ -289,7 +289,7 @@ class SlotTests(DatabaseFixture):
         self.op("stop")
         self.worker.poll()
         self.assertTrue(self.status()["exit_confirmed"])
-        self.worker.close()
+        self.close_worker(self.worker)
         self.assertFalse(self.status()["reliable"])
 
     def test_job_change_at_fence(self):
@@ -550,7 +550,7 @@ class SlotTests(DatabaseFixture):
 
     def test_lost_bind_then_reboot(self):
         self.lose_bind(False)
-        self.worker.close()
+        self.close_worker(self.worker)
         boot = uuid4()
         with patch("control_plane.worker.kernel_boot", return_value=boot):
             self.system.obs = Observation(str(boot))

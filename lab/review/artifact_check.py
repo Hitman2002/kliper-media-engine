@@ -7,6 +7,7 @@ same source, or ``skopeo copy docker-archive:IN oci:DIR:TAG``.
 """
 
 from dataclasses import dataclass
+import errno
 import gzip
 import hashlib
 import io
@@ -324,6 +325,19 @@ def policy(records, *, writable=True):
     return setgid
 
 
+def disk_attrs(path):
+    """Mounted SquashFS without an xattr table answers ENOTSUP: it can hold no attributes."""
+    try:
+        names = os.listxattr(path, follow_symlinks=False)
+    except OSError as error:
+        if error.errno != errno.ENOTSUP:
+            raise
+        return {}
+    return {
+        name: os.getxattr(path, name, follow_symlinks=False).hex() for name in names
+    }
+
+
 def disk_records(root):
     """Walk an extracted tree without following links."""
     records = []
@@ -334,10 +348,7 @@ def disk_records(root):
                 path = Path(item.path)
                 st = path.lstat()
                 mode = st.st_mode
-                attrs = {
-                    name: os.getxattr(path, name, follow_symlinks=False).hex()
-                    for name in os.listxattr(path, follow_symlinks=False)
-                }
+                attrs = disk_attrs(path)
                 if stat.S_ISREG(mode):
                     content = digest(path)
                 elif stat.S_ISLNK(mode):

@@ -46,6 +46,15 @@ Testovi je nisu uhvatili jer instalacioni testovi koriste dvojnike umesto Python
 
 Predlog, nije primenjen: u `disk_records` samo `errno.ENOTSUP` iz `listxattr` tumačiti kao „nema atributa", ostale greške propustiti, dodati regresiju i proveru nad stvarno montiranim SquashFS-om. Potrebni su novi APP ISO i nezavisna potvrda.
 
+## Ispravke posle pada · čekaju nezavisnu potvrdu
+
+- **R-1:** `disk_attrs` u `artifact_check.py` samo `ENOTSUP` iz `listxattr` tumači kao „nema atributa". Druge greške i dalje prekidaju proveru. Regresije: simuliran `ENOTSUP`, `EIO`/`EACCES`/`ENODATA`, i u CI-ju poređenje stvarno montiranog SquashFS-a sa izvornim stablom.
+- **test_fence:** testovi posle `close()` čekaju da PostgreSQL otpusti advisory lock (`DatabaseFixture.close_worker`). Produkcioni kod radnika nije menjan.
+- Lokalno: 143 testa kontrolnog sloja (1 preskočen jer traži montiran SquashFS) i 79 razvojnih. Namerno zakašnjeno gašenje sesije više ne obara `test_fence`.
+- Koraci posle `runtime.sh` još nikad nisu izvršeni u gostu, pa mogu postojati dalji nalazi.
+
+Pre ponovljene instalacije stari `offline/KLIPER_APP.iso` preimenovati, ne prepisivati.
+
 ## Resursi
 
 Samo PostgreSQL, posle instalacije: 448 MiB od 3915 MiB RAM-a, swap 0, disk 6,5 od 20 GiB. Potrošnja kontrolnih servisa i margina za gateway, izvor i MPV nisu izmereni.

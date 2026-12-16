@@ -34,6 +34,15 @@ jobs:
       - run: python -m ruff format --check control_plane
       - name: Pinned Ubuntu image for the offline installer tests
         run: docker pull ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
+      - name: Mounted SquashFS fixture for the rootfs inventory check
+        run: |
+          base="$RUNNER_TEMP/squashfs"
+          mkdir -p "$base/source/bin/empty" "$base/mount"
+          printf 'x' > "$base/source/bin/file"
+          ln -s file "$base/source/bin/link"
+          mksquashfs "$base/source" "$base/image" -noappend -quiet
+          sudo mount -t squashfs -o loop,ro,nosuid,nodev "$base/image" "$base/mount"
+          echo "KLIPER_TEST_SQUASHFS=$base" >> "$GITHUB_ENV"
       - name: PostgreSQL API integration and process restart
         env:
           KLIPER_TEST_DSN: postgresql://postgres:ephemeral-ci-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/kliper
