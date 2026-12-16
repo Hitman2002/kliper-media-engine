@@ -127,3 +127,20 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 | control_plane/app.py, database.py, models.py | Start, Stop i status operacije | enqueue_operation i operation_status. test_lab_api |
 | lab/review/artifact_check.py, build_artifacts.sh | OCI layout, rootfs model, ELF, materialize | Bez Docker-a i izvršavanja. test_artifact_check |
 | lab/vm/*.sh, autoinstall-user-data | Jedan izolovan QEMU gost | QEMU i KVM na hostu. 00–40 izvršene 16.12.2026. |
+
+## Phase 1B.2.5 · ispravke i instalacioni mediji
+
+| Putanja | Namena, interfejs i zavisnosti | Provera |
+|---|---|---|
+| control_plane/unit_broker.py, slot_authority.py | Broker._reconcile i Authority.check, _adopt, _vacant potvrđuju identitet ili prazninu preko systemd uz Ledger 006 | tests/test_systemd.py i probe_b25.py |
+| control_plane/runtime_integrity.py, systemd_slot.py | mounted_image i verify_runtime povezuju mountinfo, sysfs, SquashFS i kanonski inventar sa verify_artifact | tests/test_installation.py, test_artifact_check.py |
+| control_plane/app.py, wait_ready.py | lokalni profil, LabGate, wait_ready preko http.client na 18081 | tests/test_lab_api.py, health u gostu |
+| lab/review/render.py, kliper-api.service, kliper-db.service, kliper-live.service | render proizvodi ručne systemd jedinice za Uvicorn, PostgreSQL i MPV | test_lab_review.py, test_installation.py i systemd-analyze |
+| lab/review/network-plan.sh, reader.nft | generišu plan za iproute2 i ograničavaju HLS izlaz | statički pregled, nft u gostu |
+| lab/install/guest.sh, packages.sh, application.sh | čuvaju granicu QEMU, proveravaju apt, venv, UID i staging | test_installation.py, offline.sim, pip dry-run |
+| lab/install/credentials.py, database.sh, runtime.sh | create generiše tajne, cluster_id proverava PG18, runtime kontroliše loop mount i nft | test_installation.py, test_lifecycle.py, ponoviti u gostu |
+| lab/media/resolve.sh, provenance.py | izolovani APT, verify proverava gpgv i SHA-256 paketa | signatures.log, manifest.tsv i offline.sim |
+| lab/media/runtime.py, check_tree.py | emit iz OCI modela pravi tar za mksquashfs, inventory čita unsquashfs pseudo format | poređenje 531 zapisa sa candidate.json |
+| lab/media/disc.sh, application.sh | genisoimage, isoinfo i git archive, provera svakog fajla | spoljni manifesti i SHA256SUMS |
+| lab/vm/check_disk.py, common.sh, 30-run.sh, 40-rollback.sh | check koristi qemu-img info, VM pinovi i kontrolisani rollback | test_installation.py i read-only provera lanca |
+| control_plane/tests/test_installation.py | InstallationTests, unittest i privremeni direktorijumi za negativne probe | Channel Manager CI |

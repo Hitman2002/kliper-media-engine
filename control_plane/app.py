@@ -260,7 +260,7 @@ def create_app(
     def lab_operation(channel_id, action, actor, response, key, if_match):
         """Queue Start or Stop. The supervisor, not this request, performs any action."""
         channel = lookup(channel_id)
-        if not gate.active():
+        if settings.profile != "local" or not gate.active():
             unavailable()
         if channel.slot != 1:
             raise HTTPException(403, "Lab lifecycle is limited to slot 01")
@@ -328,7 +328,7 @@ def create_app(
         },
     )
     def operation(operation_id: UUID) -> OperationView:
-        if not gate.active():
+        if settings.profile != "local" or not gate.active():
             unavailable()
         row = database.operation_status(settings, operation_id)
         if row is None:

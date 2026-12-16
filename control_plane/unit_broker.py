@@ -92,44 +92,10 @@ class Broker:
                     and obs.invocation != record["invocation"]
                 ):
                     raise IdentityMismatch("invocation differs from record")
-            attempted = bool(
-                fence
-                and fence["channel"] == q["channel"]
-                and fence["generation"] == t[0]
-                and fence["operation"] == key
-                and fence["phase"] == "start"
-            )
-            if verb == "inspect" and not record and attempted and not obs.vacant():
-                # Start was dispatched and its outcome was never recorded. Do not repeat it.
-                # Only the independent authority may bind what is running to this operation.
-                require(obs.active and obs.invocation and obs.boot == t[2])
-                artifact = self.system.artifact()
-                require(
-                    self.ask(q, "adopt", obs.invocation, obs.pending, artifact)
-                    == "adopted"
-                )
-                self.records.write(
-                    key,
-                    dict(
-                        channel=q["channel"],
-                        target=t,
-                        invocation=obs.invocation,
-                        job=obs.pending,
-                        artifact=artifact,
-                    ),
-                )
-                record = self.records.read(key)
-            if record and record.get("bound") is False and verb == "inspect":
-                # The authority confirmation was lost. Repeating it is idempotent.
-                require(obs.active and obs.invocation == record["invocation"])
-                require(
-                    self.ask(
-                        q, "bind", record["invocation"], artifact=record["artifact"]
-                    )
-                    == "recorded"
-                )
-                record = dict(record, bound=True)
-                self.records.write(key, record)
+            if verb == "inspect":
+                record = self._reconcile(q, obs, fence, record)
+                if record and record.get("bound") is False and obs.vacant():
+                    return "vacant"
             if (
                 verb == "inspect"
                 and record
@@ -161,7 +127,7 @@ class Broker:
                     )
                 )
                 return "vacant"
-            if verb == "certify" and not record:
+            if verb == "certify" and (not record or record.get("bound") is False):
                 # A Start that never produced a recorded invocation. The authority alone proves
                 # the empty slot, and a failed call is never evidence by itself.
                 require(
@@ -174,7 +140,15 @@ class Broker:
                         )
                     )
                 )
-                require(self.ask(q, "certify") == "exited")
+                require(
+                    self.ask(
+                        q,
+                        "certify",
+                        record["invocation"] if record else None,
+                        artifact=record["artifact"] if record else None,
+                    )
+                    == "exited"
+                )
                 return "exited"
             if verb in ("start", "stop"):
                 op, gen, _ = q["command"]
@@ -262,3 +236,48 @@ class Broker:
             return self.ask(
                 q, verb, record["invocation"], record["job"], record["artifact"]
             )
+
+    def _reconcile(self, q, obs, fence, record):
+        """Repair a live dispatch only. Empty slots require a separate authority proof."""
+        t = q["target"]
+        key = t[1]
+        attempted = bool(
+            fence
+            and fence["channel"] == q["channel"]
+            and fence["generation"] == t[0]
+            and fence["operation"] == key
+            and fence["phase"] == "start"
+        )
+        if not record and attempted and not obs.vacant():
+            # Start was dispatched and its outcome was never recorded. Do not repeat it.
+            # Only the independent authority may bind what is running to this operation.
+            require(obs.active and obs.invocation and obs.boot == t[2])
+            artifact = self.system.artifact()
+            require(
+                self.ask(q, "adopt", obs.invocation, obs.pending, artifact) == "adopted"
+            )
+            self.records.write(
+                key,
+                dict(
+                    channel=q["channel"],
+                    target=t,
+                    invocation=obs.invocation,
+                    job=obs.pending,
+                    artifact=artifact,
+                ),
+            )
+            record = self.records.read(key)
+        if record and record.get("bound") is False and not obs.vacant():
+            # The authority confirmation was lost. Repeating it is idempotent.
+            require(
+                obs.boot == t[2]
+                and obs.active
+                and obs.invocation == record["invocation"]
+            )
+            require(
+                self.ask(q, "bind", record["invocation"], artifact=record["artifact"])
+                == "recorded"
+            )
+            record = dict(record, bound=True)
+            self.records.write(key, record)
+        return record

@@ -1,5 +1,33 @@
 # Phase 1B.2.5 · Lab spremnost i priprema prvog Live testa
 
+## Ispravke posle autorske provere · 16.12.2026.
+
+[Originalni izveštaj](reviews/phase1b2.5-acceptance-2026-12-16.md) je **autorska tehnička provera** na 78debd5d6e8d5d2675796e950b0862cacf5c259f. Za nezavisno prihvatanje potreban je drugi recenzent. Izvorni [probe-b25.log](evidence/phase1b2.5/remediation/probe-b25.log) ostaje sačuvan. Status OK u istraživačkoj probi znači samo da je proba završena. Porediti polja posle Stop-a u [pre](evidence/phase1b2.5/remediation/before.log) i [posle](evidence/phase1b2.5/remediation/after.log).
+
+| Proba | Pre | Posle |
+|---|---|---|
+| a · bind nije stigao, izlaz | claimed | succeeded |
+| b · potvrda izgubljena, izlaz | claimed | succeeded |
+| c · proces živ | succeeded | succeeded |
+| d · samo authority beleži adopt | claimed | succeeded |
+| e · oba zapisa odsutna | succeeded | succeeded |
+| f · restart gosta pre bind | claimed | succeeded |
+
+Svih šest završava bez runtime generacije i karantina. Neuspeh komunikacije sam ne oslobađa port. Broker ponavlja samo potvrdu živog identiteta. Za prazan slot authority ponovo posmatra PID, cgroup, Job i UDP, proverava cilj, kanal, boot, aktuelnu komandu i token. Na novom boot-u zahteva eksplicitni Stop. Migracija 006 već vezuje dokaz za operaciju i beleži njegovo korišćenje u auditu. 001–006 i gateway stablo su nepromenjeni. Regresije proveravaju i novi autorizovani Start na dvojniku, odbijanje pogrešne invokacije i ponovno usvajanje iste aktivne invokacije.
+
+- F-3. Raniji paket od 270 deb-ova [nije rešio zavisnosti](evidence/phase1b2.5/remediation/sim-lab.txt). Novi KLIPER_DEPS je napravljen na [tačnom inventaru](evidence/phase1b2.5/remediation/guest-status.sha256), 475 instaliranih paketa. Samo lokalni file izvor u [simulaciji](evidence/phase1b2.5/remediation/offline.sim), rc=0, 200 novih, 43 nadogradnje, nula uklanjanja i nerešenih zavisnosti. [Potpisi](evidence/phase1b2.5/remediation/signatures.log), [243 SHA-256 i izvori](evidence/phase1b2.5/remediation/manifest.tsv), [manifest ISO-a](evidence/phase1b2.5/remediation/KLIPER_DEPS.manifest), 18/18 zaključanih wheel-ova i pip dry-run bez mreže.
+- F-4. [Vodič](lab-installation.md) i KLIPER_APP obuhvataju izvor na SOURCE_SHA, migracije, offline venv, OCI, SquashFS, MediaMTX, sintetički MPEG-TS H.264/AAC, profil 01 i deset ručnih jedinica. Hash medija i spisak fajlova dostavljaju se posebno zbog samoreferencije. Proveren je format jedinica u privremenom systemd root-u sa zamenama za putanje programa. Provera pravih izvršnih fajlova je obavezna u gostu.
+- F-5. [Payload](evidence/phase1b2.5/remediation/payload.sha256) vezuje 531 stavku inventara za read-only SquashFS. LabGate proverava mount, loop backing file, celu sliku, inventar, loader, linkove, biblioteke i izvršne fajlove. [Sigstore dokaz izdavača](evidence/phase1b2.5/remediation/bundle.json) za MediaMTX potvrdila je autorska provera, release.yml@refs/tags/v1.21.2, commit 914e3953. Ponovo upoređeni subject, checksums.sha256, arhiva i binar. Tri jednake lokalne gateway gradnje ne dokazuju poreklo.
+- F-6. Pročitani lanac i hash zamrznute baze se poklapaju. Skripte fiksiraju uređaje, -nodefaults, hash baze i zavisnosti. Drugi digest dolazi iz odvojene primopredaje.
+- Izvršeno lokalno 138/138 kontrolnih i 79/79 razvojnih testova, PostgreSQL 18.7 u privremenom označenom kontejneru. D-Bus i procesi su modelovani. Nema izmene gosta, stvarnog Start-a ili potvrde prikaza i zvuka. Otvoreni su OS testovi, vremenski budžet od 100 ms, gateway provenance, GW-SRT-1 i nezavisna revizija. PR ostaje draft, shared-server pilot blokiran.
+
+## Nezavisno ponavljanje
+
+1. Uporediti diff sa 78debd5 za gateway i control_plane/migrations. Ponoviti Channel Manager CI na posebnom označenom PostgreSQL 18.7 sa development proverama. U istom izolovanom okruženju dodati control_plane/tests i docs/evidence/phase1b2.5/remediation na PYTHONPATH. Pokrenuti python -m unittest sa imenima probe_b25.Probe.test_a… do test_e… i probe_b25.Reboot.test_f… iz probe_b25.py. Proveriti sadržaj svih šest after_stop zapisa i regresije u test_systemd.py.
+2. Proveriti spoljne hash-eve ISO-a, SOURCE_SHA, SHA256SUMS i poređenje sa git archive. Iz lokalne kopije DEPS pokrenuti python3 lab/media/provenance.py PUTANJA i uporediti manifest.tsv. U svež prazan direktorijum kopirati debs i originalni guest-dpkg-status sa potvrđenim hash-om. Pokrenuti bash lab/media/resolve.sh DIREKTORIJUM offline. Uporediti Inst i Conf sa offline.sim. Režim online koristi nove potpisane indekse i može dati druge verzije.
+3. Iz APP izvući runtime.sqfs i candidate.json. Pokrenuti unsquashfs -pf tree.pseudo runtime.sqfs pa python3 -m lab.media.check_tree tree.pseudo candidate.json. Iz OCI layout-a ponoviti lab.media.runtime i porediti inventar. Ne izvršavati gateway. Ponoviti Sigstore proveru prema identitetu izdavača i proveriti zasebnu odluku o gateway poreklu.
+4. Pregledati skripte, odsustvo markera, odbijanje stranih putanja i nepoznate baze, četvorostruki uslov LabGate, razdvojene UID i zabranu aktivacije. [Provere u gostu](lab-installation.md) zahtevaju sledeće odobrenje.
+
 ## Integrisana osnova
 
 [PR #9](https://github.com/Hitman2002/kliper-media-engine/pull/9) (doc commit 61c986f) spojen običnim merge commit-om `c3f421661ea303335aee9c9b04331e8dff994dab`. Oba workflow-a su uspešna na tom SHA. Grane su očuvane. Ova grana: `feature/phase1b2-lab-readiness`. Ne spajati je bez ciljane nezavisne potvrde. Stvarni gateway, REST Start protiv procesa i shared-server pilot nisu aktivirani.
@@ -31,9 +59,9 @@ Force-clear ne postoji. Preostali ograničeni slučajevi:
 | MediaMTX 1.21.2 | Binar `0ffb7f18…` isti u pinovanoj slici i release arhivi. Lab konfiguracija prolazi `--validate-conf` |
 | OCI provenance | **Nije potvrđen**: gradnje nemaju attestation, a release checksum je sa istog izvora |
 
-Puni podaci: [artifact-candidate.json](evidence/phase1b2.5/artifact-candidate.json), [MediaMTX](evidence/phase1b2.5/mediamtx-1.21.2.txt). Odluka ostaje **NO-GO** do potpisa vlasnika. `materialize` je proveren samo u testu bez root-a. Ponoviti u gostu i uporediti hash.
+Puni podaci: [artifact-candidate.json](evidence/phase1b2.5/artifact-candidate.json), [MediaMTX](evidence/phase1b2.5/mediamtx-1.21.2.txt). Gateway ostaje NO-GO do odluke o poreklu. U gostu uporediti hash montiranog SquashFS-a.
 
-## Offline paket
+## Istorijski offline paket · odbijen, ne koristiti
 
 PostgreSQL `18.7-1.pgdg24.04+5` sa zavisnostima i lab alatima (python3-gi, polkitd, nftables, curl, ffmpeg, mpv, alsa-utils), 270 .deb i 18 wheel-ova, izgrađeno u privremenom Ubuntu 24.04 kontejneru. PGDG ključ `B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8`. [Manifest sa SHA-256](evidence/phase1b2.5/offline-package-manifest.json). ISO `kliper-offline-pg18.iso` SHA-256 `faf1254bca3bb0860e44abcd0fe11173b2b01da0959db77299551617d3ac7685` u privatnom direktorijumu. Instalacija u gostu nije proverena. Pre instalacije PostgreSQL-a postaviti `create_main_cluster = false` u `/etc/postgresql-common/createcluster.conf`.
 
@@ -65,11 +93,11 @@ Ispravke tokom instalacije: `updates: none` nije važeća vrednost, `systemd-net
 
 U QEMU prozoru, bez mreže i bez host portova. U gostu, unutar `kl-reader` namespace-a, `mpv --vo=drm --ao=alsa` čita autentikovani HLS sa MediaMTX-a (kredencijali iz privatnog fajla, ne u argv). Zvuk ide preko emuliranog Intel HDA na host PipeWire. Za dokaz: kratak snimak upisati na `export.img` (drugi virtuelni disk), ugasiti gosta, pa na hostu pustiti `ffplay`. Fajl iz gosta tretirati kao nepouzdan ulaz. Nije izvršeno. Prikaz preko DRM-a i zvuk treba potvrditi pri prvom pokretanju.
 
-## Testovi
+## Istorijski testovi pre ispravki
 
 control_plane 126/126 i dev 79/79 na PostgreSQL 18.7 u privremenom označenom kontejneru, Ruff check i format čisti. Checksum 001–005 nepromenjen, 006 je nova. Test restore-a sada obuhvata `kl_authority`.
 
-## Redosled za naredni lab Start (posle nezavisnog prihvatanja)
+## Raniji plan · zamenjen vodičem lab-installation.md
 
 1. Proveriti hash baze. Po potrebi `40-rollback.sh`.
 2. `30-run.sh`, u gostu instalirati offline paket i identitete po [lab/review](../lab/review/README.md), `materialize` rootfs-a, uporediti `inventory` sa `7aff1ed1…`, pa root-owned `verified-artifact` i `guest.json`.

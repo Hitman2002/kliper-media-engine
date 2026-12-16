@@ -1,0 +1,50 @@
+test_a_bind_never_reached_then_exit (probe_b25.Probe.test_a_bind_never_reached_then_exit) ... event=evidence_unavailable slot=1
+PROBE a.before_stop {"desired_state": "running", "observed_state": "unknown", "quarantined": false, "reliable": false, "runtime_generation": 1}
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+PROBE a_bind_lost_before_authority_exit.after_stop {"calls": ["start"], "desired_state": "stopped", "observed_state": "orphaned", "ops": [["start", "superseded"], ["stop", "claimed"]], "quarantined": true, "reliable": false, "runtime_generation": 1, "vacant": true}
+ok
+test_b_bind_recorded_reply_lost_then_exit (probe_b25.Probe.test_b_bind_recorded_reply_lost_then_exit) ... event=evidence_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+PROBE b_bind_reply_lost_exit.after_stop {"calls": ["start"], "desired_state": "stopped", "observed_state": "orphaned", "ops": [["start", "superseded"], ["stop", "claimed"]], "quarantined": true, "reliable": false, "runtime_generation": 1, "vacant": true}
+ok
+test_c_control_bind_lost_process_alive (probe_b25.Probe.test_c_control_bind_lost_process_alive) ... event=evidence_unavailable slot=1
+PROBE c_control_alive.after_stop {"calls": ["start", "stop"], "desired_state": "stopped", "observed_state": "stopped", "ops": [["start", "superseded"], ["stop", "succeeded"]], "quarantined": false, "reliable": true, "runtime_generation": null, "vacant": true}
+ok
+test_d_adopt_recorded_broker_crashed_then_exit (probe_b25.Probe.test_d_adopt_recorded_broker_crashed_then_exit) ... event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+PROBE d.authority_records {"broker": ["fence"], "n": 1}
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+PROBE d_authority_only_record_exit.after_stop {"calls": ["start"], "desired_state": "stopped", "observed_state": "orphaned", "ops": [["start", "superseded"], ["stop", "claimed"]], "quarantined": true, "reliable": false, "runtime_generation": 1, "vacant": true}
+ok
+test_e_control_no_record_then_exit (probe_b25.Probe.test_e_control_no_record_then_exit) ... event=evidence_unavailable slot=1
+PROBE e_control_no_record.after_stop {"calls": ["start"], "desired_state": "stopped", "observed_state": "stopped", "ops": [["start", "superseded"], ["stop", "succeeded"]], "quarantined": false, "reliable": true, "runtime_generation": null, "vacant": true}
+ok
+test_f_bind_lost_then_guest_reboot (probe_b25.Reboot.test_f_bind_lost_then_guest_reboot) ... event=evidence_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+PROBE f_bind_lost_reboot.after_stop {"calls": ["start"], "desired_state": "stopped", "observed_state": "orphaned", "ops": [["start", "superseded"], ["stop", "claimed"]], "quarantined": true, "reliable": false, "runtime_generation": 1, "vacant": true}
+ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 16.099s
+
+OK

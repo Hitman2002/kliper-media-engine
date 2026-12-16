@@ -1,6 +1,6 @@
-# Sledeći zadatak · ciljana nezavisna potvrda 1B.2.5
+# Sledeći zadatak · nezavisna revizija PR #10
 
-Proveriti [rezultate](docs/phase1b2.5-results.md): migraciju 006, usvajanje i vacant dokaz, klasifikaciju grešaka, LabGate, artifact_check i VM skripte. Prazan gost postoji (lab/vm/30-run.sh). Bez stvarnog Start-a pre posebnog odobrenja.
+Pratiti [korake ponavljanja](docs/phase1b2.5-results.md#nezavisno-ponavljanje). Uporediti šest proba, oba medijuma, izolaciju, bazu i odbijanje promenjenog runtime-a. Bez merge-a ili instalacije. Za gostujući OS tražiti posebno odobrenje. Pre prvog Start-a potrebni su gateway provenance ili pisani izuzetak, odluka GW-SRT-1, negativne OS probe i saglasnost vlasnika.
 
 [GW-SRT-1](docs/phase1b2.3-results.md) ostaje otvoren. Pri ponavljanju sačuvati stderr, mode, indeks, health i logove i primeniti instrumentisanu kampanju po §4 i §8 revizije. Pre izgradnje artefakta za prvo paljenje zahtevati zatvaranje nalaza ili posebno formalno prihvatanje rizika.
 

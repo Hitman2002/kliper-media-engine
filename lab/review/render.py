@@ -25,7 +25,12 @@ def render(out):
         ):
             raise ValueError("unexpected activation edge")
         (out / path.name.replace("@.", "@01.")).write_text(text)
-    for name in ("10-kliper-lab.rules", "tmpfiles.conf", "gateway-01.json"):
+    for name in (
+        "10-kliper-lab.rules",
+        "tmpfiles.conf",
+        "gateway-01.json",
+        "reader.nft",
+    ):
         (out / name).write_bytes((BASE / name).read_bytes())
     (out / "gateway.nft").write_text(
         (BASE / "gateway.nft.in")
@@ -55,7 +60,7 @@ def render(out):
         "gw01": 24201,
     }
     (out / "kliper.conf").write_text(
-        "g kl-ipc 24110\ng kl-proof 24111\n"
+        "g kl-db 24112\ng kl-ipc 24110\ng kl-proof 24111\n"
         + "".join(
             f"u kl-{role} {uid} - /nonexistent /usr/sbin/nologin\n"
             for role, uid in users.items()

@@ -507,6 +507,82 @@ class SlotTests(DatabaseFixture):
         self.assertEqual(self.status()["runtime_generation"], 1)
         self.assertEqual(self.proofs(), 0)
 
+    def lose_bind(self, recorded):
+        self.op("start")
+        real = self.broker.authority
+
+        def drop(packet):
+            if packet["stage"] != "bind":
+                return real(packet)
+            if recorded:
+                real(packet)
+            raise Unavailable("lost confirmation")
+
+        with patch.object(self.broker, "authority", side_effect=drop):
+            self.worker.poll()
+        self.assertTrue(self.system.obs.active)
+
+    def assert_reusable(self):
+        self.assertEqual(self.status()["runtime_generation"], 1)
+        self.stop_and_settle()
+        self.assertIsNone(self.status()["runtime_generation"])
+        self.assertFalse(self.status()["quarantined"])
+        self.assertEqual(self.system.calls, ["start"])
+        self.assertTrue(
+            {"vacant_exit_certified", "exit_certified"} & set(self.events())
+        )
+        self.op("start")
+        self.worker.poll()
+        self.assertEqual(self.system.calls, ["start", "start"])
+        self.assertEqual(self.status()["observed_state"], "listening")
+
+    def test_lost_bind_then_exit(self):
+        self.lose_bind(False)
+        self.system.obs = Observation(
+            self.system.obs.boot, self.system.obs.invocation, exit_status=1
+        )
+        self.assert_reusable()
+
+    def test_lost_reply_then_exit(self):
+        self.lose_bind(True)
+        self.system.obs = Observation(self.system.obs.boot)
+        self.assert_reusable()
+
+    def test_lost_bind_then_reboot(self):
+        self.lose_bind(False)
+        self.worker.close()
+        boot = uuid4()
+        with patch("control_plane.worker.kernel_boot", return_value=boot):
+            self.system.obs = Observation(str(boot))
+            self.register()
+            self.assert_reusable()
+
+    def authority_only(self):
+        self.crash_before_record()
+        with patch.object(
+            self.broker.records, "write", side_effect=Unavailable("lost")
+        ):
+            self.worker.poll()
+        self.assertTrue(list((self.root / "a").iterdir()))
+        self.assertEqual([p.name for p in (self.root / "b").iterdir()], ["fence"])
+
+    def test_authority_only_exit(self):
+        self.authority_only()
+        self.system.obs = Observation(self.system.obs.boot)
+        self.assert_reusable()
+
+    def test_authority_only_live(self):
+        self.authority_only()
+        self.stop_and_settle()
+        self.assertEqual(self.system.calls, ["start", "stop"])
+        self.assertIsNone(self.status()["runtime_generation"])
+
+    def test_authority_only_wrong_invocation_keeps_lease(self):
+        self.authority_only()
+        self.system.obs = Observation(self.system.obs.boot, str(uuid4()))
+        self.stop_and_settle()
+        self.assertEqual(self.status()["runtime_generation"], 1)
+
     def test_lost_bind_confirmation_is_repeated_not_restarted(self):
         self.op("start")
         real = self.broker.authority

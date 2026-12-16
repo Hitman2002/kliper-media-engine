@@ -1,0 +1,17 @@
+PROBE a.before_stop {"desired_state": "running", "observed_state": "unknown", "quarantined": false, "reliable": false, "runtime_generation": 1}
+PROBE a_bind_lost_before_authority_exit.after_stop {"calls": ["start"], "desired_state": "stopped", "observed_state": "orphaned", "ops": [["start", "superseded"], ["stop", "claimed"]], "quarantined": true, "reliable": false, "runtime_generation": 1, "vacant": true}
+.event=evidence_unavailable slot=1
+PROBE b_bind_reply_lost_exit.after_stop {"calls": ["start"], "desired_state": "stopped", "observed_state": "orphaned", "ops": [["start", "superseded"], ["stop", "claimed"]], "quarantined": true, "reliable": false, "runtime_generation": 1, "vacant": true}
+.event=evidence_unavailable slot=1
+PROBE c_control_alive.after_stop {"calls": ["start", "stop"], "desired_state": "stopped", "observed_state": "stopped", "ops": [["start", "superseded"], ["stop", "succeeded"]], "quarantined": false, "reliable": true, "runtime_generation": null, "vacant": true}
+.event=evidence_unavailable slot=1
+PROBE d.authority_records {"broker": ["fence"], "n": 1}
+PROBE d_authority_only_record_exit.after_stop {"calls": ["start"], "desired_state": "stopped", "observed_state": "orphaned", "ops": [["start", "superseded"], ["stop", "claimed"]], "quarantined": true, "reliable": false, "runtime_generation": 1, "vacant": true}
+.event=evidence_unavailable slot=1
+PROBE e_control_no_record.after_stop {"calls": ["start"], "desired_state": "stopped", "observed_state": "stopped", "ops": [["start", "superseded"], ["stop", "succeeded"]], "quarantined": false, "reliable": true, "runtime_generation": null, "vacant": true}
+.
+----------------------------------------------------------------------
+Ran 5 tests in 12.384s
+
+OK
+PROBE f_bind_lost_reboot.after_stop {"calls": ["start"], "desired_state": "stopped", "observed_state": "orphaned", "ops": [["start", "superseded"], ["stop", "claimed"]], "quarantined": true, "reliable": false, "runtime_generation": 1, "vacant": true}

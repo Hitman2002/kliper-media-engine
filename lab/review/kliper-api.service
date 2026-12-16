@@ -1,0 +1,33 @@
+[Unit]
+Description=Kliper isolated laboratory API (manual)
+AssertPathExists=/opt/kliper-lab/venv/bin/python
+[Service]
+Type=exec
+User=kl-api
+Group=kl-api
+SupplementaryGroups=kl-db
+LoadCredential=database:/etc/kliper-lab/api.dsn
+LoadCredential=fernet:/etc/kliper-lab/supervisor.key
+LoadCredential=tokens:/etc/kliper-lab/tokens.json
+Environment=KLIPER_DATABASE_FILE=%d/database KLIPER_FERNET_FILE=%d/fernet KLIPER_CREDENTIALS_FILE=%d/tokens
+Environment=KLIPER_PROFILE=local KLIPER_LAB_LIFECYCLE=1
+ExecStart=/opt/kliper-lab/venv/bin/python -I -m uvicorn control_plane.app:create_app --factory --host 127.0.0.1 --port 18081 --no-access-log --no-proxy-headers
+ExecStartPost=/opt/kliper-lab/venv/bin/python -I -m control_plane.wait_ready
+TimeoutStartSec=20
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+PrivateDevices=yes
+PrivateTmp=yes
+InaccessiblePaths=-/run/docker.sock -/run/dbus -/run/systemd/private -/run/kl-broker -/run/kl-authority
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+MemoryMax=256M
+CPUQuota=50%
+TasksMax=64
+LimitCORE=0
+UMask=0077
+Restart=no

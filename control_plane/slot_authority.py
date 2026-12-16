@@ -199,9 +199,16 @@ class Authority:
             return "recorded"
         if stage == "adopt":
             return self._adopt(q, request, state, target, origin, obs, artifact, record)
-        if stage == "certify" and not record and request["invocation"] is None:
-            return self._vacant(request, state, target, obs, start)
         inv = request["invocation"]
+        if stage == "certify" and (record is None or inv is None):
+            if record is not None:
+                require(
+                    record["target"] == target
+                    and record["channel"] == ch
+                    and record["unit"] == UNIT
+                )
+                inv = canonical_id(record["invocation"])
+            return self._vacant(request, state, target, obs, start, inv)
         require(
             inv
             and record
@@ -220,6 +227,16 @@ class Authority:
                 and state["action"] in ("stop", "disable", "restart", "recover")
                 and state["state"] == "claimed"
             )
+        if (
+            stage in ("inspect", "certify")
+            and obs.vacant()
+            and obs.exit_status is None
+            and obs.boot == target[2]
+        ):
+            require(obs.invocation in (None, inv))
+            if stage == "inspect":
+                return "vacant"
+            return self._vacant(request, state, target, obs, start, inv)
         if obs.vacant():
             if obs.boot != target[2]:
                 require(state["action"] == "stop" and state["desired"] == "stopped")
@@ -244,7 +261,7 @@ class Authority:
         require(stage == "inspect")
         return "listening" if obs.bound and not obs.pending else "unknown"
 
-    def _vacant(self, request, state, target, obs, start):
+    def _vacant(self, request, state, target, obs, start, inv):
         """Prove an empty slot for a Start that never produced a recorded invocation.
 
         Nothing is released on the strength of a failed call. The kernel and systemd must
@@ -258,10 +275,13 @@ class Authority:
         )
         if obs.boot != target[2]:
             require(state["action"] == "stop" and state["desired"] == "stopped")
+        if inv is not None:
+            canonical_id(inv)
+            require(obs.invocation in (None, inv))
         if obs.invocation is not None:
             canonical_id(obs.invocation)
         in_time(start)
-        self.ledger.certify_vacant(state, obs.invocation, request["nonce"])
+        self.ledger.certify_vacant(state, inv or obs.invocation, request["nonce"])
         return "exited"
 
     def _adopt(self, q, request, state, target, origin, obs, artifact, record):
@@ -272,7 +292,6 @@ class Authority:
         """
         require(
             q["verb"] == "inspect"
-            and not record
             and artifact == request["artifact"]
             and obs.active
             and obs.invocation
@@ -295,16 +314,16 @@ class Authority:
                 and state["operation"] == origin
                 and state["eligible"]
             )
-        self.records.write(
-            origin,
-            dict(
-                target=target,
-                channel=q["channel"],
-                invocation=obs.invocation,
-                unit=UNIT,
-                artifact=artifact,
-            ),
+        wanted = dict(
+            target=target,
+            channel=q["channel"],
+            invocation=obs.invocation,
+            unit=UNIT,
+            artifact=artifact,
         )
+        require(record is None or record == wanted)
+        if record is None:
+            self.records.write(origin, wanted)
         return "adopted"
 
 

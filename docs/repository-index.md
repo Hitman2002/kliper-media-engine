@@ -43,3 +43,7 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 ## Phase 1B.2.5
 
 [Rezultati](phase1b2.5-results.md) · [006](../control_plane/migrations/006_vacant_proof.sql) · [LabGate](../control_plane/lab_gate.py) · [OpenAPI](openapi.json) · [Artefakti](../lab/review/artifact_check.py) · [VM skripte](../lab/vm) · [Dijagram](diagrams/phase1b25.mmd) · [Dokazi](evidence/phase1b2.5)
+
+### Instalacija slota 01
+
+[Vodič](lab-installation.md) · [alat za medije](../lab/media/) · [skripte gosta](../lab/install/) · [profil](../lab/review/) · [autorska provera](reviews/phase1b2.5-acceptance-2026-12-16.md) · [ponavljanje](phase1b2.5-results.md#nezavisno-ponavljanje) · [dokazi](evidence/phase1b2.5/remediation/).

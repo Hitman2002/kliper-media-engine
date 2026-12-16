@@ -54,6 +54,12 @@ class LabApiTests(DatabaseFixture):
     def status(self):
         return self.client.get(f"{API}/{self.ch}/status", headers=auth()).json()
 
+    def test_production_even_with_lab_probes_is_501(self):
+        settings = replace(self.lab_settings, profile="production")
+        with TestClient(create_app(settings, LabGate(True, ALLOW))) as client:
+            for verb in ("start", "stop", "restart"):
+                self.assertEqual(self.post(client, verb).status_code, 501)
+
     def test_environment_flag_alone_is_not_enough(self):
         # The real probes refuse here: this is neither a QEMU guest nor a marked lab machine.
         client = TestClient(create_app(self.lab_settings))

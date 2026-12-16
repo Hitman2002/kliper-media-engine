@@ -58,7 +58,7 @@ class LabReviewTests(unittest.TestCase):
             )
             out = Path(temp) / "scratch"
             units = list(out.glob("*.service"))
-            self.assertEqual(len(units), 7)
+            self.assertEqual(len(units), 10)
             self.assertEqual(len(list(out.glob("kliper-gw*"))), 1)
             self.assertIn(
                 "ReadWritePaths=/run/kl-broker",
