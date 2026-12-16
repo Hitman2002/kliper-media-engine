@@ -1,6 +1,6 @@
 # Status razvoja · Phase 1B.2.3
 
-[GW-FLAKE-1](docs/phase1b2.3-results.md) · Na d729816 je potvrđen privremeni neuspeh razrešavanja gateway. Na e7a686d oba /race testa i završni sender koriste provereni IPv4. Prvi od pet lokalnih testova oporavka pao je posle ready sa kodom 10. Preostala četiri su prošla. Uzrok SRT pada, dublji uzrok DNS problema i originalni pad na 8e353e5 ostaju otvoreni. PR #8 čeka ciljanu nezavisnu proveru i odobrenje vlasnika. G-1, G-2, G-3 i P-2 ostaju obavezni pre prvog Start-a.
+[Nezavisna potvrda](docs/reviews/gwflake1-acceptance-2026-12-16.md) prihvata GW-FLAKE-1 i streaming jezgro. GW-SRT-1 ostaje otvoren uz uslovno prihvatanje za integraciju i razvoj. Lokalno 34/35, četiri CI provere uspešne. Uzrok koda 10 nije potvrđen. G-1–G-3 i P-2 čekaju Phase 1B.2.4. Pre izgradnje artefakta za prvo paljenje zatvoriti GW-SRT-1 ili posebno prihvatiti rizik.
 
 [PR #7](https://github.com/Hitman2002/kliper-media-engine/pull/7) integrisao je odobreni 35479e7 i dokumentaciju 451289c kroz merge f43f324d59abe53842a4bac929e84cb2af7b562e. [Channel Manager](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49605156092) i [Gateway](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49605156257) prošli su na merge SHA-u. B-1–B-4 su prihvaćeni. [Faza 1B.2.3](docs/phase1b2.3-results.md) je [nezavisno prihvaćena uz uslove](docs/reviews/phase1b2.3-acceptance-2026-12-15.md). Nema provisioninga, stvarnog Start-a ili odobrenja za shared-server pilot.
 

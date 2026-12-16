@@ -58,3 +58,9 @@ Na `e7a686db27092cffa1350ebfa00d8221ec024552` oba testa koriste Docker ID iz pri
 [Lokalni dokazi](evidence/phase1b2.3-gateway-ci/gw-flake-1.json) sadrže redigovane izvode i SHA-256 originalnih logova. Dva negativna testa su prošla, uključujući stvarni neuspešni connect na susednom portu. Od pet unapred zadatih uzastopnih izvršavanja oporavka prvo je palo posle ready i barijere. Kod 10 umesto 0 u disconnect označava neuspešan srt_connect. Indeks i razlog odbijanja nisu zabeleženi. Naredna četiri prošla su uključujući audio i video. Svih 100 sinhronizovanih A/B pokušaja prošlo je sa kodovima [0,10] i bez mešanja sadržaja. Privremeni opt-in opozvan. Stanje kontejnera pre i posle je jednako.
 
 **Odluka** · Zavisnost od DNS-a na ovim putanjama uklonjena. Stabilnost pet uzastopnih testova nije potvrđena. Posebno ispitati SRT pad. Za integraciju se čekaju ciljana revizija i odobrenje vlasnika.
+
+## GW-SRT-1 · Otvoreno, APPROVED WITH CONDITIONS za Git i razvoj
+
+[Završna revizija, §8–9](reviews/gwflake1-acceptance-2026-12-16.md) prihvata GW-FLAKE-1 i jezgro. [Evidencija](evidence/phase1b2.3-gateway-ci/gw-srt-1.json) čuva SHA-256 po broju izvršavanja od 1. Codex 4/5, Claude original 20/20 i instrumentisano 10/10, ukupno lokalno 34/35. Claude je potvrdio oporavak, video i audio u 30/30. Na 190 instrumentisanih prelaza nije zabeleženo odbijanje. Razmak peer-ova 127–153 ms, connect (go→exit) 97–137 ms. Na a1d6f66 četiri uspešna CI workflow-a, od kojih dva Gateway. Uzrok originalnog disconnect koda 10 nije potvrđen. Nije reprodukovan u kampanji. source_busy je samo hipoteza.
+
+Neuspešan blokirajući connect sada beleži SRT kod, tekst i razlog odbijanja pre zatvaranja. Neizmenjeni abort koristi neblokirajući poziv. Pri ponavljanju zaustaviti prolaz kroz kontrolnu tačku i sačuvati dijagnostiku za instrumentisanu kampanju. Pre izgradnje artefakta za prvi Start nalaz mora biti zatvoren ili posebno formalno prihvaćen.
