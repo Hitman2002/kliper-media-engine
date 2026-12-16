@@ -149,7 +149,7 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 
 | Fajl | Uloga | Test |
 |---|---|---|
-| lab/install/guest.sh | require_guest, putanje gosta. Učitava se samo posle provere digesta | test_installation.py |
-| lab/install/{packages,application,runtime,database}.sh | Isti zaštitni blok: prazno okruženje, provera fajla, provera gosta, argumenti, izlaz 70 | test_guard_refuses_before_any_mutation |
+| lab/install/guest.sh | require_guest sa apsolutnim putanjama. Učitava se samo posle provere digesta | test_installation.py |
+| lab/install/{packages,application,runtime,database}.sh | Isti zaštitni blok: dokaz čistog procesa iz /proc, restart, provera fajla, gosta i argumenata, fail-closed | test_guard_refuses_before_any_mutation |
 | control_plane/tests/guard_probe.sh | Dvojnici naredbi u privremenom kontejneru, matrica slučajeva | test_installation.py |
 | control_plane/tests/sysusers_probe.sh | Stvarni systemd-sysusers gosta, očekivani UID i GID | test_identities_with_the_guest_systemd_build |

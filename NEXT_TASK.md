@@ -1,4 +1,6 @@
-# Sledeći zadatak · kratka nezavisna potvrda B1 i B2
+# Sledeći zadatak · ciljana nezavisna potvrda B2
+
+Proveriti diff od c12b606, matricu u guard_probe.sh i novi KLIPER_APP (SOURCE_SHA jednak završnom SHA). Bez merge-a i bez pokretanja gosta.
 
 Proveriti diff od 2b7d6fc, regresije u test_installation.py i novi KLIPER_APP (SOURCE_SHA jednak završnom SHA). Bez merge-a i bez pokretanja gosta.
 

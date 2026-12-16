@@ -1,4 +1,6 @@
-# Phase 1B.2.5 · B1 i B2 ispravljeni, čeka kratka nezavisna potvrda
+# Phase 1B.2.5 · B2 granica poverenja ispravljena, čeka ciljana potvrda
+
+[B2](docs/phase1b2.5-results.md) iz [ciljane revizije](docs/reviews/phase1b2.5-pr10-b1b2-codex-2026-12-16.md) je ispravljen, B1 je prihvaćen. PR #10 ostaje draft. Instalacija u gostu nije izvršena. Gateway provenance i GW-SRT-1 su otvorene odluke.
 
 [B1 i B2](docs/phase1b2.5-results.md) iz [nezavisne revizije](docs/reviews/phase1b2.5-pr10-codex-2026-12-16.md) su ispravljeni i pokriveni testovima. PR #10 ostaje draft. Instalacija u gostu nije izvršena. Gateway provenance i GW-SRT-1 su otvorene odluke.
 

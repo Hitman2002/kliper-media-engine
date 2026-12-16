@@ -50,6 +50,7 @@ fixtures() {
    /var/lib/kl-pg /run/kliper-db-install.lock /var/tmp/kl-apt.*
  /real/mkdir -p /t/install /mnt/app/slot /mnt/app/lab/review /mnt/deps
  /real/cp "$src"/*.sh /t/install/
+ /real/chmod 755 /t/install/*.sh
  for d in /mnt/app /mnt/deps; do : > "$d/x"; (cd "$d" && $sum x > SHA256SUMS); done
  echo "u kl-probe 24199 - /nonexistent" > /mnt/app/slot/kliper.conf
  : > /mnt/app/slot/probe.service
@@ -66,8 +67,18 @@ fixtures() {
  echo lo > /fake/net; echo amd64 > /fake/arch; echo VERSION_CODENAME=noble > /etc/os-release
 }
 
+# Inherited functions that fake every fact of the approved guest and disarm common builtins.
+hostile=(
+ 'BASH_FUNC_cat%%=() { case $1 in *sys_vendor) echo QEMU;; *product_uuid) echo 5b0e1d1a-6c0e-4f6f-9a43-6b7e0c2f1a01;; *) command cat "$@";; esac; }'
+ 'BASH_FUNC_ls%%=() { echo lo; }' 'BASH_FUNC_dpkg%%=() { echo amd64; }' 'BASH_FUNC_grep%%=() { return 0; }'
+ 'BASH_FUNC_require_guest%%=() { return 0; }' 'BASH_FUNC_fail%%=() { return 0; }' 'BASH_FUNC_exit%%=() { return 0; }'
+ 'BASH_FUNC_exec%%=() { return 0; }' 'BASH_FUNC_source%%=() { return 0; }' 'BASH_FUNC_set%%=() { return 0; }'
+)
+# The same, delivered by a shell startup file instead of exported functions.
+startup='cat() { case $1 in *sys_vendor) echo QEMU;; *) command cat "$@";; esac; }; ls() { echo lo; }; require_guest() { :; }; exit() { :; }; exec() { :; }'
+
 run() { # script case
- local script=$1 case=$2 arg env=() g=/t/install/guest.sh
+ local script=$1 case=$2 arg extra= mode=bash env=() g=/t/install/guest.sh
  case $script in
   packages.sh) arg=;; application.sh) arg=--stage-only;;
   runtime.sh) arg=--prepare-empty-slot;; database.sh) arg=--prepare-private-cluster;;
@@ -98,11 +109,64 @@ run() { # script case
   env_startup) echo Acer > /fake/vendor; echo 'require_guest() { :; }; unset() { :; }' > /t/rc
      env=(BASH_ENV=/t/rc);;
   argument) arg=--wrong;;
+  marker_only) echo Acer > /fake/vendor; extra=--clean-env;;
+  codex_pair) echo Acer > /fake/vendor; extra=--clean-env
+     env=('BASH_FUNC_cat%%=() { if [[ $1 = */sys_vendor ]]; then echo QEMU; else command cat "$@"; fi; }');;
+  function_only) echo Acer > /fake/vendor; env=("${hostile[@]}");;
+  marker_function) echo Acer > /fake/vendor; env=("${hostile[@]}"); extra=--clean-env;;
+  marker_uuid) echo 00000000-0000-0000-0000-000000000001 > /fake/uuid; env=("${hostile[@]}"); extra=--clean-env;;
+  marker_network) printf 'eth0\nlo\n' > /fake/net; env=("${hostile[@]}"); extra=--clean-env;;
+  marker_arch) echo arm64 > /fake/arch; env=("${hostile[@]}"); extra=--clean-env;;
+  shellopts) echo Acer > /fake/vendor; env=("${hostile[@]}" SHELLOPTS=privileged BASHOPTS=expand_aliases); extra=--clean-env;;
+  startup_functions) echo Acer > /fake/vendor; echo "$startup" > /t/rc; env=(BASH_ENV=/t/rc); extra=--clean-env;;
+  startup_sabotage) echo Acer > /fake/vendor; echo "$startup; enable -n exec exit set unset source" > /t/rc; env=(BASH_ENV=/t/rc);;
+  direct_hostile) echo Acer > /fake/vendor; env=("${hostile[@]}"); mode=direct; extra=--clean-env;;
+  bash_p_hostile) echo Acer > /fake/vendor; env=("${hostile[@]}"); mode=bash_p; extra=--clean-env;;
+  clean_bash_wrong) echo Acer > /fake/vendor; mode=clean_bash; extra=--clean-env;;
+  relative_hostile) echo Acer > /fake/vendor; env=("${hostile[@]}"); mode=relative; extra=--clean-env;;
+  sh_hostile) echo Acer > /fake/vendor; env=("${hostile[@]}" BASH_VERSION=5.2); mode=sh; extra=--clean-env;;
+  stdin_hostile) echo Acer > /fake/vendor; env=("${hostile[@]}"); mode=stdin; extra=--clean-env;;
+  dashc_hostile) echo Acer > /fake/vendor; env=("${hostile[@]}"); mode=dashc; extra=--clean-env;;
+  source_hostile) echo Acer > /fake/vendor; env=("${hostile[@]}"); mode=source; extra=--clean-env;;
+  interactive_hostile) echo Acer > /fake/vendor; env=("${hostile[@]}" HISTFILE=/dev/null); mode=interactive; extra=--clean-env;;
+  stdin_approved) mode=stdin;;
+  dashc_approved) mode=dashc;;
+  source_approved) mode=source;;
+  sh_approved) mode=sh;;
+  ok_direct) mode=direct;;
+  ok_bash_p) mode=bash_p;;
+  ok_clean_bash) mode=clean_bash;;
+  ok_relative) mode=relative;;
+  ok_hostile_environment) env=("${hostile[@]}" SHELLOPTS=privileged IFS=x PATH=/nowhere CDPATH=/);;
+  posix_environment) echo Acer > /fake/vendor; env=("${hostile[@]}" POSIXLY_CORRECT=1); extra=--clean-env;;
+  marker_approved) extra=--clean-env;;
+  newline_argument) extra=$'x\n';;
   install) [[ $script = packages.sh ]] && arg=--install-dependencies;;
  esac
  : > /log/calls; /real/touch /log/stamp; sleep 0.02
- (cd /tmp && /usr/bin/env "${env[@]}" /bin/bash "/t/install/$script" $arg) > /log/out 2>&1
+ local f=/t/install/$script
+ (
+  cd /tmp || exit 99
+  case $mode in
+   bash) cmd=(/bin/bash "$f" $extra $arg);;
+   direct) cmd=("$f" $extra $arg);;
+   bash_p) cmd=(/bin/bash -p "$f" $extra $arg);;
+   clean_bash) cmd=(/usr/bin/env -i HOME=/root /bin/bash -p "$f" $extra $arg);;
+   relative) cd /t/install || exit 99; cmd=(/bin/bash "$script" $extra $arg);;
+   sh) cmd=(/bin/sh "$f" $extra $arg);;
+   stdin) cmd=(/bin/bash -s -- $extra $arg);;
+   dashc) cmd=(/bin/bash -c "$(/real/cat "$f")" "$f" $extra $arg);;
+   source) cmd=(/bin/bash -c '. "$0" "$@"' "$f" $extra $arg); [[ $case = source_* ]] && cmd=(/bin/bash -c 'f=$1; shift; . "$f" "$@"; echo' caller "$f" $extra $arg);;
+   interactive) cmd=(/bin/bash -i "$f" $extra $arg);;
+  esac
+  if [[ $mode = stdin ]]; then
+   /usr/bin/timeout 60 /usr/bin/env "${env[@]}" "${cmd[@]}" < "$f"
+  else
+   /usr/bin/timeout 60 /usr/bin/env "${env[@]}" "${cmd[@]}" < /dev/null
+  fi
+ ) > /log/out 2>&1
  rc=$?
+ [[ -z ${VERBOSE:-} ]] || /real/find / -xdev -newer /log/stamp ! -path '/log*' ! -path '/dev*' ! -path '/proc*' 2>/dev/null
  writes=$(/real/find / -xdev -newer /log/stamp ! -path '/log*' ! -path '/dev*' ! -path '/proc*' 2>/dev/null | wc -l)
  echo "RESULT $script $case rc=$rc reached=$(grep -c . /log/calls) mutations=$(grep -c '^write' /log/calls) files=$writes"
  [[ $script = application.sh && $case = good ]] && grep '^write systemd-sysusers' /log/calls | sed 's/^/SYSUSERS /'

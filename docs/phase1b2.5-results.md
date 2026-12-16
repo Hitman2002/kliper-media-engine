@@ -1,18 +1,28 @@
 # Phase 1B.2.5 · Lab spremnost i priprema prvog Live testa
 
-## B1 i B2 posle nezavisne revizije · 16.12.2026.
+## B2 · konačna granica poverenja · 16.12.2026.
 
-[Nezavisna revizija na 2b7d6fc](reviews/phase1b2.5-pr10-codex-2026-12-16.md) (original, neizmenjen) je dala CHANGES REQUIRED zbog B1 i B2. [Izabrani dokazi recenzenta](evidence/phase1b2.5/codex-pr10/). Kompletna arhiva sa lokalnim putanjama čuva se van javnog repozitorijuma.
+[Ciljana revizija na c12b606](reviews/phase1b2.5-pr10-b1b2-codex-2026-12-16.md) (original): B1 APPROVED, B2 CHANGES REQUIRED. Argument `--clean-env` je bio prihvatan kao dokaz očišćenog okruženja, pa je uz nasleđenu funkciju `cat` pogrešan gost prolazio. [Dokazi recenzenta](evidence/phase1b2.5/codex-b1b2/).
 
-| Nalaz | Pre (2b7d6fc) | Posle |
+Nova granica, ista u sve četiri skripte:
+
+- Ne veruje se nijednom argumentu, promenljivoj ni funkciji pozivaoca. Argument `--clean-env` više ne postoji.
+- Jedini dokaz čistog procesa je zapis kernela: `/proc/$$/environ` je tačno `HOME=/root`, a `/proc/$$/cmdline` je `/bin/bash --noprofile --norc -p -- skripta argumenti`. Inače se skripta ponovo pokreće tako. `-o privileged` sam nije dovoljan jer ga `SHELLOPTS` može postaviti.
+- Do tada se koriste samo ključne reči, dodele, preusmerenja i `exec` u POSIX režimu. Prekid je greška ekspanzije koju funkcija ne može presresti.
+- `source`, čitanje sa stdin-a, `bash -c` i `sh` se odbijaju. Shebang je `#!/bin/bash -p`. `guest.sh` čita identitet apsolutnim putanjama.
+
+| Proba na pogrešnom gostu, c12b606 | Pre | Posle |
 |---|---|---|
-| B1 · `systemd-sysusers ./slot/kliper.conf` | rc=1, identiteti se ne kreiraju | `/mnt/app/slot/kliper.conf`, provera tipa, vlasnika, režima i `--dry-run` pre prvog upisa. rc=0, 8 korisnika i 11 grupa |
-| B2 · odsutan ili prazan guest.sh, četiri skripte | svih 8 slučajeva izvršava mutirajuće naredbe | rc=70, nula naredbi, nula upisa |
+| Funkcija `cat` + `--clean-env` (nalaz recenzenta) | packages, application, runtime rc=0 sa upisima, database rc=1 sa upisima | rc različit od 0, nula naredbi i upisa |
+| `BASH_ENV` sa `enable -n exec …` (nađeno pri ispravci) | packages, application, database rc=0 sa upisima | isto odbijeno |
 
-- Svaka skripta pre `source` sama proverava `guest.sh` (običan fajl, root, bez pisanja za druge, pinovan SHA-256), zatim zahteva uspeh funkcije `require_guest`. Skripta se prvo ponovo pokreće sa praznim okruženjem. Izmena `guest.sh` traži novi digest u četiri skripte, što test proverava.
-- [Regresije](../control_plane/tests/test_installation.py): 4 skripte × 18 negativnih slučajeva i 2 pozitivna do kraja, u kontejneru bez mreže sa dvojnicima koji beleže naredbe i proverom upisa na fajl sistemu. Identiteti se proveravaju binarima `systemd 255.4-1ubuntu8.17`, istim po SHA-256 kao u gostu.
-- Ostali pozivi: `systemd-tmpfiles`, `systemd-analyze`, `mount`, `pip` i `nft` koriste apsolutne putanje ili putanje koje ti alati tumače prema radnom direktorijumu. Generisani `slot/network.sh` nije ulazna skripta i nema svoju zaštitu. Poziva ga samo `runtime.sh`.
-- Nije izvršeno: instalacija u gostu. KLIPER_DEPS nije menjan. KLIPER_APP se gradi iz završnog commita, pa mu je SOURCE_SHA jednak završnom SHA grane. Digest se predaje van repozitorijuma.
+[Regresije](../control_plane/tests/test_installation.py): po skripti 19 ranijih i 26 novih negativnih slučajeva (ukupno 180) i 7 pozitivnih (28), sve u kontejneru bez mreže sa dvojnicima. Svaki negativni: rc različit od 0, reached=0, mutations=0, files=0.
+
+**Granica zaštite.** Kod koji pozivalac izvrši u svojoj root ljusci pre skripte (`BASH_ENV`, trap) može sam menjati sistem i nijedna skripta to ne sprečava. Provere garantuju da instalater ne nastavlja na osnovu onoga što je pozivalac podmetnuo. Instalacija u gostu nije izvršena.
+
+## B1 posle nezavisne revizije
+
+[Revizija na 2b7d6fc](reviews/phase1b2.5-pr10-codex-2026-12-16.md): `systemd-sysusers` je dobijao relativnu putanju (rc=1). Sada dobija proverenu `/mnt/app/slot/kliper.conf`, uz `--dry-run` pre prvog upisa. Test koristi `systemd 255.4-1ubuntu8.17` iz gosta. Ciljana revizija je ispravku prihvatila.
 
 ## Ispravke posle autorske provere · 16.12.2026.
 

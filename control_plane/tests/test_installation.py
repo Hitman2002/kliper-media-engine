@@ -81,7 +81,10 @@ class InstallationTests(unittest.TestCase):
 
     def test_installer_guard_is_identical_and_pins_guest_check(self):
         install = Path("lab/install")
-        digest = sha256((install / "guest.sh").read_bytes()).hexdigest()
+        guest = (install / "guest.sh").read_text()
+        digest = sha256(guest.encode()).hexdigest()
+        for tool in ("cat", "ls", "dpkg", "grep"):
+            self.assertIn(f"/usr/bin/{tool} ", guest)
         blocks = set()
         for path in install.glob("*.sh"):
             subprocess.run(["bash", "-n", path], check=True)
@@ -90,11 +93,10 @@ class InstallationTests(unittest.TestCase):
             text = path.read_text()
             block = text[: text.index("# --- end guard ---")]
             blocks.add(block)
+            self.assertTrue(text.startswith("#!/bin/bash -p\n"))
             self.assertIn(f"= {digest} ]]", block)
+            self.assertNotIn("--clean-env", text)
             self.assertNotIn("systemctl start kliper-gw", text)
-            self.assertNotEqual(
-                subprocess.run(["bash", path], capture_output=True).returncode, 0
-            )
         self.assertEqual(len(blocks), 1)
         application = (install / "application.sh").read_text()
         self.assertIn("conf=/mnt/app/slot/kliper.conf\n", application)
@@ -192,31 +194,51 @@ def in_container(mounts, script, *args):
 )
 class InstallerContainerTests(unittest.TestCase):
     def test_guard_refuses_before_any_mutation(self):
+        # Wrong or damaged guard, wrong guest, wrong argument: the guard's own exit code.
         refused = (
             "missing blank truncated altered replaced symlink directory owner writable "
             "vendor uuid network arch codename argument env_function env_shadow "
             "env_variable env_startup"
         ).split()
+        # Caller-controlled arguments, functions, shell options and ways of starting.
+        hostile = (
+            "codex_pair marker_only function_only marker_function marker_uuid "
+            "marker_network marker_arch marker_approved shellopts posix_environment "
+            "startup_functions startup_sabotage direct_hostile bash_p_hostile "
+            "clean_bash_wrong relative_hostile sh_hostile stdin_hostile dashc_hostile "
+            "source_hostile interactive_hostile stdin_approved dashc_approved "
+            "source_approved sh_approved newline_argument"
+        ).split()
+        accepted = (
+            "good install ok_direct ok_bash_p ok_clean_bash ok_relative "
+            "ok_hostile_environment"
+        ).split()
         output = in_container(
             [("lab/install", "/src")],
             "control_plane/tests/guard_probe.sh",
             "/src",
-            "good",
-            "install",
+            *accepted,
             *refused,
+            *hostile,
         )
         results = {}
         for line in output.splitlines():
             if line.startswith("RESULT "):
                 _, script, case, *fields = line.split()
                 results[script, case] = dict(f.split("=") for f in fields)
-        self.assertEqual(len(results), len(ENTRYPOINTS) * (len(refused) + 2))
-        clean = dict(rc="70", reached="0", mutations="0", files="0")
+        cases = len(accepted) + len(refused) + len(hostile)
+        self.assertEqual(len(results), len(ENTRYPOINTS) * cases)
+        untouched = dict(reached="0", mutations="0", files="0")
         for script in ENTRYPOINTS:
-            for case in refused:
+            for case in refused + hostile:
                 with self.subTest(script=script, case=case):
-                    self.assertEqual(results[script, case], clean)
-            for case in ("good", "install"):
+                    result = dict(results[script, case])
+                    code = result.pop("rc")
+                    self.assertNotEqual(code, "0")
+                    self.assertEqual(result, untouched)
+                    if case in refused:
+                        self.assertEqual(code, "70")
+            for case in accepted:
                 with self.subTest(script=script, case=case):
                     self.assertEqual(results[script, case]["rc"], "0")
                     self.assertNotEqual(results[script, case]["mutations"], "0")
