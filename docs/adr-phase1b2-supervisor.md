@@ -99,3 +99,11 @@ Ovaj dodatak precizira R-4 za slot 01 i ima prednost nad predlogom za deset slot
 ### Preostali rizici
 
 Stop superseduje Start u DB. Ako Start već ima identifikovan posao, StopUnit replace ga može prekinuti. Serijalizacija ne omogućava preotimanje već izvršenog D-Bus poziva. Postoji prozor između poslednjeg SQL čitanja i slanja akcije, zatim između izlaza i potrošnje potvrde. Pri nepoznatoj invokaciji, prekidu posle dispatch-a, neusaglašenim dnevnicima ili neuspelom bind-u ne oslobađati lease. Zastala ili sumnjiva operacija zahteva nezavisnu proveru i novu važeću nameru. Administrativne intervencije zahtevaju zamrzavanje komandi. Pre VM potvrde R-4 i R-5 ostaju otvoreni. Kompromitovan authority, root, migrator ili izmenjen potpisani paket izlaze iz granica ugovornog testa. Izolaciju ključa, stvarni socket, polkit, zaštitu konfiguracije od zamene i PID reuse proveriti u VM-u. [Plan](../lab/review/README.md).
+
+## Dopuna 1B.2.5 · Neuspeo i nezabeležen Start
+
+- Lease se nikad ne oslobađa zbog greške poziva. Potreban je dokaz authority-ja: izlaz poznate invokacije ili prazan slot (`vacant`).
+- Nezabeleženu invokaciju usvaja samo authority, posle provere unit identiteta, artefakta, boot-a i namere. Usvajanje ne pokreće ništa.
+- Nepoznat ishod Start-a se nikad ne ponavlja automatski.
+- Privremena nedostupnost daje unreliable status bez karantina. Dokazano neslaganje identiteta daje karantin.
+- Greške preko IPC-a imaju zatvoren skup kodova. Administrativni force-clear i dalje ne postoji.

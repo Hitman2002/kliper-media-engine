@@ -1,4 +1,6 @@
-# Sledeći zadatak · Phase 1B.2.5 lab spremnost (D-1..D-3, artefakti, prazan VM)
+# Sledeći zadatak · ciljana nezavisna potvrda 1B.2.5 i kreiranje praznog gosta
+
+Proveriti [rezultate](docs/phase1b2.5-results.md): migraciju 006, usvajanje i vacant dokaz, klasifikaciju grešaka, LabGate, artifact_check i VM skripte. Vlasnik instalira QEMU i pokreće lab/vm 00–20. Bez stvarnog Start-a pre posebnog odobrenja.
 
 [GW-SRT-1](docs/phase1b2.3-results.md) ostaje otvoren. Pri ponavljanju sačuvati stderr, mode, indeks, health i logove i primeniti instrumentisanu kampanju po §4 i §8 revizije. Pre izgradnje artefakta za prvo paljenje zahtevati zatvaranje nalaza ili posebno formalno prihvatanje rizika.
 

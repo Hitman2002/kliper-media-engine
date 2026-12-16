@@ -47,3 +47,12 @@ Nadogradnja sa integrisane 003 zahteva zamrzavanje upisa, privatni backup i prov
 | kl_api, kl_auditor, broker, gateway | Prava API-ja i auditora ostaju ograničena. Poslednja dva nemaju login | Nema izdavanja ili potrošnje dokaza van kontrolisanog SQL prelaza |
 
 exit_proofs čuva nonce, UUID komande i runtime operacije, generaciju, slot, unit, InvocationID, oba boot ID-a, epoch, fence i vremena. Nonce je primarni ključ. guard_release u transakciji troši dokaz star najviše 2 s uz potvrdu aktuelne komande. Ograničenje jedinstvenosti sprečava drugu potrošnju. Rollback vraća rezervaciju i potrošnju. SQL ne posmatra PID ili cgroup. Authority je zasebna granica poverenja. observer_session vezuje svežinu za worker epoch i sesijsku bravu. [ER](diagrams/phase1b-database.mmd).
+
+## 006 · Dokaz praznog slota i status operacije
+
+| Uloga | Dodato |
+|---|---|
+| kl_authority | EXECUTE certify_vacant |
+| kl_api | EXECUTE operation_status (bez snapshot-a i tajni) |
+
+Ostale uloge nemaju nove privilegije. 001–005 su nepromenljive. Rollback na 005: obnoviti backup u izdvojenoj bazi uz odgovarajući kod.

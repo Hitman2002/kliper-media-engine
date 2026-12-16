@@ -1,0 +1,9 @@
+flowchart TD
+  S[Start op] -->|dispatch| U{ishod}
+  U -->|zabeležen i bind| L[listening]
+  U -->|aktivan, bez zapisa| A[authority adopt]
+  A --> L
+  U -->|neuspeh ili prazan slot| Q[karantin, lease ostaje]
+  Q -->|eksplicitni Stop| V[authority certify_vacant]
+  V --> R[lease oslobođen, novi Start dozvoljen]
+  L -->|Stop| E[certify_exit] --> R

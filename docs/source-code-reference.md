@@ -113,3 +113,17 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 | lab/review/preflight.py | Operater → inventory vraća JSON o VMX, CPU, KVM, dostupnom RAM-u, disku i alatima | procfs, os i shutil. Nedostupna provera zahteva obustavu. Očitavanje na hostu, bez kreiranja VM-a |
 | lab/review/artifact_check.py | Recenzent → candidate, descriptor, digest, inventory proveravaju postojeći OCI layout, dva rootfs-a, ELF i MediaMTX | readelf, os, hashlib. Nesklad podiže grešku, uspešan izveštaj ostaje NO-GO do potpisa. test_privilege_bits |
 | lab/review/kliper-authority.service, kliper-reader.service, kliper-source.service | Administrator pregleda fiksne uloge nezavisnog posmatrača, HLS probe i sintetičkog izvora | LoadCredential, netns, curl, FFmpeg. Bez automatske aktivacije. test_offline_slot_one i systemd-analyze verify |
+
+## Phase 1B.2.5 · Oporavak, lab adapter i artefakti
+
+| Fajl | Pozivalac, glavni interfejs i rezultat | Zavisnosti, greške i test |
+|---|---|---|
+| control_plane/migrations/006_vacant_proof.sql | certify_vacant, basis na exit_proofs, nova audit vrsta, operation_status za kl_api | 005. Stale i replay se odbijaju. test_systemd, test_lifecycle |
+| control_plane/slot_authority.py | Ledger sa ponovnim povezivanjem, faze bind (idempotentna), adopt i certify praznog slota | Unavailable za bazu i kašnjenje. test_systemd |
+| control_plane/unit_broker.py | Usvajanje nezabeleženog Start-a, pending bind, fence abort | IdentityMismatch. test_systemd |
+| control_plane/lab_service.py | answer i result_of, zatvoreni kodovi greške | Nikad poruke ni tajne. WireTests |
+| control_plane/worker.py | Unavailable bez karantina, vacant sa lease-om traži nezavisan dokaz | test_systemd |
+| control_plane/lab_gate.py | LabGate.active proverava identitet gosta, hypervisor i artefakt | systemd_slot.trusted. test_lab_api |
+| control_plane/app.py, database.py, models.py | Start, Stop i status operacije | enqueue_operation i operation_status. test_lab_api |
+| lab/review/artifact_check.py, build_artifacts.sh | OCI layout, rootfs model, ELF, materialize | Bez Docker-a i izvršavanja. test_artifact_check |
+| lab/vm/*.sh, autoinstall-user-data | Jedan izolovan QEMU gost | QEMU i KVM na hostu. sh -n. Nisu pokretane |

@@ -129,3 +129,7 @@ Razlozi su identity, backend, unconfirmed ili boot. OpenAPI generiše FastAPI iz
 ### 1B.2.4 · Izvor potvrde
 
 Status.source može biti none, simulation ili systemd. Poslednji označava opažanje u epoch-u authority servisa, uključujući testove sa dvojnikom. Period je 5 s. Bez svežeg opažanja unutar 15 s status gubi reliable i exit_confirmed. Prethodna potvrda ostaje u last_confirmed poljima. POST start, stop i restart i dalje vraćaju HTTP 501 autorizovanom upravljaču. Nema javnog poziva za izdavanje dokaza ili prisilno oslobađanje karantina.
+
+## Lab-only lifecycle (1B.2.5)
+
+Samo u potvrđenom lab gostu: `POST /api/v1/channels/{id}/start|stop` vraća 202 `{operation_id, status_url}`. `Idempotency-Key` (UUID) je obavezan, `If-Match` za Start. 403 za slot različit od 01, 409 za nedozvoljen prelaz, 412 za staru reviziju, 428 bez zaglavlja. `GET /api/v1/operations/{id}` za status. Svuda drugde i za Restart ostaje 501. [OpenAPI](openapi.json).
