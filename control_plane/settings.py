@@ -45,6 +45,7 @@ class Settings:
     credentials: tuple[Credential, ...] = field(repr=False)
     profile: str = "local"
     caller_egress: tuple[IPv4Network, ...] = ()
+    lab_lifecycle: bool = False
 
     @classmethod
     def load(cls):
@@ -75,7 +76,9 @@ class Settings:
         )
         if any(network.prefixlen == 0 for network in caller_egress):
             raise ValueError("caller egress requires scoped IPv4 CIDRs")
-        return cls(dsn, cipher, credentials, profile, caller_egress)
+        # Only a request. LabGate still requires the guest, artifact and identity markers.
+        lab = os.getenv("KLIPER_LAB_LIFECYCLE") == "1"
+        return cls(dsn, cipher, credentials, profile, caller_egress, lab)
 
     def authenticate(self, token: str) -> Credential | None:
         """Compare token digests in constant time per configured credential."""

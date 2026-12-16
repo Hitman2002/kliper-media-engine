@@ -13,10 +13,12 @@ ip -n kl-mtx addr add 10.63.2.1/30 dev reader
 ip -n kl-mtx addr add 10.63.1.1/32 dev lo
 for ns in kl-gw01 kl-mtx kl-reader; do
   ip netns exec "$ns" sysctl -w net.ipv4.ip_forward=0
+  ip netns exec "$ns" sysctl -w net.ipv6.conf.all.disable_ipv6=1
   ip -n "$ns" link set lo up
 done
 ip netns exec kl-gw01 nft -f gateway.nft
 ip netns exec kl-mtx nft -f mtx.nft
+ip netns exec kl-reader nft -f reader.nft
 ip -n kl-gw01 link set uplink up
 ip -n kl-mtx link set m01 up
 ip -n kl-reader link set view up

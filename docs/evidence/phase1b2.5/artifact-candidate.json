@@ -1,0 +1,66 @@
+{
+  "apk": {
+    "jansson": "2.14-r4",
+    "libsrt": "1.5.3-r0",
+    "musl": "1.2.5-r0"
+  },
+  "config": "sha256:1e02deb3ece04519d6dae5d711265352cbc3185b8c0d9bc147b8fe4604d9236c",
+  "decision": "NO-GO",
+  "elf": "fe7287f8e27ce9397f692afc011268b8f9e0aac22422b04767c9a9129e016d8b",
+  "image_rootfs": "626abe09e4554897f2736f9e7eb8159af4c5a6ffbab3f2a4e7e6684e96cb2a2a",
+  "independent_manifest": "sha256:ab6f5a48a64c2e23ef286449f090cb804efb449b33afadb0eac6873db71eed02",
+  "interpreter": "/lib/ld-musl-x86_64.so.1",
+  "layers": [
+    "sha256:da9db072f522755cbeb85be2b3f84059b70571b229512f1571d9217b77e1087f",
+    "sha256:78c0741dafce166748b6a31a7d0782aecf0d0cd3e285d53760f2c7efdf3f0dec",
+    "sha256:7a24cb81e82be5c59d1b4950bc1207e3e88d56c359efa127dac7f9973750934c"
+  ],
+  "layers_identical": true,
+  "libraries": {
+    "libc.musl-x86_64.so.1": "60d0ed88672b260b8337bf1e5b721f9ca9c877f4d901886472b8195a38ff3630",
+    "libcrypto.so.3": "5ea15f5f0c4f5470d82fbb9f678b37dd729469f2bf3be838e686817733f417e4",
+    "libgcc_s.so.1": "a0b57c2050c244d16b5df8e227fd2f5d701ea6cdf779bd26602b9c20072217b4",
+    "libjansson.so.4": "4806087cfdb5e0a856efffa0b866b12bfa86180243b87759bc0ddc27417fb41b",
+    "libsrt.so.1.5": "c19a714cbc18eb20fc4273782ae73d3e8523924a03916fbf1a8acf3b7cbbe231",
+    "libstdc++.so.6": "0d31ccbed6db7af1b0c3799025ecfef909f097f8d688ac0a8b467f70e176f0fc"
+  },
+  "manifest": "sha256:ab6f5a48a64c2e23ef286449f090cb804efb449b33afadb0eac6873db71eed02",
+  "mediamtx": {
+    "binary_sha256": "0ffb7f18210d08ee38cb16668c4f3a2c96622e69d401119c0026d078a2b89523",
+    "manifest": "sha256:85ca858277593daee5a9c4a9c30b0aa5c85e7a259a525c36fae41ecc88384151",
+    "mode": "0o755",
+    "static": true,
+    "version_label": null
+  },
+  "mount_points": [
+    "config",
+    "output"
+  ],
+  "needed": [
+    "libsrt.so.1.5",
+    "libjansson.so.4",
+    "libc.musl-x86_64.so.1"
+  ],
+  "normalized_modes": [
+    [
+      "etc/network/if-up.d/dad",
+      "0o775",
+      "0o755"
+    ]
+  ],
+  "owned_by_image_user": [
+    "home/kliper"
+  ],
+  "provenance": {
+    "attested": false,
+    "statements": []
+  },
+  "pseudo_links": [
+    "etc/mtab"
+  ],
+  "runtime_rootfs": "7aff1ed1fb11a1802b41e4ea153d5405de92e805ff3340e8d05db0b32e5fa956",
+  "setgid_directories": [
+    "home/kliper"
+  ],
+  "source": "059a4a786c7f69fedcf618e43d6daf0751c7e455"
+}

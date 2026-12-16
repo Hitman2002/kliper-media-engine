@@ -5,6 +5,7 @@ AssertPathExists=/opt/kliper-lab/venv/bin/python
 Type=exec
 User=kl-supervisor
 Group=kl-supervisor
+SupplementaryGroups=kl-db
 SupplementaryGroups=kl-ipc kl-gw01
 ReadWritePaths=/run/kliper-lab/ch01/input /var/lib/kliper-lab
 LoadCredential=database:/etc/kliper-lab/supervisor.dsn

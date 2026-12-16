@@ -49,3 +49,11 @@ Dopuniti Source Code Reference, navigacioni indeks, dokumentaciju strukture i mi
 ## 16.12.2026 · Sledeća kontrolna tačka
 
 PR #8 je integrisan u 1076155. [1B.2.4](phase1b2.4-results.md) uvodi kod za sistemski slot 01. Potrebna je nezavisna provera 005, brokera, authority, pripreme artefakata i paketa. Posebno zatvoriti ili formalno prihvatiti GW-SRT-1 pre izgradnje artefakta. Odobrenja za hipervizor, VM, promene u gostu, REST adapter i prvo paljenje su odvojena. Tek posle dokaza u gostu razmatrati proširenje na Caller i druge slotove. Shared-server pilot je blokiran.
+
+## 16.12.2026 · 1B.2.5
+
+[Rezultati](phase1b2.5-results.md). Sledeće: ciljana nezavisna revizija D-1–D-3, adaptera i artefakata, pa posebno odobrenje za jedan stvarni lab Start. Shared-server pilot blokiran.
+
+### Posle ispravki PR #10
+
+[Nezavisno ponavljanje](phase1b2.5-results.md#nezavisno-ponavljanje) → odluka o integraciji → posebno odobrena [instalacija i negativne OS probe](lab-installation.md) → odluke o gateway poreklu i GW-SRT-1 → zasebna saglasnost za Live slot 01. Shared-server pilot ostaje blokiran.

@@ -1,0 +1,1646 @@
+{
+ "components": {
+  "schemas": {
+   "Channel": {
+    "description": "Redacted channel representation.",
+    "properties": {
+     "configuration": {
+      "$ref": "#/components/schemas/Config"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "passphrase_configured": {
+      "title": "Passphrase Configured",
+      "type": "boolean"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     },
+     "slot": {
+      "maximum": 10.0,
+      "minimum": 1.0,
+      "title": "Slot",
+      "type": "integer"
+     },
+     "status": {
+      "$ref": "#/components/schemas/Status"
+     }
+    },
+    "required": [
+     "id",
+     "slot",
+     "configuration",
+     "revision",
+     "passphrase_configured",
+     "status"
+    ],
+    "title": "Channel",
+    "type": "object"
+   },
+   "ChannelCreate": {
+    "additionalProperties": false,
+    "description": "Create an unused slot from the fixed ten-slot namespace.",
+    "properties": {
+     "allow_public_cidr": {
+      "default": false,
+      "title": "Allow Public Cidr",
+      "type": "boolean"
+     },
+     "allowed_cidrs": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Allowed Cidrs",
+      "type": "array"
+     },
+     "bind_host": {
+      "default": "127.0.0.1",
+      "format": "ipv4",
+      "title": "Bind Host",
+      "type": "string"
+     },
+     "bind_port": {
+      "anyOf": [
+       {
+        "maximum": 65535.0,
+        "minimum": 1024.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bind Port"
+     },
+     "enabled": {
+      "default": false,
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "expected_stream_id": {
+      "anyOf": [
+       {
+        "maxLength": 512,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Stream Id"
+     },
+     "latency_ms": {
+      "default": 120,
+      "maximum": 8000.0,
+      "minimum": 20.0,
+      "title": "Latency Ms",
+      "type": "integer"
+     },
+     "mode": {
+      "default": "listener",
+      "enum": [
+       "caller",
+       "listener"
+      ],
+      "title": "Mode",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "outgoing_stream_id": {
+      "anyOf": [
+       {
+        "maxLength": 512,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outgoing Stream Id"
+     },
+     "passphrase": {
+      "anyOf": [
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Passphrase",
+      "writeOnly": true
+     },
+     "remote_host": {
+      "anyOf": [
+       {
+        "maxLength": 253,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Remote Host"
+     },
+     "remote_port": {
+      "anyOf": [
+       {
+        "maximum": 65535.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Remote Port"
+     },
+     "slot": {
+      "maximum": 10.0,
+      "minimum": 1.0,
+      "title": "Slot",
+      "type": "integer"
+     },
+     "stream_id_policy": {
+      "default": "disabled",
+      "enum": [
+       "disabled",
+       "optional",
+       "required"
+      ],
+      "title": "Stream Id Policy",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "slot"
+    ],
+    "title": "ChannelCreate",
+    "type": "object"
+   },
+   "Config": {
+    "additionalProperties": false,
+    "description": "Complete public configuration, with mode-specific SRT invariants.",
+    "properties": {
+     "allow_public_cidr": {
+      "default": false,
+      "title": "Allow Public Cidr",
+      "type": "boolean"
+     },
+     "allowed_cidrs": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Allowed Cidrs",
+      "type": "array"
+     },
+     "bind_host": {
+      "default": "127.0.0.1",
+      "format": "ipv4",
+      "title": "Bind Host",
+      "type": "string"
+     },
+     "bind_port": {
+      "anyOf": [
+       {
+        "maximum": 65535.0,
+        "minimum": 1024.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bind Port"
+     },
+     "enabled": {
+      "default": false,
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "expected_stream_id": {
+      "anyOf": [
+       {
+        "maxLength": 512,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Stream Id"
+     },
+     "latency_ms": {
+      "default": 120,
+      "maximum": 8000.0,
+      "minimum": 20.0,
+      "title": "Latency Ms",
+      "type": "integer"
+     },
+     "mode": {
+      "default": "listener",
+      "enum": [
+       "caller",
+       "listener"
+      ],
+      "title": "Mode",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "outgoing_stream_id": {
+      "anyOf": [
+       {
+        "maxLength": 512,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outgoing Stream Id"
+     },
+     "remote_host": {
+      "anyOf": [
+       {
+        "maxLength": 253,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Remote Host"
+     },
+     "remote_port": {
+      "anyOf": [
+       {
+        "maximum": 65535.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Remote Port"
+     },
+     "stream_id_policy": {
+      "default": "disabled",
+      "enum": [
+       "disabled",
+       "optional",
+       "required"
+      ],
+      "title": "Stream Id Policy",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "Config",
+    "type": "object"
+   },
+   "ConfigPatch": {
+    "additionalProperties": false,
+    "description": "A supplied-key-only change set. Validate the merged model before writing.",
+    "properties": {
+     "allow_public_cidr": {
+      "title": "Allow Public Cidr",
+      "type": "boolean"
+     },
+     "allowed_cidrs": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Allowed Cidrs",
+      "type": "array"
+     },
+     "bind_host": {
+      "title": "Bind Host",
+      "type": "string"
+     },
+     "bind_port": {
+      "maximum": 65535.0,
+      "minimum": 1024.0,
+      "title": "Bind Port",
+      "type": "integer"
+     },
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "expected_stream_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Stream Id"
+     },
+     "latency_ms": {
+      "maximum": 8000.0,
+      "minimum": 20.0,
+      "title": "Latency Ms",
+      "type": "integer"
+     },
+     "mode": {
+      "enum": [
+       "caller",
+       "listener"
+      ],
+      "title": "Mode",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "outgoing_stream_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outgoing Stream Id"
+     },
+     "passphrase": {
+      "anyOf": [
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Passphrase",
+      "writeOnly": true
+     },
+     "remote_host": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Remote Host"
+     },
+     "remote_port": {
+      "anyOf": [
+       {
+        "maximum": 65535.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Remote Port"
+     },
+     "stream_id_policy": {
+      "enum": [
+       "disabled",
+       "optional",
+       "required"
+      ],
+      "title": "Stream Id Policy",
+      "type": "string"
+     }
+    },
+    "title": "ConfigPatch",
+    "type": "object"
+   },
+   "ConfigReplace": {
+    "additionalProperties": false,
+    "description": "Explicit replacement of every public configuration field.",
+    "properties": {
+     "allow_public_cidr": {
+      "default": false,
+      "title": "Allow Public Cidr",
+      "type": "boolean"
+     },
+     "allowed_cidrs": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Allowed Cidrs",
+      "type": "array"
+     },
+     "bind_host": {
+      "default": "127.0.0.1",
+      "format": "ipv4",
+      "title": "Bind Host",
+      "type": "string"
+     },
+     "bind_port": {
+      "maximum": 65535.0,
+      "minimum": 1024.0,
+      "title": "Bind Port",
+      "type": "integer"
+     },
+     "enabled": {
+      "default": false,
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "expected_stream_id": {
+      "anyOf": [
+       {
+        "maxLength": 512,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Stream Id"
+     },
+     "latency_ms": {
+      "default": 120,
+      "maximum": 8000.0,
+      "minimum": 20.0,
+      "title": "Latency Ms",
+      "type": "integer"
+     },
+     "mode": {
+      "default": "listener",
+      "enum": [
+       "caller",
+       "listener"
+      ],
+      "title": "Mode",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "outgoing_stream_id": {
+      "anyOf": [
+       {
+        "maxLength": 512,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outgoing Stream Id"
+     },
+     "passphrase": {
+      "anyOf": [
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Passphrase",
+      "writeOnly": true
+     },
+     "remote_host": {
+      "anyOf": [
+       {
+        "maxLength": 253,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Remote Host"
+     },
+     "remote_port": {
+      "anyOf": [
+       {
+        "maximum": 65535.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Remote Port"
+     },
+     "stream_id_policy": {
+      "default": "disabled",
+      "enum": [
+       "disabled",
+       "optional",
+       "required"
+      ],
+      "title": "Stream Id Policy",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "enabled",
+     "mode",
+     "bind_host",
+     "bind_port",
+     "remote_host",
+     "remote_port",
+     "stream_id_policy",
+     "expected_stream_id",
+     "outgoing_stream_id",
+     "latency_ms",
+     "allowed_cidrs",
+     "allow_public_cidr"
+    ],
+    "title": "ConfigReplace",
+    "type": "object"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "title": "Detail",
+      "type": "array"
+     }
+    },
+    "title": "HTTPValidationError",
+    "type": "object"
+   },
+   "OperationAccepted": {
+    "description": "A queued lifecycle operation. The result is observed through status.",
+    "properties": {
+     "operation_id": {
+      "format": "uuid",
+      "title": "Operation Id",
+      "type": "string"
+     },
+     "status_url": {
+      "title": "Status Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "operation_id",
+     "status_url"
+    ],
+    "title": "OperationAccepted",
+    "type": "object"
+   },
+   "OperationView": {
+    "description": "Operation progress without snapshots or secrets.",
+    "properties": {
+     "action": {
+      "title": "Action",
+      "type": "string"
+     },
+     "channel": {
+      "format": "uuid",
+      "title": "Channel",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "events": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Events",
+      "type": "array"
+     },
+     "generation": {
+      "title": "Generation",
+      "type": "integer"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "channel",
+     "action",
+     "state",
+     "generation",
+     "created_at",
+     "events"
+    ],
+    "title": "OperationView",
+    "type": "object"
+   },
+   "Status": {
+    "description": "Process observations with separately qualified historical evidence.",
+    "properties": {
+     "age_seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Age Seconds"
+     },
+     "applied_revision": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Applied Revision"
+     },
+     "confirmed_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Confirmed At"
+     },
+     "confirmed_generation": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Confirmed Generation"
+     },
+     "desired_state": {
+      "enum": [
+       "stopped",
+       "running"
+      ],
+      "title": "Desired State",
+      "type": "string"
+     },
+     "exit_confirmed": {
+      "default": false,
+      "title": "Exit Confirmed",
+      "type": "boolean"
+     },
+     "last_confirmed_health": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Confirmed Health"
+     },
+     "last_confirmed_state": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Confirmed State"
+     },
+     "observed_state": {
+      "default": "unknown",
+      "title": "Observed State",
+      "type": "string"
+     },
+     "process_health": {
+      "default": "unknown",
+      "title": "Process Health",
+      "type": "string"
+     },
+     "quarantine_generation": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Quarantine Generation"
+     },
+     "quarantine_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Quarantine Reason"
+     },
+     "quarantine_since": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Quarantine Since"
+     },
+     "quarantined": {
+      "default": false,
+      "title": "Quarantined",
+      "type": "boolean"
+     },
+     "reliable": {
+      "default": false,
+      "title": "Reliable",
+      "type": "boolean"
+     },
+     "runtime_generation": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Runtime Generation"
+     },
+     "source": {
+      "default": "none",
+      "enum": [
+       "simulation",
+       "systemd",
+       "none"
+      ],
+      "title": "Source",
+      "type": "string"
+     }
+    },
+    "required": [
+     "desired_state"
+    ],
+    "title": "Status",
+    "type": "object"
+   },
+   "Telemetry": {
+    "description": "Unavailable telemetry until the supervisor supplies observations.",
+    "properties": {
+     "available": {
+      "const": false,
+      "default": false,
+      "title": "Available",
+      "type": "boolean"
+     },
+     "reason": {
+      "const": "supervisor_not_connected",
+      "default": "supervisor_not_connected",
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "title": "Telemetry",
+    "type": "object"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "title": "Location",
+      "type": "array"
+     },
+     "msg": {
+      "title": "Message",
+      "type": "string"
+     },
+     "type": {
+      "title": "Error Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError",
+    "type": "object"
+   }
+  },
+  "securitySchemes": {
+   "KliperBearer": {
+    "scheme": "bearer",
+    "type": "http"
+   }
+  }
+ },
+ "info": {
+  "title": "Kliper Media Engine Control Plane",
+  "version": "1.0.0"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/api/v1/channels": {
+   "get": {
+    "operationId": "list_channels_api_v1_channels_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/Channel"
+         },
+         "title": "Response List Channels Api V1 Channels Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "summary": "List Channels"
+   },
+   "post": {
+    "operationId": "create_channel_api_v1_channels_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChannelCreate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Channel"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "description": "Slot or UDP port conflict"
+     },
+     "413": {
+      "description": "Request body exceeds 16 KiB"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "summary": "Create Channel"
+   }
+  },
+  "/api/v1/channels/{channel_id}": {
+   "get": {
+    "operationId": "get_channel_api_v1_channels__channel_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "channel_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Channel Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Channel"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "summary": "Get Channel"
+   }
+  },
+  "/api/v1/channels/{channel_id}/configuration": {
+   "get": {
+    "operationId": "get_channel_api_v1_channels__channel_id__configuration_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "channel_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Channel Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Channel"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "summary": "Get Channel"
+   },
+   "patch": {
+    "description": "Update only supplied fields and validate the final configuration.",
+    "operationId": "patch_config_api_v1_channels__channel_id__configuration_patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "channel_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Channel Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "if-match",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^\"[1-9][0-9]{0,17}\"$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "If-Match"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConfigPatch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Channel"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "description": "UDP port conflict"
+     },
+     "412": {
+      "description": "Stale revision"
+     },
+     "413": {
+      "description": "Request body exceeds 16 KiB"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "428": {
+      "description": "If-Match required"
+     }
+    },
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "summary": "Patch Config"
+   },
+   "put": {
+    "description": "Replace all public configuration fields using the active revision.",
+    "operationId": "replace_config_api_v1_channels__channel_id__configuration_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "channel_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Channel Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "if-match",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^\"[1-9][0-9]{0,17}\"$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "If-Match"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConfigReplace"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Channel"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "description": "UDP port conflict"
+     },
+     "412": {
+      "description": "Stale revision"
+     },
+     "413": {
+      "description": "Request body exceeds 16 KiB"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "428": {
+      "description": "If-Match required"
+     }
+    },
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "summary": "Replace Config"
+   }
+  },
+  "/api/v1/channels/{channel_id}/restart": {
+   "post": {
+    "description": "Return explicit unavailability without mutating desired state.",
+    "operationId": "deferred_operation_api_v1_channels__channel_id__restart_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "channel_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Channel Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "501": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "summary": "Deferred Operation"
+   }
+  },
+  "/api/v1/channels/{channel_id}/start": {
+   "post": {
+    "description": "Laboratory guest only. Everywhere else this stays HTTP 501.",
+    "operationId": "start_channel_api_v1_channels__channel_id__start_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "channel_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Channel Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     },
+     {
+      "in": "header",
+      "name": "if-match",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^\"[1-9][0-9]{0,17}\"$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "If-Match"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OperationAccepted"
+        }
+       }
+      },
+      "description": "Lab only: operation queued"
+     },
+     "403": {
+      "description": "Lab lifecycle is limited to slot 01"
+     },
+     "409": {
+      "description": "Invalid transition, quarantine or key conflict"
+     },
+     "412": {
+      "description": "Stale revision"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "428": {
+      "description": "Idempotency-Key or If-Match required"
+     },
+     "501": {
+      "description": "Not a confirmed laboratory guest (default and public)"
+     }
+    },
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "summary": "Start Channel"
+   }
+  },
+  "/api/v1/channels/{channel_id}/status": {
+   "get": {
+    "operationId": "status_api_v1_channels__channel_id__status_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "channel_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Channel Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Status"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "summary": "Status"
+   }
+  },
+  "/api/v1/channels/{channel_id}/stop": {
+   "post": {
+    "description": "Laboratory guest only. Everywhere else this stays HTTP 501.",
+    "operationId": "stop_channel_api_v1_channels__channel_id__stop_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "channel_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Channel Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     },
+     {
+      "in": "header",
+      "name": "if-match",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^\"[1-9][0-9]{0,17}\"$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "If-Match"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OperationAccepted"
+        }
+       }
+      },
+      "description": "Lab only: operation queued"
+     },
+     "403": {
+      "description": "Lab lifecycle is limited to slot 01"
+     },
+     "409": {
+      "description": "Invalid transition, quarantine or key conflict"
+     },
+     "412": {
+      "description": "Stale revision"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "428": {
+      "description": "Idempotency-Key or If-Match required"
+     },
+     "501": {
+      "description": "Not a confirmed laboratory guest (default and public)"
+     }
+    },
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "summary": "Stop Channel"
+   }
+  },
+  "/api/v1/channels/{channel_id}/telemetry": {
+   "get": {
+    "operationId": "telemetry_api_v1_channels__channel_id__telemetry_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "channel_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Channel Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Telemetry"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "summary": "Telemetry"
+   }
+  },
+  "/api/v1/operations/{operation_id}": {
+   "get": {
+    "operationId": "operation_api_v1_operations__operation_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "operation_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Operation Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OperationView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "description": "Unknown operation"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "501": {
+      "description": "Not a lab guest"
+     }
+    },
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "summary": "Operation"
+   }
+  },
+  "/health/live": {
+   "get": {
+    "operationId": "live_health_live_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Live"
+   }
+  },
+  "/health/ready": {
+   "get": {
+    "operationId": "ready_health_ready_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "503": {
+      "description": "Database or schema unavailable"
+     }
+    },
+    "summary": "Ready"
+   }
+  }
+ }
+}

@@ -3,7 +3,11 @@
 import time
 from threading import Lock
 from uuid import uuid4
-from .slot_authority import LIMIT, require, canonical_id
+from .process_backend import BackendError, IdentityMismatch, Unavailable
+from .slot_authority import LIMIT, require, canonical_id, in_time
+
+# Mutating and proof stages stay under the strict bound. Read-only stages tolerate scheduling jitter.
+SLOW = 0.5
 
 
 def validate(q):
@@ -64,7 +68,9 @@ class Broker:
                 artifact=artifact,
             )
         )
-        require(time.monotonic() - start < LIMIT)
+        in_time(
+            start, LIMIT if stage in ("start", "stop", "certify", "refresh") else SLOW
+        )
         return result
 
     def handle(self, q):
@@ -80,6 +86,16 @@ class Broker:
             fence = self.records.read("fence")
             if record:
                 require(record["target"] == t and record["channel"] == q["channel"])
+                if (
+                    obs.boot == t[2]
+                    and obs.invocation
+                    and obs.invocation != record["invocation"]
+                ):
+                    raise IdentityMismatch("invocation differs from record")
+            if verb == "inspect":
+                record = self._reconcile(q, obs, fence, record)
+                if record and record.get("bound") is False and obs.vacant():
+                    return "vacant"
             if (
                 verb == "inspect"
                 and record
@@ -95,7 +111,6 @@ class Broker:
             if verb == "inspect" and not record:
                 require(
                     obs.vacant()
-                    and obs.boot == t[2]
                     and (
                         not fence
                         or (
@@ -104,7 +119,7 @@ class Broker:
                                 fence["generation"] < t[0]
                                 or (
                                     fence["generation"] == t[0]
-                                    and fence["phase"] == "stop"
+                                    and fence["phase"] in ("start", "stop", "abort")
                                     and fence["operation"] == key
                                 )
                             )
@@ -112,6 +127,29 @@ class Broker:
                     )
                 )
                 return "vacant"
+            if verb == "certify" and (not record or record.get("bound") is False):
+                # A Start that never produced a recorded invocation. The authority alone proves
+                # the empty slot, and a failed call is never evidence by itself.
+                require(
+                    obs.vacant()
+                    and (
+                        not fence
+                        or (
+                            fence["channel"] == q["channel"]
+                            and fence["generation"] <= t[0]
+                        )
+                    )
+                )
+                require(
+                    self.ask(
+                        q,
+                        "certify",
+                        record["invocation"] if record else None,
+                        artifact=record["artifact"] if record else None,
+                    )
+                    == "exited"
+                )
+                return "exited"
             if verb in ("start", "stop"):
                 op, gen, _ = q["command"]
                 if fence:
@@ -122,7 +160,7 @@ class Broker:
                             or (
                                 gen == fence["generation"]
                                 and op == fence["operation"]
-                                and fence["phase"] == "stop"
+                                and fence["phase"] in ("stop", "abort")
                                 and verb == "start"
                             )
                         )
@@ -160,9 +198,14 @@ class Broker:
                 expected = artifact if verb == "start" else "allowed"
                 require(self.ask(q, verb, inv, job, artifact) == expected)
                 self.records.write("fence", intent)
-                require(self.system.inspect() == obs)
-                allowed = self.ask(q, verb, inv, job, artifact)
-                require(allowed == expected)
+                try:
+                    if self.system.inspect() != obs:
+                        raise Unavailable("slot changed during fence")
+                    require(self.ask(q, verb, inv, job, artifact) == expected)
+                except BackendError:
+                    # Nothing was dispatched under this fence, so a later attempt may proceed.
+                    self.records.write("fence", intent | dict(phase="abort"))
+                    raise
                 job_id = self.system.submit(verb)
                 if verb == "stop":
                     self.records.write("fence", intent | dict(stop_job=job_id))
@@ -175,17 +218,17 @@ class Broker:
                         and current.invocation != obs.invocation
                     )
                     inv = canonical_id(current.invocation)
-                    self.records.write(
-                        key,
-                        dict(
-                            channel=q["channel"],
-                            target=t,
-                            invocation=inv,
-                            job=job_id,
-                            artifact=artifact,
-                        ),
+                    entry = dict(
+                        channel=q["channel"],
+                        target=t,
+                        invocation=inv,
+                        job=job_id,
+                        artifact=artifact,
+                        bound=False,
                     )
+                    self.records.write(key, entry)
                     require(self.ask(q, "bind", inv, artifact=artifact) == "recorded")
+                    self.records.write(key, dict(entry, bound=True))
                 else:
                     require(current.invocation in (None, inv))
                 return "submitted"
@@ -193,3 +236,48 @@ class Broker:
             return self.ask(
                 q, verb, record["invocation"], record["job"], record["artifact"]
             )
+
+    def _reconcile(self, q, obs, fence, record):
+        """Repair a live dispatch only. Empty slots require a separate authority proof."""
+        t = q["target"]
+        key = t[1]
+        attempted = bool(
+            fence
+            and fence["channel"] == q["channel"]
+            and fence["generation"] == t[0]
+            and fence["operation"] == key
+            and fence["phase"] == "start"
+        )
+        if not record and attempted and not obs.vacant():
+            # Start was dispatched and its outcome was never recorded. Do not repeat it.
+            # Only the independent authority may bind what is running to this operation.
+            require(obs.active and obs.invocation and obs.boot == t[2])
+            artifact = self.system.artifact()
+            require(
+                self.ask(q, "adopt", obs.invocation, obs.pending, artifact) == "adopted"
+            )
+            self.records.write(
+                key,
+                dict(
+                    channel=q["channel"],
+                    target=t,
+                    invocation=obs.invocation,
+                    job=obs.pending,
+                    artifact=artifact,
+                ),
+            )
+            record = self.records.read(key)
+        if record and record.get("bound") is False and not obs.vacant():
+            # The authority confirmation was lost. Repeating it is idempotent.
+            require(
+                obs.boot == t[2]
+                and obs.active
+                and obs.invocation == record["invocation"]
+            )
+            require(
+                self.ask(q, "bind", record["invocation"], artifact=record["artifact"])
+                == "recorded"
+            )
+            record = dict(record, bound=True)
+            self.records.write(key, record)
+        return record

@@ -1,0 +1,20 @@
+NOTE: This is only a simulation!
+      apt-get needs root privileges for real execution.
+      Keep also in mind that locking is deactivated,
+      so don't depend on the relevance to the real current situation!
+Reading package lists...
+Building dependency tree...
+Reading state information...
+python3-gi is already the newest version (3.48.2-1).
+curl is already the newest version (8.5.0-2ubuntu10.13).
+curl set to manually installed.
+Some packages could not be installed. This may mean that you have
+requested an impossible situation or if you are using the unstable
+distribution that some required packages have not yet been created
+or been moved out of Incoming.
+The following information may help to resolve the situation:
+
+The following packages have unmet dependencies:
+ libgfortran5 : Depends: gcc-14-base (= 14.2.0-4ubuntu2~24.04.2) but 14.2.0-4ubuntu2~24.04.1 is to be installed
+ libgomp1 : Depends: gcc-14-base (= 14.2.0-4ubuntu2~24.04.2) but 14.2.0-4ubuntu2~24.04.1 is to be installed
+E: Unable to correct problems, you have held broken packages.

@@ -1,0 +1,89 @@
+EXTRA application.sh env_normal rc=70 mutations=0 files=0
+installer guard: this is not the approved guest
+EXTRA application.sh env_markeronly rc=70 mutations=0 files=0
+installer guard: this is not the approved guest
+EXTRA application.sh env_internal rc=0 mutations=20 files=9
+Staged only. No approval or service activation.
+read findmnt
+write systemd-sysusers --dry-run /mnt/app/slot/kliper.conf
+read getent
+read getent
+read getent
+read getent
+write install -d -m755 /opt/kliper-lab /opt/kliper-lab/bin /opt/kliper-lab/alpine /etc/kliper-lab
+write install -m755 mtx/mediamtx /opt/kliper-lab/bin/
+write install -m644 runtime.sqfs runtime.json source.ts slot/gateway-01.json /opt/kliper-lab/
+write cp -r slot /opt/kliper-lab/
+write python3 -m venv /opt/kliper-lab/venv
+write python -I -m pip install --isolated --require-hashes --no-index --find-links=wheels -r control_plane/requirements-runtime.lock
+write python -I -m pip check
+write python -I -c import sysconfig; print(sysconfig.get_path("purelib"))
+write cp -r control_plane lab /
+write cp -r control_plane /opt/kliper-lab/
+write ln -s /usr/lib/python3/dist-packages/gi /gi
+write python -I -c from gi.repository import Gio; from control_plane.app import create_app
+write systemd-sysusers /mnt/app/slot/kliper.conf
+write install -m644 slot/tmpfiles.conf /etc/tmpfiles.d/kliper-lab.conf
+write install -m644 slot/probe.service /etc/systemd/system/
+write install -m644 slot/10-kliper-lab.rules /etc/polkit-1/rules.d/
+write install -m755 lab/install/*.sh /opt/kliper-lab/
+write python -I lab/install/credentials.py
+write systemctl daemon-reload
+EXTRA database.sh env_normal rc=70 mutations=0 files=0
+installer guard: this is not the approved guest
+EXTRA database.sh env_markeronly rc=70 mutations=0 files=0
+installer guard: this is not the approved guest
+EXTRA database.sh env_internal rc=0 mutations=24 files=14
+Dedicated cluster ready
+write flock -n 9
+write install -d -o postgres -g postgres -m700 /var/lib/kl-pg
+write runuser -u postgres -- /usr/lib/postgresql/18/bin/initdb -D /var/lib/kl-pg --locale=C.UTF-8 --auth-local=peer --auth-host=scram-sha-256
+write systemctl start kliper-db.service
+write runuser -u postgres -- /usr/lib/postgresql/18/bin/psql -X -qAt -h /run/kl-pg -p 55432 -v ON_ERROR_STOP=1 postgres -c CREATE DATABASE kliper
+write runuser -u postgres -- /usr/lib/postgresql/18/bin/psql -X -qAt -h /run/kl-pg -p 55432 -v ON_ERROR_STOP=1 kliper
+write runuser -u postgres -- /usr/lib/postgresql/18/bin/psql -X -qAt -h /run/kl-pg -p 55432 -v ON_ERROR_STOP=1 kliper
+write openssl rand -hex 32
+write runuser -u postgres -- /usr/lib/postgresql/18/bin/psql -X -qAt -h /run/kl-pg -p 55432 -v ON_ERROR_STOP=1 kliper
+write openssl rand -hex 32
+write runuser -u postgres -- /usr/lib/postgresql/18/bin/psql -X -qAt -h /run/kl-pg -p 55432 -v ON_ERROR_STOP=1 kliper
+write openssl rand -hex 32
+write runuser -u postgres -- /usr/lib/postgresql/18/bin/psql -X -qAt -h /run/kl-pg -p 55432 -v ON_ERROR_STOP=1 kliper
+write openssl rand -hex 32
+write runuser -u postgres -- /usr/lib/postgresql/18/bin/psql -X -qAt -h /run/kl-pg -p 55432 -v ON_ERROR_STOP=1 kliper
+write openssl rand -hex 32
+write runuser -u postgres -- /usr/lib/postgresql/18/bin/psql -X -qAt -h /run/kl-pg -p 55432 -v ON_ERROR_STOP=1 kliper
+write runuser -u postgres -- /usr/lib/postgresql/18/bin/psql -X -qAt -h /run/kl-pg -p 55432 -v ON_ERROR_STOP=1 kliper -c SELECT oid FROM pg_database WHERE datname='kliper'
+write runuser -u postgres -- /usr/lib/postgresql/18/bin/pg_controldata /var/lib/kl-pg
+write runuser -u postgres -- /usr/lib/postgresql/18/bin/psql -X -qAt -h /run/kl-pg -p 55432 -v ON_ERROR_STOP=1 kliper -c SELECT system_identifier FROM pg_control_system()
+write runuser -u postgres -- /usr/lib/postgresql/18/bin/psql -X -qAt -h /run/kl-pg -p 55432 -v ON_ERROR_STOP=1 kliper -c SELECT oid FROM pg_database WHERE datname='kliper'
+write runuser -u postgres -- /usr/lib/postgresql/18/bin/psql -X -qAt -h /run/kl-pg -p 55432 -v ON_ERROR_STOP=1 kliper -c SELECT count(*) FROM pg_database WHERE NOT datistemplate AND datname NOT IN ('postgres','kliper')
+write runuser -u postgres -- /usr/lib/postgresql/18/bin/psql -X -qAt -h /run/kl-pg -p 55432 -v ON_ERROR_STOP=1 kliper -c SELECT count(*) FROM pg_roles WHERE rolname LIKE 'kl\_%' AND NOT rolsuper AND NOT rolcreaterole AND NOT rolcreatedb
+write python -I -
+EXTRA runtime.sh env_normal rc=70 mutations=0 files=0
+installer guard: this is not the approved guest
+EXTRA runtime.sh env_markeronly rc=70 mutations=0 files=0
+installer guard: this is not the approved guest
+EXTRA runtime.sh env_internal rc=0 mutations=6 files=0
+read mountpoint
+write systemd-tmpfiles --create /etc/tmpfiles.d/kliper-lab.conf
+write mount -t squashfs -o loop,ro,nosuid,nodev runtime.sqfs alpine
+write python -I -
+write install -m640 -o kl-supervisor -g kl-gw01 /etc/kliper-lab/publish /run/kliper-lab/ch01/input/
+write install -m600 -o kl-mtx -g kl-mtx /etc/kliper-lab/mediamtx.yml /run/kliper-lab/mtx/
+write unshare --mount --propagation private bash -ec mount --bind /opt/kliper-lab/alpine/usr/local/bin /usr/local/bin; systemd-analyze verify /etc/systemd/system/kliper-*.service
+EXTRA packages.sh env_normal rc=70 mutations=0 files=0
+installer guard: this is not the approved guest
+EXTRA packages.sh env_markeronly rc=70 mutations=0 files=0
+installer guard: this is not the approved guest
+EXTRA packages.sh env_internal rc=0 mutations=8 files=7
+read findmnt
+write python3 -I provenance.py .
+write chmod 755 /var/tmp/kl-apt.q7uleB1j
+write mkdir -p /var/tmp/kl-apt.q7uleB1j/lists/partial /var/tmp/kl-apt.q7uleB1j/empty
+write apt-get -o Dir::Etc::sourcelist=/var/tmp/kl-apt.q7uleB1j/sources.list -o Dir::Etc::sourceparts=/var/tmp/kl-apt.q7uleB1j/empty -o Dir::State::lists=/var/tmp/kl-apt.q7uleB1j/lists -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= --no-remove --no-install-recommends update --error-on=any
+write apt-get -o Dir::Etc::sourcelist=/var/tmp/kl-apt.q7uleB1j/sources.list -o Dir::Etc::sourceparts=/var/tmp/kl-apt.q7uleB1j/empty -o Dir::State::lists=/var/tmp/kl-apt.q7uleB1j/lists -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= --no-remove --no-install-recommends -s install postgresql-18=18.7-1.pgdg24.04+5 postgresql-client-18=18.7-1.pgdg24.04+5 postgresql-common postgresql-client-common libpq5 python3-gi gir1.2-glib-2.0 polkitd nftables curl ffmpeg mpv alsa-utils python3-venv python3-pip dbus binutils util-linux
+write install -d -m755 /etc/postgresql-common
+write chmod 644 /etc/postgresql-common/createcluster.conf
+write apt-get -o Dir::Etc::sourcelist=/var/tmp/kl-apt.q7uleB1j/sources.list -o Dir::Etc::sourceparts=/var/tmp/kl-apt.q7uleB1j/empty -o Dir::State::lists=/var/tmp/kl-apt.q7uleB1j/lists -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= --no-remove --no-install-recommends -o Dpkg::Options::=--force-confold -y install postgresql-18=18.7-1.pgdg24.04+5 postgresql-client-18=18.7-1.pgdg24.04+5 postgresql-common postgresql-client-common libpq5 python3-gi gir1.2-glib-2.0 polkitd nftables curl ffmpeg mpv alsa-utils python3-venv python3-pip dbus binutils util-linux
+read pg_lsclusters
+read dpkg-query

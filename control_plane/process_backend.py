@@ -39,3 +39,11 @@ class JobPending(Exception):
 
 class BackendError(Exception):
     """One slot cannot provide trustworthy process evidence."""
+
+
+class Unavailable(BackendError):
+    """Evidence could not be obtained in time. Retry later, never quarantine, never repeat a Start."""
+
+
+class IdentityMismatch(BackendError):
+    """The observed process provably differs from the recorded identity."""

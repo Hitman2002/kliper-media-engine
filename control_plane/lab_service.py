@@ -3,6 +3,7 @@
 from cryptography.fernet import Fernet
 import hashlib
 import json
+import logging
 import os
 from pathlib import Path
 import signal
@@ -13,7 +14,7 @@ from threading import Event
 
 import psycopg
 from .manifest import Records
-from .process_backend import BackendError
+from .process_backend import BackendError, IdentityMismatch, Unavailable
 from .settings import Settings, private_file
 from .slot_authority import Authority, Ledger, require, LIMIT
 from .systemd_backend import SystemdBackend, poll_loop
@@ -23,6 +24,12 @@ from .worker import Worker
 
 BROKER = ("/run/kl-broker/unit.sock", 24103, 24102, 24110, 2)
 AUTHORITY = ("/run/kl-authority/check.sock", 24105, 24103, 24111, LIMIT)
+log = logging.getLogger("kliper.lab_service")
+
+# Closed set of reply codes. The reply never carries a message, a path or a credential.
+TEMPORARY = "unavailable"
+REFUSED = "refused"
+IDENTITY = "identity"
 
 
 def peer(sock, uid):
@@ -65,9 +72,21 @@ def exchange(endpoint, request):
             sock.sendall(raw)
             reply = receive(sock)
             require(reply["digest"] == hashlib.sha256(raw).hexdigest())
-            return reply["result"]
+            return result_of(reply)
     except (OSError, ValueError, KeyError, TypeError):
-        raise BackendError("slot service unavailable") from None
+        raise Unavailable("slot service unavailable") from None
+
+
+def result_of(reply):
+    """Turn a closed reply code back into the matching error class."""
+    code = reply.get("error")
+    if code is None:
+        return reply["result"]
+    if code == REFUSED:
+        raise BackendError("slot request refused")
+    if code == IDENTITY:
+        raise IdentityMismatch("slot identity mismatch")
+    raise Unavailable("slot service unavailable")
 
 
 def serve(endpoint, handler):
@@ -96,8 +115,6 @@ def serve(endpoint, handler):
                     peer(conn, client)
                     data = receive(conn)
                     digest = hashlib.sha256(encode(data)).hexdigest()
-                    result = handler(data)
-                    conn.sendall(encode(dict(digest=digest, result=result)))
                 except (
                     OSError,
                     ValueError,
@@ -106,8 +123,32 @@ def serve(endpoint, handler):
                     KeyError,
                     RecursionError,
                 ):
-                    # Closing the packet socket gives a fail-closed response.
+                    # Unauthenticated or unreadable packet. Closing it fails closed.
                     continue
+                reply = answer(handler, data, digest)
+                try:
+                    conn.sendall(encode(reply))
+                except (OSError, ValueError):
+                    continue
+
+
+def answer(handler, data, digest):
+    """One request never ends the service. Replies carry a closed code, never a message."""
+    try:
+        return dict(digest=digest, result=handler(data))
+    except (ValueError, TypeError, KeyError, RecursionError):
+        code = REFUSED  # malformed request content
+    except Unavailable:
+        code = TEMPORARY
+    except IdentityMismatch:
+        code = IDENTITY
+    except BackendError:
+        code = REFUSED
+    except Exception as error:  # noqa: BLE001 - database, bus and runtime failures
+        # No evidence was produced, so the caller must treat it as temporary.
+        log.warning("event=request_failed type=%s", type(error).__name__)
+        code = TEMPORARY
+    return dict(digest=digest, error=code)
 
 
 def credential(name):
@@ -117,7 +158,12 @@ def credential(name):
 def authority():
     """Only the authority can certify an exit. Reconnect requires service restart."""
     require(os.getuid() == 24105)
-    ledger = Ledger(psycopg.connect(credential("database"), connect_timeout=2))
+    dsn = credential("database")
+
+    def connect():
+        return psycopg.connect(dsn, connect_timeout=2)
+
+    ledger = Ledger(connect(), connect)
     observer = Authority(
         ledger, SystemdSlot(observer=True), Records(Path("/var/lib/kl-authority"))
     )
@@ -150,13 +196,16 @@ def supervisor():
     stop = Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     backend = SystemdBackend(lambda packet: exchange(BROKER, packet))
-    worker = Worker(
-        Settings(credential("database"), Fernet(credential("fernet").encode()), ()),
-        backend,
-        evidence=backend,
+    settings = Settings(
+        credential("database"), Fernet(credential("fernet").encode()), ()
     )
+
+    def build():
+        return Worker(settings, backend, evidence=backend)
+
+    worker = build()
     try:
-        poll_loop(worker, stop)
+        poll_loop(worker, stop, build)
     finally:
         worker.close()
 

@@ -1,0 +1,20 @@
+#cloud-config
+autoinstall:
+  version: 1
+  refresh-installer: {update: false}
+  locale: en_US.UTF-8
+  keyboard: {layout: us}
+  source: {id: ubuntu-server-minimal}
+  network: {version: 2, ethernets: {}}
+  apt: {geoip: false, fallback: offline-install}
+  updates: security
+  storage: {layout: {name: direct}}
+  identity:
+    hostname: kliper-lab
+    username: klab
+    password: "@PASSWORD_HASH@"
+  ssh: {install-server: false}
+  packages: []
+  late-commands:
+    - curtin in-target --target=/target -- systemctl mask systemd-networkd-wait-online.service
+  shutdown: poweroff

@@ -1,6 +1,7 @@
 """Slot 01 Backend and controlled channel configuration handoff."""
 
 import json
+import logging
 import os
 from pathlib import Path
 import stat
@@ -8,6 +9,9 @@ import time
 from uuid import uuid4
 
 from .slot_authority import require
+
+log = logging.getLogger("kliper.supervisor")
+BACKOFF = 30
 
 INPUT = Path("/run/kliper-lab/ch01/input")
 TEMPLATE = Path("/opt/kliper-lab/gateway-01.json")
@@ -131,9 +135,28 @@ class SystemdBackend:
         require(self._request("refresh", channel) == "vacant")
 
 
-def poll_loop(worker, stop):
-    """Monotonic five-second start cadence. Do not replay missed ticks."""
+def poll_loop(worker, stop, rebuild=None):
+    """Monotonic five-second start cadence. Do not replay missed ticks.
+
+    A failed pass never ends the loop. A lost database session needs a new registration,
+    so `rebuild` creates a fresh worker with bounded, growing waits. The service itself is
+    not restarted, and nothing here repeats a Start.
+    """
+    failures = 0
     while not stop.is_set():
         started = time.monotonic()
-        worker.poll()
+        try:
+            if worker is None:
+                worker = rebuild()
+            worker.poll()
+            failures = 0
+        except Exception as error:  # noqa: BLE001 - classified by type name only
+            failures += 1
+            log.warning("event=poll_failed type=%s", type(error).__name__)
+            if worker is not None and worker.db.closed:
+                worker = None
+                if rebuild is None:
+                    return
+            stop.wait(min(BACKOFF, 2 ** min(failures, 5)))
+            continue
         stop.wait(max(0.1, PERIOD - (time.monotonic() - started)))

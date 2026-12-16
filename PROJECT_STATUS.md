@@ -1,4 +1,10 @@
-# Status razvoja · Phase 1B.2.4 prihvaćena uz uslove, sledi 1B.2.5
+# Phase 1B.2.5 · B2 granica poverenja ispravljena, čeka ciljana potvrda
+
+[B2](docs/phase1b2.5-results.md) iz [ciljane revizije](docs/reviews/phase1b2.5-pr10-b1b2-codex-2026-12-16.md) je ispravljen, B1 je prihvaćen. PR #10 ostaje draft. Instalacija u gostu nije izvršena. Gateway provenance i GW-SRT-1 su otvorene odluke.
+
+[B1 i B2](docs/phase1b2.5-results.md) iz [nezavisne revizije](docs/reviews/phase1b2.5-pr10-codex-2026-12-16.md) su ispravljeni i pokriveni testovima. PR #10 ostaje draft. Instalacija u gostu nije izvršena. Gateway provenance i GW-SRT-1 su otvorene odluke.
+
+[Rezultati](docs/phase1b2.5-results.md) · D-1 i D-1b prolaze na dvojniku i PostgreSQL-u. Dva offline medija, APT simulacija bez nerešenih zavisnosti i [instalacioni vodič](docs/lab-installation.md). PR #10 ostaje draft. Prazan gost i streaming jezgro su nepromenjeni. Javni lifecycle 501.
 
 [PR #8](https://github.com/Hitman2002/kliper-media-engine/pull/8) je spojen na feature/local-media-pipeline kroz 1076155a853146be7f18a7ecb6097f2535b5a428. Oba integraciona workflow-a su prošla. [Kod i izolovani testovi za slot 01](docs/phase1b2.4-results.md) čekaju nezavisno prihvatanje. HTTP 501 ostaje. VM, instalacija, prvo paljenje i shared-server pilot su blokirani. G-1–G-3 i P-2 imaju implementaciju za proveru. Garancije R-4/R-5 na stvarnom OS-u ostaju otvorene.
 

@@ -7,6 +7,7 @@ import stat
 import time
 from uuid import UUID
 
+from .runtime_integrity import verify_runtime
 from .slot_authority import Observation, UNIT, require
 from .process_backend import BackendError
 
@@ -43,6 +44,7 @@ def verify_artifact():
         and ROOT.is_mount()
         and os.statvfs(ROOT).f_flag & os.ST_RDONLY
     )
+    verify_runtime(ROOT, approval, trusted)
     return approval["elf_sha256"]
 
 

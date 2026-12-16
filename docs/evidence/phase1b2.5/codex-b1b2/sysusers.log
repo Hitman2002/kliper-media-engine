@@ -1,0 +1,27 @@
+systemd 255 (255.4-1ubuntu8.17)
+DRY /mnt/app 0
+DRY /mnt/app/slot 0
+DRY / 0
+DRY /tmp 0
+DRY /elsewhere 0
+RELATIVE 1
+CREATE 0
+USER kl-api 24101 24101
+USER kl-supervisor 24102 24102
+USER kl-broker 24103 24103
+USER kl-mtx 24104 24104
+USER kl-authority 24105 24105
+USER kl-reader 24106 24106
+USER kl-source 24107 24107
+USER kl-gw01 24201 24201
+GROUP kl-db 24112
+GROUP kl-ipc 24110
+GROUP kl-proof 24111
+GROUP kl-api 24101
+GROUP kl-supervisor 24102
+GROUP kl-broker 24103
+GROUP kl-mtx 24104
+GROUP kl-authority 24105
+GROUP kl-reader 24106
+GROUP kl-source 24107
+GROUP kl-gw01 24201

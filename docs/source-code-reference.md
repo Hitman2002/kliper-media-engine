@@ -113,3 +113,43 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 | lab/review/preflight.py | Operater → inventory vraća JSON o VMX, CPU, KVM, dostupnom RAM-u, disku i alatima | procfs, os i shutil. Nedostupna provera zahteva obustavu. Očitavanje na hostu, bez kreiranja VM-a |
 | lab/review/artifact_check.py | Recenzent → candidate, descriptor, digest, inventory proveravaju postojeći OCI layout, dva rootfs-a, ELF i MediaMTX | readelf, os, hashlib. Nesklad podiže grešku, uspešan izveštaj ostaje NO-GO do potpisa. test_privilege_bits |
 | lab/review/kliper-authority.service, kliper-reader.service, kliper-source.service | Administrator pregleda fiksne uloge nezavisnog posmatrača, HLS probe i sintetičkog izvora | LoadCredential, netns, curl, FFmpeg. Bez automatske aktivacije. test_offline_slot_one i systemd-analyze verify |
+
+## Phase 1B.2.5 · Oporavak, lab adapter i artefakti
+
+| Fajl | Pozivalac, glavni interfejs i rezultat | Zavisnosti, greške i test |
+|---|---|---|
+| control_plane/migrations/006_vacant_proof.sql | certify_vacant, basis na exit_proofs, nova audit vrsta, operation_status za kl_api | 005. Stale i replay se odbijaju. test_systemd, test_lifecycle |
+| control_plane/slot_authority.py | Ledger sa ponovnim povezivanjem, faze bind (idempotentna), adopt i certify praznog slota | Unavailable za bazu i kašnjenje. test_systemd |
+| control_plane/unit_broker.py | Usvajanje nezabeleženog Start-a, pending bind, fence abort | IdentityMismatch. test_systemd |
+| control_plane/lab_service.py | answer i result_of, zatvoreni kodovi greške | Nikad poruke ni tajne. WireTests |
+| control_plane/worker.py | Unavailable bez karantina, vacant sa lease-om traži nezavisan dokaz | test_systemd |
+| control_plane/lab_gate.py | LabGate.active proverava identitet gosta, hypervisor i artefakt | systemd_slot.trusted. test_lab_api |
+| control_plane/app.py, database.py, models.py | Start, Stop i status operacije | enqueue_operation i operation_status. test_lab_api |
+| lab/review/artifact_check.py, build_artifacts.sh | OCI layout, rootfs model, ELF, materialize | Bez Docker-a i izvršavanja. test_artifact_check |
+| lab/vm/*.sh, autoinstall-user-data | Jedan izolovan QEMU gost | QEMU i KVM na hostu. 00–40 izvršene 16.12.2026. |
+
+## Phase 1B.2.5 · ispravke i instalacioni mediji
+
+| Putanja | Namena, interfejs i zavisnosti | Provera |
+|---|---|---|
+| control_plane/unit_broker.py, slot_authority.py | Broker._reconcile i Authority.check, _adopt, _vacant potvrđuju identitet ili prazninu preko systemd uz Ledger 006 | tests/test_systemd.py i probe_b25.py |
+| control_plane/runtime_integrity.py, systemd_slot.py | mounted_image i verify_runtime povezuju mountinfo, sysfs, SquashFS i kanonski inventar sa verify_artifact | tests/test_installation.py, test_artifact_check.py |
+| control_plane/app.py, wait_ready.py | lokalni profil, LabGate, wait_ready preko http.client na 18081 | tests/test_lab_api.py, health u gostu |
+| lab/review/render.py, kliper-api.service, kliper-db.service, kliper-live.service | render proizvodi ručne systemd jedinice za Uvicorn, PostgreSQL i MPV | test_lab_review.py, test_installation.py i systemd-analyze |
+| lab/review/network-plan.sh, reader.nft | generišu plan za iproute2 i ograničavaju HLS izlaz | statički pregled, nft u gostu |
+| lab/install/guest.sh, packages.sh, application.sh | čuvaju granicu QEMU, proveravaju apt, venv, UID i staging | test_installation.py, offline.sim, pip dry-run |
+| lab/install/credentials.py, database.sh, runtime.sh | create generiše tajne, cluster_id proverava PG18, runtime kontroliše loop mount i nft | test_installation.py, test_lifecycle.py, ponoviti u gostu |
+| lab/media/resolve.sh, provenance.py | izolovani APT, verify proverava gpgv i SHA-256 paketa | signatures.log, manifest.tsv i offline.sim |
+| lab/media/runtime.py, check_tree.py | emit iz OCI modela pravi tar za mksquashfs, inventory čita unsquashfs pseudo format | poređenje 531 zapisa sa candidate.json |
+| lab/media/disc.sh, application.sh | genisoimage, isoinfo i git archive, provera svakog fajla | spoljni manifesti i SHA256SUMS |
+| lab/vm/check_disk.py, common.sh, 30-run.sh, 40-rollback.sh | check koristi qemu-img info, VM pinovi i kontrolisani rollback | test_installation.py i read-only provera lanca |
+| control_plane/tests/test_installation.py | InstallationTests, unittest i privremeni direktorijumi za negativne probe | Channel Manager CI |
+
+## Zaštita instalacionih skripti (B1, B2)
+
+| Fajl | Uloga | Test |
+|---|---|---|
+| lab/install/guest.sh | require_guest sa apsolutnim putanjama. Učitava se samo posle provere digesta | test_installation.py |
+| lab/install/{packages,application,runtime,database}.sh | Isti zaštitni blok: dokaz čistog procesa iz /proc, restart, provera fajla, gosta i argumenata, fail-closed | test_guard_refuses_before_any_mutation |
+| control_plane/tests/guard_probe.sh | Dvojnici naredbi u privremenom kontejneru, matrica slučajeva | test_installation.py |
+| control_plane/tests/sysusers_probe.sh | Stvarni systemd-sysusers gosta, očekivani UID i GID | test_identities_with_the_guest_systemd_build |

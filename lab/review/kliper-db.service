@@ -1,0 +1,23 @@
+[Unit]
+Description=Private Kliper PostgreSQL 18.7 (manual)
+AssertPathExists=/var/lib/kl-pg/PG_VERSION
+[Service]
+Type=notify
+User=postgres
+Group=kl-db
+RuntimeDirectory=kl-pg
+RuntimeDirectoryMode=0750
+ExecStart=/usr/lib/postgresql/18/bin/postgres -D /var/lib/kl-pg
+KillSignal=SIGINT
+TimeoutStopSec=60
+Restart=no
+ProtectSystem=strict
+ReadWritePaths=/var/lib/kl-pg
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectHome=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+MemoryMax=512M
+CPUQuota=75%
+LimitCORE=0

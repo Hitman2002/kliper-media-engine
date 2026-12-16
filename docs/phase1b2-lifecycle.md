@@ -80,3 +80,13 @@ Za incident sačuvati DB i obe privatne evidencije, zaustaviti automatiku slota 
 | Nepoznat PID, invokacija, tuđ posao ili neizvestan ishod | Bez novog Start-a, status nepouzdan | Sačuvati lease i karantin, bez ubijanja po PID-u |
 
 [Arhitektura](diagrams/phase1b24.mmd) · [Start](diagrams/phase1b2-start.mmd) · [Stop](diagrams/phase1b2-stop.mmd) · [Restart](diagrams/phase1b2-restart.mmd)
+
+## 1B.2.5 · Neuspeh i nepoznat ishod
+
+| Događaj | Namera i opažanje | Port i dokazi |
+|---|---|---|
+| Start job neuspešan ili odbijen | running, karantin `backend` | Lease ostaje. Stop + `certify_vacant` oslobađa |
+| Pad pre evidencije, unit aktivan | Start ili Stop usvaja invokaciju | Bez drugog StartUnit-a |
+| Pending job ili proces bez dokaza | karantin | Lease ostaje dok authority ne potvrdi prazan slot |
+| Authority ili baza nedostupni | poslednje stanje, unreliable posle 15 s | Bez mutacije i bez karantina |
+| Drugačiji InvocationID | orphaned, karantin `identity` | Lease ostaje |

@@ -22,9 +22,12 @@ from .models import (
     ChannelCreate,
     ConfigPatch,
     ConfigReplace,
+    OperationAccepted,
+    OperationView,
     Status,
     Telemetry,
 )
+from .lab_gate import LabGate
 from .request_guard import ChannelMutationGuard
 from .settings import Credential, Settings
 
@@ -32,7 +35,9 @@ logger = logging.getLogger("kliper.control")
 bearer = HTTPBearer(auto_error=False, scheme_name="KliperBearer")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, lab_gate: LabGate | None = None
+) -> FastAPI:
     """Create the application with injected or owner-only file settings."""
     if settings is None:
         try:
@@ -238,18 +243,96 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lookup(channel_id)
         return Telemetry()
 
-    @app.post(
-        api + "/{channel_id}/start", status_code=501, dependencies=[Depends(manage)]
-    )
-    @app.post(
-        api + "/{channel_id}/stop", status_code=501, dependencies=[Depends(manage)]
-    )
+    gate = lab_gate if lab_gate is not None else LabGate(settings.lab_lifecycle)
+
+    def unavailable():
+        raise HTTPException(501, "Process control is scheduled for Phase 1B.2")
+
+    lab_responses = {
+        202: {"description": "Lab only: operation queued"},
+        403: {"description": "Lab lifecycle is limited to slot 01"},
+        409: {"description": "Invalid transition, quarantine or key conflict"},
+        412: {"description": "Stale revision"},
+        428: {"description": "Idempotency-Key or If-Match required"},
+        501: {"description": "Not a confirmed laboratory guest (default and public)"},
+    }
+
+    def lab_operation(channel_id, action, actor, response, key, if_match):
+        """Queue Start or Stop. The supervisor, not this request, performs any action."""
+        channel = lookup(channel_id)
+        if settings.profile != "local" or not gate.active():
+            unavailable()
+        if channel.slot != 1:
+            raise HTTPException(403, "Lab lifecycle is limited to slot 01")
+        if key is None:
+            raise HTTPException(428, "Idempotency-Key required")
+        expected = None
+        if action == "start":
+            if if_match is None:
+                raise HTTPException(428, "If-Match required")
+            expected = int(if_match[1:-1])
+            if expected != channel.revision:
+                raise HTTPException(412, "Stale revision")
+        operation = database.enqueue_operation(
+            settings, channel_id, action, actor.actor, key, expected
+        )
+        if operation is None:
+            raise HTTPException(404, "Channel not found")
+        url = f"/api/v1/operations/{operation}"
+        response.status_code = 202
+        response.headers["Location"] = url
+        return OperationAccepted(operation_id=operation, status_url=url)
+
+    Key = Annotated[UUID | None, Header(alias="Idempotency-Key")]
+
+    @app.post(api + "/{channel_id}/start", status_code=202, responses=lab_responses)
+    def start_channel(
+        channel_id: UUID,
+        actor: Annotated[Credential, Depends(manage)],
+        response: Response,
+        idempotency_key: Key = None,
+        if_match: Match = None,
+    ) -> OperationAccepted:
+        """Laboratory guest only. Everywhere else this stays HTTP 501."""
+        return lab_operation(
+            channel_id, "start", actor, response, idempotency_key, if_match
+        )
+
+    @app.post(api + "/{channel_id}/stop", status_code=202, responses=lab_responses)
+    def stop_channel(
+        channel_id: UUID,
+        actor: Annotated[Credential, Depends(manage)],
+        response: Response,
+        idempotency_key: Key = None,
+        if_match: Match = None,
+    ) -> OperationAccepted:
+        """Laboratory guest only. Everywhere else this stays HTTP 501."""
+        return lab_operation(
+            channel_id, "stop", actor, response, idempotency_key, if_match
+        )
+
     @app.post(
         api + "/{channel_id}/restart", status_code=501, dependencies=[Depends(manage)]
     )
     def deferred_operation(channel_id: UUID):
         """Return explicit unavailability without mutating desired state."""
         lookup(channel_id)
-        raise HTTPException(501, "Process control is scheduled for Phase 1B.2")
+        unavailable()
+
+    @app.get(
+        "/api/v1/operations/{operation_id}",
+        dependencies=[Depends(identify)],
+        responses={
+            404: {"description": "Unknown operation"},
+            501: {"description": "Not a lab guest"},
+        },
+    )
+    def operation(operation_id: UUID) -> OperationView:
+        if settings.profile != "local" or not gate.active():
+            unavailable()
+        row = database.operation_status(settings, operation_id)
+        if row is None:
+            raise HTTPException(404, "Operation not found")
+        return OperationView(**row)
 
     return app

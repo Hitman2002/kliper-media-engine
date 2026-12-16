@@ -5,6 +5,7 @@ AssertPathExists=/opt/kliper-lab/venv/bin/python
 Type=exec
 User=kl-authority
 Group=kl-authority
+SupplementaryGroups=kl-db
 NetworkNamespacePath=/run/netns/kl-gw01
 SupplementaryGroups=kl-proof
 StateDirectory=kl-authority

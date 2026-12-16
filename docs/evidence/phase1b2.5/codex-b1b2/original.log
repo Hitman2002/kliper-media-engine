@@ -1,0 +1,36 @@
+APP/lab/install/packages.sh APP/lab/install
+rc=1
+APP/lab/install/packages.sh missing
+missing/packages.sh: line 1: missing/guest.sh: No such file or directory
+REACHED NEXT STATEMENT flags=hBc
+rc=0
+APP/lab/install/packages.sh blank
+REACHED NEXT STATEMENT flags=hBc
+rc=0
+APP/lab/install/application.sh APP/lab/install
+rc=1
+APP/lab/install/application.sh missing
+missing/application.sh: line 1: missing/guest.sh: No such file or directory
+REACHED NEXT STATEMENT flags=hBc
+rc=0
+APP/lab/install/application.sh blank
+REACHED NEXT STATEMENT flags=hBc
+rc=0
+APP/lab/install/database.sh APP/lab/install
+rc=1
+APP/lab/install/database.sh missing
+missing/database.sh: line 1: missing/guest.sh: No such file or directory
+REACHED NEXT STATEMENT flags=hBc
+rc=0
+APP/lab/install/database.sh blank
+REACHED NEXT STATEMENT flags=hBc
+rc=0
+APP/lab/install/runtime.sh APP/lab/install
+rc=1
+APP/lab/install/runtime.sh missing
+missing/runtime.sh: line 1: missing/guest.sh: No such file or directory
+REACHED NEXT STATEMENT flags=hBc
+rc=0
+APP/lab/install/runtime.sh blank
+REACHED NEXT STATEMENT flags=hBc
+rc=0

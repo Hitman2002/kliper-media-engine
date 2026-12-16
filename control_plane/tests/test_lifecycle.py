@@ -406,7 +406,7 @@ class LifecycleTests(DatabaseFixture):
                 has_sequence_privilege(rolname,'lifecycle.fence','USAGE') AS seq,
                 has_schema_privilege(rolname,'lifecycle','CREATE') AS ddl,
                 has_schema_privilege(rolname,'lifecycle','USAGE') AS usage
-            FROM pg_roles WHERE rolname IN ('kl_api','kl_supervisor','kl_auditor','kl_migrator')
+            FROM pg_roles WHERE rolname IN ('kl_api','kl_supervisor','kl_auditor','kl_migrator','kl_authority')
             ORDER BY rolname
         """
         with (
@@ -416,6 +416,24 @@ class LifecycleTests(DatabaseFixture):
             restored.execute(Path("control_plane/database_acl.sql").read_text())
             self.assertEqual(
                 source.execute(grants).fetchall(), restored.execute(grants).fetchall()
+            )
+            rows = {r[0]: r for r in restored.execute(grants).fetchall()}
+            self.assertEqual(len(rows), 5)
+            self.assertEqual(rows["kl_authority"][4], [])
+            authority = {
+                r.split("(")[0]
+                for r in rows["kl_authority"][6]
+                if r.startswith("lifecycle.")
+            }
+            self.assertEqual(
+                authority,
+                {
+                    "lifecycle.authority_state",
+                    "lifecycle.authority_pulse",
+                    "lifecycle.certify_exit",
+                    "lifecycle.certify_vacant",
+                    "lifecycle.confirm_empty",
+                },
             )
             self.assertFalse(
                 restored.execute(
