@@ -40,6 +40,12 @@ int main(int argc, char **argv) {
     }
     if (stat(argv[3], &st)) return 4;
     int connected = srt_connect(sock, (struct sockaddr *)&address, sizeof address);
+    if (connected && strcmp(mode, "abort")) {
+        int error = srt_getlasterror(NULL);
+        fprintf(stderr, "race: srt_connect error=%d message=%s", error, srt_getlasterror_str());
+        int reason = srt_getrejectreason(sock);
+        fprintf(stderr, " reject=%d (%s)\n", reason, srt_rejectreason_str(reason));
+    }
     if (!strcmp(mode, "abort")) { srt_close(sock); srt_cleanup(); return 0; }
     if (connected) { srt_close(sock); srt_cleanup(); return 10; }
     if (!strcmp(mode, "disconnect")) { srt_close(sock); srt_cleanup(); return 0; }

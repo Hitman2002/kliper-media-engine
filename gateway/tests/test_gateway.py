@@ -668,7 +668,7 @@ class GatewayTest(unittest.TestCase):
                     self.assertEqual(line.strip(), "ready", detail)
                     barrier.touch()
                     out, err = peer.communicate(timeout=8)
-                    self.assertEqual(peer.returncode, 0, out + err)
+                    self.assertEqual(peer.returncode, 0, f"{detail} {out}{err}")
                 finally:
                     if peer.poll() is None:
                         peer.terminate(); peer.communicate(timeout=5)
@@ -696,7 +696,7 @@ class GatewayTest(unittest.TestCase):
                 barrier.touch()
                 results = [peer.communicate(timeout=12) for peer in peers]
                 codes = sorted(peer.returncode for peer in peers)
-                self.assertEqual(codes, [0, 10], f"attempt {attempt}: {codes}, {results}")
+                self.assertEqual(codes, [0, 10], f"mode=send attempt={attempt}: {codes}, {results}")
                 for _ in range(50):
                     if self.health()["state"] == "Listening" and output.stat().st_size > previous_size:
                         break
