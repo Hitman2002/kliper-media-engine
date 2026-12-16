@@ -1,6 +1,6 @@
 # Status razvoja · Phase 1B.2.5 spremna za ciljanu reviziju
 
-[1B.2.5](docs/phase1b2.5-results.md): D-1–D-3 i artifact_check ispravljeni, lab adapter iza LabGate, offline paket i VM skripte pripremljeni. QEMU nije instaliran, VM nije kreiran, artefakti su NO-GO do potpisa. Javni lifecycle 501.
+[1B.2.5](docs/phase1b2.5-results.md): D-1–D-3 i artifact_check ispravljeni, lab adapter iza LabGate, offline paket i VM skripte pripremljeni. QEMU instaliran, prazan gost kreiran sa zamrznutom bazom, artefakti su NO-GO do potpisa. Javni lifecycle 501.
 
 [PR #8](https://github.com/Hitman2002/kliper-media-engine/pull/8) je spojen na feature/local-media-pipeline kroz 1076155a853146be7f18a7ecb6097f2535b5a428. Oba integraciona workflow-a su prošla. [Kod i izolovani testovi za slot 01](docs/phase1b2.4-results.md) čekaju nezavisno prihvatanje. HTTP 501 ostaje. VM, instalacija, prvo paljenje i shared-server pilot su blokirani. G-1–G-3 i P-2 imaju implementaciju za proveru. Garancije R-4/R-5 na stvarnom OS-u ostaju otvorene.
 

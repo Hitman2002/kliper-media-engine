@@ -126,4 +126,4 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 | control_plane/lab_gate.py | LabGate.active proverava identitet gosta, hypervisor i artefakt | systemd_slot.trusted. test_lab_api |
 | control_plane/app.py, database.py, models.py | Start, Stop i status operacije | enqueue_operation i operation_status. test_lab_api |
 | lab/review/artifact_check.py, build_artifacts.sh | OCI layout, rootfs model, ELF, materialize | Bez Docker-a i izvršavanja. test_artifact_check |
-| lab/vm/*.sh, autoinstall-user-data | Jedan izolovan QEMU gost | QEMU i KVM na hostu. sh -n. Nisu pokretane |
+| lab/vm/*.sh, autoinstall-user-data | Jedan izolovan QEMU gost | QEMU i KVM na hostu. 00–40 izvršene 16.12.2026. |

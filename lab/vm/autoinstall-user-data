@@ -7,7 +7,7 @@ autoinstall:
   source: {id: ubuntu-server-minimal}
   network: {version: 2, ethernets: {}}
   apt: {geoip: false, fallback: offline-install}
-  updates: none
+  updates: security
   storage: {layout: {name: direct}}
   identity:
     hostname: kliper-lab
@@ -15,4 +15,6 @@ autoinstall:
     password: "@PASSWORD_HASH@"
   ssh: {install-server: false}
   packages: []
+  late-commands:
+    - curtin in-target --target=/target -- systemctl mask systemd-networkd-wait-online.service
   shutdown: poweroff

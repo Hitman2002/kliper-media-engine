@@ -16,6 +16,6 @@ verify_iso() {
 # Fixed hardware: no network device, no host share, no USB passthrough, no GPU passthrough.
 guest_common() {
     echo -machine q35,accel=kvm -cpu host -smp "$VM_CPUS" -m "$VM_MEM_MIB" -uuid "$VM_UUID" \
-        -name "$VM_NAME,process=$VM_NAME" -nic none -monitor none -serial none -parallel none \
+        -name "$VM_NAME,process=$VM_NAME" -nic none -monitor ${VM_MONITOR:-none} -serial none -parallel none \
         -rtc base=utc -device virtio-rng-pci -vga std -display "${VM_DISPLAY:-gtk}"
 }

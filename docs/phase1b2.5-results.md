@@ -43,11 +43,23 @@ PostgreSQL `18.7-1.pgdg24.04+5` sa zavisnostima i lab alatima (python3-gi, polki
 
 ## Host, QEMU i VM
 
-Preflight 16.12.2026: 8 niti, vmx, KVM dostupan, 13660 MiB MemAvailable, 838 GiB. `apt -s` za `qemu-system-x86 qemu-utils qemu-system-gui` sa `--no-install-recommends`: 18 novih paketa, 0 nadogradnji i 0 uklanjanja. Instalacija traži `sudo` i **nije izvršena**. `qemu-system-common` donosi `qemu-bridge-helper` sa privilegovanim bitom. Skripte ga ne koriste (`-nic none`).
+Preflight 16.12.2026: 8 niti, vmx, KVM dostupan, 13660 MiB MemAvailable, 838 GiB. Pre instalacije je `apt -s` za `qemu-system-x86 qemu-utils qemu-system-gui` sa `--no-install-recommends`: 18 novih paketa, 0 nadogradnji i 0 uklanjanja. `qemu-system-common` donosi `qemu-bridge-helper` sa privilegovanim bitom. Skripte ga ne koriste (`-nic none`).
 
 Ubuntu 24.04.5 live-server ISO: `SHA256SUMS` potpisan ključem `8439 38DF 228D 22F7 B374 2BC0 D94A A3F0 EFE2 1092`, očekivani SHA-256 `97f3d7ff…`.
 
-**VM nije kreiran.** [lab/vm](../lab/vm) sadrži: `00-create-disk.sh` (20 GiB, autoinstall seed, lozinka samo u privatnom direktorijumu), `10-install.sh` (offline autoinstall bez mreže), `20-freeze-base.sh` (provera, hash, read-only baza i overlay), `30-run.sh`, `40-rollback.sh`. Skripte nisu pokretane jer QEMU ne postoji.
+Vlasnik je instalirao `qemu-system-x86 qemu-utils qemu-system-gui` 8.2.2 (`1:8.2.2+ds-0ubuntu1.20`).
+
+**VM `kliper-lab-01` je kreiran** (UUID `5b0e1d1a-6c0e-4f6f-9a43-6b7e0c2f1a01`, 2 vCPU, 4096 MiB, 20 GiB, KVM, bez mrežne kartice i deljenja). Ubuntu 24.04.5 (`ubuntu-server-minimal`) instaliran je offline iz ISO-a, bez Media Engine servisa. ISO SHA-256 je proveren prema potpisanoj listi.
+
+| Disk (u `~/Projects/kliper-lab-vm/disk`) | Stanje |
+|---|---|
+| `base.qcow2` | Početni snapshot, read-only, SHA-256 `ba9fbd800b49c53291fe488d40f8e26e4901b79a798be55d0e9545104a2c7043`, `qemu-img check` čist |
+| `lab01.qcow2` | Čist overlay nad bazom |
+| `lab01.*.qcow2.old` | Overlay prvog probnog boot-a, sačuvan |
+
+Provereno: boot do prijave za ~40 s, `info network` prazan, ACPI gašenje, `40-rollback.sh`. Prijava i instalacija offline paketa nisu probani. Korisnik `klab`, lozinka u `~/Projects/kliper-lab-vm/secrets/klab-password`.
+
+Ispravke tokom instalacije: `updates: none` nije važeća vrednost, `systemd-networkd-wait-online` je maskiran jer gost nema mrežu, ispravljena je putanja offline ISO-a u `30-run.sh`. [lab/vm](../lab/vm): `00`, `10`, `20` za novu bazu, `30-run.sh` za rad, `40-rollback.sh` za povratak. Host promene: samo instalirani QEMU paketi.
 
 ## Prvi vizuelni Live test (plan)
 
@@ -59,7 +71,7 @@ control_plane 126/126 i dev 79/79 na PostgreSQL 18.7 u privremenom označenom ko
 
 ## Redosled za naredni lab Start (posle nezavisnog prihvatanja)
 
-1. Vlasnik instalira QEMU i pokreće `00`, `10`, `20`. Zabeležiti hash baze.
+1. Proveriti hash baze. Po potrebi `40-rollback.sh`.
 2. `30-run.sh`, u gostu instalirati offline paket i identitete po [lab/review](../lab/review/README.md), `materialize` rootfs-a, uporediti `inventory` sa `7aff1ed1…`, pa root-owned `verified-artifact` i `guest.json`.
 3. Negativne provere: adapter van gosta 501, pogrešan artefakt 501, `systemd-analyze verify`, mrežna izolacija.
 4. Tek uz posebno odobrenje: jedan `Start` slota 01, izvor, HLS u `mpv`, `Stop`, provera praznog cgroup-a, porta i audita.

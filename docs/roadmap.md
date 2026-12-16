@@ -52,4 +52,4 @@ PR #8 je integrisan u 1076155. [1B.2.4](phase1b2.4-results.md) uvodi kod za sist
 
 ## 16.12.2026 · 1B.2.5
 
-[Rezultati](phase1b2.5-results.md). Sledeće: instalacija QEMU-a i praznog gosta, ciljana nezavisna revizija D-1–D-3, adaptera i artefakata, pa posebno odobrenje za jedan stvarni lab Start. Shared-server pilot blokiran.
+[Rezultati](phase1b2.5-results.md). Sledeće: ciljana nezavisna revizija D-1–D-3, adaptera i artefakata, pa posebno odobrenje za jedan stvarni lab Start. Shared-server pilot blokiran.
