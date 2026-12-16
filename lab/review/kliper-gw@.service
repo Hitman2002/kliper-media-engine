@@ -4,6 +4,7 @@ AssertPathExists=/run/netns/kl-gw%i
 AssertPathExists=/run/kliper-lab/ch%i/input/channel.json
 AssertPathExists=/etc/kliper-lab/verified-artifact
 [Service]
+Slice=system.slice
 Type=exec
 User=kl-gw%i
 Group=kl-gw%i

@@ -39,6 +39,7 @@ class RuntimeTests(DatabaseFixture):
         self.worker = Worker(
             self.kl_supervisor,
             DiskSimulation(self.root / "manifest", self.root / "observer"),
+            evidence=self,
         )
         self.addCleanup(self.worker.close)
 
@@ -308,7 +309,7 @@ worker.close()
             self.assertEqual(
                 db.execute("SELECT * FROM channel_audit").fetchall(), before
             )
-            self.assertEqual(len(database.schema_versions(db)), 4)
+            self.assertEqual(len(database.schema_versions(db)), 5)
             self.assertEqual(
                 db.execute("SELECT count(*) n FROM lifecycle.quarantine").fetchone()[
                     "n"

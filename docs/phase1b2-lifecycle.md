@@ -67,3 +67,16 @@ Prilikom provere Restart-a stari vlasnik lease-a i dalje prijavljuje opažanja. 
 | Odobren Stop ili Disable | Potvrditi kompletan identitet i izlazak. Tek tada finish oslobađa rezervaciju i uklanja karantin |
 
 Za incident sačuvati DB i obe privatne evidencije, zaustaviti automatiku slota i proveriti poreklo. Dopuštena je obnova originalnog proverenog manifesta iz pouzdanog bekapa iste generacije, uz ponovnu proveru nezavisnog opažanja. Ne konstruisati manifest na osnovu PID-a ili samog zatečenog ID-a. Bez dokaza ostaviti kanal blokiran. Ne postoji administrativna ruta za brisanje karantina. Novi boot bez dokaza izlaska prethodne generacije zahteva buduću proceduru nezavisnog dokazivanja. [Sekvenca](diagrams/phase1b23-adoption.mmd)
+
+## 1B.2.4 · Dopuna za slot 01
+
+| Događaj | Namera i opažanje | Port i dokazi |
+|---|---|---|
+| Start | running, unknown do potvrde Listener-a | Novi lease tek posle prepare_launch. Aktivni UID, InvocationID, cgroup i bind za applied revision |
+| Stop ili Disable | stopped, inactive po potvrdi | Autoritet potvrđuje odsustvo posla i procesa. Disable završava tek sa oslobađanjem |
+| Restart ili recovery | Stara generacija do dokaza izlaza, zatim nova | Isti trigger zahteva dokaz i za prepare_launch. Noviji Stop ima prednost |
+| Novi boot | stopped, orphaned sa karantinom | Samo novi eksplicitni Stop, identitet arhivirane invokacije, prazan novi slot i događaj previous_boot_reconciled. Sledeći Start je posebna operacija |
+| Poll zaustavljenog slota | stopped/inactive uz sveže potvrde na 5 s | Posle 15 s bez opažanja unknown. Novi epoch ili gubitak brave invalidira poverenje za systemd |
+| Nepoznat PID, invokacija, tuđ posao ili neizvestan ishod | Bez novog Start-a, status nepouzdan | Sačuvati lease i karantin, bez ubijanja po PID-u |
+
+[Arhitektura](diagrams/phase1b24.mmd) · [Start](diagrams/phase1b2-start.mmd) · [Stop](diagrams/phase1b2-stop.mmd) · [Restart](diagrams/phase1b2-restart.mmd)

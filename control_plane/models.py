@@ -178,12 +178,12 @@ class ChannelCreate(ConfigWrite):
 
 
 class Status(BaseModel):
-    """Simulator observations with separately qualified historical evidence."""
+    """Process observations with separately qualified historical evidence."""
 
     desired_state: Desired
     observed_state: str = "unknown"
     process_health: str = "unknown"
-    source: Literal["simulation", "none"] = "none"
+    source: Literal["simulation", "systemd", "none"] = "none"
     reliable: bool = False
     age_seconds: float | None = None
     runtime_generation: int | None = None

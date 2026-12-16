@@ -53,3 +53,9 @@ Samo odobreni ingest UDP/TCP i autorizovani playback endpointi su javni. Managem
 ## Kapacitet i roll-out
 
 Deset kanala je funkcionalni cilj, a ne potvrđen kapacitet. Potrebni su load/soak testovi sa stvarnim bitrate-om, mešovitim Caller/Listener režimima, DVR-om i više izlaza. Migracija tek kasnije: paralelni pilot na testnim portovima, provera arhiva i rollback. Ovaj repo nema pristup postojećem Laravel kodu, pa Trello napomene o rutama 10025–10027 i seed playback-u nisu potvrđene analizom koda.
+
+## Phase 1B.2.4 · Jedan laboratorijski Listener
+
+![Sistemski slot 01](diagrams/phase1b24.svg)
+
+[Mermaid](diagrams/phase1b24.mmd) · [ADR-022](adr-phase1b2-supervisor.md) · [Ograničenja verifikacije](phase1b2.4-results.md). Procesni put iza Worker-a se testira sa dvojnikom. Javni lifecycle ostaje 501.

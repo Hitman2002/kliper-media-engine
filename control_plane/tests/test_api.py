@@ -82,7 +82,13 @@ class DatabaseFixture(unittest.TestCase):
             ).fetchone():
                 db.execute(Path("control_plane/bootstrap.sql").read_text())
                 db.execute(Path("control_plane/database_acl.sql").read_text())
-            for role in ("kl_migrator", "kl_api", "kl_supervisor", "kl_auditor"):
+            for role in (
+                "kl_migrator",
+                "kl_api",
+                "kl_supervisor",
+                "kl_authority",
+                "kl_auditor",
+            ):
                 password = token_hex(24)
                 db.execute(
                     sql.SQL("ALTER ROLE {} PASSWORD {}").format(
@@ -106,6 +112,33 @@ class DatabaseFixture(unittest.TestCase):
             db.execute("TRUNCATE channels, lifecycle.host CASCADE")
         self.client = TestClient(create_app(self.settings))
         self.addCleanup(self.client.close)
+
+    def certify(self, target=None, op=None, token=None):
+        """Independent fixture login models the already observed simulated exit."""
+        from psycopg.types.json import Jsonb
+
+        with connect(self.kl_authority) as db:
+            snapshot = db.execute(
+                "SELECT lifecycle.authority_state(%s) s",
+                (target.channel if target else self.ch,),
+            ).fetchone()["s"]
+            if snapshot["runtime"] is not None:
+                db.execute(
+                    "SELECT lifecycle.certify_exit(%s,gen_random_uuid(),gen_random_uuid())",
+                    (Jsonb(snapshot),),
+                )
+
+    def supports(self, slot):
+        return True
+
+    def command(self, job, token):
+        pass
+
+    def validate(self, row):
+        pass
+
+    def refresh(self, channel):
+        pass
 
     def create(self, slot=1, **kwargs):
         return self.client.post(

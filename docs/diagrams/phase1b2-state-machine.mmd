@@ -25,3 +25,6 @@ stateDiagram-v2
   failed --> starting: isti boot i snapshot, recovery 3 u 5 min
   failed --> unknown: drugi boot, zabrani recovery
   unknown --> stopped: Stop i potvrđeno prazan cgroup
+  stopping --> quarantined: nepoznat identitet ili posao
+  quarantined --> stopping: novi eksplicitni Stop sa dokazom
+  stopped --> stopped: sveža potvrda praznog slota

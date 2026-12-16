@@ -4,6 +4,8 @@ sequenceDiagram
   participant D as PostgreSQL
   participant S as Supervisor
   participant M as Unit broker → Systemd
+  participant V as Authority 005
+  Note over O,A: Plan posle odobrenja, danas 501
   O->>A: Stop za kanal
   A->>D: Intent stopped i ciljna generacija, supersede Restart
   A-->>O: 202 + operation_id
@@ -12,6 +14,8 @@ sequenceDiagram
   alt potvrđen identitet
     S->>M: StopUnit replace · generacija i InvocationID
     M-->>S: Unit i cgroup neaktivni
+    M->>V: Nezavisno proveri izlaz i prazan slot
+    V->>D: Jednokratni dokaz za Stop ili Disable
     S->>D: Stopped, ukloni runtime lease, zaključi Disable
   else nejasan identitet
     S->>D: Orphaned, zadrži lease

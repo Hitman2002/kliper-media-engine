@@ -1,0 +1,24 @@
+[Unit]
+Description=Kliper lab reader (manual)
+AssertPathExists=/usr/bin/curl
+[Service]
+Type=exec
+User=kl-reader
+Group=kl-reader
+NetworkNamespacePath=/run/netns/kl-reader
+LoadCredential=reader:/etc/kliper-lab/reader.netrc
+ExecStart=/usr/bin/curl --fail --silent --show-error --netrc-file %d/reader --output /dev/null http://10.63.2.1:8888/ch01/index.m3u8
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+PrivateDevices=yes
+PrivateTmp=yes
+InaccessiblePaths=-/run/docker.sock
+RestrictAddressFamilies=AF_INET AF_UNIX
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+UMask=0077
+TasksMax=32
+LimitCORE=0
+MemoryMax=64M
+Restart=no

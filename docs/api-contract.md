@@ -125,3 +125,7 @@ Bearer sa monitor ili manage pravom. Bez njega 401. Isto redigovano stanje uklju
 ```
 
 Razlozi su identity, backend, unconfirmed ili boot. OpenAPI generiše FastAPI iz Status modela. Start, Stop i Restart ostaju 501 za ovlašćene zahteve.
+
+### 1B.2.4 · Izvor potvrde
+
+Status.source može biti none, simulation ili systemd. Poslednji označava opažanje u epoch-u authority servisa, uključujući testove sa dvojnikom. Period je 5 s. Bez svežeg opažanja unutar 15 s status gubi reliable i exit_confirmed. Prethodna potvrda ostaje u last_confirmed poljima. POST start, stop i restart i dalje vraćaju HTTP 501 autorizovanom upravljaču. Nema javnog poziva za izdavanje dokaza ili prisilno oslobađanje karantina.

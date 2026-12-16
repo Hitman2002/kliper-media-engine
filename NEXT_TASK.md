@@ -1,8 +1,8 @@
-# Phase 1B.2.4 · Real Process Backend & Laboratory Readiness
+# Sledeći zadatak · Phase 1B.2.5 lab spremnost (D-1..D-3, artefakti, prazan VM)
 
 [GW-SRT-1](docs/phase1b2.3-results.md) ostaje otvoren. Pri ponavljanju sačuvati stderr, mode, indeks, health i logove i primeniti instrumentisanu kampanju po §4 i §8 revizije. Pre izgradnje artefakta za prvo paljenje zahtevati zatvaranje nalaza ili posebno formalno prihvatanje rizika.
 
-Posle integracije i zelenog CI-ja izraditi backend, authority i broker samo u kodu sa dvojnicima. [Revizija](docs/reviews/phase1b2.3-acceptance-2026-12-15.md) zahteva G-1–G-3, R-4/R-5 i P-2. P-1 predviđa 2 vCPU, 4 GiB RAM i disk 20 GiB za slot 01. File Sink, DVR i GPU ostaju isključeni. Provisioning i prvo paljenje traže zasebna odobrenja. Kod GW-FLAKE-1 prvo sačuvati dijagnostiku.
+Proveriti [rezultate](docs/phase1b2.4-results.md), SQL 005, prava, karantin i dokaz izlaza za sve načine oslobađanja porta, prekid sesije, ponovljene i zastarele zahteve, JobRemoved, TOCTOU, pad između dispatch-a i evidencije, oporavak posle promene boot-a i interval osvežavanja. Proveriti [paket](lab/review/README.md) za jedan slot i svih sedam unit-a. Bez merge-a, izgradnje artefakta, promena hosta, VM-a i stvarnog Start-a. Naknadno posebno odobriti laboratorijski REST adapter i proveriti njegovo odbijanje van gosta.
 
 ## Prvi sintetički Listener, tek po odobrenju
 

@@ -1,6 +1,10 @@
-# Status razvoja · Phase 1B.2.3
+# Status razvoja · Phase 1B.2.4 prihvaćena uz uslove, sledi 1B.2.5
 
-[Nezavisna potvrda](docs/reviews/gwflake1-acceptance-2026-12-16.md) prihvata GW-FLAKE-1 i streaming jezgro. GW-SRT-1 ostaje otvoren uz uslovno prihvatanje za integraciju i razvoj. Lokalno 34/35, četiri CI provere uspešne. Uzrok koda 10 nije potvrđen. G-1–G-3 i P-2 čekaju Phase 1B.2.4. Pre izgradnje artefakta za prvo paljenje zatvoriti GW-SRT-1 ili posebno prihvatiti rizik.
+[PR #8](https://github.com/Hitman2002/kliper-media-engine/pull/8) je spojen na feature/local-media-pipeline kroz 1076155a853146be7f18a7ecb6097f2535b5a428. Oba integraciona workflow-a su prošla. [Kod i izolovani testovi za slot 01](docs/phase1b2.4-results.md) čekaju nezavisno prihvatanje. HTTP 501 ostaje. VM, instalacija, prvo paljenje i shared-server pilot su blokirani. G-1–G-3 i P-2 imaju implementaciju za proveru. Garancije R-4/R-5 na stvarnom OS-u ostaju otvorene.
+
+## Istorija Phase 1B.2.3
+
+[Nezavisna potvrda](docs/reviews/gwflake1-acceptance-2026-12-16.md) prihvata GW-FLAKE-1 i streaming jezgro. GW-SRT-1 ostaje otvoren uz uslovno prihvatanje za integraciju i razvoj. Lokalno 34/35, četiri CI provere uspešne. Uzrok koda 10 nije potvrđen.  Pre izgradnje artefakta za prvo paljenje zatvoriti GW-SRT-1 ili posebno prihvatiti rizik.
 
 [PR #7](https://github.com/Hitman2002/kliper-media-engine/pull/7) integrisao je odobreni 35479e7 i dokumentaciju 451289c kroz merge f43f324d59abe53842a4bac929e84cb2af7b562e. [Channel Manager](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49605156092) i [Gateway](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49605156257) prošli su na merge SHA-u. B-1–B-4 su prihvaćeni. [Faza 1B.2.3](docs/phase1b2.3-results.md) je [nezavisno prihvaćena uz uslove](docs/reviews/phase1b2.3-acceptance-2026-12-15.md). Nema provisioninga, stvarnog Start-a ili odobrenja za shared-server pilot.
 

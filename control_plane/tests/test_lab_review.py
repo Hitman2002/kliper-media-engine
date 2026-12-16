@@ -44,3 +44,53 @@ class LabReviewTests(unittest.TestCase):
         sample = json.loads((LAB / "gateway-01.json").read_text())
         self.assertFalse(sample["file_sink_enabled"])
         self.assertEqual(sample["media_sink"]["path"], rows[0]["path"])
+
+    def test_offline_slot_one(self):
+        import subprocess
+        import sys
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as temp:
+            subprocess.run(
+                [sys.executable, str(LAB / "render.py"), "scratch"],
+                cwd=temp,
+                check=True,
+            )
+            out = Path(temp) / "scratch"
+            units = list(out.glob("*.service"))
+            self.assertEqual(len(units), 7)
+            self.assertEqual(len(list(out.glob("kliper-gw*"))), 1)
+            self.assertIn(
+                "ReadWritePaths=/run/kl-broker",
+                (out / "kliper-broker.service").read_text(),
+            )
+            self.assertNotIn("ch02", (out / "mediamtx.yml.in").read_text())
+            self.assertNotIn("m02", (out / "mtx.nft").read_text())
+            self.assertNotIn("ch02", (out / "tmpfiles.conf").read_text())
+            self.assertIn(
+                'unit === "kliper-gw@01.service"',
+                (out / "10-kliper-lab.rules").read_text(),
+            )
+            for unit in units:
+                self.assertIn("ProtectSystem=strict", unit.read_text())
+                self.assertNotIn("[Install]", unit.read_text())
+                self.assertNotIn("Wants=", unit.read_text())
+
+    def test_privilege_bits(self):
+        from tempfile import TemporaryDirectory
+        from lab.review.artifact_check import inventory, descriptor
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            group = root / "group"
+            group.mkdir()
+            group.chmod(0o2755)
+            self.assertTrue(inventory(root))
+            file = root / "binary"
+            file.write_bytes(b"x")
+            for mode in (0o4755, 0o2755, 0o777):
+                file.chmod(mode)
+                with self.assertRaises(ValueError):
+                    inventory(root)
+            with self.assertRaises(ValueError):
+                descriptor(root, {"digest": "sha256:../bad"})

@@ -1,4 +1,4 @@
-"""Test-only synchronous polling. No public API connection or process launcher."""
+"""Serialized reconciliation, with backend-specific evidence at the lease boundary."""
 
 import ipaddress
 import logging
@@ -13,7 +13,7 @@ from psycopg.pq import TransactionStatus
 from .database import connect
 from .models import ConfigReplace
 from .policy import enforce_profile, InvalidConfiguration, ProfileViolation
-from .process_backend import Backend, BackendError, Target
+from .process_backend import Backend, BackendError, JobPending, Target
 
 log = logging.getLogger("kliper.test_worker")
 
@@ -55,9 +55,10 @@ def validate_snapshot(settings, job, row):
 class Worker:
     """One polling session. Each pass executes at most one operation per slot."""
 
-    def __init__(self, settings, backend: Backend):
+    def __init__(self, settings, backend: Backend, *, evidence=None):
         self.settings = settings
         self.backend = backend
+        self.evidence = evidence
         self.tokens = {}
         self.prepared = set()
         self.quarantine = set()
@@ -119,6 +120,10 @@ class Worker:
             self._guard(op, token)
             self.backend.stop(target)
             state = self.backend.inspect(target)
+        if state == "draining":
+            raise JobPending
+        if state == "exited" and target.generation is not None and self.evidence:
+            self.evidence.certify(target, op, token)
         if state == "exited" or (state == "vacant" and target.generation is None):
             return True
         if target.generation is not None:
@@ -148,6 +153,8 @@ class Worker:
         if op not in self.tokens:
             self.tokens[op] = self._call("claim_operation", op)
         token = self.tokens[op]
+        if self.evidence:
+            self.evidence.command(job, token)
         target = Target(
             job["slot"],
             job["channel"],
@@ -186,6 +193,8 @@ class Worker:
             ).fetchone()
             port, mode = validate_snapshot(self.settings, job, row)
             self._guard(op, token)
+            if self.evidence:
+                self.evidence.validate(row)
         except (InvalidToken, ValueError, ProfileViolation, InvalidConfiguration):
             log.warning("event=snapshot_rejected slot=%d", target.slot)
             self._call("finish_operation", op, token, False, False)
@@ -272,6 +281,8 @@ class Worker:
         self.tokens = {k: v for k, v in self.tokens.items() if k in keep}
         self.prepared.intersection_update(keep)
         for status in statuses:
+            if self.evidence and not self.evidence.supports(status["slot"]):
+                continue
             job = jobs.get(status["channel"])
             try:
                 if status["quarantine_reason"]:
@@ -296,12 +307,24 @@ class Worker:
                         continue
                     self._execute(job, status)
                 elif (
+                    self.evidence
+                    and not job
+                    and status["desired_state"] == "stopped"
+                    and status["runtime_generation"] is None
+                    and not status["quarantine_reason"]
+                ):
+                    self.evidence.refresh(status["channel"])
+                    self.quarantine.discard(status["slot"])
+                elif (
                     status["boot"] == self.boot
                     and status["slot"] not in self.quarantine
                 ):
                     self._monitor(status)
+            except JobPending:
+                continue
             except BackendError:
-                self._quarantine(status, "backend")
+                if status["runtime_generation"] is not None or job:
+                    self._quarantine(status, "backend")
                 log.warning("event=backend_unavailable slot=%d", status["slot"])
             except psycopg.errors.LockNotAvailable:
                 log.warning("event=lock_retry slot=%d", status["slot"])

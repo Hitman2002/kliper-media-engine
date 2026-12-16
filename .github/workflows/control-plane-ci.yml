@@ -1,7 +1,7 @@
 name: Channel Manager CI
 on:
   push:
-    branches: [feature/phase1b2-persistent-runtime, feature/phase1b2-supervisor, feature/phase1b-channel-manager, feature/local-media-pipeline]
+    branches: [feature/phase1b2-systemd-backend, feature/phase1b2-persistent-runtime, feature/phase1b2-supervisor, feature/phase1b-channel-manager, feature/local-media-pipeline]
   pull_request:
     branches: [feature/local-media-pipeline]
   workflow_dispatch:
