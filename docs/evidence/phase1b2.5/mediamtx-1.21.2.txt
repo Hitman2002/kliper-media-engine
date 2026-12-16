@@ -1,0 +1,7 @@
+MediaMTX 1.21.2 amd64
+release tarball sha256 121be6e00397e473a95d83c75f4fcd3819a6af3b0e1a50889cba43ab4fab6a27 (equals the published checksums.sha256 of the v1.21.2 release)
+binary inside tarball sha256 0ffb7f18210d08ee38cb16668c4f3a2c96622e69d401119c0026d078a2b89523
+binary inside pinned image bluenviron/mediamtx@sha256:c7540465f868a02652118bea5a0daab12a29ac0f6cb8485abd535939ecddf886 sha256 0ffb7f18210d08ee38cb16668c4f3a2c96622e69d401119c0026d078a2b89523
+version string v1.21.2 present in the binary; static ELF, no interpreter and no needed libraries
+slot 01 lab configuration accepted by: mediamtx --validate-conf (container without network, read-only root, all capabilities dropped, dummy password hashes)
+publisher signature: none verified (checksums file was fetched from the same origin as the archive); provenance is therefore NOT proven, only hash equality of two sources

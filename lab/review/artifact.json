@@ -11,5 +11,21 @@
   "gateway_elf_sha256": null,
   "rootfs_inventory_sha256": null,
   "mediamtx_binary_sha256": null,
-  "signoff": null
+  "signoff": null,
+  "candidate": {
+    "note": "Evidence only. Not an approval. Owner sign-off and a signed manifest are still required.",
+    "accepted_source_sha": "059a4a786c7f69fedcf618e43d6daf0751c7e455",
+    "gateway_tree": "f5f70404b814db5a7e4385c590cee2b2e716b64c",
+    "manifest": "sha256:ab6f5a48a64c2e23ef286449f090cb804efb449b33afadb0eac6873db71eed02",
+    "config": "sha256:1e02deb3ece04519d6dae5d711265352cbc3185b8c0d9bc147b8fe4604d9236c",
+    "layers": [
+      "sha256:da9db072f522755cbeb85be2b3f84059b70571b229512f1571d9217b77e1087f",
+      "sha256:78c0741dafce166748b6a31a7d0782aecf0d0cd3e285d53760f2c7efdf3f0dec",
+      "sha256:7a24cb81e82be5c59d1b4950bc1207e3e88d56c359efa127dac7f9973750934c"
+    ],
+    "elf_sha256": "fe7287f8e27ce9397f692afc011268b8f9e0aac22422b04767c9a9129e016d8b",
+    "runtime_rootfs_sha256": "7aff1ed1fb11a1802b41e4ea153d5405de92e805ff3340e8d05db0b32e5fa956",
+    "mediamtx_binary_sha256": "0ffb7f18210d08ee38cb16668c4f3a2c96622e69d401119c0026d078a2b89523",
+    "evidence": "docs/evidence/phase1b2.5/artifact-candidate.json"
+  }
 }
