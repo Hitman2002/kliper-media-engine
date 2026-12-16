@@ -15,14 +15,14 @@ from psycopg.types.json import Jsonb
 from test_api import DatabaseFixture, API, auth
 from control_plane.database import connect
 from control_plane.manifest import Records
-from control_plane.process_backend import Target, BackendError
+from control_plane.process_backend import Target, BackendError, Unavailable
 from control_plane.simulation import SimulatedBackend
 from control_plane.persistent_simulation import DiskSimulation
 from control_plane.worker import Worker, kernel_boot
 from control_plane.systemd_backend import SystemdBackend, publish, PERIOD
 from control_plane.slot_authority import Authority, Ledger, Observation
 from control_plane.unit_broker import Broker
-from control_plane.lab_service import peer, receive
+from control_plane.lab_service import answer, peer, receive, result_of
 
 TEMPLATE = Path("lab/review/gateway-01.json")
 
@@ -73,7 +73,11 @@ class SlotTests(DatabaseFixture):
         self.broker = Broker(
             self.system, self.authority.check, Records(self.root / "b")
         )
-        self.backend = SystemdBackend(self.broker.handle, lambda config: None, TEMPLATE)
+        self.backend = SystemdBackend(
+            lambda packet: result_of(answer(self.broker.handle, packet, "d")),
+            lambda config: None,
+            TEMPLATE,
+        )
         self.register()
 
     def register(self):
@@ -298,8 +302,10 @@ class SlotTests(DatabaseFixture):
 
         with patch.object(self.broker.records, "write", side_effect=change):
             self.worker.poll()
+        # Nothing is dispatched. A changed observation is unconfirmed, not a proven mismatch.
         self.assertEqual(self.system.calls, [])
-        self.assertTrue(self.status()["quarantined"])
+        self.assertFalse(self.status()["quarantined"])
+        self.assertEqual(self.status()["runtime_generation"], 1)
 
     def test_drain_does_not_free_port(self):
         self.start()
@@ -352,6 +358,315 @@ class SlotTests(DatabaseFixture):
             self.broker.handle(q)
         self.assertEqual(self.system.calls, [])
 
+    # ---- Phase 1B.2.5: D-1, D-1b, D-3 reconciliation after an uncertain Start
+    def events(self):
+        with connect(self.admin) as db:
+            return [
+                r["event"]
+                for r in db.execute(
+                    "SELECT event FROM lifecycle.events ORDER BY recorded_at"
+                ).fetchall()
+            ]
+
+    def fail_start(self, nil_invocation=False, exit_status=203):
+        """StartUnit job that ends in failure after dispatch (or never ran)."""
+        self.op("start")
+
+        def failing(verb, job):
+            invocation = None if nil_invocation else str(uuid4())
+            self.system.obs = Observation(
+                self.system.obs.boot,
+                invocation,
+                False,
+                True,
+                exit_status=None if nil_invocation else exit_status,
+            )
+            raise BackendError("job failed")
+
+        with patch.object(self.system, "settle", side_effect=failing):
+            self.worker.poll()
+
+    def stop_and_settle(self, polls=3):
+        self.op("stop")
+        for _ in range(polls):
+            self.worker.poll()
+
+    def recover_failed_start(self, nil):
+        self.fail_start(nil_invocation=nil)
+        state = self.status()
+        self.assertTrue(state["quarantined"])
+        # A failed call alone never releases the lease or the port.
+        self.assertEqual(state["runtime_generation"], 1)
+        self.worker.poll()
+        self.assertEqual(self.status()["runtime_generation"], 1)
+        self.stop_and_settle()
+        state = self.status()
+        self.assertFalse(state["quarantined"])
+        self.assertIsNone(state["runtime_generation"])
+        self.assertEqual(state["desired_state"], "stopped")
+        self.assertIn("vacant_exit_certified", self.events())
+        # The failed Start was never repeated automatically, and a new one is authorized.
+        self.assertEqual(self.system.calls, ["start"])
+        self.system.calls.clear()
+        self.system.obs = Observation(self.system.obs.boot)
+        self.start()
+        self.assertEqual(self.system.calls, ["start"])
+        # Generation 2 belonged to the Stop operation.
+        self.assertEqual(self.status()["runtime_generation"], 3)
+
+    def test_failed_start_job_recovers_through_stop(self):
+        self.recover_failed_start(False)
+
+    def test_start_that_never_ran_recovers_through_stop(self):
+        self.recover_failed_start(True)
+
+    def test_start_rejected_before_it_ran(self):
+        self.op("start")
+
+        def refused(verb):
+            self.system.calls.append(verb)
+            raise RuntimeError("polkit refused")
+
+        with patch.object(self.system, "submit", side_effect=refused):
+            self.worker.poll()
+            self.worker.poll()
+        # One dispatch attempt only. An unknown outcome is never retried by the worker.
+        self.assertEqual(self.system.calls, ["start"])
+        self.assertEqual(self.status()["runtime_generation"], 1)
+        self.stop_and_settle()
+        self.assertIsNone(self.status()["runtime_generation"])
+        self.assertFalse(self.status()["quarantined"])
+
+    def test_vacant_proof_refused_with_process_job_or_bind(self):
+        self.fail_start()
+        failed = self.system.obs
+        for change in (
+            dict(pending=31),
+            dict(pid=77),
+            dict(empty=False),
+            dict(bound=True),
+        ):
+            with self.subTest(change=change):
+                self.system.obs = replace(failed, **change)
+                self.stop_and_settle(polls=2)
+                # The reservation and its protection stay in place.
+                self.assertEqual(self.status()["runtime_generation"], 1)
+                self.assertTrue(self.status()["quarantined"])
+                self.assertEqual(self.proofs(), 0)
+        self.system.obs = failed
+        self.worker.poll()
+        self.assertIsNone(self.status()["runtime_generation"])
+
+    def proofs(self):
+        with connect(self.admin) as db:
+            return db.execute(
+                "SELECT count(*) n FROM lifecycle.exit_proofs"
+            ).fetchone()["n"]
+
+    def crash_before_record(self):
+        self.op("start")
+        real = self.broker.records.write
+
+        def lost(name, value):
+            if name == "fence" or value.get("phase"):
+                return real(name, value)
+            raise Unavailable("broker lost before the invocation record")
+
+        with patch.object(self.broker.records, "write", side_effect=lost):
+            self.worker.poll()
+        self.assertTrue(self.system.obs.active)
+
+    def test_unrecorded_start_is_adopted_not_repeated(self):
+        self.crash_before_record()
+        self.assertEqual(self.system.calls, ["start"])
+        self.worker.poll()
+        # The running unit is bound by the independent authority, with no second StartUnit.
+        self.assertEqual(self.system.calls, ["start"])
+        self.assertEqual(self.status()["observed_state"], "listening")
+        self.assertFalse(self.status()["quarantined"])
+
+    def test_unrecorded_start_then_stop(self):
+        self.crash_before_record()
+        self.stop_and_settle()
+        self.assertEqual(self.system.calls, ["start", "stop"])
+        self.assertIsNone(self.status()["runtime_generation"])
+        self.assertFalse(self.status()["quarantined"])
+        self.assertIn("exit_certified", self.events())
+
+    def test_unrecorded_process_with_wrong_identity_is_not_adopted(self):
+        self.crash_before_record()
+        self.system.obs = replace(self.system.obs, boot=str(uuid4()))
+        self.worker.poll()
+        self.assertTrue(self.status()["quarantined"])
+        self.assertEqual(self.system.calls, ["start"])
+
+    def test_pending_job_after_failed_start_keeps_reservation(self):
+        self.fail_start()
+        self.system.obs = replace(self.system.obs, pending=9)
+        self.stop_and_settle(polls=3)
+        self.assertEqual(self.status()["runtime_generation"], 1)
+        self.assertEqual(self.proofs(), 0)
+
+    def test_lost_bind_confirmation_is_repeated_not_restarted(self):
+        self.op("start")
+        real = self.broker.authority
+        seen = []
+
+        def drop_bind(packet):
+            if packet["stage"] == "bind" and not seen:
+                seen.append(real(packet))
+                raise Unavailable("reply lost")
+            return real(packet)
+
+        self.broker.authority = drop_bind
+        self.worker.poll()
+        self.assertEqual(self.system.calls, ["start"])
+        self.worker.poll()
+        self.assertEqual(self.system.calls, ["start"])
+        self.assertEqual(self.status()["observed_state"], "listening")
+
+    def test_transient_failures_do_not_quarantine(self):
+        self.start()
+        real = self.broker.authority
+
+        def slow(packet):
+            time.sleep(0.6)
+            return real(packet)
+
+        def down(packet):
+            raise Unavailable("authority down")
+
+        for replacement in (slow, down):
+            self.broker.authority = replacement
+            self.worker.poll()
+            self.worker.poll()
+            state = self.status()
+            self.assertFalse(state["quarantined"])
+            self.assertEqual(state["runtime_generation"], 1)
+        self.broker.authority = real
+        self.worker.poll()
+        self.assertEqual(self.status()["observed_state"], "listening")
+        self.assertTrue(self.status()["reliable"])
+        self.assertEqual(self.system.calls, ["start"])
+
+    def test_late_mutating_answer_is_not_trusted(self):
+        self.start()
+        real = self.broker.authority
+
+        def late(packet):
+            if packet["stage"] == "stop":
+                time.sleep(0.15)
+            return real(packet)
+
+        self.broker.authority = late
+        self.op("stop")
+        self.worker.poll()
+        self.assertEqual(self.system.calls, ["start"])
+        self.assertFalse(self.status()["quarantined"])
+        self.broker.authority = real
+        self.worker.poll()
+        self.assertEqual(self.system.calls, ["start", "stop"])
+        self.assertIsNone(self.status()["runtime_generation"])
+
+    def test_proven_identity_mismatch_still_quarantines(self):
+        self.start()
+        self.system.obs = replace(self.system.obs, invocation=str(uuid4()))
+        self.worker.poll()
+        self.assertTrue(self.status()["quarantined"])
+        with connect(self.admin) as db:
+            self.assertEqual(
+                db.execute("SELECT reason FROM lifecycle.quarantine").fetchone()[
+                    "reason"
+                ],
+                "identity",
+            )
+
+    def test_stale_telemetry_is_unreliable_then_recovers(self):
+        self.start()
+        real = self.broker.authority
+        self.broker.authority = lambda packet: (_ for _ in ()).throw(
+            Unavailable("down")
+        )
+        time.sleep(15.2)
+        self.worker.poll()
+        self.assertFalse(self.status()["reliable"])
+        self.broker.authority = real
+        self.worker.poll()
+        self.assertTrue(self.status()["reliable"])
+
+    def test_vacant_proof_is_bound_and_consumed_once(self):
+        self.fail_start()
+        self.op("stop")
+        op_id = self.worker.db.execute(
+            "SELECT id FROM lifecycle.queue WHERE action='stop'"
+        ).fetchone()["id"]
+        token = self.worker._call("claim_operation", op_id)
+        self.backend.command(dict(id=op_id, generation=2), token)
+        snapshot = self.ledger.state(self.ch)
+        nonce = uuid4()
+        with self.assertRaises(psycopg.Error):
+            with connect(self.kl_supervisor) as db:
+                db.execute(
+                    "SELECT lifecycle.certify_vacant(%s,NULL,%s)",
+                    (Jsonb(snapshot), uuid4()),
+                )
+        self.ledger.certify_vacant(snapshot, None, nonce)
+        with self.assertRaises(psycopg.errors.UniqueViolation):
+            self.ledger.certify_vacant(snapshot, None, nonce)
+        self.worker._call("finish_operation", op_id, token, True, True)
+        with self.assertRaises(psycopg.Error):
+            self.ledger.certify_vacant(
+                self.ledger.state(self.ch) or snapshot, None, uuid4()
+            )
+        with connect(self.admin) as db:
+            self.assertEqual(
+                db.execute(
+                    "SELECT basis, invocation, consumed IS NOT NULL AS used FROM lifecycle.exit_proofs"
+                ).fetchall(),
+                [dict(basis="vacant", invocation=None, used=True)],
+            )
+
+    def test_ledger_reconnects_after_session_loss(self):
+        self.start()
+        db = psycopg.connect(self.kl_authority.dsn)
+        ledger = Ledger(db, lambda: psycopg.connect(self.kl_authority.dsn))
+        self.addCleanup(lambda: ledger.db and ledger.db.close())
+        self.assertIsNotNone(ledger.state(self.ch))
+        ledger.db.close()
+        self.assertIsNotNone(ledger.state(self.ch))
+        with connect(self.admin) as admin:
+            admin.execute(
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                "WHERE usename='kl_authority' AND pid<>pg_backend_pid()"
+            )
+        with self.assertRaises(Unavailable):
+            ledger.state(self.ch)
+        self.assertIsNotNone(ledger.state(self.ch))
+        ledger.db.execute("SET statement_timeout='80ms'")
+        with self.assertRaises(Unavailable):
+            ledger._run("SELECT pg_sleep(0.3)", ())
+        self.assertIsNotNone(ledger.state(self.ch))
+
+    def test_fence_abort_allows_a_clean_retry(self):
+        self.op("start")
+        write = self.broker.records.write
+        flip = []
+
+        def change(name, value):
+            write(name, value)
+            if name == "fence" and not flip:
+                flip.append(1)
+                self.system.obs = replace(self.system.obs, pending=17)
+
+        with patch.object(self.broker.records, "write", side_effect=change):
+            self.worker.poll()
+        self.assertEqual(self.system.calls, [])
+        self.assertFalse(self.status()["quarantined"])
+        self.system.obs = replace(self.system.obs, pending=0)
+        self.worker.poll()
+        self.assertEqual(self.system.calls, ["start"])
+        self.assertEqual(self.status()["observed_state"], "listening")
+
 
 class WireTests(unittest.TestCase):
     def test_peer_and_duplicate(self):
@@ -397,3 +712,109 @@ class WireTests(unittest.TestCase):
             st = (Path(root) / "channel.json").stat()
             self.assertEqual(st.st_mode & 0o777, 0o640)
             self.assertEqual(st.st_gid, os.getgid())
+
+    def test_service_survives_any_handler_failure(self):
+        import threading
+        from control_plane import lab_service
+        from control_plane.process_backend import IdentityMismatch
+
+        errors = {
+            "psycopg_timeout": (psycopg.errors.QueryCanceled("80ms"), "unavailable"),
+            "psycopg_lost": (psycopg.OperationalError("lost"), "unavailable"),
+            "runtime": (RuntimeError("secret-token-xyz"), "unavailable"),
+            "bus_like": (type("GLibError", (Exception,), {})("bus"), "unavailable"),
+            "unavailable": (Unavailable("late"), "unavailable"),
+            "refused": (BackendError("no"), "refused"),
+            "identity": (IdentityMismatch("who"), "identity"),
+            "malformed": (KeyError("x"), "refused"),
+        }
+        with tempfile.TemporaryDirectory() as root:
+            os.chmod(root, 0o2750)
+            path = os.path.join(root, "s.sock")
+            endpoint = (path, os.getuid(), os.getuid(), os.getgid(), 2)
+            current = []
+
+            def handler(data):
+                if data.get("ok"):
+                    return "fine"
+                raise current[0]
+
+            died = []
+
+            def run():
+                try:
+                    lab_service.serve(endpoint, handler)
+                except BaseException as error:
+                    died.append(type(error).__name__)
+
+            threading.Thread(target=run, daemon=True).start()
+            for _ in range(100):
+                if os.path.exists(path):
+                    break
+                time.sleep(0.05)
+            for name, (error, code) in errors.items():
+                with self.subTest(name):
+                    current[:] = [error]
+                    with self.assertRaises(BackendError) as seen:
+                        lab_service.exchange(endpoint, dict(ok=False))
+                    self.assertEqual(
+                        isinstance(seen.exception, Unavailable), code == "unavailable"
+                    )
+                    self.assertEqual(
+                        isinstance(seen.exception, IdentityMismatch), code == "identity"
+                    )
+                    self.assertNotIn("secret-token-xyz", str(seen.exception))
+                    self.assertEqual(
+                        lab_service.exchange(endpoint, dict(ok=True)), "fine"
+                    )
+            self.assertEqual(died, [])
+
+    def test_poll_loop_survives_failures_and_rebuilds(self):
+        import threading
+        from control_plane import systemd_backend
+
+        class Db:
+            closed = False
+
+        class Flaky:
+            def __init__(self, plan):
+                self.plan, self.db, self.polls = plan, Db(), 0
+
+            def poll(self):
+                self.polls += 1
+                step = self.plan.pop(0) if self.plan else None
+                if step == "lost":
+                    self.db.closed = True
+                if step:
+                    raise step
+
+        stop = threading.Event()
+        first = Flaky([RuntimeError("x"), psycopg.OperationalError("gone")])
+        built = []
+
+        def rebuild():
+            worker = Flaky([])
+            built.append(worker)
+            if len(built) == 1:
+                stop.set()
+            return worker
+
+        with (
+            patch.object(systemd_backend, "BACKOFF", 0),
+            patch.object(systemd_backend, "PERIOD", 0),
+        ):
+            first.plan = [RuntimeError("x"), "lost"]
+            first.plan[1] = psycopg.OperationalError("gone")
+            original = first.poll
+
+            def poll():
+                try:
+                    original()
+                except psycopg.OperationalError:
+                    first.db.closed = True
+                    raise
+
+            first.poll = poll
+            systemd_backend.poll_loop(first, stop, rebuild)
+        self.assertEqual(first.polls, 2)
+        self.assertEqual(len(built), 1)

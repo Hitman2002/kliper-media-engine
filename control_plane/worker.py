@@ -13,7 +13,14 @@ from psycopg.pq import TransactionStatus
 from .database import connect
 from .models import ConfigReplace
 from .policy import enforce_profile, InvalidConfiguration, ProfileViolation
-from .process_backend import Backend, BackendError, JobPending, Target
+from .process_backend import (
+    Backend,
+    BackendError,
+    IdentityMismatch,
+    JobPending,
+    Target,
+    Unavailable,
+)
 
 log = logging.getLogger("kliper.test_worker")
 
@@ -122,6 +129,10 @@ class Worker:
             state = self.backend.inspect(target)
         if state == "draining":
             raise JobPending
+        if state == "vacant" and target.generation is not None and self.evidence:
+            # An empty slot with a lease and no recorded exit. Only an independent proof of
+            # the empty slot may release it, never the failure of an earlier call.
+            state = "exited"
         if state == "exited" and target.generation is not None and self.evidence:
             self.evidence.certify(target, op, token)
         if state == "exited" or (state == "vacant" and target.generation is None):
@@ -322,6 +333,14 @@ class Worker:
                     self._monitor(status)
             except JobPending:
                 continue
+            except Unavailable:
+                # Temporary lack of evidence. Keep the lease and the last confirmed state,
+                # let freshness mark the status unreliable, and retry on the next pass.
+                log.warning("event=evidence_unavailable slot=%d", status["slot"])
+            except IdentityMismatch:
+                if status["runtime_generation"] is not None or job:
+                    self._quarantine(status, "identity")
+                log.warning("event=identity_mismatch slot=%d", status["slot"])
             except BackendError:
                 if status["runtime_generation"] is not None or job:
                     self._quarantine(status, "backend")

@@ -309,7 +309,7 @@ worker.close()
             self.assertEqual(
                 db.execute("SELECT * FROM channel_audit").fetchall(), before
             )
-            self.assertEqual(len(database.schema_versions(db)), 5)
+            self.assertEqual(len(database.schema_versions(db)), 6)
             self.assertEqual(
                 db.execute("SELECT count(*) n FROM lifecycle.quarantine").fetchone()[
                     "n"
