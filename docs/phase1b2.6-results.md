@@ -1,3 +1,62 @@
+# Phase 1B.2.6 · nastavak 17.12.2026. · zaustavljeno na R-2
+
+**Ishod: instalacija nije završena. NO-GO za prvi stvarni Start.** `runtime.sh` je prošao proveru SquashFS-a, a zatim pao na `reader.nft`. Nijedna sledeća etapa nije pokrenuta. Gateway, SRT izvor, REST Start i lifecycle markeri nisu korišćeni.
+
+## Git i CI
+
+[PR #11](https://github.com/Hitman2002/kliper-media-engine/pull/11) je posle [nezavisne revizije](reviews/phase1b2.6-pr11-codex-2026-12-16.md) i odobrenja vlasnika spojen običnim merge commitom `02e4bbfbbf8b814558ea08434755af3ef93ed572`. Stablo je identično prihvaćenom `029bfeb`. Grane su sačuvane. Oba workflow-a su prošla iz prvog pokušaja: [Channel Manager](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49927249339) i [Gateway](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49927249157).
+
+## Preflight i mediji
+
+Baza `ba9fbd80…`, lanac i prazan overlay, DEPS `b28473be…`, APP `500c957f…`, APP manifest `db1afabf…` i `SOURCE_SHA=029bfeb…` su potvrđeni. Stari APP ISO je sačuvan kao `offline/KLIPER_APP.4d3bfe4.iso`.
+
+## Etape u gostu
+
+| Etapa | Status | Potvrđeno stanje |
+|---|---|---|
+| Boot, read-only mount, kontrolne sume | prošlo | QEMU, odobren UUID, samo `lo`, 475 paketa |
+| `packages.sh` | prošlo | četiri dobra potpisa |
+| `packages.sh --install-dependencies` | prošlo | 675 paketa, PostgreSQL 18.7 bez klastera, `running`, 0 palih |
+| `application.sh --stage-only` | prošlo | identiteti, 10 unit-a, tajne `root 600`, bez markera, sve neaktivno |
+| SquashFS inventar u `runtime.sh` | **prošao** | 531 stavka, `7aff1ed1…`, `ro,nosuid,nodev` |
+| `systemd-analyze verify` u `runtime.sh` | prošao | bez izlaza, `set -e` |
+| Network namespaces i nftables | **palo**, rc=1 | vidi R-2 |
+| `database.sh`, migracije, ACL | nije pokrenuto | `/var/lib/kl-pg` ne postoji |
+| Kontrolni servisi, API health | nisu pokretani | svih sedam `inactive`, 0 poslova, UDP 12020 slobodan |
+| Negativne OS provere, latencija, freshness, DRM/ALSA/MPV | nisu izvršene | |
+
+Dve moje pomoćne provere vratile su `rc=1` zbog greške u samoj proveri (`grep -c` sa nula pogodaka i `findmnt` sa dva cilja). Stanje je zatim potvrđeno ispravnom komandom pre prve instalacione etape.
+
+## Nalaz R-2 · blokira instalaciju
+
+`lab/review/reader.nft`, redovi 2 i 3: poslednje pravilo u lancu napisanom u jednom redu nema `;` pre `}`. nftables 1.0.9 to odbija kao sintaksnu grešku.
+
+Stanje posle pada: `gateway.nft` i `mtx.nft` su učitani, `reader.nft` nije. Svi veth krajevi su `DOWN` i nema ruta.
+
+`nft -c` u gostu, bez učitavanja: `gateway.nft` rc=0, `mtx.nft` rc=0, `reader.nft` rc=1. Kopija sa `accept; }` u redovima 2 i 3 daje rc=0. Preostale komande iz `network.sh` (podizanje veza i ruta) nikad nisu izvršene.
+
+Uzrok propusta: nijedan test ni CI ne proverava nftables fajlove pravim `nft`.
+
+Predlog, nije primenjen: dodati `;` u dva reda, u CI dodati `nft -c -f` nad svim generisanim pravilima u privremenom namespace-u, napraviti novi APP ISO i dobiti nezavisnu potvrdu.
+
+## Otvoreni rizici
+
+- **PR11-GW-1:** timeout drugog sender-a u Gateway CI. Uzrok nije utvrđen. Nije prihvaćen. Pre prvog Start-a potrebno je tehničko zatvaranje ili posebna pisana odluka vlasnika.
+- GW-SRT-1 i provenance: prihvaćeni samo za izolovani jednokanalni lab.
+- Instalacija paketa nadograđuje `dbus` i traži restart. Restart nije deo vodiča. Proveriti pre negativnih D-Bus i polkit proba.
+
+## Resursi i povratak
+
+Posle pada, bez servisa: 404 MiB od 3915 MiB RAM-a, disk 6,5 od 20 GiB. Potrošnja kontrolnih servisa nije izmerena. Gost je ugašen, `40-rollback.sh` je napravio čist overlay, stari je sačuvan kao `lab01.20261216T233155Z.qcow2.old` (sadrži privatne tajne). Bazni hash je nepromenjen.
+
+## Dokazi
+
+[Dnevnik komandi](evidence/phase1b2.6-continuation/install-transcript.log), snimci [greške](evidence/phase1b2.6-continuation/screenshots/02-reader-nft-greska.png) i [stanja pre gašenja](evidence/phase1b2.6-continuation/screenshots/03-pre-gasenja.png).
+
+Procedura REST Start → Live → Stop nije potvrđena u gostu. Nacrt ostaje u [vodiču](lab-installation.md), odeljci 4 i 5.
+
+---
+
 # Phase 1B.2.6 · praktična instalacija · 16.12.2026.
 
 **Ishod: instalacija nije završena. NO-GO za prvi stvarni Start.** `runtime.sh` je pao u gostu. Gateway nije pokretan, REST Start nije poslat, lifecycle markeri nisu pravljeni.

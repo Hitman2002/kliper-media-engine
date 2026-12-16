@@ -1,4 +1,8 @@
-# Phase 1B.2.6 · instalacija zaustavljena na R-1 · NO-GO za Start
+# Phase 1B.2.6 · instalacija zaustavljena na R-2 · NO-GO za Start
+
+PR #11 je spojen (`02e4bbf`), oba CI workflow-a su prošla. U gostu je R-1 potvrđen kao rešen, a `runtime.sh` sada pada na neispravnoj sintaksi `reader.nft` ([rezultati](docs/phase1b2.6-results.md)). Baza i kontrolni servisi nisu pokretani. Overlay je vraćen na čist. PR11-GW-1 je otvoren. Gateway nije pokretan.
+
+## Prethodni pokušaj · R-1
 
 PR #10 je spojen (`962e7be`). Praktična instalacija je stala: `runtime.sh` pada na proveri inventara ([rezultati](docs/phase1b2.6-results.md)). Overlay je vraćen na čist. Gateway nije pokretan.
 
