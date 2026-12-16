@@ -1,0 +1,22 @@
+table inet kliper_mtx {
+ chain input {
+  type filter hook input priority 0; policy drop;
+  ct state established,related accept
+  iifname "reader" ip saddr 10.63.2.2 ip daddr 10.63.2.1 tcp dport 8888 accept
+  iifname "m01" ip saddr 10.63.0.1 ip daddr 10.63.1.1 udp dport 8890 accept
+  iifname "m02" ip saddr 10.63.0.5 ip daddr 10.63.1.1 udp dport 8890 accept
+  iifname "m03" ip saddr 10.63.0.9 ip daddr 10.63.1.1 udp dport 8890 accept
+  iifname "m04" ip saddr 10.63.0.13 ip daddr 10.63.1.1 udp dport 8890 accept
+  iifname "m05" ip saddr 10.63.0.17 ip daddr 10.63.1.1 udp dport 8890 accept
+  iifname "m06" ip saddr 10.63.0.21 ip daddr 10.63.1.1 udp dport 8890 accept
+  iifname "m07" ip saddr 10.63.0.25 ip daddr 10.63.1.1 udp dport 8890 accept
+  iifname "m08" ip saddr 10.63.0.29 ip daddr 10.63.1.1 udp dport 8890 accept
+  iifname "m09" ip saddr 10.63.0.33 ip daddr 10.63.1.1 udp dport 8890 accept
+  iifname "m10" ip saddr 10.63.0.37 ip daddr 10.63.1.1 udp dport 8890 accept
+ }
+ chain forward { type filter hook forward priority 0; policy drop; }
+ chain output {
+  type filter hook output priority 0; policy drop;
+  ct state established,related accept
+ }
+}

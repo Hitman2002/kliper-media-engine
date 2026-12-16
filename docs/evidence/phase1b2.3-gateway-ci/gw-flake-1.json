@@ -1,0 +1,105 @@
+{
+  "head_sha": "d72981668c06608cd8213005c89ca0f8d82b2f50",
+  "html_url": "https://github.com/Hitman2002/kliper-media-engine/actions/runs/49654921943/job/152937527441",
+  "run_attempt": 1,
+  "conclusion": "failure",
+  "original_log_sha256": "161a9e0b61313268cac1ae13013e976ec31a507b0327a3d2184d664851bd8ad8",
+  "diagnostics": [
+    "2026-12-15T21:55:48.8749546Z AssertionError: '' != 'ready'",
+    "2026-12-15T21:55:48.8750272Z  : mode=abort attempt=9 image=kliper-srt-peer:phase1a1-test exit=2 stdout='' stderr='race: getaddrinfo(gateway): Try again\\n'"
+  ],
+  "local_sha": "e7a686db27092cffa1350ebfa00d8221ec024552",
+  "local": [
+    {
+      "name": "negative",
+      "sha256": "4cdf7cea9bf526728a4e0a62eb43154f0150e8a5dcee20787d94ee5b8e0ba0c4",
+      "lines": [
+        "test_inspect_identity_and_address (test_gateway.RaceAddressTest.test_inspect_identity_and_address) ... ok",
+        "test_race_rejects_hostname_and_reports_failed_connect (test_gateway.GatewayTest.test_race_rejects_hostname_and_reports_failed_connect) ... ok",
+        "----------------------------------------------------------------------",
+        "Ran 2 tests in 4.535s",
+        "OK"
+      ]
+    },
+    {
+      "name": "run-1",
+      "sha256": "2c689bf8ed12ee7509200fbfb92269d1f535c8e915b8e561363674bc28f5dbcf",
+      "lines": [
+        "Tue Dec 15 22:58:29 UTC 2026",
+        "test_aborted_and_rapid_disconnect_recovery (test_gateway.GatewayTest.test_aborted_and_rapid_disconnect_recovery) ... FAIL",
+        "======================================================================",
+        "FAIL: test_aborted_and_rapid_disconnect_recovery (test_gateway.GatewayTest.test_aborted_and_rapid_disconnect_recovery)",
+        "----------------------------------------------------------------------",
+        "Traceback (most recent call last):",
+        "    self.assertEqual(peer.returncode, 0, out + err)",
+        "AssertionError: 10 != 0 : ",
+        "----------------------------------------------------------------------",
+        "Ran 1 test in 6.511s",
+        "FAILED (failures=1)",
+        "execution=1 exit=1"
+      ]
+    },
+    {
+      "name": "run-2",
+      "sha256": "0d4e79d1a1a8e15b1d929c2994a103f84e0ee53c32833089402e18ef8130a7a0",
+      "lines": [
+        "Tue Dec 15 22:58:36 UTC 2026",
+        "test_aborted_and_rapid_disconnect_recovery (test_gateway.GatewayTest.test_aborted_and_rapid_disconnect_recovery) ... ok",
+        "----------------------------------------------------------------------",
+        "Ran 1 test in 11.159s",
+        "OK",
+        "execution=2 exit=0"
+      ]
+    },
+    {
+      "name": "run-3",
+      "sha256": "5a7590a3bf436ae3ee2b3ea2002a184b46cc87586baeb218ff9acb215cc98552",
+      "lines": [
+        "Tue Dec 15 22:58:47 UTC 2026",
+        "test_aborted_and_rapid_disconnect_recovery (test_gateway.GatewayTest.test_aborted_and_rapid_disconnect_recovery) ... ok",
+        "----------------------------------------------------------------------",
+        "Ran 1 test in 11.129s",
+        "OK",
+        "execution=3 exit=0"
+      ]
+    },
+    {
+      "name": "run-4",
+      "sha256": "fda2b9458d77dd1cd81e7885b748974740d3ac34320cbccd141f33616fa75f28",
+      "lines": [
+        "Tue Dec 15 22:58:58 UTC 2026",
+        "test_aborted_and_rapid_disconnect_recovery (test_gateway.GatewayTest.test_aborted_and_rapid_disconnect_recovery) ... ok",
+        "----------------------------------------------------------------------",
+        "Ran 1 test in 11.128s",
+        "OK",
+        "execution=4 exit=0"
+      ]
+    },
+    {
+      "name": "run-5",
+      "sha256": "27b1084059d4486f35054a406bee84934629693839b2168d783e210282710f11",
+      "lines": [
+        "Tue Dec 15 22:59:09 UTC 2026",
+        "test_aborted_and_rapid_disconnect_recovery (test_gateway.GatewayTest.test_aborted_and_rapid_disconnect_recovery) ... ok",
+        "----------------------------------------------------------------------",
+        "Ran 1 test in 11.043s",
+        "OK",
+        "execution=5 exit=0"
+      ]
+    },
+    {
+      "name": "run-100",
+      "sha256": "4bd6f59bcf17bd6d5b29ac446dce4608e3f22492fd80e9baff4ec6d8621085d4",
+      "lines": [
+        "Tue Dec 15 22:59:20 UTC 2026",
+        "test_100_synchronized_handshakes_no_payload_mixing (test_gateway.GatewayTest.test_100_synchronized_handshakes_no_payload_mixing) ... ok",
+        "",
+        "----------------------------------------------------------------------",
+        "Ran 1 test in 186.523s",
+        "",
+        "OK",
+        "execution=100 exit=0"
+      ]
+    }
+  ]
+}

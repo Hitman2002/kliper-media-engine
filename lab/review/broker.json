@@ -1,0 +1,10 @@
+{
+ "version": 1, "socket": "/run/kl-broker/unit.sock", "mode": "0660",
+ "peer_uid": 24102, "broker_uid": 24103, "max_bytes": 4096, "deadline_ms": 2000,
+ "fields": ["version","request_uuid","channel_uuid","slot","operation_uuid","command_generation","target_generation","boot_id","verb","expected_invocation_id","manifest_sha256"],
+ "slot_min": 1, "slot_max": 10, "unit_format": "kliper-gw@%02d.service",
+ "modes": {"start":"fail","stop":"replace"},
+ "authority": "/run/kl-authority/check.sock",
+ "state": "/var/lib/kl-broker", "default": "deny",
+ "implementation": "pending"
+}

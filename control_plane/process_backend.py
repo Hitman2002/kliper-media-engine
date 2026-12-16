@@ -12,6 +12,9 @@ class Target:
     slot: int
     channel: UUID
     generation: int | None
+    operation: UUID | None = None
+    revision: int | None = None
+    boot: UUID | None = None
 
 
 class Backend(Protocol):

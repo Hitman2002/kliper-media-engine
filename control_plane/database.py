@@ -27,7 +27,7 @@ from .policy import (
 from .settings import Settings
 
 MIGRATIONS = Path(__file__).with_name("migrations")
-FIELDS = "id, slot, configuration, revision, desired_state, has_passphrase"
+FIELDS = "id, slot, configuration, revision, desired_state, has_passphrase, (SELECT to_jsonb(r) FROM lifecycle.runtime r WHERE r.channel=channels.id) AS runtime"
 
 
 class LifecycleConflict(Exception):
@@ -128,6 +128,43 @@ def migrate(settings: Settings) -> None:
                 )
 
 
+def runtime_status(row: dict) -> Status:
+    """Never present stale, unowned or quarantined observations as live evidence."""
+    r = row["runtime"]
+    quarantined = bool(r["quarantine_reason"])
+    reliable = bool(
+        r["fresh"] and not quarantined and r["process_health"] not in (None, "unknown")
+    )
+    return Status(
+        desired_state=row["desired_state"],
+        reliable=reliable,
+        quarantined=quarantined,
+        source="simulation" if r["observed_at"] else "none",
+        observed_state="orphaned"
+        if quarantined
+        else r["observed_state"]
+        if reliable
+        else "unknown",
+        process_health=r["process_health"] if reliable else "unknown",
+        exit_confirmed=reliable and r["process_health"] in ("inactive", "exited"),
+        applied_revision=r["applied_revision"] if reliable else None,
+        **{
+            k: r[k]
+            for k in (
+                "age_seconds",
+                "runtime_generation",
+                "last_confirmed_state",
+                "last_confirmed_health",
+                "confirmed_at",
+                "confirmed_generation",
+                "quarantine_reason",
+                "quarantine_since",
+                "quarantine_generation",
+            )
+        },
+    )
+
+
 def channel_view(row: dict) -> Channel:
     """Construct a typed response using public database fields only."""
     try:
@@ -137,7 +174,7 @@ def channel_view(row: dict) -> Channel:
             configuration=Config.model_validate(row["configuration"]),
             revision=row["revision"],
             passphrase_configured=row["has_passphrase"],
-            status=Status(desired_state=row["desired_state"]),
+            status=runtime_status(row),
         )
     except ValidationError:
         raise InvalidStoredConfiguration from None

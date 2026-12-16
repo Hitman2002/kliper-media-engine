@@ -1,0 +1,95 @@
+logLevel: warn
+logDestinations: [stdout]
+api: no
+metrics: no
+playback: no
+rtsp: no
+rtmp: no
+webrtc: no
+moq: no
+srt: yes
+srtAddress: 10.63.1.1:8890
+hls: yes
+hlsAddress: 10.63.2.1:8888
+hlsVariant: mpegts
+hlsAlwaysRemux: yes
+pathDefaults:
+  record: no
+authMethod: internal
+authInternalUsers:
+  - user: preview
+    pass: "${READER_HASH}"
+    ips: [10.63.2.2/32]
+    permissions:
+      - action: read
+  - user: publish01
+    pass: "${PUBLISH01_HASH}"
+    ips: [10.63.0.1/32]
+    permissions:
+      - action: publish
+        path: ch01
+  - user: publish02
+    pass: "${PUBLISH02_HASH}"
+    ips: [10.63.0.5/32]
+    permissions:
+      - action: publish
+        path: ch02
+  - user: publish03
+    pass: "${PUBLISH03_HASH}"
+    ips: [10.63.0.9/32]
+    permissions:
+      - action: publish
+        path: ch03
+  - user: publish04
+    pass: "${PUBLISH04_HASH}"
+    ips: [10.63.0.13/32]
+    permissions:
+      - action: publish
+        path: ch04
+  - user: publish05
+    pass: "${PUBLISH05_HASH}"
+    ips: [10.63.0.17/32]
+    permissions:
+      - action: publish
+        path: ch05
+  - user: publish06
+    pass: "${PUBLISH06_HASH}"
+    ips: [10.63.0.21/32]
+    permissions:
+      - action: publish
+        path: ch06
+  - user: publish07
+    pass: "${PUBLISH07_HASH}"
+    ips: [10.63.0.25/32]
+    permissions:
+      - action: publish
+        path: ch07
+  - user: publish08
+    pass: "${PUBLISH08_HASH}"
+    ips: [10.63.0.29/32]
+    permissions:
+      - action: publish
+        path: ch08
+  - user: publish09
+    pass: "${PUBLISH09_HASH}"
+    ips: [10.63.0.33/32]
+    permissions:
+      - action: publish
+        path: ch09
+  - user: publish10
+    pass: "${PUBLISH10_HASH}"
+    ips: [10.63.0.37/32]
+    permissions:
+      - action: publish
+        path: ch10
+paths:
+  ch01: {source: publisher}
+  ch02: {source: publisher}
+  ch03: {source: publisher}
+  ch04: {source: publisher}
+  ch05: {source: publisher}
+  ch06: {source: publisher}
+  ch07: {source: publisher}
+  ch08: {source: publisher}
+  ch09: {source: publisher}
+  ch10: {source: publisher}

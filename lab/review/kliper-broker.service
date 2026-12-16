@@ -1,0 +1,25 @@
+[Unit]
+Description=Kliper lab unit broker (unimplemented)
+AssertPathExists=/opt/kliper-lab/bin/unit-broker
+[Service]
+Type=exec
+User=kl-broker
+Group=kl-broker
+SupplementaryGroups=kl-ipc
+StateDirectory=kl-broker
+StateDirectoryMode=0700
+ExecStart=/opt/kliper-lab/bin/unit-broker
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectProc=invisible
+InaccessiblePaths=-/run/docker.sock -/run/kliper-lab
+LimitCORE=0
+UMask=0077
+MemoryMax=64M
+TasksMax=16
+Restart=no

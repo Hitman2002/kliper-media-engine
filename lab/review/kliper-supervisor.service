@@ -1,0 +1,21 @@
+[Unit]
+Description=Future lab supervisor (not the simulated worker)
+AssertPathExists=/opt/kliper-lab/bin/supervisor
+[Service]
+User=kl-supervisor
+Group=kl-supervisor
+SupplementaryGroups=kl-ipc kl-gw01 kl-gw02 kl-gw03 kl-gw04 kl-gw05 kl-gw06 kl-gw07 kl-gw08 kl-gw09 kl-gw10
+ExecStart=/opt/kliper-lab/bin/supervisor
+ReadWritePaths=/run/kliper-lab /var/lib/kliper-lab
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+InaccessiblePaths=-/run/docker.sock
+CapabilityBoundingSet=
+UMask=0077
+LimitCORE=0
+TasksMax=32
+MemoryMax=256M
+Restart=no

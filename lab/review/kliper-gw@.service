@@ -1,0 +1,34 @@
+[Unit]
+Description=Kliper lab slot %i
+AssertPathExists=/run/netns/kl-gw%i
+AssertPathExists=/run/kliper-lab/ch%i/input/channel.json
+AssertPathExists=/etc/kliper-lab/verified-artifact
+[Service]
+Type=exec
+User=kl-gw%i
+Group=kl-gw%i
+RootDirectory=/opt/kliper-lab/alpine
+NetworkNamespacePath=/run/netns/kl-gw%i
+BindReadOnlyPaths=/run/kliper-lab/ch%i/input:/config
+BindPaths=/run/kliper-lab/ch%i/status:/output
+ExecStart=/usr/local/bin/kliper-gateway --config /config/channel.json
+Restart=no
+KillMode=control-group
+TimeoutStopSec=10
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/output
+ProtectHome=yes
+ProtectProc=invisible
+PrivateDevices=yes
+PrivateTmp=yes
+InaccessiblePaths=-/run/dbus -/run/docker.sock
+RestrictAddressFamilies=AF_INET AF_UNIX
+RestrictNamespaces=yes
+LimitCORE=0
+LimitNOFILE=128
+TasksMax=32
+CPUQuota=100%
+MemoryMax=320M
+UMask=0077

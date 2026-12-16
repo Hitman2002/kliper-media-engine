@@ -110,3 +110,18 @@ Oba HLS zahteva su operacije čitanja. Uspešan odgovor (`200`) sadrži `kind` (
 | `operations`, `idempotency_keys`, `audit_events` | actor, target, request hash, result/state, timestamps; unique actor+key. |
 
 Port rezervacije su posebna tabela `listener_bindings` sa `transport`, `bind_address`, `port`, channel/output owner i partial unique aktivnim ključem; wildcard konflikte proverava aplikacija pod transakcionim lock-om. Baza je izvor desired stanja, ne dokaz da proces zaista radi. Webhook događaji imaju event ID, potpis i retry; Laravel može i da poll-uje. Video nikada ne prolazi kroz Laravel/PHP.
+
+## Phase 1B.2.3 · GET /api/v1/channels/{id}/status
+
+Bearer sa monitor ili manage pravom. Bez njega 401. Isto redigovano stanje uključeno je u prikaz kanala. source je simulation ili none. reliable zahteva važeću generaciju, epoch i boot, pouzdan health, odsustvo karantina i age_seconds između 0 i 15 uključivo. Prag od 15 sekundi je lokalni izbor za testove. Starost se odnosi na poslednji zapis opažanja. confirmed_at i confirmed_generation pripadaju istorijskoj potvrdi. Posle neuspelog preuzimanja applied_revision je null, exit_confirmed je false. Primer izvoda odgovora za simulaciju u karantinu
+
+```json
+{"desired_state":"running","observed_state":"orphaned","process_health":"unknown",
+ "source":"simulation","reliable":false,"age_seconds":1.5,"runtime_generation":1,
+ "applied_revision":null,"last_confirmed_state":"listening","last_confirmed_health":"healthy",
+ "confirmed_at":"2026-12-15T12:00:00Z","confirmed_generation":1,"quarantined":true,
+ "quarantine_reason":"identity","quarantine_since":"2026-12-15T12:00:04Z",
+ "quarantine_generation":1,"exit_confirmed":false}
+```
+
+Razlozi su identity, backend, unconfirmed ili boot. OpenAPI generiše FastAPI iz Status modela. Start, Stop i Restart ostaju 501 za ovlašćene zahteve.

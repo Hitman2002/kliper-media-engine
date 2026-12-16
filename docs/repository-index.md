@@ -5,6 +5,7 @@
 | Koren | Kontekst, status i naredni zadatak | [Kontekst](../PROJECT_CONTEXT.md) · [Status](../PROJECT_STATUS.md) · [NEXT_TASK](../NEXT_TASK.md) |
 | `control_plane/` | FastAPI, PostgreSQL migracije, autentikacija i API testovi | [Source Code Reference](source-code-reference.md) |
 | `gateway/` | Prihvaćeni native SRT gateway i njegove regresije | [Gateway](../gateway/) · [Lokalni pipeline](local-media-pipeline.md) |
+| `gateway/tests/` | SRT trke, oporavak i izbor adrese | [GW-FLAKE-1](source-code-reference.md#gw-flake-1--adresa-testnog-peer-a) |
 | `dev/` | Zaštite lokalnog Docker-a i soak harness | [Operativni vodič 1A.3](phase1a3.md) |
 | `docs/` | API ugovor, arhitektura, odluke, vodiči i roadmap | [API ugovor](api-contract.md) · [Razvojni plan](roadmap.md) |
 | `docs/reviews/`, `docs/evidence/` | Originalne revizije i objavljivi dokazi | [Revizija 1A.3](reviews/phase1a3-final-acceptance-2026-12-14.md) · [Rezultati 1A.3](phase1a3-final-results.md) |
@@ -30,3 +31,7 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 ## Testni worker
 
 [Rezultati i mapa testova](phase1b2.2-results.md) · [Radna petlja](../control_plane/worker.py) · [Politika](../control_plane/policy.py) · [Interfejs](../control_plane/process_backend.py) · [Simulacija](../control_plane/simulation.py) · [Testovi](../control_plane/tests/test_worker.py) · [Dijagram](diagrams/phase1b22-worker.svg) · [Sekvenca](diagrams/phase1b22-sequence.mmd)
+
+## Phase 1B.2.3
+
+[Rezultati](phase1b2.3-results.md) · [004](../control_plane/migrations/004_runtime.sql) · [Privatni zapisi](../control_plane/manifest.py) · [Trajna simulacija](../control_plane/persistent_simulation.py) · [Testovi](../control_plane/tests/test_runtime.py) · [Laboratorijski paket](../lab/review/README.md) · [Statičke provere](../control_plane/tests/test_lab_review.py) · [Arhitektura](diagrams/phase1b23-runtime.mmd) · [Sekvenca](diagrams/phase1b23-adoption.mmd)

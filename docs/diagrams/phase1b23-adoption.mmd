@@ -1,0 +1,22 @@
+sequenceDiagram
+  participant W as Nova instanca
+  participant D as PostgreSQL
+  participant M as Manifest
+  participant S as Simulirani slot
+  W->>D: register_worker sa boot ID
+  D-->>W: epoch, lease, runtime_op, revizija i karantin
+  W->>M: Otvori bez praćenja linkova
+  W->>S: Nezavisno proveri InvocationID
+  alt Nepoznat identitet ili drugi boot
+    W->>D: record_quarantine, zadrži port
+    D-->>W: orphaned i unknown
+  else Uparena aktivna generacija
+    W->>D: adopt_operation ili ponovni claim i prepare
+    W->>D: Sveže opažanje uz novi token
+  else Potvrđen izlazak
+    W->>D: exited i provera budžeta recovery-ja
+  end
+  opt Autorizovan Stop ili Disable
+    W->>S: Proveri identitet i potvrdi izlazak
+    W->>D: finish uz potvrdu, ukloni lease i karantin
+  end

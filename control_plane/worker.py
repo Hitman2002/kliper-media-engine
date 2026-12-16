@@ -127,20 +127,58 @@ class Worker:
             )
         return False
 
+    def _quarantine(self, status, reason):
+        row = self.db.execute(
+            "SELECT runtime_generation,current_op FROM lifecycle.runtime WHERE channel=%s",
+            (status["channel"],),
+        ).fetchone()
+        if row["current_op"] != status["current_op"]:
+            return
+        if row["runtime_generation"] is not None:
+            self._call(
+                "record_quarantine",
+                status["channel"],
+                row["runtime_generation"],
+                reason,
+            )
+        self.quarantine.add(status["slot"])
+
     def _execute(self, job, status):
         op = job["id"]
         if op not in self.tokens:
             self.tokens[op] = self._call("claim_operation", op)
         token = self.tokens[op]
-        target = Target(job["slot"], job["channel"], job["generation"])
-        previous = Target(target.slot, target.channel, job["target_generation"])
+        target = Target(
+            job["slot"],
+            job["channel"],
+            job["generation"],
+            op,
+            job["revision"],
+            job["boot"],
+        )
+        previous = Target(
+            target.slot,
+            target.channel,
+            job["target_generation"],
+            status["runtime_op"],
+            status["runtime_revision"],
+            status["runtime_boot"],
+        )
         if job["action"] in ("stop", "disable"):
             stopped = self._stop(previous, op, token)
-            self._call("finish_operation", op, token, stopped, stopped)
             if stopped:
+                self._call("finish_operation", op, token, True, True)
                 self.quarantine.discard(target.slot)
             else:
-                self.quarantine.add(target.slot)
+                reason = (
+                    "unconfirmed"
+                    if self.backend.inspect(previous)
+                    in ("listening", "connecting", "unknown")
+                    else "identity"
+                )
+                with self.db.transaction():
+                    self._call("finish_operation", op, token, False, False)
+                    self._quarantine(status, reason)
             return
         try:
             row = self.db.execute(
@@ -158,6 +196,7 @@ class Worker:
             and previous.generation is not None
         ):
             if not self._stop(previous, op, token):
+                self._quarantine(status, "identity")
                 self._call("finish_operation", op, token, False, False)
                 return
         if op not in self.prepared:
@@ -169,6 +208,9 @@ class Worker:
             self._guard(op, token)
             self.backend.start(target, port, mode)
             state = self.backend.inspect(target)
+        if state == "orphaned":
+            self._quarantine(status, "identity")
+            return
         self._observe(op, token, state)
         if state != "unknown":
             self._call(
@@ -187,16 +229,21 @@ class Worker:
             or status["current_op"] != op
         ):
             return
-        target = Target(status["slot"], status["channel"], status["runtime_generation"])
+        target = Target(
+            status["slot"],
+            status["channel"],
+            status["runtime_generation"],
+            op,
+            status["runtime_revision"],
+            status["runtime_boot"],
+        )
         state = self.backend.inspect(target)
         if state == "vacant":
             state = "orphaned"
         if state == "orphaned":
-            self.quarantine.add(target.slot)
+            self._quarantine(status, "identity")
+            return
         if op not in self.tokens:
-            if state == "orphaned":
-                log.warning("event=orphan_quarantine slot=%d", target.slot)
-                return
             self.tokens[op] = self._call("adopt_operation", op, target.generation)
         self._observe(op, self.tokens[op], state)
         if state == "exited":
@@ -219,7 +266,7 @@ class Worker:
             )
         }
         statuses = self.db.execute(
-            "SELECT * FROM lifecycle.status ORDER BY slot"
+            "SELECT * FROM lifecycle.runtime ORDER BY slot"
         ).fetchall()
         keep = {s[k] for s in statuses for k in ("current_op", "runtime_op")}
         self.tokens = {k: v for k, v in self.tokens.items() if k in keep}
@@ -227,6 +274,15 @@ class Worker:
         for status in statuses:
             job = jobs.get(status["channel"])
             try:
+                if status["quarantine_reason"]:
+                    self.quarantine.add(status["slot"])
+                elif (
+                    status["runtime_generation"]
+                    and status["runtime_boot"] != self.boot
+                    and not job
+                ):
+                    self._quarantine(status, "boot")
+                    continue
                 if (
                     job
                     and job["id"] == status["current_op"]
@@ -245,7 +301,7 @@ class Worker:
                 ):
                     self._monitor(status)
             except BackendError:
-                self.quarantine.add(status["slot"])
+                self._quarantine(status, "backend")
                 log.warning("event=backend_unavailable slot=%d", status["slot"])
             except psycopg.errors.LockNotAvailable:
                 log.warning("event=lock_retry slot=%d", status["slot"])

@@ -1,4 +1,5 @@
 """Isolated Linux/WSL integration tests on a temporary Docker bridge network."""
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -21,8 +22,8 @@ def run(cmd, timeout=15):
                           text=True, timeout=timeout)
 
 
-def ffmpeg_sender_cmd(port, network, streamid=None, passphrase=None, seconds=2):
-    url = f"srt://gateway:{port}?mode=caller&latency=120000"
+def ffmpeg_sender_cmd(port, network, streamid=None, passphrase=None, seconds=2, *, host="gateway"):
+    url = f"srt://{host}:{port}?mode=caller&latency=120000"
     if streamid is not None:
         url += f"&streamid={streamid}"
     if passphrase:
@@ -35,8 +36,8 @@ def ffmpeg_sender_cmd(port, network, streamid=None, passphrase=None, seconds=2):
                 "-f", "mpegts", url]
 
 
-def ffmpeg_sender(port, network, streamid=None, passphrase=None, seconds=2):
-    return run(ffmpeg_sender_cmd(port, network, streamid, passphrase, seconds), timeout=seconds + 12)
+def ffmpeg_sender(port, network, streamid=None, passphrase=None, seconds=2, *, host="gateway"):
+    return run(ffmpeg_sender_cmd(port, network, streamid, passphrase, seconds, host=host), timeout=seconds + 12)
 
 
 def broadcast_sender_cmd(port, network, seconds=8, mbps=8):
@@ -52,10 +53,61 @@ def broadcast_sender_cmd(port, network, seconds=8, mbps=8):
             f"srt://gateway:{port}?mode=caller&latency=120000"]
 
 
+def race_ipv4(info, cid, name, network, network_id):
+    """Accept only the live test container's endpoint on the bridge we created."""
+    state = info["State"]
+    if (info["Id"] != cid or info["Name"] != "/" + name or
+            state["Running"] is not True or state["Status"] != "running"):
+        raise ValueError("unexpected or inactive gateway")
+    endpoint = info["NetworkSettings"]["Networks"].get(network)
+    if not endpoint or not network_id or endpoint["NetworkID"] != network_id:
+        raise ValueError("gateway is not on the test bridge")
+    value = endpoint.get("IPAddress")
+    if not isinstance(value, str):
+        raise ValueError("missing bridge IPv4")
+    address = ipaddress.IPv4Address(value)
+    if (address.is_unspecified or address.is_loopback or address.is_link_local or
+            address.is_multicast or address.is_reserved):
+        raise ValueError("invalid bridge address")
+    return str(address)
+
+
 def setUpModule():
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dev"))
     import local_docker
     local_docker.require_test_host()
+
+
+class RaceAddressTest(unittest.TestCase):
+    def test_inspect_identity_and_address(self):
+        endpoint = {"NetworkID": "bridge-id", "IPAddress": "192.0.2.3"}
+        networks = {"test": endpoint, "other": {"IPAddress": "192.0.2.4"}}
+        state = {"Running": True, "Status": "running"}
+        info = {"Id": "cid", "Name": "/gw", "State": state,
+                "NetworkSettings": {"Networks": networks}}
+
+        def resolve():
+            return race_ipv4(info, "cid", "gw", "test", "bridge-id")
+
+        self.assertEqual(resolve(), endpoint["IPAddress"])
+        self.assertIn("srt://192.0.2.3:", ffmpeg_sender_cmd(PORT, "test", host=resolve())[-1])
+        self.assertIn("srt://gateway:", ffmpeg_sender_cmd(PORT, "test")[-1])
+        for obj, key, value in (
+                (info, "Id", "other"), (info, "Name", "/other"),
+                (state, "Running", False), (state, "Status", "paused"),
+                (endpoint, "NetworkID", "replaced"), (networks, "test", None)):
+            with self.subTest(key=key):
+                old, obj[key] = obj[key], value
+                with self.assertRaises(ValueError):
+                    resolve()
+                obj[key] = old
+        del endpoint["IPAddress"]
+        with self.assertRaises(ValueError):
+            resolve()
+        for value in ("", "gateway", "::1", "0.0.0.0", "127.0.0.1", "300.1.1.1", 123):
+            with self.subTest(address=value), self.assertRaises(ValueError):
+                endpoint["IPAddress"] = value
+                resolve()
 
 
 class GatewayTest(unittest.TestCase):
@@ -68,6 +120,7 @@ class GatewayTest(unittest.TestCase):
         self.container_name = self.network + "-gateway"
         created = run(["docker", "network", "create", "--internal", self.network])
         self.assertEqual(created.returncode, 0, created.stderr)
+        self.network_id = created.stdout.strip()
         self.proc = None
         self.config = {
             "channel_id": "ci-pilot", "enabled": True, "mode": "listener",
@@ -104,10 +157,23 @@ class GatewayTest(unittest.TestCase):
         self.proc = None
         return out, err
 
-    def start_gateway(self):
+    def start_race_gateway(self):
+        """Capture the Docker ID outside the writable gateway mount before inspection."""
+        with tempfile.TemporaryDirectory() as private:
+            cidfile = Path(private) / "gateway.cid"
+            self.start_gateway(cidfile=cidfile)
+            cid = cidfile.read_text().strip()
+        self.assertRegex(cid, r"^[0-9a-f]{64}$")
+        result = run(["docker", "inspect", "--type", "container", cid])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        info, = json.loads(result.stdout)
+        return race_ipv4(info, cid, self.container_name, self.network, self.network_id)
+
+    def start_gateway(self, *, cidfile=None):
         (self.path / "config.json").write_text(json.dumps(self.config))
         self.proc = subprocess.Popen([
-            "docker", "run", "--rm", "--name", self.container_name, "--network", self.network, "--network-alias", "gateway", "--no-healthcheck", "--read-only",
+            "docker", "run", "--rm", *(["--cidfile", str(cidfile)] if cidfile else []),
+            "--name", self.container_name, "--network", self.network, "--network-alias", "gateway", "--no-healthcheck", "--read-only",
             "--cap-drop", "ALL", "--memory", "256m", "--memory-swap", "256m",
             "--cpus", "0.5", "-v", f"{self.path}:/output",
             "-v", f"{self.path / 'config.json'}:/config/channel.json:ro",
@@ -563,31 +629,56 @@ class GatewayTest(unittest.TestCase):
             if first.poll() is None:
                 first.terminate(); first.communicate(timeout=5)
 
+    def test_race_rejects_hostname_and_reports_failed_connect(self):
+        host = self.start_race_gateway()
+        # No listener on the adjacent port inside this private bridge.
+        cmd = ["docker", "run", "--rm", "--network", self.network,
+               "--entrypoint", "/race", PEER_IMAGE, str(self.port % 65535 + 1), "A", "/"]
+        for args in ([], ["gateway"], ["256.0.0.1"]):
+            with self.subTest(args=args):
+                result = run(cmd + args)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(result.stdout, "")
+        result = run(cmd + [host])
+        self.assertEqual(result.stdout.strip(), "ready")
+        self.assertEqual(result.returncode, 10, result.stderr)
+
     def test_aborted_and_rapid_disconnect_recovery(self):
-        self.start_gateway()
+        host = self.start_race_gateway()
         for mode in ("abort", "disconnect"):
             for attempt in range(10):
                 barrier = self.path / f"{mode}-{attempt}"
                 peer = subprocess.Popen([
                     "docker", "run", "--rm", "--network", self.network,
                     "-v", f"{self.path}:/sync:ro", "--entrypoint", "/race",
-                    PEER_IMAGE, str(self.port), "A", f"/sync/{barrier.name}", mode],
+                    PEER_IMAGE, str(self.port), "A", f"/sync/{barrier.name}", host, mode],
                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
                 try:
-                    self.assertEqual(peer.stdout.readline().strip(), "ready")
+                    line = peer.stdout.readline()
+                    detail = f"mode={mode} attempt={attempt} image={PEER_IMAGE}"
+                    if line.strip() != "ready":
+                        try:
+                            out, err = peer.communicate(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            peer.terminate()
+                            out, err = peer.communicate(timeout=5)
+                            detail += " terminated_by_test=True"
+                        detail += (f" exit={peer.returncode} stdout={(line + out)[:512]!r}"
+                                   f" stderr={err[-1500:]!r}")
+                    self.assertEqual(line.strip(), "ready", detail)
                     barrier.touch()
                     out, err = peer.communicate(timeout=8)
-                    self.assertEqual(peer.returncode, 0, out + err)
+                    self.assertEqual(peer.returncode, 0, f"{detail} {out}{err}")
                 finally:
                     if peer.poll() is None:
                         peer.terminate(); peer.communicate(timeout=5)
                     barrier.unlink(missing_ok=True)
         time.sleep(4.2)  # Any accepted but uncompleted reservation must expire.
-        self.assertEqual(ffmpeg_sender(self.port, self.network, seconds=1).returncode, 0)
+        self.assertEqual(ffmpeg_sender(self.port, self.network, seconds=1, host=host).returncode, 0)
         self.assert_received()
 
     def test_100_synchronized_handshakes_no_payload_mixing(self):
-        self.start_gateway()
+        host = self.start_race_gateway()
         output = self.path / "pilot.ts"
         previous_size = output.stat().st_size
         for attempt in range(int(os.environ.get("KLIPER_RACE_ATTEMPTS", "100"))):
@@ -598,14 +689,14 @@ class GatewayTest(unittest.TestCase):
                     peers.append(subprocess.Popen([
                         "docker", "run", "--rm", "--network", self.network,
                         "-v", f"{self.path}:/sync:ro", "--entrypoint", "/race",
-                        PEER_IMAGE, str(self.port), marker, f"/sync/{barrier.name}"],
+                        PEER_IMAGE, str(self.port), marker, f"/sync/{barrier.name}", host],
                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True))
                 for peer in peers:
                     self.assertEqual(peer.stdout.readline().strip(), "ready")
                 barrier.touch()
                 results = [peer.communicate(timeout=12) for peer in peers]
                 codes = sorted(peer.returncode for peer in peers)
-                self.assertEqual(codes, [0, 10], f"attempt {attempt}: {codes}, {results}")
+                self.assertEqual(codes, [0, 10], f"mode=send attempt={attempt}: {codes}, {results}")
                 for _ in range(50):
                     if self.health()["state"] == "Listening" and output.stat().st_size > previous_size:
                         break
