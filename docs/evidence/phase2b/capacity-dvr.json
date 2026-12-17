@@ -1,0 +1,30 @@
+{
+  "dvr": true,
+  "channels": 10,
+  "measured_seconds": 120.0,
+  "ingest_mbit_per_s": 85.1,
+  "live_media_sent_mbit_per_s": 85.1,
+  "live_media_dropped_bytes": 0,
+  "srt_unrecoverable_drops": 0,
+  "gateway_cpu_percent_of_core_total": 30.6,
+  "gateway_memory_mib_total": 173.9,
+  "mediamtx_cpu_percent": 32.5,
+  "host_load_average": [
+    2.2373046875,
+    1.83056640625,
+    1.7158203125
+  ],
+  "recorder_cpu_percent_of_core_total": 25.5,
+  "recorder_rss_mib_total": 235.2,
+  "recorder_disk_write_mib_per_s": 10.39,
+  "dvr_dropped_bytes": 0,
+  "dvr_queue_high_water_bytes_max": 346220,
+  "playback_reads": 51,
+  "playback_failures": 0,
+  "sessions_completed": 10,
+  "sessions_with_gaps": 0,
+  "recorded_seconds_min_max": [
+    130.681,
+    132.841
+  ]
+}

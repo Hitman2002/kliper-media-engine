@@ -1,0 +1,17 @@
+{
+  "dvr": false,
+  "channels": 10,
+  "measured_seconds": 120.0,
+  "ingest_mbit_per_s": 85.1,
+  "live_media_sent_mbit_per_s": 85.1,
+  "live_media_dropped_bytes": 0,
+  "srt_unrecoverable_drops": 0,
+  "gateway_cpu_percent_of_core_total": 20.3,
+  "gateway_memory_mib_total": 86.0,
+  "mediamtx_cpu_percent": 24.0,
+  "host_load_average": [
+    1.2255859375,
+    1.51513671875,
+    1.615234375
+  ]
+}

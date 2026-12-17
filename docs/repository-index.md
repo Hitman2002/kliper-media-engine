@@ -47,3 +47,7 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 ### Instalacija slota 01
 
 [Vodič](lab-installation.md) · [alat za medije](../lab/media/) · [skripte gosta](../lab/install/) · [profil](../lab/review/) · [autorska provera](reviews/phase1b2.5-acceptance-2026-12-16.md) · [ponavljanje](phase1b2.5-results.md#nezavisno-ponavljanje) · [dokazi](evidence/phase1b2.5/remediation/).
+
+## Phase 2B · DVR
+
+[Arhitektura i ugovor](dvr-architecture.md) · [Rezultati](dvr-results.md) · [OpenAPI](dvr-openapi.json) · [Kod](../dvr/) · [Lab harness](../dev/dvr_lab.py) · [CI](../.github/workflows/dvr-ci.yml)

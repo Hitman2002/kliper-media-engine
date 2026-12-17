@@ -1,0 +1,50 @@
+{
+  "recording_session_id": "7bba8dda-c39e-430f-827a-0086f351a8dc",
+  "channel_id": "272ae76b-e148-4c4f-9133-a9d8371d998e",
+  "external_event_id": "match-a",
+  "assignment_id": null,
+  "state": "completed",
+  "health": "ok",
+  "created_at": "2026-12-17T16:57:40.390Z",
+  "started_at": "2026-12-17T16:57:40.785Z",
+  "ended_at": "2026-12-17T16:59:06.723Z",
+  "available_from": "2026-12-17T16:57:40.785Z",
+  "available_until": "2026-12-17T16:59:06.725Z",
+  "duration_seconds": 66.84,
+  "size_bytes": 70811892,
+  "segment_count": 35,
+  "storage": {
+    "profile": "local",
+    "key": "sessions/7bba8dda-c39e-430f-827a-0086f351a8dc"
+  },
+  "original_dvr_url": "http://127.0.0.1:18880/dvr/7bba8dda-c39e-430f-827a-0086f351a8dc/index.m3u8",
+  "proxy_dvr_url": null,
+  "discontinuities": [
+    {
+      "before_sequence": 13,
+      "reason": "signal_lost",
+      "at": "2026-12-17T16:58:10.777Z"
+    },
+    {
+      "before_sequence": 13,
+      "reason": "source_reconnect",
+      "at": "2026-12-17T16:58:14.627Z"
+    },
+    {
+      "before_sequence": 19,
+      "reason": "recorder_restart",
+      "at": "2026-12-17T16:58:29.556Z"
+    },
+    {
+      "before_sequence": 30,
+      "reason": "data_loss",
+      "at": "2026-12-17T16:58:56.672Z"
+    }
+  ],
+  "has_gaps": true,
+  "error": null,
+  "archive": {
+    "state": "archived",
+    "error": null
+  }
+}
