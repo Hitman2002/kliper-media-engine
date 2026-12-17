@@ -159,3 +159,7 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 `control_plane/secret_file.py`, `private_file`: fajl čiji je vlasnik servis bez grupnih i ostalih prava, ili njegov systemd kredencijal (root 0440, montiranje samo za čitanje, ACL samo za UID servisa). Testovi: `test_secret_file.py`.
 
 `control_plane/tests/test_network_plan.py`: ceo mrežni plan slota 01 sa stvarnim `ip` i `nft` u privatnom namespace-u (`KLIPER_TEST_NETNS`). `test_reader_unit.py`: stvarna komanda reader unit-a uz preusmerenje.
+
+## Phase 2B · DVR
+
+Putanje, odgovornosti, javni interfejsi i testovi svih novih i izmenjenih fajlova su u [dvr-architecture.md](dvr-architecture.md#novi-i-izmenjeni-fajlovi). Zavisnosti: `gateway/dvr_sink.c` koristi `queue_lock.h`; `dvr/api.py` koristi FastAPI i `control_plane/secret_file.py`; ostatak `dvr/` samo standardnu biblioteku.

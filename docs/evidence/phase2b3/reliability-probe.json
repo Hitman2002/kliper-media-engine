@@ -1,0 +1,26 @@
+{
+ "submit": {
+  "queues": 4,
+  "calls": 8000,
+  "accepted": 32,
+  "refused": 7968,
+  "worst_submit_ms": 0.481,
+  "budget_total_bytes": 8388608,
+  "budget_peak_bytes": 2899488,
+  "ledger_ranges_max": 1,
+  "ledger_ranges_limit": 256,
+  "charge_per_pair_bytes": 90609,
+  "stored_pair_bytes": 88766
+ },
+ "pre_announce_tap": {
+  "stream_bytes": 344981504,
+  "largest_tap_bytes": 4193904,
+  "limit_bytes": 4194304,
+  "observer_isolated": true,
+  "feed_events": [
+   "announce_timeout"
+  ],
+  "original_bytes_in_segment": 344982632
+ },
+ "peak_rss_mib": 51.5
+}

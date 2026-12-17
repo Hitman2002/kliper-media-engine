@@ -1,0 +1,13 @@
+test_kill (__main__.Direct.test_kill) ... 8617732 {'health': 'Error', 'process_alive': False, 'connected': False, 'offered_bytes': 8617732, 'sent_bytes': 8617732, 'dropped_bytes': 0, 'dropped_messages': 0, 'connections': 1, 'errors': 0, 'queue_capacity_bytes': 8388608, 'queue_occupancy_bytes': 0, 'queue_high_water_bytes': 27744}
+stall False cut 1100 refusal 1130 total 6752 bytes {'records': 6752, 'bytes': 8617732, 'gaps': 0, 'lost_messages': 0, 'connections': 0} segments 2
+terminal {'contract_version': '2.0', 'session': '8b56eb45-aa92-4974-b5f5-f405e66d3f90', 'source': 'proxy', 'original_timeline_id': 0, 'proxy_generation': 0, 'discontinuity': 0, 'type': 'end', 'status': 'FAILED', 'state': 'FAILED', 'failure': 'encoder_exit', 'last_sequence': None, 'exit_code': -9, 'confirmed': 0, 'losses': [], 'dropped': 0, 'last_confirmed_range': None, 'confirmed_end': False}
+ok
+test_stall (__main__.Direct.test_stall) ... 8639728 {'health': 'Error', 'process_alive': False, 'connected': False, 'offered_bytes': 8639728, 'sent_bytes': 8639728, 'dropped_bytes': 0, 'dropped_messages': 0, 'connections': 1, 'errors': 0, 'queue_capacity_bytes': 8388608, 'queue_occupancy_bytes': 0, 'queue_high_water_bytes': 27932}
+stall True cut 1100 refusal 4475 total 6766 bytes {'records': 6766, 'bytes': 8639728, 'gaps': 0, 'lost_messages': 0, 'connections': 0} segments 2
+terminal {'contract_version': '2.0', 'session': '434303b5-2e2b-4ae8-b497-e028526987b2', 'source': 'proxy', 'original_timeline_id': 0, 'proxy_generation': 0, 'discontinuity': 0, 'type': 'end', 'status': 'FAILED', 'state': 'FAILED', 'failure': 'input_overflow_or_invalid_chunk', 'last_sequence': None, 'exit_code': -9, 'confirmed': 0, 'losses': [], 'dropped': 0, 'last_confirmed_range': None, 'confirmed_end': False}
+ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 19.160s
+
+OK

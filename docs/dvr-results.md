@@ -1,0 +1,96 @@
+# Phase 2B · DVR, rezultati od 17.12.2026
+
+[Arhitektura i ugovor](dvr-architecture.md). Sve je izvršeno lokalno, na razvojnom računaru (8 logičkih CPU, Docker 29.1.3, FFmpeg 6.1.1), na loopback-u, sa sintetičkim izvorima. Ovo nisu merenja na serveru.
+
+## Scenario na jednom kanalu
+
+Pravi gateway, SRT izvor 720p25 H.264 oko 8 Mb/s sa dve AAC trake i GOP 2 s, Live kroz MediaMTX. `python3 dev/dvr_lab.py scenario --out DIR` · [rezultat](evidence/phase2b/scenario.json)
+
+| Provera | Rezultat |
+|---|---|
+| Reprodukcija ranijeg dela dok snimanje traje | ffmpeg preko HTTP-a bez grešaka; za to vreme 10 → 12 segmenata; bez ENDLIST; raniji redovi nepromenjeni |
+| Prekid i povratak izvora (9 s) | ista sesija, `signal_lost` i `source_reconnect`, DISCONTINUITY |
+| `kill -9` recorder-a i restart | ista sesija, `recorder_restart`; nedovršeni fajl sačuvan kao `orphan*` |
+| Recorder zaustavljen 15 s (zamena za disk koji stoji) | DVR grana odbacila 7.211.304 B i beleži `data_loss`; Live za to vreme predao 15.900.852 od 15.900.852 primljenih B; Live i File Sink bez gubitaka |
+| Sesija A → sesija B na istom kanalu | A: 35 segmenata, 66,8 s; hash svih fajlova isti posle B; B: 19,4 s bez prekida |
+| Originalni kvalitet | media paketi svih 45 segmenata nalaze se neizmenjeni u toku koji je gateway primio (File Sink) |
+| Audio | obe AAC trake u segmentima |
+| Arhiviranje | `archived`, SHA-256 proveren, izvor zadržan |
+
+Stvarne plejliste: [tokom snimanja](evidence/phase2b/playlist-recording.m3u8), [posle Stop](evidence/phase2b/playlist-final.m3u8), [sesija B](evidence/phase2b/playlist-session-b.m3u8). [Detalj sesije](evidence/phase2b/session-a.json) i [segmenti za Clipper](evidence/phase2b/segments-sample.json).
+
+Frejm iz aktivnog DVR-a (4 s od početka, dok je snimanje trajalo):
+
+![Testni frejm iz DVR plejliste sa brojačem 00:00:04.000](evidence/phase2b/dvr-early-frame.png)
+
+## Deset kanala, 120 s
+
+`python3 dev/dvr_lab.py capacity [--no-dvr] --out DIR` · [bez DVR-a](evidence/phase2b/capacity-no-dvr.json) · [sa DVR-om](evidence/phase2b/capacity-dvr.json). CPU je u procentima jednog jezgra, zbir za svih deset kanala.
+
+| Mera | Bez DVR-a | Sa DVR-om |
+|---|---:|---:|
+| Prijem i Live predaja, Mb/s | 85,1 / 85,1 | 85,1 / 85,1 |
+| Live odbačeni bajtovi; SRT nepovratni gubici | 0; 0 | 0; 0 |
+| Gateway CPU | 20,3 % | 30,6 % |
+| Gateway memorija, MiB | 86,0 | 173,9 |
+| MediaMTX CPU | 24,0 % | 32,5 % |
+| Recorder CPU / RSS | | 25,5 % / 235 MiB |
+| Upis na disk | | 10,4 MiB/s |
+| DVR odbačeni bajtovi; najveći red | | 0; 346 KB od 8 MiB |
+| Sesije | | 10 completed, 0 sa prekidom, 130,7–132,8 s |
+| Tri gledaoca aktivnog DVR-a | | 51 čitanje, 0 grešaka |
+
+Raniji par pokretanja istog dana dao je slične odnose (gateway 23,5 → 32,0 %, MediaMTX 29,8 → 36,8 %). MediaMTX ne učestvuje u DVR putu; razliku verovatno pravi opšte opterećenje računara, što nije posebno provereno.
+
+## Automatski testovi
+
+| Skup | Rezultat |
+|---|---|
+| `dvr/tests` (16): rast plejliste, bajt identičnost, gubitak, reconnect, skok vremena, restart, nedostajući segment, dugačak GOP, dve sesije, dva kanala, pun disk (i stvarni ENOSPC na tmpfs-u), greška upisa, idempotency, autorizacija, segmenti za Clipper, arhiva | prolaze |
+| `gateway/tests/test_dvr_sink.py` (4): bajt identičnost, odsutan i blokiran recorder, konfiguracija; običan i ASan/UBSan image | prolaze |
+| Postojeći `gateway/tests` (68) sa novim gateway-em | 10 preskočeno, 4 testa pala |
+
+**Naknadno razjašnjeno (Phase 2B.1):** vidi [dvr-proxy-contract.md](dvr-proxy-contract.md#ci-i-lokalni-padovi). Tri pada izazvala je zastarela lokalna slika test klijenta; na svežoj slici prolaze.
+
+Padovi: `test_100_synchronized_handshakes_no_payload_mixing`, `test_aborted_and_rapid_disconnect_recovery` i `test_race_rejects_hostname_and_reports_failed_connect` (testni peer izlazi pre `ready`) daju **iste poruke i na slici izgrađenoj iz neizmenjene ab09fc3** na ovom računaru. `test_pilot_operations_preserve_staging_fixture` zahteva Docker Desktop ili GitHub runner. Nisu ispravljani.
+
+## Poznata ograničenja
+
+- Segment presečen prekidom ili Stop-om može završiti nepotpunim frejmom. U scenariju je ffmpeg prijavio grešku dekodiranja u dva takva segmenta od 35 (ukupno 4 linije), sa izlaznim kodom 0.
+- Posle pada recorder-a nedovršeni segment (do oko 2 s) ne ulazi u plejlistu, iako ostaje na disku.
+- Dok je recorder ugašen, gateway čuva samo ono što stane u red (8 MiB, oko 8 s pri 8 Mb/s).
+- Samo H.264 je testiran. HEVC i drugi audio kodeci nisu. Ulaz bez video toka se ne snima.
+- Kvota nije tvrda i nije filesystem kvota. Nema automatskog brisanja.
+- Promena vremenskih oznaka i nedostajući segment testirani su direktno na recorder-u, bez SRT-a. Spor disk je simuliran zaustavljenim procesom, ne sporim uređajem.
+- Nisu mereni: višesatni rad, drift sata, seek u browser playeru (hls.js, Safari), WAN gubici, serverski disk, više od tri gledaoca.
+- Drift: PDT sledi PTS izvora od sidra; duge sesije mogu odstupati od UTC-a. `ingest_utc_us` omogućava merenje.
+- Reprodukcija traži Bearer zaglavlje; browser player bez mogućnosti zaglavlja čeka odluku o potpisanim URL-ovima.
+- Plejlista za sat snimka ima oko 1800 stavki i pravi se pri svakom zahtevu, uz proveru svakog fajla. Pod velikim brojem gledalaca treba keš.
+- Lab gateway artefakt (`lab/review`) pinuje hash starog binarnog fajla i spisak izvora bez `dvr_sink.c`. Ovde nije menjan; potrebna je nova revizija artefakta pre bilo kakve upotrebe u gostu.
+
+## Phase 2B.2
+
+Contract v2.0 i prijemni rezultati: [dvr-contract-v2.md](dvr-contract-v2.md#13-rezultati-lokalno-17122026-i-ogranicenja). Dokazi: [evidence/phase2b2](evidence/phase2b2).
+
+## Phase 2B.3
+
+Ispravke D1–D5 i kontrolisano odvajanje: [dvr-contract-v2.md, odeljak 14](dvr-contract-v2.md#14-phase-2b3--ispravke-nezavisne-revizije-d1d5). Dokazi: [evidence/phase2b3](evidence/phase2b3).
+
+| Provera | Ishod |
+|---|---|
+| `python3 -m unittest discover -s dvr/tests -t .` | **90/90** (54 ranijih + 36 u `test_reliability.py`) |
+| isti novi testovi na osnovi `6aed0c8` | 29 od 36 padaju ([log](evidence/phase2b3/baseline-failures.log)) |
+| `ruff check`, `ruff format --check dvr` | prolaze |
+| Proxy 2C.2 (`1f53a48`, neizmenjen) uz novi DVR | `proxy.test_proxy` + `proxy.test_v2` 19/19 (1 preskočen); `replay.py` 150/150 `READY`, najveća UTC greška 0 µs; [provera šeme i fixtures](evidence/phase2b3/proxy-compat-check.log): `DIFFERENCES: []` |
+| `restart.py` (sa `flush_tap`) i `no_flush.py` (bez poziva) | generacija 1 = **100** kadrova u oba ([sa](evidence/phase2b3/proxy-restart-with-flush.json), [bez](evidence/phase2b3/proxy-restart-without-caller-flush.json)); osnova je bez poziva davala 89; generacija 2 = 150 |
+| Gateway `test_dvr_sink.py` (slika `kliper-gateway:dvr-dev`) | 4/4 ([log](evidence/phase2b3/gateway-dvr-sink.log)) |
+| Pravi gateway, SRT, 720p25 sa 2 AAC trake (`dvr_lab.py scenario`) | 45/45 segmenata bajt-identično, 2 audio trake, DVR odbacuje samo svoju granu pri zastoju (7,6 MB), Live 0 odbačenih, arhiva uspela ([json](evidence/phase2b3/gateway-scenario.json)) |
+| Proxy FFmpeg `SIGKILL` / `SIGSTOP` usred prenosa (pravi gateway + SRT) | original 8.617.732 i 8.639.728 B, 0 gubitaka DVR-a, 0 rupa, 2 segmenta, original nastavlja; Proxy `FAILED` (`broken_pipe`, `input_overflow_or_invalid_chunk`) ([log](evidence/phase2b3/proxy-kill-stall.log)) |
+| Merenje D4 ([skripta](../dev/dvr_reliability_probe.py), [rezultat](evidence/phase2b3/reliability-probe.json)) | 4 reda × 2000 poziva uz potrošača koji ne odgovara: najduži `submit` **0,3 ms** (osnova 300 ms), 32 prihvaćena (4 × 8), vrh `Budget`-a 2,9 MB od 8 MiB, evidencija ≤ 1 opseg; tap pre FPS-a najviše 4.193.904 B uz granicu 4 MiB (osnova 345 MB), original nastavio da piše; vrh RSS 51,6 MiB |
+| Zatečena merenja na osnovi | [baseline-measurements.txt](evidence/phase2b3/baseline-measurements.txt) |
+
+Nije izvršeno: GPU, VM, ISO, staging, radni server, produkcioni adapter; nema promena u PR #14 niti PR #13. Dve probe iz izvornog izveštaja (`edges.py`, `extra.py` test_hold) opisuju zatečeno ponašanje pa na novom kodu padaju namerno; zamenjuju ih regresioni testovi.
+
+## Šta nije dirano
+
+PR #13, lifecycle moduli, migracije, laboratorijski VM, staging, serveri i postojeći servisi. ISO nije pravljen. `PROJECT_STATUS.md` i `NEXT_TASK.md` nisu menjani, da se izbegne konflikt sa PR #13.

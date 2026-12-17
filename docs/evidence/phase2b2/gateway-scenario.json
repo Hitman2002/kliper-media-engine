@@ -1,0 +1,80 @@
+{
+  "replay_while_recording": {
+    "reader_exit": 0,
+    "reader_errors": "",
+    "frame_exit": 0,
+    "read_seconds": 0.4,
+    "segments_before": 10,
+    "segments_after": 12,
+    "state": "recording",
+    "playlist_only_appended": true,
+    "endlist_while_recording": false
+  },
+  "after_source_reconnect": [
+    "signal_lost",
+    "source_reconnect"
+  ],
+  "after_recorder_kill": [
+    "signal_lost",
+    "source_reconnect",
+    "recorder_restart"
+  ],
+  "stalled_recorder": {
+    "seconds": 15,
+    "dvr_dropped_bytes": 7589748,
+    "ingest_bytes_during_stall": 16259368,
+    "media_sent_during_stall": 16259368,
+    "media_dropped_bytes": 0,
+    "file_dropped_bytes": 0,
+    "gateway_ready": true,
+    "reasons": [
+      "signal_lost",
+      "source_reconnect",
+      "recorder_restart",
+      "data_loss"
+    ]
+  },
+  "session_a": {
+    "state": "completed",
+    "segment_count": 35,
+    "duration_seconds": 66.32,
+    "size_bytes": 70267068,
+    "has_gaps": true,
+    "unchanged_after_session_b": true,
+    "endlist": true,
+    "full_decode_exit": 0,
+    "decode_error_lines": 2
+  },
+  "session_b": {
+    "state": "completed",
+    "segment_count": 10,
+    "duration_seconds": 19.28,
+    "has_gaps": false
+  },
+  "streams_in_segment": [
+    "aac,audio",
+    "h264,video",
+    "count=2"
+  ],
+  "audio_tracks": 2,
+  "byte_identity": {
+    "segments": 45,
+    "found_unchanged_in_received_stream": 45
+  },
+  "archive": {
+    "operation": "succeeded",
+    "recording_session_id": "7aeed4b7-b7e4-4fa9-982f-486bc2b61dbc",
+    "state": "archived",
+    "error": null
+  },
+  "storage": {
+    "used_bytes": 90731056,
+    "quota_bytes": 21474836480,
+    "free_bytes": 865778155520,
+    "reserve_bytes": 5368709120,
+    "accepting": true,
+    "refusal": null,
+    "retention_days": 30,
+    "retention_eligible_sessions": []
+  }
+}

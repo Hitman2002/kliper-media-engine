@@ -1,0 +1,47 @@
+[
+  {
+    "sequence": 0,
+    "discontinuity_index": 0,
+    "url": "http://127.0.0.1:18880/dvr/7bba8dda-c39e-430f-827a-0086f351a8dc/seg_00000000.ts",
+    "utc_start": "2026-12-17T16:57:40.785Z",
+    "utc_start_us": 1797526660785928,
+    "ingest_utc_us": 1797526660785928,
+    "duration_seconds": 2.0,
+    "pts_start": 128090,
+    "dts_start": 128090,
+    "size_bytes": 2076460,
+    "sha256": "82c02679a6ee75d730fd606633eaf04bf3d803b5f4b777aede16929d6ec8bbc2",
+    "discontinuity": false,
+    "independent": true
+  },
+  {
+    "sequence": 1,
+    "discontinuity_index": 0,
+    "url": "http://127.0.0.1:18880/dvr/7bba8dda-c39e-430f-827a-0086f351a8dc/seg_00000001.ts",
+    "utc_start": "2026-12-17T16:57:42.785Z",
+    "utc_start_us": 1797526662785928,
+    "ingest_utc_us": 1797526662365720,
+    "duration_seconds": 2.0,
+    "pts_start": 308090,
+    "dts_start": 308090,
+    "size_bytes": 2143764,
+    "sha256": "c4d5fc683e3df21dc6dd1a2d1f74e83fffe939dc89a6f6500b652404b52842ed",
+    "discontinuity": false,
+    "independent": true
+  },
+  {
+    "sequence": 2,
+    "discontinuity_index": 0,
+    "url": "http://127.0.0.1:18880/dvr/7bba8dda-c39e-430f-827a-0086f351a8dc/seg_00000002.ts",
+    "utc_start": "2026-12-17T16:57:44.785Z",
+    "utc_start_us": 1797526664785928,
+    "ingest_utc_us": 1797526664418899,
+    "duration_seconds": 2.0,
+    "pts_start": 488090,
+    "dts_start": 488090,
+    "size_bytes": 2102968,
+    "sha256": "26bba12e426cc4407cd01a3549950d01e60631662b417f519df1411c20c49ee1",
+    "discontinuity": false,
+    "independent": true
+  }
+]

@@ -47,3 +47,19 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 ### Instalacija slota 01
 
 [Vodič](lab-installation.md) · [alat za medije](../lab/media/) · [skripte gosta](../lab/install/) · [profil](../lab/review/) · [autorska provera](reviews/phase1b2.5-acceptance-2026-12-16.md) · [ponavljanje](phase1b2.5-results.md#nezavisno-ponavljanje) · [dokazi](evidence/phase1b2.5/remediation/).
+
+## Phase 2B · DVR
+
+[Arhitektura i ugovor](dvr-architecture.md) · [Rezultati](dvr-results.md) · [OpenAPI](dvr-openapi.json) · [Kod](../dvr/) · [Lab harness](../dev/dvr_lab.py) · [CI](../.github/workflows/dvr-ci.yml)
+
+### Phase 2B.1
+
+[Ugovor DVR / Proxy / Clipper](dvr-proxy-contract.md) · [Proxy skladište](../dvr/proxy_store.py) · [Prijemni testovi](../dvr/tests/test_proxy_store.py) · [Proxy lab](../dev/dvr_proxy_lab.py) · [PTS proba](../dev/dvr_pts_probe.py) · [Dokazi](evidence/phase2b1)
+
+### Phase 2B.2
+
+[Contract v2.0](dvr-contract-v2.md) · [Vremenska osnova](../dvr/timebase.py) · [Proxy skladište i generacije](../dvr/proxy_store.py) · [Red za upis](../dvr/proxy_ingest.py) · [Prijemni testovi](../dvr/tests/test_contract_v2.py) · [Zajednički fixtures](../dvr/tests/fixtures/dvr-2c1/fixtures.json) · [Generator](../dev/dvr_v2_fixtures.py) · [Dokazi](evidence/phase2b2)
+
+### Phase 2B.3
+
+[Ispravke D1–D5](dvr-contract-v2.md#14-phase-2b3--ispravke-nezavisne-revizije-d1d5) · [Regresioni testovi](../dvr/tests/test_reliability.py) · [Merenje memorije i `submit`](../dev/dvr_reliability_probe.py) · [Dokazi](evidence/phase2b3)

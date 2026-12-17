@@ -1,0 +1,19 @@
+{
+ "source_first_pts": 90126000,
+ "readers": [
+  {
+   "frames_compared": 392,
+   "first_pts": 360000,
+   "pts_offsets_ticks": [
+    -90126000
+   ]
+  },
+  {
+   "frames_compared": 242,
+   "first_pts": 900000,
+   "pts_offsets_ticks": [
+    -90126000
+   ]
+  }
+ ]
+}

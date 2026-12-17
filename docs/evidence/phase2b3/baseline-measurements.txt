@@ -1,0 +1,5 @@
+Baseline 6aed0c81c0a59e8434d4732a75875090e7a0ff92, same probes, this machine.
+baseline tap max bytes 344982632 observer still attached True      (64 MiB-class stream of null packets, frame rate never known)
+baseline submit blocked ms 300                                    (worker inside record_drop, 300 ms hold)
+baseline oversized admitted True charged 5096                     (pair of 66.5 KiB against max_bytes=32768)
+restart.py without caller flush_tap(): generation 1 = 89 frames   (Codex report no_flush.log; 100 with flush)
