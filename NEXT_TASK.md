@@ -1,3 +1,13 @@
+# Sledeći zadatak · dijagnostika pre novog Start-a
+
+1. Izolovati prekid između systemd pokretanja i zapisa invokacije. Proveriti JobRemoved, Job, ListJobs, PID i cgroup sa dvojnicima.
+2. Odvojeno proveriti writer_failed i incomplete_closes pri gašenju obaveznog media izlaza bez izvora. Sačuvati garancije izlaznog dokaza, zakupa i karantina.
+3. N-1 ostaje zasebna provera PostgreSQL shutdown-a. [Rezultati i dokazi](docs/phase1b2.7-results.md).
+
+Ne praviti markere i ne ponavljati Start bez nove odluke vlasnika.
+
+## Istorija
+
 # Sledeći zadatak · odluka o prvom stvarnom Start-u
 
 1. Vlasnik pisano odlučuje o PR11-GW-1 i posebno odobrava (ili ne) jedan Start i markere.

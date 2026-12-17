@@ -1,3 +1,9 @@
+# Phase 1B.2.7 · FIRST LIVE FAIL · 17.12.2026.
+
+[Jedini odobreni Start](docs/phase1b2.7-results.md) stigao je do Listener-a i karantina backend pre izvora. Stop succeeded, dokaz izlaska potvrđen, markeri uklonjeni, VM ugašen. Systemd beleži izlaz 3. Novi Start nije odobren.
+
+## Istorija
+
 # Phase 1B.2.6 · čista instalacija potvrđena · čeka odluku o prvom Start-u
 
 PR #12 je spojen (`ab09fc3`), oba CI workflow-a su prošla. Čista instalacija bez korekcija, pet kontrolnih servisa i negativne provere su prošli; slot 01 je `stopped` ([rezultati](docs/phase1b2.6-results.md)). Prvi Start je NO-GO: nije odobren, PR11-GW-1 je otvoren. Novi nalaz N-1 (gašenje baze pri reboot-u). Gateway nije pokretan.

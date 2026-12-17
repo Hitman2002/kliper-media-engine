@@ -1,6 +1,6 @@
-# Prvi Live test · slot 01 · procedura za buduću odobrenu sesiju
+# Prvi Live test · slot 01 · procedura
 
-**Nije izvršena. Nije odobrena.** Komande od koraka 3 nadalje traže stvarni Start i nikada nisu pokrenute. API oblici su provereni u kodu, a ne protiv žive instance.
+**Odobrenje za jedan pokušaj iskorišćeno je 17.12.2026.** [Rezultat je FAIL](phase1b2.7-results.md). Posle koraka 4 izvršeni su prekid i REST Stop. Koraci 5–7 ostaju neprovereni. Ne ponavljati bez nove odluke vlasnika.
 
 ## Uslovi pre početka
 
