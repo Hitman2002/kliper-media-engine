@@ -116,7 +116,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return session
 
     def store(catalog) -> ProxyStore:
-        return ProxyStore(catalog, storage, settings.proxy_target_seconds)
+        return ProxyStore(
+            catalog,
+            storage,
+            settings.proxy_target_seconds,
+            settings.proxy_lease_seconds,
+        )
 
     def proxy_url(session_id):
         return f"{settings.public_base_url}/proxy/{session_id}/index.m3u8"
@@ -343,6 +348,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {
             "key": [row["session_id"], "proxy", row["epoch"], row["seq"]],
             "discontinuity": row["epoch"],
+            "proxy_generation": row["epoch"],
+            "original_timeline_id": links.get(row["epoch"]),
+            "contract_version": row["contract_version"],
+            "verification": "LEGACY" if row["contract_version"] == "1.0" else "V2",
+            "unlisted_reason": row["unlisted_reason"],
             "sequence": row["seq"],
             "status": proxy.status(row),
             "media_url": f"{settings.public_base_url}/proxy/{row['session_id']}/"
@@ -363,7 +373,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     def links_of(proxy: ProxyStore, session_id: str) -> dict:
         return {
-            e["epoch"]: proxy.linked_timeline(session_id, e)
+            e["epoch"]: proxy.timeline_of(session_id, e)
             for e in proxy.epochs(session_id)
         }
 
@@ -463,6 +473,41 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             status = 410 if error.code == "map_missing" else 404
             raise HTTPException(status, {"code": error.code}) from None
 
+    @app.get("/api/v1/sessions/{session_id}/proxy/generations", dependencies=[Reader])
+    def proxy_generations(session_id: SessionKey, catalog: Db):
+        """Durable registry: every generation, also one that made no segment."""
+        row = session_or_404(catalog, session_id)
+        proxy = store(catalog)
+        return {
+            "recording_session_id": row["id"],
+            "generations": [
+                {
+                    "proxy_generation": g["generation"],
+                    "contract_version": g["contract_version"],
+                    "original_timeline_id": g["original_timeline"],
+                    "start_original_pts": g["start_original_pts"],
+                    "backend": g["backend"],
+                    "active_backend": g["active_backend"],
+                    "state": g["state"],
+                    "last_sequence": g["last_sequence"],
+                    "confirmed_end": bool(g["confirmed_end"]),
+                    "dropped": g["dropped"],
+                    "exit_code": g["exit_code"],
+                    "failure": g["failure"],
+                    "reserved": utc_text(g["reserved_us"]),
+                }
+                for g in proxy.generations(row["id"])
+            ],
+            "drops": [
+                {
+                    "proxy_generation": d["generation"],
+                    "sequence": d["seq"],
+                    "reason": d["reason"],
+                }
+                for d in proxy.drops(row["id"])
+            ],  # fmt: skip
+        }
+
     @app.get("/api/v1/sessions/{session_id}/availability", dependencies=[Reader])
     def availability(session_id: SessionKey, catalog: Db):
         row = session_or_404(catalog, session_id)
@@ -498,6 +543,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 for e in catalog.events(row["id"])
             ],
             "proxy_gaps": proxy.gaps(row["id"]),
+            "proxy_time_gaps": [
+                {
+                    "from": utc_text(g["from_us"]),
+                    "to": utc_text(g["to_us"]),
+                    "after": g["after"],
+                    "before": g["before"],
+                    "same_generation": g["same_generation"],
+                }
+                for g in proxy.time_gaps(row["id"])
+            ],
+            "proxy_complete": proxy.complete(row["id"]),
             "proxy_conflicts": [
                 {"discontinuity": c["epoch"], "sequence": c["seq"]}
                 for c in proxy.conflicts(row["id"])

@@ -1,0 +1,212 @@
+# Phase 2B.2 · DVR Contract v2.0
+
+Osnova: Proxy Codex ugovor [Phase 2C.1](https://github.com/Hitman2002/kliper-media-engine/tree/9d408afc7b55cf55e31b4d088d22cc39de30e15e/docs) (predlog od 17.12.2026, uz `phase2c1_probe.py` i `phase2c1_results.json`), prihvaćen kao **Contract v2.0**. Zamenjuje "1.0" iz [dvr-proxy-contract.md](dvr-proxy-contract.md), koji ostaje opis legacy formata. Proxy grana (PR #14, `e1de25d`) nije menjana; Proxy Codex paralelno gradi svoju stranu.
+
+**Šema poruka.** Nazivi polja su isključivo oni iz ugovora 2C.1: `contract_version`, `original_timeline_id`, `proxy_generation`, `start_original_pts`, `backend`, `utc_anchor_us`, uz postojeća polja 1.0. Ugovor ne propisuje tačan oblik poruka potvrde, završetka i otvaranja, pa ih ovaj dokument određuje na osnovu njegovih navoda (odeljak 3). Ono što je ovde dodato bez izričitog naloga navedeno je u odeljku 11 kao pitanje za Proxy Codex. Nova verzija ugovora nije izmišljena; neslaganje se rešava izmenom ovog dokumenta.
+
+## 1. Podela odgovornosti
+
+| Šta | Ko je autoritet |
+|---|---|
+| Odmotani originalni PTS i DTS, sidro (UTC + PTS), identitet originalnog timeline-a | **DVR recorder** (`dvr/segmenter.py`) |
+| Broj proxy generacije, njeno stanje i trajni zapis | **DVR** (`ProxyStore`), rezerviše pre starta enkodera |
+| Nadzor enkodera, rokovi, završni ishod generacije | Koordinator (Proxy strana) |
+| Video i mapa proxy segmenta | Proxy producer; DVR ih proverava i trajno čuva |
+| Potvrda prijema (ACK) | DVR, tek posle trajnog upisa |
+
+Proxy ne dobija PTS iz drugog izvora: recorder u najavi daje `start_original_pts` i neizmenjeni par sidra, a odmotavanje sirovih FFmpeg vrednosti je Proxy-jev posao po formuli iz odeljka 2.
+
+## 2. Vremenski domeni
+
+Sat je 90 kHz, 33-bitni, `M = 2^33`.
+
+```
+lift(r, a) = a + ((r - a + M/2) mod M) - M/2        (ostatak nenegativan)
+```
+
+- Svaka vrednost u poruci je **potpisani ceo broj** (`|x| < 2^62`); u originalnom domenu je to odmotana vrednost recorder-a, koja može preći `M`.
+- Tačno pola ciklusa od reference je dvosmisleno i odbija se (`pts_domain_ambiguous`). `M` se nikad ne dodaje slepo negativnim brojevima i sirove 33-bitne vrednosti se ne sortiraju preko prelaza.
+- U paketnom redosledu: DTS uz prethodni DTS (prvi uz referencu), PTS uz svoj DTS, tek onda prikazni redosled. DVR to radi u `dvr/timebase.py` (`lift`, `lift_stream`) i pri proveri proxy TS-a i pri proveri originalnog segmenta.
+- **Originalni domen**: `original_pts` poruke je PTS sidra timeline-a, `frames[i][1]` je odmotani PTS originalnog kadra, `start_original_pts` je odmotani PTS prvog prosleđenog nezavisnog kadra generacije.
+- **Proxy domen** je zaseban: izlazni TS počinje od prvog proxy PTS generacije. `mux_offset_ticks = proxy_pts64 − original_pts64` je jedna konstanta po generaciji i može biti negativna.
+- **UTC** originalnog kadra `o`: `utc_anchor_us + elapsed_us + round((o − original_pts) × 100 / 9)` mikrosekundi, isti izraz na obe grane. `program_date_time` i `utc_end` se proveravaju na ±1 µs.
+
+Wrap sam ne otvara novi timeline. Timeline traje dok recorder ne objavi prekid (gubitak, skok vremena, reconnect).
+
+## 3. Poruke
+
+Sve nove poruke nose `"contract_version": "2.0"`. Poruka bez tog polja je legacy 1.0 (odeljak 9).
+
+**Pregovor** (pre prve generacije, `negotiate(offer)`). `{"contract_version":"2.0","required_capabilities":[…]}` → `{"contract_version":"2.0","capabilities":[…]}`. Mogućnosti: `unwrapped_pts`, `generation_identity`, `start_original_pts`, `explicit_backend`, `ack`, `end_status`. Nepoznat major se odbija (`unsupported_contract_version`), nepoznata obavezna mogućnost takođe (`unsupported_capability`). Nepoznata opciona polja se čuvaju i ulaze u hash.
+
+**Najava recorder-a** (`observer.epoch`, nova polja označena *):
+```json
+{"contract_version":"2.0*", "session":"…", "utc_anchor_us":1767225600000000,
+ "discontinuity":0, "original_timeline_id":0*, "original_pts":8589844592,
+ "elapsed_us":0, "start_original_pts":8589844592*, "fps":"25/1"}
+```
+`discontinuity` i `original_timeline_id` su isti broj. `start_original_pts` je PTS prvog ključnog kadra koji je prosleđen: za prvu generaciju sidro, a posle `Channel.attach_observer` ključni kadar na kojem se novi potrošač priključio.
+
+**Otvaranje** (`handle`, zahtev Proxy → DVR; odgovor DVR → Proxy). Zahtev:
+```json
+{"contract_version":"2.0","type":"open","session":"…","original_timeline_id":0,
+ "start_original_pts":8590024592,"backend":"cpu","fps":"25/1","owner":"coordinator-1"}
+```
+Odgovor rezerviše `proxy_generation` (stanje `STARTING`, trajno, pre konstruktora) i vraća autoritativnu referencu iz kataloga:
+```json
+{"contract_version":"2.0","type":"open","session":"…","proxy_generation":1,
+ "original_timeline_id":0,"utc_anchor_us":…,"utc_anchor":"…","original_pts":8589844592,
+ "elapsed_us":0,"start_original_pts":8590024592,"fps":"25/1","backend":"cpu","state":"STARTING"}
+```
+`backend` je `cpu` ili `nvenc`; `auto` ili izostanak se odbija (`backend_not_explicit`). Brojevi generacija rastu u okviru cele sesije i ne koriste se ponovo, ni posle neuspeha ni posle 1.0 epoha.
+
+**Stanje** (`type:"running"`): `{"contract_version","type":"running","session","proxy_generation","original_timeline_id","active_backend","device","profile"}` → `RUNNING`, produžuje zakup. Odgovor na `running` i `end` je `type:"state"` sa `state`, `last_sequence`, `confirmed_end`, `failure`.
+
+**Zatvoreni par** (metadata uz TS bajtove): polja 1.0 plus
+```json
+{"contract_version":"2.0","session":"…","source":"proxy","closed":true,
+ "discontinuity":1,"proxy_generation":1,"sequence":0,"original_timeline_id":0,
+ "utc_anchor":"2026-01-01T00:00:00.000000+00:00","utc_anchor_us":1767225600000000,
+ "original_pts":8589844592,"elapsed_us":0,"start_original_pts":8590024592,
+ "fps":"25/1","frame_step":1,"backend":"cpu","frames":[[0,8590024592,90000],…],
+ "mux_offset_ticks":-8589934592,"original_ticks":[a,b],"proxy_ticks":[a,b],
+ "duration":2.0,"program_date_time":"…","utc_end":"…","tracks":[…]}
+```
+`discontinuity` na proxy poruci je `proxy_generation` (postojeća adresa `(session, proxy, discontinuity, sequence)` se ne menja); `sequence` i `frames[i][0]` počinju od 0 u svakoj generaciji.
+
+**ACK** (`ingest_ack`), samo posle trajnog TS-a, mape i reda u katalogu:
+```json
+{"contract_version":"2.0","type":"ack","session":"…","source":"proxy",
+ "proxy_generation":1,"sequence":0,"ts_sha256":"…","content_sha256":"…","status":"stored"}
+```
+`status` je `stored` ili `duplicate` (isti ključ, isti `ts_sha256`, isti `content_sha256` normalizovane mape; ponovna isporuka vraća iste vrednosti). Isti ključ sa drugim hash-om je `conflict`: **konačna greška**, bez ACK-a, par se ne zamenjuje, a pokušaj se beleži u `proxy_conflicts`. Odbijanje daje `Rejected(code)`; kod sa trajnim uzrokom (loša mapa, kvota) se ne ponavlja. `OSError` i `sqlite3.Error` su prolazni: isti bajtovi se šalju ponovo.
+
+**Završetak** (`type:"end"`; može i bez ijednog para):
+```json
+{"contract_version":"2.0","type":"end","session":"…","proxy_generation":1,
+ "original_timeline_id":0,"status":"COMPLETED","last_sequence":null,"dropped":0,
+ "last_confirmed_range":[a,b],"exit_code":0,"failure":null,"confirmed_end":true}
+```
+Idempotentan: ponovljeno isto vraća isto stanje; drugačije posle `COMPLETED`/`FAILED` je `Conflict(generation_already_finished)`. `UNKNOWN` se može kasnije zameniti definitivnim statusom. `COMPLETED` traži `confirmed_end=true`. Nula je validna sekvenca.
+
+## 4. Generacije
+
+| Stanje | Kako se dolazi do njega |
+|---|---|
+| `STARTING` | `reserve_generation` / `open`, pre konstruktora enkodera |
+| `RUNNING` | `generation_running` / `running`, ili prvi sačuvani par |
+| `COMPLETED` | `end` sa potvrđenim krajem |
+| `FAILED` | `end` sa greškom (i greška konstruktora, bez sekvence) |
+| `UNKNOWN` | `recover_generations`: zakup (`proxy_lease_seconds`, podrazumevano 60) istekao bez završetka; `failure=owner_lost` |
+
+`recover_generations(session)` prvo katalogizuje potpune parove i briše nezavršene upise, pa tek onda označava `UNKNOWN`. Vlasnik produžuje zakup sa `renew_generation` / `running`.
+
+**Praznine.** `COMPLETED` ili `FAILED` sa potvrđenim krajem čini sekvence poznatim: nedostajući broj je `GAP` (razlog: `queue_overflow` iz `proxy_drops`, greška producera ili `not_received`), a generacija koja nije proizvela ništa nema nijednu. `UNKNOWN`, i sve bez potvrđenog kraja posle završetka sesije, ostavlja `UNKNOWN` rep. **`ENDLIST` i istek 120 s ne potvrđuju potpunost**: `ProxyStore.complete()` je tačno samo kad je sesija završena, sve generacije imaju potvrđen kraj (`COMPLETED` ili `FAILED`) i nema sekvencijalnih rupa, vremenskih rupa ni konflikata. Brojevi mogu biti uredni a vreme ipak propušteno (novi `proxy_generation`, restart), pa `time_gaps` meri razmak između uzastopnih parova, a posle završetka sesije i početak i kraj u odnosu na raspon originala (tolerancija 1 s; `after` ili `before` je tada `null`).
+
+Preklapanje: par nove generacije koji počinje pre kraja prethodne u istom originalnom timeline-u je sačuvan, ali ne ulazi u EVENT listu (`unlisted_reason=overlaps_previous_generation`). Istorija i prethodni redosled se ne menjaju.
+
+## 5. Provera para pri prijemu
+
+Redosled provera (kod odbijanja je stabilan):
+
+1. verzija i mogućnosti (`unsupported_contract_version`, `unsupported_capability`), sesija postoji;
+2. identitet: `discontinuity == proxy_generation`, `backend` eksplicitan, `utc_anchor` (ISO) = `utc_anchor_us`;
+3. mapa: kadrovi neprekidni i strogo rastući u oba domena, konstantan `mux_offset_ticks`, opsezi prema kadrovima;
+4. domen: `frames[0][1] ≥ start_original_pts` i jednako za `sequence 0` (`original_pts_domain_mismatch`);
+5. trajanje: odbijanje ako je mapirani opseg, prijavljeno trajanje ili trajanje izmereno iz TS-a veće od **720000 otkucaja** (`segment_exceeds_target_duration`), uz razliku do jednog otkucaja između njih (`duration_does_not_match_map`/`…_media`). `round(duration)` se više ne koristi. 8,333 s, 8,4 s i 720001 otkucaj se odbijaju; 8,0 s tačno prolazi;
+6. vreme: `program_date_time` i `utc_end` odgovaraju referenci (`utc_does_not_match_reference`);
+7. TS: ključni kadar prvi, odmotani PTS svih kadrova (bez uklanjanja duplikata, bez sortiranja sirovih vrednosti) jednaki mapi (`video_does_not_match_map`);
+8. katalog: `original_timeline_id` postoji; `original_pts` i `elapsed_us` su tačno par sidra tog timeline-a; `start_original_pts` nije pre njegovog sidra; kadrovi ne prelaze kraj zatvorenog timeline-a; generacija je registrovana i poklapa se sa timeline-om, startom i backend-om (`generation_not_registered`, `generation_identity_mismatch`); verzije se ne mešaju u generaciji (`contract_version_mixed`).
+
+## 6. Dostupnost originalnog kadra
+
+`resolve(session, generation, sequence, proxy_pts)` vraća tačan kadar (nikad najbliži) i `original`:
+
+| `status` | Značenje | `reason` |
+|---|---|---|
+| `READY` | timeline i odmotani PTS potvrđeni, referenca UTC-a ista, kadar **nađen u segmentu** Original DVR-a | – (`verification`: `CONFIRMED`) |
+| `PENDING` | original još nije snimljen do tog PTS-a | `original_not_recorded_yet` |
+| `NOT_AVAILABLE` | van snimljenog opsega ili segment nedostaje | `outside_original_range`, `original_media_missing` |
+| `UNVERIFIED` | identitet nije potvrđen | `original_timeline_not_confirmed`, `frame_not_found_in_original_segment` |
+
+Poređenje je nad odmotanim vrednostima, ne po modulu `M`; prisustvo se proverava čitanjem video PES zaglavlja segmenta (keš od 8 segmenata). Pre ove izmene `original_coverage` je poredio opseg po modulu `M`, što je pri prelazu vraćalo `READY` uz UTC pogrešan za −95.443.717.689 µs.
+
+## 7. Recorder, restart samo Proxy-ja, spor upis
+
+- `Channel.attach_observer(obs)` menja potrošača **bez dodirivanja snimka**: nijedan segment se ne zatvara, nijedan timeline ne počinje. Novi potrošač dobija `epoch` sa `start_original_pts` sledećeg ključnog kadra, zatim PAT/PMT i tok od tog kadra. Original reconnect i dalje završava timeline (`end`) i najavljuje novi.
+- Callback recorder-a samo predaje blok do 32.712 bajtova. `dvr/proxy_ingest.py` (`IngestWorker`) je ograničen red (podrazumevano 8 nepotvrđenih parova i 32 MiB, par u obradi se računa): `submit` nikad ne čeka, a odbijen par se beleži (ključ i opseg) kao `queue_overflow`. Jedna nit upisuje redom i šalje ACK. Prolazna greška se ponavlja sa istim bajtovima do roka (30 s), pa se beleži `storage_unavailable`. Red je u memoriji i ne preživljava pad; za trajnu garanciju koristi se postojeći mehanizam preuzimanja. Ograničenja redova po kanalu i ukupno bira koordinator (pitanje 5, odeljak 11).
+
+## 8. Efikasnost, GOP, kvota
+
+Nepromenjeno u odnosu na [dvr-proxy-contract.md](dvr-proxy-contract.md), uz: GOP oko 2 s izlaznog FPS-a za pilot (24 za 24 half, 25 za 25 half, 50 za 25 source); parametri se ne menjaju prećutno, neodgovarajući profil se odbija pre starta Proxy grane. Kvota: Proxy ima 95% dozvoljenog, ostatak je rezervisan za original.
+
+## 9. Kompatibilnost sa 1.0
+
+- Poruka bez `contract_version` je legacy 1.0 i prima se kao i ranije, uz strogo trajanje iz odeljka 5. Sačuvani bajtovi mapa i hash-evi se ne menjaju ni ne dopisuju; stari `proxy_epochs` redovi se pri otvaranju prepisuju u `proxy_generations` kao `contract_version=1.0`.
+- `finish_epoch(sid, epoch, last_sequence, failure)` radi i dalje, takođe za epohu bez para.
+- Legacy par je `READY` samo ako je njegov original (isti timeline po paru sidra, nepromenjen odmotani PTS u opsegu segmenta) nađen u segmentu; tada `verification = LEGACY_CONFIRMED_BY_PRESENCE`. Mapa sa vrednostima pomerenim za −`M` (izlaz `e1de25d` pri prelazu) nikad nije `READY` (`outside_original_range`); arhiva se ne popravlja.
+- Verzije se ne mešaju u istoj generaciji.
+
+## 10. API za Clipper i Admin frontend
+
+Svi pozivi traže Bearer (uloga `monitor` je dovoljna za čitanje). Potpisani URL-ovi za browser player su odluka, ali **nisu implementirani**. [Šema](dvr-openapi.json).
+
+| Ruta | Sadržaj |
+|---|---|
+| `GET /api/v1/sessions/{id}/epochs` | referenca originalnih timeline-ova, pre prvog segmenta |
+| `GET /api/v1/sessions/{id}/proxy/generations` | **novo**: registar generacija (`state`, `backend`, `last_sequence`, `confirmed_end`, `failure`) i `drops` |
+| `GET /api/v1/sessions/{id}/proxy/segments` | segmenti sa `proxy_generation`, `original_timeline_id`, `contract_version`, `verification` (`V2` / `LEGACY`), `unlisted_reason` |
+| `…/proxy/segments/{generation}/{seq}` · `/map` · `/resolve?proxy_pts=` | metapodaci, mapa (bajtovi kakvi su stigli), tačan kadar sa `original` iz odeljka 6 |
+| `GET /api/v1/sessions/{id}/availability` | opsezi, `proxy_gaps`, **`proxy_time_gaps`**, **`proxy_complete`**, konflikti |
+| `GET /proxy/{id}/index.m3u8`, `/proxy/{id}/{generation}/{seq}.ts` | Proxy HLS za operatorski browser |
+| `GET /dvr/{id}/…`, `/api/v1/sessions/{id}/segments/…` | original (samo Clipper backend) |
+
+Clipper backend uzima original i mape, a operatorski browser samo Proxy HLS. Rez se potvrđuje tek kad su `original.status == READY` na oba kraja `[IN, OUT)` i nema rupe između.
+
+## 11. Pitanja za Proxy Codex
+
+1. Da li im odgovaraju tipovi `open`, `running`, `end` i odgovori `state`/`ack`? Ugovor 2C.1 ne propisuje njihov oblik; ovde je minimum izveden iz njegovih odeljaka 2–4.
+2. `running` i `state` nisu u ugovoru; uvedeni su jer ugovor traži `STARTING`→`RUNNING` i trajno stanje. Ako ih ne žele, `RUNNING` se postavlja prvim sačuvanim parom, ali generacija bez para ostaje `STARTING` do isteka zakupa.
+3. `last_confirmed_range` je `[original_start, original_end]` poslednjeg para koji je Proxy potvrdio; DVR ga samo čuva.
+4. Ko produžuje zakup (`renew_generation`) i na kom intervalu? Podrazumevano 60 s.
+5. Veličine redova (8 parova / 32 MiB) i zbirno ograničenje svih kanala su preporuka iz 2C.1; izbor je njihov.
+6. Proxy mora da prosledi `start_original_pts` iz najave, ne iz prvog izlaznog PTS-a.
+7. Sa `Epoch.discontinuity` danas Proxy popunjava i `discontinuity` poruke; u 2.0 mora biti `proxy_generation`, a `original_timeline_id` mora doći iz najave.
+
+## 12. Fixtures i provera
+
+`dvr/tests/fixtures/dvr-2c1/` je zajednički skup, nastao skriptom [dev/dvr_v2_fixtures.py](../dev/dvr_v2_fixtures.py) sa neizmenjenim Proxy `e1de25d` i istim ffmpeg parametrima kao `phase2c1_probe.py` (CPU, 256×144). Sadrži originale (`wrap`, `restart_after_wrap`, `restart`, zajednički `half` za tri 24 fps slučaja), TS proxy segmente i `fixtures.json` sa odmotanim PTS svakog mapiranog kadra u oba domena (izračunatim iz transportnih tokova, ne iz showinfo) i SHA-256. `dvr/tests/v2.py` iz njih i iz najave recorder-a sastavlja poruke, polje po polje kao što bi ih sastavio producer.
+
+## 13. Rezultati (lokalno, 17.12.2026) i ograničenja
+
+Sve je izvršeno lokalno na loopback-u, CPU enkoder, bez GPU-a, VM-a, servera i staging-a. `python3 -m unittest discover -s dvr/tests -t .`: **54 testa** (26 ranijih, 28 novih u `test_contract_v2.py`).
+
+| Obavezna provera | Test | Ishod |
+|---|---|---|
+| PTS wrap sa tačnim UTC | `WrapTest.test_pts_wrap_gives_exact_utc_and_ready` | 150/150 kadrova `READY`, UTC tačan; kadar na `M` = sidro + 1 s |
+| Pogrešan PTS domen | `test_wrong_pts_domain_is_rejected`, `test_a_restart_on_the_wrong_cycle_is_refused` | original −`M`, pogrešan proxy PTS, backend, identitet, verzija, sidro: odbijeno |
+| Neotkriven kadar nije `READY` | `test_an_unconfirmed_frame_is_never_ready` | `UNVERIFIED` |
+| Restart samo Proxy-ja | `RestartTest.test_proxy_only_restart_keeps_the_original_timeline` | isti timeline, bez prekida originala, nova generacija iz sredine, `input_frame` od 0 |
+| Restart posle wrap-a | `test_restart_after_the_wrap_selects_the_right_cycle` | `start_original_pts = M + 90000`, UTC sidro + 2 s |
+| Original reconnect | `test_original_reconnect_starts_a_new_timeline_and_generation` | timeline 0 i 1, generacije 0 i 1, vremenska rupa evidentirana |
+| Generacija bez segmenata | `GenerationTest.test_generation_that_produced_no_segment` | `FAILED`/`COMPLETED`/`UNKNOWN` bez para, idempotentno |
+| Ponovljena isporuka | `DurabilityTest.test_redelivery_is_idempotent_and_a_change_is_a_conflict` | `stored` → `duplicate`, isti hash-evi; izmena je `conflict` |
+| Pad tokom trajnog upisa | `test_crash_during_the_durable_write_gives_no_ack_and_recovers`, `test_no_ack_when_the_disk_refuses` | nema ACK-a, `recover` katalogizuje, ponovna isporuka `duplicate` |
+| Strogo ≤ 8 s | `DurationTest` | 8,333 s, 8,4 s i 720001 odbijeni; 8,0 s i 7,5 s prolaze |
+| Prethodne sesije | `IsolationTest.test_previous_sessions_are_preserved` | hash-evi nepromenjeni, `READY` i posle nove sesije |
+| Zastoj skladišta ne blokira original | `StalledStorageTest` | recorder nastavio, 500 poziva `submit` bez čekanja, prelivi evidentirani, redom ACK-ovano 0–2 |
+| Postojeći testovi | 26 ranijih + 10 u `test_proxy_store.py` sa stvarnim `Clipper-2C.zip` | prolaze |
+| B kadrovi i više ciklusa | `TimebaseTest` | `lift_stream` tačan; **samo jedinični test**, bez B kadrova u fixtures |
+
+Probe Phase 2C.1 nad ovim kodom ([skripta sa jednom izmenom](evidence/phase2b2/phase2c1_probe.patch), [rezultat](evidence/phase2b2/phase2c1-probe-against-dvr-2b2.json)): neizmenjeni Proxy pri prelazu i dalje šalje original −`M`; DVR ga skladišti kao legacy bajtove, ali `resolve` više ne vraća `READY` (`NOT_AVAILABLE`, `outside_original_range`; ranije `READY` sa greškom −95.443.717.689 µs). `half100` se odbija, `half96` i `half90` prolaze, Proxy ubijen i greška konstruktora kao ranije. Kontrola `wrap_validator_control` u probi pokreće **legacy** validator, koji namerno nije menjan (sortira sirove vrednosti); isti tok sa v2 mapom prolazi u `WrapTest`.
+
+Ostalo izvršeno: Proxy lab 30 s + 10 s sa neizmenjenim `e1de25d` ([rezultat](evidence/phase2b2/proxy-lab-legacy.json)): 20 segmenata, 1000/1000 kadrova `READY` (legacy, po prisustvu), 14 čitljivo za vreme snimanja, bez rupa i konflikata. Scenario sa pravim gateway-em ([rezultat](evidence/phase2b2/gateway-scenario.json)) prošao kao ranije: 45/45 segmenata bajt-identično, reprodukcija dok snima, Live bez gubitaka tokom zastoja, arhiva uspela.
+
+**Šta nije urađeno ili dokazano**
+
+- Nema v2 producera: poruke u fixtures sastavlja `dvr/tests/v2.py` iz izlaza neizmenjenog Proxy-ja i TS-a, ne Proxy Codex-ov novi kod. Tačna šema mora da se uskladi (odeljak 11).
+- Produkcioni spoj recorder → Proxy (koordinator, nadzor, `renew_generation`) ne postoji; `IngestWorker` je spreman, ali ga niko ne poziva van testova.
+- Fixtures nemaju B kadrove ni wrap u originalu sa audio trakama; `-bf 0`, bez zvuka.
+- Neverifikovano: višesatni rad, fsync latencija stvarnog diska, p95/p99 (red ih ne meri na disku, samo vreme u redu), više kanala istovremeno sa Proxy-jem, stvarna brzina enkodera.
+- Potpisani playback URL-ovi nisu implementirani (odluka postoji, implementacija čeka koordinaciju).
+- Arhiva v1 se ne popravlja; legacy par sa nedokazivim domenom ostaje bez `READY`.

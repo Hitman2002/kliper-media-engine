@@ -89,6 +89,9 @@ class SessionWriter:
     def __init__(self, catalog, storage, settings, session: dict, observer=None):
         self.catalog, self.storage, self.settings = catalog, storage, settings
         self.observer = observer
+        self.tapping = observer is not None  # packets are collected for it
+        self.attach_pending = False  # observer joins at the next keyframe
+        self.unit = (0, False)  # (unwrapped PTS, keyframe) of the last video unit
         self.tap = bytearray()
         self.steps = []  # first DTS steps of the current timeline
         self.fps = None  # set when the current epoch has been announced
@@ -177,6 +180,8 @@ class SessionWriter:
         video = mpegts.pid_of(packet) == program.video_pid
         if video and mpegts.payload_start(packet):
             self._video_unit(packet, program, received_us)
+            if self.attach_pending:
+                self._try_attach(program)
         if not self.segment:
             self.discarded_bytes += len(packet)
             return
@@ -184,7 +189,7 @@ class SessionWriter:
             packet = program.renumber(packet)
         try:
             self.segment.write(packet)
-            if self.observer:
+            if self.tapping:
                 self.tap += packet
                 if len(self.tap) >= TAP_CHUNK_BYTES:
                     self.flush_tap()
@@ -220,6 +225,7 @@ class SessionWriter:
         self.last_dts = dts
         self.max_dts = dts if self.max_dts is None else max(self.max_dts, dts)
         keyframe = mpegts.is_keyframe(packet, program.video_codec)
+        self.unit = (pts, keyframe)
         if self.segment:
             elapsed = (dts - self.segment.dts) / CLOCK
             # EXTINF rounded to an integer must never exceed TARGETDURATION.
@@ -256,6 +262,8 @@ class SessionWriter:
                 return
             self.timeline += 1
             self.anchor, self.steps = anchor, []
+            if self.attach_pending:  # a new timeline: the normal start applies
+                self.attach_pending, self.tapping = False, True
         utc_us = self.anchor[0] + (pts - self.anchor[1]) * 1_000_000 // CLOCK
         name = f"seg_{self.next_seq:08d}.ts"
         try:
@@ -271,7 +279,7 @@ class SessionWriter:
             )
             tables = program.tables()
             self.segment.write(tables)
-            if self.observer:
+            if self.tapping:
                 self.tap += tables
         except OSError:
             self._fail("write_error")
@@ -286,20 +294,59 @@ class SessionWriter:
             )
         except sqlite3.Error:
             log.warning("session %s: frame rate not stored", self.id)
-        if self.observer:
-            first = self.catalog.timelines(self.id)[0]["anchor_utc_us"]
-            self._observe(
-                "epoch",
-                {
-                    "session": self.id,
-                    "utc_anchor_us": first,
-                    "discontinuity": self.timeline,
-                    "original_pts": self.anchor[1],
-                    "elapsed_us": self.anchor[0] - first,
-                    "fps": self.fps,
-                },
-            )
+        if self.observer and not self.attach_pending:
+            self._epoch_message(self.anchor[1])
             self.flush_tap()
+
+    def _epoch_message(self, start_pts: int):
+        """The reference every proxy generation of this timeline is built on.
+
+        ``original_pts``, ``elapsed_us`` and ``utc_anchor_us`` are the timeline's
+        unchanged anchor pair, ``start_original_pts`` the unwrapped PTS of the
+        first keyframe handed over. All PTS are the recorder's unwrapped values.
+        """
+        first = self.catalog.timelines(self.id)[0]["anchor_utc_us"]
+        self._observe(
+            "epoch",
+            {
+                "contract_version": "2.0",
+                "session": self.id,
+                "utc_anchor_us": first,
+                "discontinuity": self.timeline,
+                "original_timeline_id": self.timeline,
+                "original_pts": self.anchor[1],
+                "elapsed_us": self.anchor[0] - first,
+                "start_original_pts": start_pts,
+                "fps": self.fps,
+            },
+        )
+
+    def attach_observer(self, observer):
+        """Replace the observer while recording; it joins at the next keyframe.
+
+        The original recording is not touched: no segment is closed and no
+        timeline is started. The new observer gets an ``epoch`` message with the
+        keyframe's ``start_original_pts``, then PAT/PMT and the stream from that
+        keyframe on.
+        """
+        self.observer = observer
+        self.tap.clear()
+        if observer is None:
+            self.tapping = self.attach_pending = False
+        elif self.anchor is None:
+            self.tapping, self.attach_pending = True, False  # normal start follows
+        else:
+            self.tapping, self.attach_pending = False, True
+
+    def _try_attach(self, program):
+        pts, keyframe = self.unit
+        if not (self.segment and self.fps and keyframe and self.observer):
+            return
+        self.attach_pending, self.tapping = False, True
+        self.tap.clear()
+        self.tap += program.tables()
+        self._epoch_message(pts)
+        self.flush_tap()
 
     def _observe(self, method, value):
         if not self.observer:
@@ -309,6 +356,7 @@ class SessionWriter:
         except Exception:
             log.exception("session %s: observer failed and was removed", self.id)
             self.observer = None
+            self.tapping = self.attach_pending = False
             self.tap.clear()
 
     def flush_tap(self):
@@ -320,6 +368,10 @@ class SessionWriter:
 
     def _end_epoch(self):
         if self.anchor is None:
+            return
+        if self.attach_pending:  # the observer never saw this epoch
+            self.fps = None
+            self.tap.clear()
             return
         if not self.fps:
             self._announce()

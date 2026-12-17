@@ -45,6 +45,12 @@ class Channel:
             "connections": 0,
         }
 
+    def attach_observer(self, observer):
+        """Give the proxy branch a new consumer without touching the recording."""
+        self.observer = observer
+        if self.writer:
+            self.writer.attach_observer(observer)
+
     def record(self, record):
         """Consume one gateway record, marking every break before its data."""
         reason = None

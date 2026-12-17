@@ -68,6 +68,10 @@ Padovi: `test_100_synchronized_handshakes_no_payload_mixing`, `test_aborted_and_
 - Plejlista za sat snimka ima oko 1800 stavki i pravi se pri svakom zahtevu, uz proveru svakog fajla. Pod velikim brojem gledalaca treba keš.
 - Lab gateway artefakt (`lab/review`) pinuje hash starog binarnog fajla i spisak izvora bez `dvr_sink.c`. Ovde nije menjan; potrebna je nova revizija artefakta pre bilo kakve upotrebe u gostu.
 
+## Phase 2B.2
+
+Contract v2.0 i prijemni rezultati: [dvr-contract-v2.md](dvr-contract-v2.md#13-rezultati-lokalno-17122026-i-ogranicenja). Dokazi: [evidence/phase2b2](evidence/phase2b2).
+
 ## Šta nije dirano
 
 PR #13, lifecycle moduli, migracije, laboratorijski VM, staging, serveri i postojeći servisi. ISO nije pravljen. `PROJECT_STATUS.md` i `NEXT_TASK.md` nisu menjani, da se izbegne konflikt sa PR #13.

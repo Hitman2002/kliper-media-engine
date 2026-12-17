@@ -753,6 +753,50 @@
     }
    }
   },
+  "/api/v1/sessions/{session_id}/proxy/generations": {
+   "get": {
+    "summary": "Proxy Generations",
+    "description": "Durable registry: every generation, also one that made no segment.",
+    "operationId": "proxy_generations_api_v1_sessions__session_id__proxy_generations_get",
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,80}$",
+       "title": "Session Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/sessions/{session_id}/availability": {
    "get": {
     "summary": "Availability",

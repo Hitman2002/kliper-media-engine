@@ -133,7 +133,7 @@ Start, Stop i arhiva traže `Idempotency-Key` (UUID). Ponovljen zahtev vraća is
 
 ## Proxy DVR i Clipper
 
-Trajni Proxy DVR, zajednički vremenski ugovor i API za Clipper opisani su u [dvr-proxy-contract.md](dvr-proxy-contract.md).
+Trajni Proxy DVR, zajednički vremenski ugovor i API za Clipper opisani su u [dvr-contract-v2.md](dvr-contract-v2.md) (Contract v2.0, Phase 2B.2). Legacy 1.0 je u [dvr-proxy-contract.md](dvr-proxy-contract.md).
 
 ## Predlog za zajedničku šemu i API
 
@@ -171,7 +171,9 @@ Konfiguracija mora biti `0600`. U gateway konfiguraciju dodati `"dvr_sink": {"en
 | `dvr/api.py` | `create_app` |
 | `dvr/archiver.py` | `LocalArchive.put`, `run_once` |
 | `dvr/settings.py`, `config.example.json` | konfiguracija |
-| `dvr/tests/`, `gateway/tests/test_dvr_sink.py` | testovi |
+| `dvr/timebase.py` | `lift`, `lift_stream`: odmotavanje 33-bitnog sata (v2.0) |
+| `dvr/proxy_store.py`, `dvr/proxy_ingest.py` | trajni Proxy DVR, registar generacija, ACK; ograničen red bez blokiranja |
+| `dvr/tests/`, `gateway/tests/test_dvr_sink.py` | testovi; `dvr/tests/fixtures/dvr-2c1` su zajednički fixtures |
 | `dev/dvr_lab.py` | izolovani scenario i merenje deset kanala |
 | `.github/workflows/dvr-ci.yml` | CI |
 

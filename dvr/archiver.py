@@ -65,8 +65,12 @@ class LocalArchive:
             json.dumps(
                 {
                     "epochs": store.epochs(session["id"]),
+                    "generations": store.generations(session["id"]),
                     "segments": rows,
                     "gaps": store.gaps(session["id"]),
+                    "time_gaps": store.time_gaps(session["id"]),
+                    "drops": store.drops(session["id"]),
+                    "complete": store.complete(session["id"]),
                 },
                 indent=1,
             ),

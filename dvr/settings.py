@@ -17,6 +17,7 @@ class Settings:
     segment_seconds: float = 2.0
     max_segment_seconds: float = 10.0
     proxy_target_seconds: int = 8  # fixed TARGETDURATION of the proxy playlist
+    proxy_lease_seconds: int = 60  # a generation's owner must renew within this
     idle_close_seconds: float = 5.0
     retention_days: int = 30
     archive_root: str | None = None

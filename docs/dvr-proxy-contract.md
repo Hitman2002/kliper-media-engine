@@ -1,5 +1,7 @@
 # Phase 2B.1 · Ugovor DVR / Proxy / Clipper
 
+> **Zamenjeno:** od Phase 2B.2 važi [Contract v2.0](dvr-contract-v2.md). Ovaj dokument opisuje legacy 1.0, koji DVR i dalje prima, ali ga ne proglašava potvrđenim ako vremenski domen nije dokaziv.
+
 Osnova: Proxy [PR #14](https://github.com/Hitman2002/kliper-media-engine/pull/14), SHA `e1de25deee0c837e05d9b6e2732bdb814ea27898`, i njegova predaja "DVR-2C-handoff" (predlog v1 od 17.12.2026). Proxy grana nije menjana. DVR ne sadrži proxy encoder.
 
 ## 1. Zajednički vremenski domen
