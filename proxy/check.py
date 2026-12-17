@@ -8,7 +8,7 @@ import sys
 import time
 
 from .branch import Branch, Profile
-from .timeline import Epoch
+from .timeline import Epoch, RecorderEpoch
 
 
 def run(*args):
@@ -51,8 +51,8 @@ def test(root, fps, epoch_id, gop, offset, profile):
     data = path.read_bytes()
     original = probe(path)["packets"]
     pts = sorted(p["pts"] for p in original if p["stream_index"] == 0)
-    epoch = Epoch("match", datetime(2026, 1, 1, tzinfo=timezone.utc), epoch_id,
-                  pts[0], epoch_id*8000000, fps)
+    epoch = RecorderEpoch("match", datetime(2026, 1, 1, tzinfo=timezone.utc), epoch_id,
+                  pts[0], epoch_id*8000000, fps, epoch_id, epoch_id, pts[0])
     original_hls(root, path, epoch, pts)
     b = Branch(root, epoch, profile, record=True)
     peak = ticks = 0
@@ -74,8 +74,10 @@ def test(root, fps, epoch_id, gop, offset, profile):
     assert abs(total - 6) < .02
     assert data == path.read_bytes()
     frames = []
-    while not b.dvr.empty():
-        meta, payload = b.dvr.get()
+    while item := b.dvr.poll():
+        receipt, raw, payload = item
+        meta = json.loads(raw)
+        assert b.dvr.ack(dict(receipt, result="stored"))
         assert payload == (b.directory / f"{meta['sequence']:09d}.ts").read_bytes()
         frames.extend(meta["frames"])
     out = probe(manifest)
@@ -188,7 +190,7 @@ def rolling(root):
 if __name__ == "__main__":
     directory = Path(sys.argv[1])
     directory.mkdir()
-    test(directory, "25/1", 0, 75, 10, Profile())
+    test(directory, "25/1", 0, 75, 10, Profile(backend="cpu"))
     for i, (rate, gop, offset, proxy_gop) in enumerate([
         ("30/1", 45, 2, 60), ("50/1", 150, 21, 100),
         ("60000/1001", 90, 1, 120), ("25/1", 40, 3, 25)

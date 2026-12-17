@@ -76,3 +76,7 @@ gh run list --branch feature/local-media-pipeline --event push --limit 5 --json 
 ## Paralelna Phase 2C
 
 [Proxy Video](docs/proxy-video.md) · Implementiran samostalan MPEG-TS potrošač sa Live HLS, mapom kadrova i redom za DVR. Provereno na lokalnim sintetičkim CPU parovima. Integracija sa servisima i provera na NVIDIA hardveru ostaju otvorene.
+
+## Phase 2C.2 · Proxy Contract 2.0
+
+[Implementiran Proxy deo i primeri za DVR](docs/proxy-contract-v2.md). Lokalni CPU testovi su prošli. Trajni v2 prijem i zajednički adapter ostaju za DVR integraciju.

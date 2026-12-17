@@ -1,5 +1,7 @@
 # Phase 2C · Proxy Video
 
+Za integrisani režim koristiti [ugovor 2.0](proxy-contract-v2.md). Opis u nastavku dokumentuje prvobitni legacy režim.
+
 Implementacija za lokalnu proveru sa zasebnim potrošačem MPEG-TS toka. Osnova je ab09fc3. Nema promena lifecycle-a, gateway-a, servisa ili DVR skladišta.
 
 ```mermaid

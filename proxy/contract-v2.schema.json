@@ -1,0 +1,501 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Kliper Proxy Contract 2.0",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/start"
+    },
+    {
+      "$ref": "#/$defs/segment"
+    },
+    {
+      "$ref": "#/$defs/delivery"
+    },
+    {
+      "$ref": "#/$defs/ack"
+    },
+    {
+      "$ref": "#/$defs/final"
+    }
+  ],
+  "$defs": {
+    "counter": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9223372036854775807
+    },
+    "tick": {
+      "type": "integer",
+      "minimum": -9223372036854775808,
+      "maximum": 9223372036854775807
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "utc": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "(Z|\\+00:00)$"
+    },
+    "range": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/tick"
+        },
+        {
+          "$ref": "#/$defs/tick"
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "frame": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/counter"
+        },
+        {
+          "$ref": "#/$defs/tick"
+        },
+        {
+          "$ref": "#/$defs/tick"
+        }
+      ],
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "track": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "$ref": "#/$defs/counter"
+        },
+        "codec_type": {
+          "enum": [
+            "audio",
+            "video"
+          ]
+        },
+        "time_base": {
+          "const": "1/90000"
+        },
+        "codec_name": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "index",
+        "codec_type",
+        "time_base"
+      ]
+    },
+    "start": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "const": "2.0"
+        },
+        "session": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,80}$"
+        },
+        "source": {
+          "const": "proxy"
+        },
+        "original_timeline_id": {
+          "$ref": "#/$defs/counter"
+        },
+        "proxy_generation": {
+          "$ref": "#/$defs/counter"
+        },
+        "discontinuity": {
+          "$ref": "#/$defs/counter"
+        },
+        "backend": {
+          "enum": [
+            "cpu",
+            "nvenc"
+          ]
+        },
+        "original_pts": {
+          "$ref": "#/$defs/tick"
+        },
+        "elapsed_us": {
+          "$ref": "#/$defs/counter"
+        },
+        "start_original_pts": {
+          "$ref": "#/$defs/tick"
+        },
+        "fps": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*/[1-9][0-9]*$"
+        },
+        "frame_step": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "utc_anchor_us": {
+          "$ref": "#/$defs/tick"
+        },
+        "gop": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 250
+        }
+      },
+      "required": [
+        "contract_version",
+        "session",
+        "source",
+        "original_timeline_id",
+        "proxy_generation",
+        "discontinuity",
+        "backend",
+        "original_pts",
+        "elapsed_us",
+        "start_original_pts",
+        "fps",
+        "frame_step",
+        "utc_anchor_us",
+        "gop"
+      ]
+    },
+    "segment": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "const": "2.0"
+        },
+        "session": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,80}$"
+        },
+        "source": {
+          "const": "proxy"
+        },
+        "original_timeline_id": {
+          "$ref": "#/$defs/counter"
+        },
+        "proxy_generation": {
+          "$ref": "#/$defs/counter"
+        },
+        "discontinuity": {
+          "$ref": "#/$defs/counter"
+        },
+        "backend": {
+          "enum": [
+            "cpu",
+            "nvenc"
+          ]
+        },
+        "original_pts": {
+          "$ref": "#/$defs/tick"
+        },
+        "elapsed_us": {
+          "$ref": "#/$defs/counter"
+        },
+        "start_original_pts": {
+          "$ref": "#/$defs/tick"
+        },
+        "fps": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*/[1-9][0-9]*$"
+        },
+        "frame_step": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "sequence": {
+          "$ref": "#/$defs/counter"
+        },
+        "closed": {
+          "const": true
+        },
+        "utc_anchor": {
+          "$ref": "#/$defs/utc"
+        },
+        "program_date_time": {
+          "$ref": "#/$defs/utc"
+        },
+        "utc_end": {
+          "$ref": "#/$defs/utc"
+        },
+        "duration": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 8
+        },
+        "original_ticks": {
+          "$ref": "#/$defs/range"
+        },
+        "proxy_ticks": {
+          "$ref": "#/$defs/range"
+        },
+        "mux_offset_ticks": {
+          "$ref": "#/$defs/tick"
+        },
+        "tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/track"
+          },
+          "minItems": 1
+        },
+        "frames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/frame"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "contract_version",
+        "session",
+        "source",
+        "original_timeline_id",
+        "proxy_generation",
+        "discontinuity",
+        "backend",
+        "original_pts",
+        "elapsed_us",
+        "start_original_pts",
+        "fps",
+        "frame_step",
+        "sequence",
+        "closed",
+        "utc_anchor",
+        "program_date_time",
+        "utc_end",
+        "duration",
+        "original_ticks",
+        "proxy_ticks",
+        "mux_offset_ticks",
+        "tracks",
+        "frames"
+      ]
+    },
+    "delivery": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "const": "2.0"
+        },
+        "session": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,80}$"
+        },
+        "source": {
+          "const": "proxy"
+        },
+        "original_timeline_id": {
+          "$ref": "#/$defs/counter"
+        },
+        "proxy_generation": {
+          "$ref": "#/$defs/counter"
+        },
+        "discontinuity": {
+          "$ref": "#/$defs/counter"
+        },
+        "sequence": {
+          "$ref": "#/$defs/counter"
+        },
+        "ts_sha256": {
+          "$ref": "#/$defs/hash"
+        },
+        "content_sha256": {
+          "$ref": "#/$defs/hash"
+        }
+      },
+      "required": [
+        "contract_version",
+        "session",
+        "source",
+        "original_timeline_id",
+        "proxy_generation",
+        "discontinuity",
+        "sequence",
+        "ts_sha256",
+        "content_sha256"
+      ],
+      "not": {
+        "required": [
+          "result"
+        ]
+      }
+    },
+    "ack": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "const": "2.0"
+        },
+        "session": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,80}$"
+        },
+        "source": {
+          "const": "proxy"
+        },
+        "original_timeline_id": {
+          "$ref": "#/$defs/counter"
+        },
+        "proxy_generation": {
+          "$ref": "#/$defs/counter"
+        },
+        "discontinuity": {
+          "$ref": "#/$defs/counter"
+        },
+        "sequence": {
+          "$ref": "#/$defs/counter"
+        },
+        "ts_sha256": {
+          "$ref": "#/$defs/hash"
+        },
+        "content_sha256": {
+          "$ref": "#/$defs/hash"
+        },
+        "result": {
+          "enum": [
+            "stored",
+            "duplicate",
+            "conflict",
+            "rejected"
+          ]
+        }
+      },
+      "required": [
+        "contract_version",
+        "session",
+        "source",
+        "original_timeline_id",
+        "proxy_generation",
+        "discontinuity",
+        "sequence",
+        "ts_sha256",
+        "content_sha256",
+        "result"
+      ]
+    },
+    "final": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "const": "2.0"
+        },
+        "session": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,80}$"
+        },
+        "source": {
+          "const": "proxy"
+        },
+        "original_timeline_id": {
+          "$ref": "#/$defs/counter"
+        },
+        "proxy_generation": {
+          "$ref": "#/$defs/counter"
+        },
+        "discontinuity": {
+          "$ref": "#/$defs/counter"
+        },
+        "state": {
+          "enum": [
+            "COMPLETED",
+            "FAILED",
+            "UNKNOWN"
+          ]
+        },
+        "failure": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_sequence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/counter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "exit": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "confirmed": {
+          "$ref": "#/$defs/counter"
+        },
+        "end_known": {
+          "type": "boolean"
+        },
+        "losses": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/counter"
+              },
+              {
+                "$ref": "#/$defs/counter"
+              },
+              {
+                "enum": [
+                  "branch_limit",
+                  "shared_limit",
+                  "ack_timeout",
+                  "drain_timeout",
+                  "conflict",
+                  "rejected"
+                ]
+              }
+            ],
+            "minItems": 3,
+            "maxItems": 3
+          }
+        }
+      },
+      "required": [
+        "contract_version",
+        "session",
+        "source",
+        "original_timeline_id",
+        "proxy_generation",
+        "discontinuity",
+        "state",
+        "failure",
+        "last_sequence",
+        "exit",
+        "confirmed",
+        "end_known",
+        "losses"
+      ]
+    }
+  }
+}

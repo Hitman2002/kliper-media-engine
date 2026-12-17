@@ -11,5 +11,6 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
-      - run: python3 -m unittest proxy.test_proxy
+      - run: python3 -m venv "$RUNNER_TEMP/schema" && "$RUNNER_TEMP/schema/bin/pip" install jsonschema==4.23.0
+      - run: '"$RUNNER_TEMP/schema/bin/python" -m unittest proxy.test_proxy proxy.test_v2 -v'
       - run: python3 -m proxy.check "$RUNNER_TEMP/pairs"

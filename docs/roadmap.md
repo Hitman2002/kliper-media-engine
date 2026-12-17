@@ -61,3 +61,7 @@ PR #8 je integrisan u 1076155. [1B.2.4](phase1b2.4-results.md) uvodi kod za sist
 ## Phase 2C
 
 [Proxy Video](proxy-video.md) · [Python modul i testovi](../proxy/) · lokalno proverena CPU grana, DVR adapter i NVIDIA merenja ostaju otvoreni.
+
+## Phase 2C.2
+
+[Proxy 2.0](proxy-contract-v2.md) · Lokalno provereni odmotani PTS, restart, ograničeni ACK red i završni status. Sledi usaglašavanje sa DVR v2.

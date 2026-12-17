@@ -1,7 +1,4 @@
 """One disposable, nonblocking MPEG-TS subscriber per continuity epoch."""
-import json
-import math
-from fractions import Fraction
 from pathlib import Path
 from queue import Queue, Empty, Full
 import re
@@ -10,6 +7,9 @@ from threading import BoundedSemaphore, Event, Thread
 import time
 
 from .profile import Profile
+from .contract import identity, lift, segment_target, start_message
+from .delivery import Outbox, canonical
+from .timeline import RecorderEpoch
 
 _slots = BoundedSemaphore(2)
 
@@ -17,22 +17,28 @@ _slots = BoundedSemaphore(2)
 class Branch:
     """Start off the ingest thread. Only offer() belongs on the input path."""
 
-    def __init__(self, root, epoch, profile=Profile(), record=False):
+    def __init__(self, root, epoch, profile=Profile(), record=False, *, outbox=None):
         self.epoch = epoch
         self.directory = Path(root) / epoch.session / str(epoch.discontinuity)
         self.input = Queue(128)
         self.frames = Queue(4096)
-        self.dvr = Queue(3) if record else None
+        self.integrated = isinstance(epoch, RecorderEpoch)
+        if self.integrated:
+            start_message(epoch, profile)
+            self.dvr = (outbox or Outbox(epoch)) if record else None
+            if self.dvr and self.dvr.key != identity(epoch):
+                raise ValueError("wrong outbox generation")
+        else:
+            self.dvr = Queue(3) if record else None
         self.missed = 0
         self.failure = None
         self.done = Event()
         self.step = 2 if profile.fps == "half" else 1
-        period = profile.gop * self.step / Fraction(epoch.fps)
-        self.target = math.ceil(period * math.ceil(2 / period))
+        self.target = segment_target(profile.gop, self.step, epoch.fps)
         if not _slots.acquire(False):
             raise RuntimeError("proxy slots exhausted")
         try:
-            self.backend = profile.resolve()
+            self.backend = profile.backend if self.integrated else profile.resolve()
             self.directory.mkdir(parents=True, exist_ok=False)
             self.process = subprocess.Popen(profile.command(self.backend), cwd=self.directory,
                                             stdin=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -46,9 +52,20 @@ class Branch:
         self.offset = None
         self.reader = Thread(target=self._read)
         self.writer = Thread(target=self._write)
-        self.reader.start()
-        self.writer.start()
-        Thread(target=self._monitor).start()
+        try:
+            self.reader.start()
+            self.writer.start()
+            Thread(target=self._monitor).start()
+        except Exception:
+            self.process.kill()
+            self.process.wait()
+            for thread in (self.reader, self.writer):
+                if thread.is_alive():
+                    thread.join()
+            self.process.stdin.close()
+            self.process.stderr.close()
+            _slots.release()
+            raise
 
     def offer(self, data):
         """Accept immutable chunks up to 64 KiB. Overflow invalidates continuity."""
@@ -76,9 +93,13 @@ class Branch:
 
     def status(self):
         """Observed process state and handoff health."""
-        return dict(backend=self.backend, pid=self.process.pid, exit=self.process.poll(),
+        state = dict(backend=self.backend, pid=self.process.pid, exit=self.process.poll(),
                     failure=self.failure, depth=self.input.qsize(), dvr_missed=self.missed,
                     sequence=self.last_segment, done=self.done.is_set())
+
+        if isinstance(self.dvr, Outbox):
+            state.update(self.dvr.summary())
+        return state
 
     def _write(self):
         try:
@@ -95,14 +116,33 @@ class Branch:
             self.failure = self.failure or "broken_pipe"
 
     def _read(self):
+        try:
+            self._read_clock()
+        except (ValueError, OverflowError):
+            self.failure = "invalid_clock"
+
+    def _read_clock(self):
         previous = None
+        expected_index = 0
         with self.process.stderr as log:
             for line in log:
                 match = re.search(rb"Parsed_showinfo_.*? n:\s*(\d+)\s+pts:\s*(-?\d+)", line)
                 if not match:
                     continue
                 index, pts = map(int, match.groups())
-                if previous is not None and (pts <= previous or pts - previous > 90000 or not index):
+                if index != expected_index:
+                    self.failure = "discontinuity"
+                    return
+                expected_index += 1
+                if previous is None:
+                    start = self.epoch.start_original_pts if self.integrated else self.epoch.original_pts
+                    pts = lift(pts, start)
+                    if self.integrated and pts != start:
+                        self.failure = "start_pts_mismatch"
+                        return
+                else:
+                    pts = lift(pts, previous)
+                if previous is not None and (pts <= previous or pts - previous > 90000):
                     self.failure = "discontinuity"
                     return
                 previous = pts
@@ -120,12 +160,12 @@ class Branch:
                 if code is not None:
                     self.reader.join()
                     if code:
-                        self.failure = "encoder_exit"
+                        self.failure = self.failure or "encoder_exit"
                         break
                 self._publish()
                 if code is not None:
                     if not self.frames.empty() or not self.window:
-                        self.failure = "incomplete_output"
+                        self.failure = self.failure or "incomplete_output"
                     break
                 if time.monotonic() - self.started > 30:
                     self.failure = "stalled"
@@ -159,20 +199,25 @@ class Branch:
                 raise ValueError("missing or oversized segment")
             meta = self.epoch.measure(path, self.frames, self.step, self.offset)
             self.offset = meta["mux_offset_ticks"]
-            if round(meta["duration"]) > self.target:
+            if meta["original_ticks"][1] - meta["original_ticks"][0] > self.target * 90000:
                 raise ValueError("segment exceeds fixed HLS target")
             duration = f'{meta["duration"]:.6f}'
-            path.with_suffix(".json").write_text(json.dumps(meta))
-            if self.dvr is not None:
+            if self.integrated:
+                meta["backend"] = self.backend
+            raw_map = canonical(meta)
+            path.with_suffix(".json").write_bytes(raw_map)
+            if isinstance(self.dvr, Outbox):
+                self.dvr.publish(meta, raw_map, path.read_bytes())
+            elif self.dvr is not None:
                 try:
                     self.dvr.put_nowait((meta, path.read_bytes()))
                 except Full:
                     self.missed += 1
+            self.last_segment = seq
             self.window.append((name, duration, meta["program_date_time"]))
             if len(self.window) > 5:
                 old, _, _ = self.window.pop(0)
                 (self.directory / old).with_suffix(".json").unlink(missing_ok=True)
-            self.last_segment = seq
             self.started = time.monotonic()
         if not self.window:
             return

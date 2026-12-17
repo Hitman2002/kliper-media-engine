@@ -1,0 +1,63 @@
+# Phase 2C.2 · Proxy Contract 2.0
+
+Ugovor za direktan recorder observer, Proxy i budući DVR adapter. Proxy deo implementira identitet, mapu, ograničenu predaju i signal završetka. DVR zadržava odgovornost za trajni prijem, katalog, retenciju, proveru originalnih kadrova i recover. Integracija sa v2 potrošačem još nije izvršena. [Phase 2B.1](https://github.com/Hitman2002/kliper-media-engine/blob/9d408afc7b55cf55e31b4d088d22cc39de30e15e/docs/dvr-proxy-contract.md) opisuje postojeći DVR.
+
+## Razmena
+
+[JSON Schema 2020-12](../proxy/contract-v2.schema.json) ima pet vrsta poruka u $defs. Tip je određen operacijom. Pogledati [primere](../proxy/fixtures/) i [prijemne testove](../proxy/test_v2.py). JSON ide kao UTF-8, svi tick-ovi su potpisani int64 na 90 kHz. Koristiti čitač koji čuva preciznost celih brojeva. Šema proverava strukturu, dok sledeća pravila proveravaju odnose među vrednostima.
+
+1. **start**. Koordinator rezerviše jedinstven proxy_generation u okviru session pre starta. Koristi start_message(epoch, profile) i ugovara 2.0 sa potrošačem. Zabeležiti pokušaj i kada se Branch ne otvori. Ulaz dolazi iz recorder-a sa PAT/PMT od najavljenog nezavisnog kadra. Zabranjen je prolaz kroz MediaMTX bez posebne potvrđene konverzije.
+2. **delivery**. Jedan potrošač preuzima (delivery, map_bytes, ts_bytes) preko outbox.poll(). Isti ključ i oba SHA-256 ostaju nepromenjeni tokom ponavljanja. Ako nema spremnog para, rezultat je None. TS je zatvoren MPEG-TS do 16 MiB. Ne koristiti putanju iz Live prozora.
+3. **segment**. map_bytes je kompletan JSON objekat. Ključ je (session, source, discontinuity, sequence), source je proxy. Original_timeline_id, proxy_generation i početni referentni podaci moraju odgovarati startu. content_sha256 = SHA-256 tačnih bajtova koje šalje Proxy, proizvedenih preko json.dumps(metadata, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8"). ts_sha256 pokriva nezaokružene binarne TS bajtove. Sačuvati primljene bajtove. Ne normalizovati brojeve u drugom jeziku pre kontrole hash-a.
+4. **ack**. Vratiti ceo delivery sa dodatim result. stored potvrđuje trajan upis TS-a, mape i kataloga. duplicate potvrđuje postojeći identičan par. conflict i rejected završavaju pokušaj bez uspeha. Kod prolazne greške ne potvrđivati. Predati poruku u outbox.ack(). Zakašnjeli, pogrešni ili nepotvrđeni ključevi ne oslobađaju memoriju nekog drugog para.
+5. **final**. Koordinator prosleđuje završni zapis i kada last_sequence ima vrednost null. confirmed je broj primljenih pozitivnih ACK, a losses niz [prva, prva_izvan, razlog]. Intervali se mogu pojaviti po redosledu otkrivanja. Uporediti sa trajno potvrđenim ključevima. ack_timeout i drain_timeout mogu značiti izgubljenu potvrdu posle uspešnog upisa. branch_limit i shared_limit označavaju nepredate parove. Kod nepoznatog repa prijaviti UNKNOWN i posle obrade poznatih rupa. COMPLETED potvrđuje kraj proizvodnje, a potpunost se utvrđuje posebno.
+
+### Identitet i vreme
+
+- session je nepromenljiv recording_session_id. utc_anchor_us je UTC prve recorder reference u mikrosekundama od Unix epohe. utc_anchor je ista vrednost u ISO formatu. Polja original_pts i elapsed_us čine nepromenljiv par originalnog timeline-a. Original_timeline_id preuzima vrednost recorder discontinuity. Na izlazu Proxy modula discontinuity je jednak proxy_generation. Broj generacije dodeliti monotono, uključujući neuspele pokušaje i prethodne v1 epohe.
+- Pri Proxy restartu ostaju isti session, original_timeline_id, utc_anchor_us, original_pts i elapsed_us. Povećati proxy_generation i poslati odmotani start_original_pts novog keyframe-a. Pri originalnom reconnect-u preuzeti novi original_timeline_id i novi referentni par, povećati generaciju i zadržati session i sidro. Indeksi ulaznih kadrova i sequence kreću od 0 po generaciji. Diskontinuitet se označava i vremenske rupe ostaju vidljive.
+- frames su trojke [lokalni ulazni indeks, originalni PTS, proxy PTS] u redosledu prikaza. Korak je 1 ili 2. Izlazni PTS ima sopstveni ciklus. mux_offset_ticks je tačna razlika proxy − original unutar generacije. Prelazak 2³³ sam ne menja timeline. Prvi dekodirani originalni PTS mora odgovarati start_original_pts modulo 2³³. Samo recorder može razrešiti broj ciklusa posle restarta. Lift bira najbliži ciklus u odnosu na pouzdanu referencu. Dvosmislena polovina ciklusa, neusklađen početak, regresija ili prekid preko jedne sekunde zatvaraju granu. Na izlazu se odmotavaju DTS pa PTS pre sortiranja, uključujući B kadrove.
+- UTC u µs = utc_anchor_us + elapsed_us + round((originalni PTS − original_pts) × 100 / 9). Računati kao racionalan broj. PDT je UTC prvog prikazanog kadra. original_ticks i proxy_ticks su poluotvoreni rasponi. Kraj poslednjeg uzorka je CFR procena iz fps i frame_step. Za 60000/1001 pri indeksiranju susednih segmenata koristiti potvrđeni naredni početak ako je razlika samo jedan otkucaj. Nikad ne interpolirati preko rupe. resolve mora potvrditi konkretan odmotani originalni PTS na odgovarajućem timeline-u. Modulo provera opsega nije dokaz tačnog kadra.
+- Podržan je CFR. Za korak s i racionalni ulazni FPS f proveriti P = gop × s / f i P × ceil(2 / P) ≤ 8 s. Proverava se i stvarni raspon svake mape do 720000 otkucaja, bez zaokruživanja na sekunde. Primeri za half: 96 pri 24 prolazi, 96 pri 24000/1001 i 100 pri 24 se odbijaju. Ne birati profil automatski.
+
+### Ugradnja
+
+Primer na kontrolnoj niti, nakon prijema recorder najave i rezervacije generacije:
+
+```python
+from proxy.timeline import RecorderEpoch
+from proxy.branch import Profile
+from proxy.contract import start_message
+from proxy.coordinator import Generation
+from proxy.delivery import Budget
+
+# Kreirati jednom po koordinatoru i deliti sa svim njegovim granama.
+budget = Budget(64 * 1024**2)
+ep = RecorderEpoch.from_observer(event, generation, start_original_pts)
+profile = Profile(backend="cpu", gop=50)
+job = Generation(ep, budget=budget)
+opening = start_message(ep, profile)
+state = job.start(root, profile)
+```
+
+- Samo job.offer(bytes) je dozvoljen na direktnoj ulaznoj putanji posle starta. Početne pakete do starta proslediti zasebnim ograničenim redom na adapteru. Ako offer vrati False, ukloniti samo ovu pretplatu. Ne čekati pokretanje FFmpeg-a, ACK, čitanje diska ili finish na recorder niti.
+- Posebna DVR nit ponavlja poll i ack uz sopstveni rok za I/O. Podrazumevano najviše osam nepotvrđenih parova, 32 MiB po grani za zbir map_bytes i ts_bytes uključujući izdate parove. Zajednički Budget je u jednom procesu. Za izolovane procese roditelj unapred raspodeljuje zbirnu kvotu preko limit po procesu. U limit ne ulaze FFmpeg RSS, ulazni red, privremena serijalizacija i kopije potrošača. Potrošač mora odbaciti preuzete reference posle obrade.
+- Najstariji nepotvrđeni par ponovo je raspoloživ posle 2 s, najviše tri pokušaja, samo kada potrošač pozove poll. Ne čekati ACK na niti koja hrani FFmpeg. Isti par može biti već trajan. Na EOF ili grešku kontrolna nit poziva job.finish(drain_seconds=6) uz aktivan potrošač. Rok pražnjenja počinje nakon završetka enkodera. Po isteku se evidentiraju preostali ključevi. Za live stanje koristiti job.status(). Ne koristiti samo Branch.finish() kao završetak DVR obrade.
+- Za izolovani proces roditelj kreira multiprocessing.Pipe(False), pokreće run_worker(sender, root, epoch, profile, pump) i zatvara sopstveni sender. pump(job) je funkcija adaptera koja pokreće zasebnog potrošača i dostavlja podatke do EOF. Roditelj u posebnoj niti poziva watch_worker(process, receiver, epoch, timeout) sa rokom koji obuhvata život generacije. Funkcija prati signal operativnog sistema i cev. Ako nema konačnog događaja, vraća UNKNOWN. Roditelj je odgovoran za rok, zaustavljanje zaglavljenog sopstvenog procesa, join i recover. Pad samog roditelja zahteva spoljni nadzor i trajno evidentiran STARTING u DVR-u.
+- V2 zahteva eksplicitni cpu ili nvenc. Preskače Profile.resolve i nema dodatne hardverske probe. CUDA dekodiranje zahteva nvenc. Nema automatske zamene backend-a. Primeri i testovi pokreću samo CPU.
+
+### Kompatibilnost i prijemni testovi
+
+Neoznačene arhivirane mape i 1.0 ostaju čitljive preko locate. Originalni samostalni CLI sa Epoch i mali red iz Phase 2C ostaju legacy. Integrisani režim zahteva RecorderEpoch. Ulazni recorder događaj može biti neoznačen kao u Phase 2B.1. Neoznačeni ACK nije dozvoljen. Prihvataju se samo dogovorene verzije. Nepoznat major se odbija. Nova opciona polja čuvati bez izmene bajtova. Nove minor verzije aktivirati tek posle dogovora. Izmena identiteta ili jedinica zahteva novi major. Nema prepisivanja starih mapa.
+
+U fixtures direktorijumu svaki naziv wrap, restart i reconnect ima .json sa start, delivery, ack, final, .map.json sa kanonskim bajtovima i .ts.b64 za base64 dekodiranje u binarni TS. Svaki sadrži 50 kadrova. Kod wrap uzorka originalni kadar 25 ima PTS 8589934592, UTC 2026-01-01T00:00:01Z. Restart u istoj sesiji i timeline-u počinje na +3 s, reconnect u drugom timeline-u na +20 s. edge-cases.json daje granice i primere neuspeha. DVR tim proverava hash-eve, idempotentan prijem, tačnu UTC poziciju, grešku pri zameni sadržaja, final bez prvog para i oporavak. Ne koristiti ove poruke kao dokaz već izvršene integracije sa DVR v2.
+
+Lokalna provera 17.12.2026. na Linuxu, Python 3.12, FFmpeg 6.1.1, CPU libx264. Prošlo 18 testova sa starim ZIP-om. V2 matrica 150 + 180 + 300 + 360 + 75 = 1065 kadrova, bez odstupanja vidljivih brojeva, sa očuvanim audio PTS na obe trake. Dodatno, pet kratkih tokova po 150 kadrova obuhvata restart pre i posle wrap-a, više ciklusa i reconnect. Zastoj potrošača u v2 ostavlja osam parova i evidentira [8,10). Odvojeni legacy test rotacije zadržava tri. Nisu izvršeni višesatni soak, NVIDIA, produkcioni fsync ili zajednički DVR v2.
+
+```sh
+python3 -m venv /tmp/kliper-proxy-tests
+/tmp/kliper-proxy-tests/bin/pip install jsonschema==4.23.0
+# KLIPER_DVR_2C_ZIP je opciona putanja do neizmenjenog Clipper-2C.zip
+/tmp/kliper-proxy-tests/bin/python -m unittest proxy.test_proxy proxy.test_v2 -v
+python3 -m proxy.check /tmp/kliper-proxy-new-pairs
+```

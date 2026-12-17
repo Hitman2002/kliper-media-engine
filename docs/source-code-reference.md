@@ -166,3 +166,10 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 - `proxy/profile.py` definiše Profile, resolve i command za FFmpeg. `proxy/branch.py` vodi Branch.offer, status, finish, nadzor procesa i DVR red.
 - `proxy/timeline.py` preko ffprobe u Epoch.measure spaja dekodirane uzorke sa PTS-om zatvorenog segmenta. locate pronalazi kadar u datoj epohi.
 - `proxy/test_proxy.py` proverava izbor backend-a, izolaciju i lookup. `proxy/check.py` generiše parove i testira Branch, Epoch, isolation i rolling na Linuxu. `.github/workflows/proxy-ci.yml` pokreće obe provere uz FFmpeg i DejaVu.
+
+## [Phase 2C.2 · integrisani Proxy](proxy-contract-v2.md)
+
+- `proxy/contract.py` daje lift, packet_pts, segment_target, start_message i pravila verzije. `proxy/timeline.py` dodaje RecorderEpoch.from_observer i proveru odmotanih paketa.
+- `proxy/delivery.py` daje zajednički Budget, normalizaciju JSON i Outbox.publish/poll/ack/close. `proxy/branch.py` razlikuje legacy i integrisanu predaju.
+- `proxy/coordinator.py` daje Generation.start/offer/status/finish, run_worker i watch_worker za roditeljski proces. Izvršavanje koristi standardnu Python biblioteku i FFmpeg.
+- `proxy/contract-v2.schema.json` i `proxy/fixtures/` definišu razmenu. `proxy/test_v2.py` proverava sat, granice, gubitke, procese, primere i opcionu arhivu uz jsonschema 4.23.0. `proxy/check.py` proverava v2 na vidljivim brojevima kadrova.

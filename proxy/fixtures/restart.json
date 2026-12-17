@@ -1,0 +1,56 @@
+{
+  "start": {
+    "contract_version": "2.0",
+    "session": "match",
+    "source": "proxy",
+    "original_timeline_id": 0,
+    "proxy_generation": 1,
+    "discontinuity": 1,
+    "backend": "cpu",
+    "utc_anchor_us": 1767225600000000,
+    "original_pts": 8589844592,
+    "elapsed_us": 0,
+    "start_original_pts": 8590114592,
+    "fps": "25/1",
+    "frame_step": 1,
+    "gop": 50
+  },
+  "delivery": {
+    "contract_version": "2.0",
+    "session": "match",
+    "source": "proxy",
+    "original_timeline_id": 0,
+    "proxy_generation": 1,
+    "discontinuity": 1,
+    "sequence": 0,
+    "ts_sha256": "06aa5539701d8e504909fcc2879bc6a8a0eab7464ae20170d3253849065c3aff",
+    "content_sha256": "e1c8cebb2fe3195c23c0e0726252c427c6b4d22cb0dcc2339b1d9dbe05b8c96e"
+  },
+  "ack": {
+    "contract_version": "2.0",
+    "session": "match",
+    "source": "proxy",
+    "original_timeline_id": 0,
+    "proxy_generation": 1,
+    "discontinuity": 1,
+    "sequence": 0,
+    "ts_sha256": "06aa5539701d8e504909fcc2879bc6a8a0eab7464ae20170d3253849065c3aff",
+    "content_sha256": "e1c8cebb2fe3195c23c0e0726252c427c6b4d22cb0dcc2339b1d9dbe05b8c96e",
+    "result": "stored"
+  },
+  "final": {
+    "contract_version": "2.0",
+    "session": "match",
+    "source": "proxy",
+    "original_timeline_id": 0,
+    "proxy_generation": 1,
+    "discontinuity": 1,
+    "state": "COMPLETED",
+    "failure": null,
+    "last_sequence": 0,
+    "exit": 0,
+    "confirmed": 1,
+    "losses": [],
+    "end_known": true
+  }
+}
