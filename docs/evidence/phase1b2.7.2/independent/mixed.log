@@ -1,0 +1,15 @@
+TimeoutStopUSec=10s
+MainPID=259533
+KillMode=mixed
+SendSIGKILL=yes
+parent 259533 child 259534
+
+real	0m10.079s
+user	0m0.001s
+sys	0m0.003s
+MainPID=0
+Result=timeout
+ExecMainCode=2
+ExecMainStatus=9
+ControlGroup=
+both gone

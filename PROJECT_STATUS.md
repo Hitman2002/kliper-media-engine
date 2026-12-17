@@ -1,3 +1,9 @@
+# Phase 1B.2.7.2 · nalazi revizije PR #13 ispravljeni · čeka ciljanu potvrdu
+
+L-1 (nedovršen Start) i U-1 do U-4 sa rollback-om su ispravljeni u draft PR #13 ([rezultati](docs/phase1b2.7.2-results.md)). Proba nadogradnje u dvojniku iz prihvaćenog APP ISO-a prolazi. VM nije pokretan ni menjan. Merge, nadogradnja i novi Start su NO-GO do nove revizije i odobrenja.
+
+## Istorija
+
 # Phase 1B.2.7.1 · L-1 i L-2 ispravljeni u kodu · čeka reviziju
 
 Uzroci su reprodukovani: razdvojeno čitanje systemd stanja (L-1) i SIGTERM writer podprocesu zbog `KillMode=control-group` (L-2). Ispravke su u grani `fix/phase1b2.7.1-lifecycle` ([rezultati](docs/phase1b2.7.1-results.md)). Instalirani VM nije menjan; [ciljana nadogradnja](docs/lab-upgrade.md) čeka odobrenje. Novi Start je NO-GO.
