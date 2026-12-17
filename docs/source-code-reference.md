@@ -159,3 +159,13 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 `control_plane/secret_file.py`, `private_file`: fajl čiji je vlasnik servis bez grupnih i ostalih prava, ili njegov systemd kredencijal (root 0440, montiranje samo za čitanje, ACL samo za UID servisa). Testovi: `test_secret_file.py`.
 
 `control_plane/tests/test_network_plan.py`: ceo mrežni plan slota 01 sa stvarnim `ip` i `nft` u privatnom namespace-u (`KLIPER_TEST_NETNS`). `test_reader_unit.py`: stvarna komanda reader unit-a uz preusmerenje.
+
+## Phase 2A · Administratorski panel
+
+Putanje, javni interfejsi i testovi po modulu su u [dokumentaciji panela](admin-frontend.md#struktura-i-komponente).
+
+| Putanja | Odgovornost | Zavisnosti i provera |
+|---|---|---|
+| [frontend/src/](../frontend/src/) | React panel: API klijent i mock provideri, domenska pravila, stanje, komponente i stranice | React, React Router, hls.js. Vitest u `frontend/tests/`, Playwright u `frontend/e2e/`. |
+| [frontend/scripts/](../frontend/scripts/) | Sintetički HLS, razvojni API sa privremenom bazom i Playwright kontejner | ffmpeg, Docker, `control_plane` (samo čitanje). |
+| [frontend-ci.yml](../.github/workflows/frontend-ci.yml) | Testovi, build i demo e2e panela | Pinovana Playwright slika. |

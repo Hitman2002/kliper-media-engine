@@ -1,0 +1,31 @@
+name: Admin frontend CI
+on:
+  push:
+    branches: [feature/admin-frontend]
+    paths: ['frontend/**', 'docs/openapi.json', '.github/workflows/frontend-ci.yml']
+  pull_request:
+    branches: [feature/local-media-pipeline]
+    paths: ['frontend/**', 'docs/openapi.json', '.github/workflows/frontend-ci.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container: mcr.microsoft.com/playwright:v1.66.0-noble
+    defaults:
+      run:
+        working-directory: frontend
+        shell: bash
+    env:
+      HOME: /root
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: ffmpeg for the synthetic HLS signal
+        run: apt-get update && apt-get install -y --no-install-recommends ffmpeg
+      - run: npm ci --no-fund
+      - run: ./scripts/make-synthetic-hls.sh
+      - run: npm run test
+      - run: npm run build
+      - run: npm run e2e
