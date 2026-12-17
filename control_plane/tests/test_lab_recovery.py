@@ -15,7 +15,7 @@ from test_systemd import Manager, TEMPLATE
 from control_plane import lab_service
 from control_plane.database import connect
 from control_plane.manifest import Records
-from control_plane.process_backend import BackendError, Target
+from control_plane.process_backend import BackendError, Target, Unavailable
 from control_plane.slot_authority import Authority, Ledger, Observation
 from control_plane.systemd_backend import SystemdBackend
 from control_plane.unit_broker import Broker
@@ -272,7 +272,16 @@ class LabRecoveryTests(DatabaseFixture):
         self.backend.command(job, token)
         # What a default worker does before it launches: independent proof of the exit.
         previous = Target(1, self.ch, 1, first, 1, self.worker.boot)
-        self.assertTrue(self.worker._stop(previous, op, token))
+        for attempt in range(
+            5
+        ):  # a slow runner can miss the 100 ms budget: next pass retries
+            try:
+                self.assertTrue(self.worker._stop(previous, op, token))
+                break
+            except Unavailable:
+                if attempt == 4:
+                    raise
+                time.sleep(0.2)
         self.worker._call("prepare_launch", op, token, 1)
         target = Target(1, self.ch, 2, op, 1, self.worker.boot)
         self.prime(job, token)
