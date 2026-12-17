@@ -48,7 +48,7 @@ U prvom prolazu 9 provera je dalo FAIL. Osam su bile greške same probe (dopunsk
 ## Delovi Start putanje provereni bez Start-a
 
 - Sandbox gateway unit-a sa busybox ljuskom umesto gateway-a: identitet, namespace, `/config` samo za čitanje, `/output` upisiv, lozinka čitljiva.
-- `verify_runtime`, `trusted` i `virtualised` kao API, broker i authority, sa pregledanim vrednostima samo u memoriji.
+- `verify_runtime`, `trusted` i `virtualised` kao API, broker i authority, sa pregledanim vrednostima samo u memoriji. U prvom pozivu sam prosledio praznu referentnu vrednost, pa dnevnik sadrži tri `runtime FAILED`. Sa vrednošću iz evidencije sva tri prolaze.
 - `SystemdSlot.inspect` preko D-Bus-a i upis zapisa brokera i authority-ja.
 - `publish()` iz supervisora: `channel.json` 0640, 24102:24201, zatim uklonjen.
 
