@@ -66,11 +66,11 @@ class ClockTests(unittest.TestCase):
                     self.assertEqual(m["original_pts"], ep.original_pts)
                     self.assertEqual(m["program_date_time"], ep.utc(m["frames"][0][1]))
                     self.assertEqual(key["proxy_generation"], ep.proxy_generation)
-                    self.assertEqual(key["original_timeline_id"], ep.original_timeline_id)
+                    self.assertEqual(m["original_timeline_id"], ep.original_timeline_id)
                     self.assertEqual(key["ts_sha256"], sha256(payload).hexdigest())
                     self.assertEqual(key["content_sha256"], sha256(raw).hexdigest())
                     ticks.extend(f[1] for f in m["frames"])
-                    self.assertTrue(job.outbox.ack(dict(key, result="stored")))
+                    self.assertTrue(job.outbox.ack(dict(key, type="ack", status="stored")))
                 self.assertEqual(ticks, [start + n*3600 for n in range(150)])
                 self.assertEqual(job.finish(0)["confirmed"], 3)
 
@@ -118,20 +118,20 @@ class DeliveryTests(unittest.TestCase):
         self.box = Outbox(epoch(), timeout=1, clock=lambda: self.now)
 
     def publish(self, n, box=None):
-        (box or self.box).publish({"sequence": n}, b"{}", b"TS")
+        (box or self.box).publish({"sequence": n, "original_ticks": [n, n+1]}, b"{}", b"TS")
 
     def test_retry(self):
         self.publish(0)
         first = self.box.poll()
         self.assertIsNone(self.box.poll())
-        self.assertFalse(self.box.ack(dict(first[0], result="stored", ts_sha256="bad")))
+        self.assertFalse(self.box.ack(dict(first[0], type="ack", status="stored", ts_sha256="bad")))
         with self.assertRaises(ValueError):
-            self.box.ack(dict(first[0], result="stored", contract_version="3.0"))
+            self.box.ack(dict(first[0], type="ack", status="stored", contract_version="3.0"))
         self.now = 1
         self.assertEqual(first, self.box.poll())
-        self.assertTrue(self.box.ack(dict(first[0], result="duplicate")))
+        self.assertTrue(self.box.ack(dict(first[0], type="ack", status="duplicate")))
         self.assertEqual(self.box.summary()["pending_bytes"], 0)
-        self.assertFalse(self.box.ack(dict(first[0], result="duplicate")))
+        self.assertFalse(self.box.ack(dict(first[0], type="ack", status="duplicate")))
 
     def test_deadline_and_conflict(self):
         self.publish(0)
@@ -140,7 +140,7 @@ class DeliveryTests(unittest.TestCase):
             self.now = n
             self.assertEqual(self.box.poll()[0]["sequence"], 0)
         self.now = 3
-        self.box.ack(dict(self.box.poll()[0], result="conflict"))
+        self.box.reject(self.box.poll()[0], "conflict")
         self.assertEqual(self.box.summary()["losses"],
                          [[0, 1, "ack_timeout"], [1, 2, "conflict"]])
 
@@ -199,7 +199,7 @@ class LifecycleTests(unittest.TestCase):
                 self.assertIsNone(final["last_sequence"])
                 self.assertEqual(final, g.finish())
                 if n == 0:
-                    self.assertEqual(final["exit"], -9)
+                    self.assertEqual(final["exit_code"], -9)
                 if n == 2:
                     self.assertEqual(final["failure"], "start_pts_mismatch")
 
@@ -212,8 +212,8 @@ class LifecycleTests(unittest.TestCase):
         status = watch_worker(process, receiver, epoch(), 1)
         sender.close()
         receiver.close()
-        self.assertEqual((status["state"], status["exit"]), ("UNKNOWN", 17))
-        self.assertFalse(status["end_known"])
+        self.assertEqual((status["state"], status["exit_code"]), ("UNKNOWN", 17))
+        self.assertFalse(status["confirmed_end"])
 
 
 class FixtureTests(unittest.TestCase):
@@ -275,3 +275,17 @@ class FixtureTests(unittest.TestCase):
                                          (i, original))
                         count += 1
         self.assertEqual(count, 1065)
+
+    def test_reservation_matches_recorder(self):
+        from .contract import open_request
+        messages = json.loads((FIXTURES / "restart.json").read_bytes())
+        opened = messages["opened"]
+        event = dict(opened, discontinuity=0)
+        request = open_request(event, CPU, "coordinator-1", messages["negotiated"])
+        self.assertEqual(request, messages["opening"])
+        ep = RecorderEpoch.from_open(event, opened, CPU)
+        self.assertEqual((ep.discontinuity, ep.original_timeline_id), (1, 0))
+        with self.assertRaises(ValueError):
+            RecorderEpoch.from_open(event, dict(opened, start_original_pts=1), CPU)
+        with self.assertRaises(ValueError):
+            open_request(event, CPU, "owner", dict(messages["negotiated"], capabilities=[]))

@@ -90,10 +90,27 @@ class RecorderEpoch(Epoch):
         """Translate recorder discontinuity exactly once at the input boundary."""
         if "contract_version" in event and version(event) != VERSION:
             raise ValueError("v2 observer required")
+        if (event.get("start_original_pts", start_original_pts) != start_original_pts
+                or event.get("original_timeline_id", event["discontinuity"]) != event["discontinuity"]):
+            raise ValueError("recorder identity mismatch")
         anchor = UNIX + timedelta(microseconds=int64(event["utc_anchor_us"]))
         return cls(event["session"], anchor, generation, event["original_pts"],
                    event["elapsed_us"], event["fps"], event["discontinuity"],
                    generation, start_original_pts)
+
+
+    @classmethod
+    def from_open(cls, event, opened, profile):
+        """Check the DVR reservation against the original observer announcement."""
+        if (version(opened) != VERSION or version(event) != VERSION
+                or opened["type"] != "open" or opened["state"] != "STARTING"
+                or opened["backend"] != profile.backend):
+            raise ValueError("invalid DVR reservation")
+        for field in ("session", "original_timeline_id", "original_pts", "elapsed_us",
+                      "start_original_pts", "fps", "utc_anchor_us"):
+            if opened[field] != event[field]:
+                raise ValueError("DVR and observer references disagree")
+        return cls.from_observer(event, opened["proxy_generation"], event["start_original_pts"])
 
 
 def locate(metadata, session, discontinuity, proxy_pts):

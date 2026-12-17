@@ -46,6 +46,7 @@ class Pending:
     header: dict
     metadata: bytes
     payload: bytes
+    original_range: list
     attempts: int = 0
     due: float = 0
 
@@ -73,6 +74,7 @@ class Outbox:
         self.expected = 0
         self.losses = []
         self.closed = False
+        self.last_confirmed_range = None
 
     def _lost(self, seq, reason):
         # Compact consecutive losses of the same kind. Ranges are half-open.
@@ -84,9 +86,11 @@ class Outbox:
     def publish(self, meta, raw, payload):
         """Called only by the proxy publisher. Never wait for the DVR consumer."""
         seq = meta["sequence"]
-        header = dict(**self.key, sequence=seq, ts_sha256=sha256(payload).hexdigest(),
+        header = dict(contract_version=VERSION, session=self.key["session"], source="proxy",
+                      proxy_generation=self.key["proxy_generation"],
+                      sequence=seq, ts_sha256=sha256(payload).hexdigest(),
                       content_sha256=sha256(raw).hexdigest())
-        item = Pending(header, raw, payload)
+        item = Pending(header, raw, payload, list(meta["original_ticks"]))
         with self.lock:
             if self.closed or seq != self.expected:
                 raise ValueError("closed or repeated publication")
@@ -107,6 +111,7 @@ class Outbox:
             self._lost(seq, reason)
         else:
             self.confirmed += 1
+            self.last_confirmed_range = item.original_range
 
     def poll(self):
         """Return (receipt fields, canonical JSON bytes, TS bytes) or None."""
@@ -127,7 +132,7 @@ class Outbox:
 
     def ack(self, message):
         """Only durable, matching stored/duplicate receipts confirm delivery."""
-        if version(message) != VERSION:
+        if version(message) != VERSION or message.get("type") != "ack":
             raise ValueError("v2 ACK required")
         seq = message["sequence"]
         with self.lock:
@@ -137,13 +142,23 @@ class Outbox:
             if any(type(message.get(k)) is not type(v) or message[k] != v
                    for k, v in item.header.items()):
                 return False
-            result = message.get("result")
+            result = message.get("status")
             if result in ("stored", "duplicate"):
                 self._settle(seq)
-            elif result in ("conflict", "rejected"):
-                self._settle(seq, result)
             else:
                 return False
+            return True
+
+    def reject(self, header, reason):
+        """Final local refusal, not an ACK. Transient errors use the retry deadline."""
+        if reason not in ("conflict", "rejected"):
+            raise ValueError("not a permanent refusal")
+        with self.lock:
+            seq = header["sequence"]
+            item = self.pending.get(seq)
+            if not item or not item.attempts or item.header != header:
+                return False
+            self._settle(seq, reason)
             return True
 
     def close(self):
@@ -155,6 +170,7 @@ class Outbox:
 
     def summary(self):
         with self.lock:
-            return dict(pending=len(self.pending), pending_bytes=self.used,
+            return dict(last_confirmed_range=self.last_confirmed_range,
+                        pending=len(self.pending), pending_bytes=self.used,
                         confirmed=self.confirmed, losses=[x.copy() for x in self.losses],
                         dvr_missed=sum(b-a for a, b, _ in self.losses))

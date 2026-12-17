@@ -72,3 +72,32 @@ def start_message(epoch, profile):
                 original_pts=epoch.original_pts, elapsed_us=epoch.elapsed_us,
                 start_original_pts=epoch.start_original_pts, fps=epoch.fps,
                 frame_step=2 if profile.fps == "half" else 1, gop=profile.gop)
+
+
+CAPABILITIES = ("unwrapped_pts", "generation_identity", "start_original_pts",
+                "explicit_backend", "ack", "end_status")
+
+
+def offer_contract():
+    return dict(contract_version=VERSION, required_capabilities=list(CAPABILITIES))
+
+
+def open_request(event, profile, owner, negotiated):
+    """Request a DVR-owned generation only after capability negotiation."""
+    if version(negotiated) != VERSION or not set(CAPABILITIES) <= set(negotiated["capabilities"]):
+        raise ValueError("incompatible DVR capabilities")
+    if (version(event) != VERSION or event["discontinuity"] != event["original_timeline_id"]
+            or profile.backend not in ("cpu", "nvenc") or not owner):
+        raise ValueError("invalid recorder announcement or backend")
+    segment_target(profile.gop, 2 if profile.fps == "half" else 1, event["fps"])
+    return dict(contract_version=VERSION, type="open", session=event["session"],
+                original_timeline_id=event["original_timeline_id"],
+                start_original_pts=int64(event["start_original_pts"]), fps=event["fps"],
+                backend=profile.backend, owner=owner)
+
+
+def running_message(epoch, profile):
+    """Send after successful start. The owner renews the lease separately."""
+    return dict(**identity(epoch), type="running", active_backend=profile.backend,
+                device="0" if profile.backend == "nvenc" else "cpu",
+                profile=start_message(epoch, profile))

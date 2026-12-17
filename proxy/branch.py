@@ -24,7 +24,7 @@ class Branch:
         self.frames = Queue(4096)
         self.integrated = isinstance(epoch, RecorderEpoch)
         if self.integrated:
-            start_message(epoch, profile)
+            self.opening = start_message(epoch, profile)
             self.dvr = (outbox or Outbox(epoch)) if record else None
             if self.dvr and self.dvr.key != identity(epoch):
                 raise ValueError("wrong outbox generation")
@@ -204,6 +204,7 @@ class Branch:
             duration = f'{meta["duration"]:.6f}'
             if self.integrated:
                 meta["backend"] = self.backend
+                meta["utc_anchor_us"] = self.opening["utc_anchor_us"]
             raw_map = canonical(meta)
             path.with_suffix(".json").write_bytes(raw_map)
             if isinstance(self.dvr, Outbox):

@@ -19,24 +19,95 @@
     "contract_version": "2.0",
     "session": "match",
     "source": "proxy",
+    "proxy_generation": 0,
+    "sequence": 0,
+    "ts_sha256": "fa8ae6435653b0604f7e859cb2eafa6e0022941d414e1149b4471845d058203f",
+    "content_sha256": "37148cf7ab01c9a9ba442a403aa1d907cbb82488953868667ac3a10d21c18f26"
+  },
+  "offer": {
+    "contract_version": "2.0",
+    "required_capabilities": [
+      "unwrapped_pts",
+      "generation_identity",
+      "start_original_pts",
+      "explicit_backend",
+      "ack",
+      "end_status"
+    ]
+  },
+  "negotiated": {
+    "contract_version": "2.0",
+    "capabilities": [
+      "unwrapped_pts",
+      "generation_identity",
+      "start_original_pts",
+      "explicit_backend",
+      "ack",
+      "end_status"
+    ]
+  },
+  "opening": {
+    "contract_version": "2.0",
+    "type": "open",
+    "session": "match",
+    "original_timeline_id": 0,
+    "start_original_pts": 8589844592,
+    "fps": "25/1",
+    "backend": "cpu",
+    "owner": "coordinator-1"
+  },
+  "opened": {
+    "contract_version": "2.0",
+    "session": "match",
     "original_timeline_id": 0,
     "proxy_generation": 0,
-    "discontinuity": 0,
-    "sequence": 0,
-    "ts_sha256": "aef1d1f31cd3bc03a9fc1d62bad8984b9284d7c1adaae1908ebdf5174241b006",
-    "content_sha256": "dc58a32a8dab8583406eaf04b5a110a73e53214fe854a30add0801cf088628a7"
+    "backend": "cpu",
+    "utc_anchor_us": 1767225600000000,
+    "original_pts": 8589844592,
+    "elapsed_us": 0,
+    "start_original_pts": 8589844592,
+    "fps": "25/1",
+    "type": "open",
+    "state": "STARTING",
+    "utc_anchor": "2026-01-01T00:00:00+00:00"
   },
-  "ack": {
+  "running": {
     "contract_version": "2.0",
     "session": "match",
     "source": "proxy",
     "original_timeline_id": 0,
     "proxy_generation": 0,
     "discontinuity": 0,
+    "type": "running",
+    "active_backend": "cpu",
+    "device": "cpu",
+    "profile": {
+      "contract_version": "2.0",
+      "session": "match",
+      "source": "proxy",
+      "original_timeline_id": 0,
+      "proxy_generation": 0,
+      "discontinuity": 0,
+      "backend": "cpu",
+      "utc_anchor_us": 1767225600000000,
+      "original_pts": 8589844592,
+      "elapsed_us": 0,
+      "start_original_pts": 8589844592,
+      "fps": "25/1",
+      "frame_step": 1,
+      "gop": 50
+    }
+  },
+  "ack": {
+    "contract_version": "2.0",
+    "session": "match",
+    "source": "proxy",
+    "proxy_generation": 0,
     "sequence": 0,
-    "ts_sha256": "aef1d1f31cd3bc03a9fc1d62bad8984b9284d7c1adaae1908ebdf5174241b006",
-    "content_sha256": "dc58a32a8dab8583406eaf04b5a110a73e53214fe854a30add0801cf088628a7",
-    "result": "stored"
+    "ts_sha256": "fa8ae6435653b0604f7e859cb2eafa6e0022941d414e1149b4471845d058203f",
+    "content_sha256": "37148cf7ab01c9a9ba442a403aa1d907cbb82488953868667ac3a10d21c18f26",
+    "type": "ack",
+    "status": "stored"
   },
   "final": {
     "contract_version": "2.0",
@@ -45,12 +116,19 @@
     "original_timeline_id": 0,
     "proxy_generation": 0,
     "discontinuity": 0,
+    "type": "end",
+    "status": "COMPLETED",
     "state": "COMPLETED",
     "failure": null,
     "last_sequence": 0,
-    "exit": 0,
+    "exit_code": 0,
     "confirmed": 1,
     "losses": [],
-    "end_known": true
+    "dropped": 0,
+    "last_confirmed_range": [
+      8589844592,
+      8590024592
+    ],
+    "confirmed_end": true
   }
 }

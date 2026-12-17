@@ -7,11 +7,12 @@ from .contract import identity
 from .delivery import Outbox
 
 
-def terminal(key, state, reason, sequence=None, code=None, confirmed=0, losses=None):
+def terminal(key, state, reason, sequence=None, code=None, confirmed=0, losses=None, last_range=None):
     """An unknown tail is distinct from a clean generation with zero pairs."""
-    return dict(**key, state=state, failure=reason, last_sequence=sequence,
-                exit=code, confirmed=confirmed, losses=losses or [],
-                end_known=state == "COMPLETED")
+    return dict(**key, type="end", status=state, state=state, failure=reason,
+                last_sequence=sequence, exit_code=code, confirmed=confirmed,
+                losses=losses or [], dropped=sum(b-a for a, b, _ in losses or []),
+                last_confirmed_range=last_range, confirmed_end=state == "COMPLETED")
 
 
 def watch_worker(process, receiver, epoch, timeout):
@@ -84,7 +85,7 @@ class Generation:
         reason = status["failure"]
         self.final = terminal(self.key, "FAILED" if reason else "COMPLETED", reason,
                               status["sequence"], status["exit"],
-                              result["confirmed"], result["losses"])
+                              result["confirmed"], result["losses"], result["last_confirmed_range"])
         return self.final
 
 

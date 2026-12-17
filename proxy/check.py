@@ -77,7 +77,7 @@ def test(root, fps, epoch_id, gop, offset, profile):
     while item := b.dvr.poll():
         receipt, raw, payload = item
         meta = json.loads(raw)
-        assert b.dvr.ack(dict(receipt, result="stored"))
+        assert b.dvr.ack(dict(receipt, type="ack", status="stored"))
         assert payload == (b.directory / f"{meta['sequence']:09d}.ts").read_bytes()
         frames.extend(meta["frames"])
     out = probe(manifest)
