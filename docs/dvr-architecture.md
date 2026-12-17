@@ -68,7 +68,7 @@ Sesija ima `recording_session_id` (UUID), `channel_id`, opcione `external_event_
 - `TARGETDURATION` određuje prvi objavljeni segment i više se ne menja. Ako GOP kasnije poraste, segment se preseca bez keyframe-a (`independent=false`) da pravilo HLS-a ne bude prekršeno. Pre prvog segmenta granica je `max_segment_seconds` (10 s). Ako prvi segment bude kratak zbog ranog prekida, a GOP je duži od 2,5 s, cela sesija dobija takve nezavisno nedekodabilne rezove; to je poznato ograničenje.
 - PAT i PMT se kopiraju na početak svakog segmenta. Menja se samo njihov continuity counter; media paketi su bajt u bajt primljeni paketi.
 - Objavljivanje: `.seg_N.ts.partial`, `fsync`, `link` (ne prepisuje), red u katalogu, atomska zamena `index.m3u8`. Segment koji se upisuje nije u katalogu ni u plejlisti.
-- Timeline je neprekinut niz vremenskih oznaka. Sidro je UTC prijema prvog keyframe-a i njegov PTS. `utc = anchor_utc + (pts − anchor_pts) / 90000`. PTS se odmotava preko 33-bitne granice. `utc_us` i `ingest_us` čuvaju se za svaki segment, pa se drift sata izvora može meriti.
+- Timeline je neprekinut niz vremenskih oznaka. Sidro je UTC prijema prvog keyframe-a i njegov PTS. Upisuje se u katalog čim taj kadar stigne, pre zatvaranja segmenta. `utc = anchor_utc + (pts − anchor_pts) / 90000`. PTS se odmotava preko 33-bitne granice. `utc_us` i `ingest_us` čuvaju se za svaki segment, pa se drift sata izvora može meriti.
 
 ### Prekidi
 
@@ -131,30 +131,9 @@ Start, Stop i arhiva traže `Idempotency-Key` (UUID). Ponovljen zahtev vraća is
 | 422 | neispravan zahtev, `time_zone_required` |
 | 507 | `quota_exceeded`, `low_disk_space` |
 
-## Ugovor sa Proxy timom
+## Proxy DVR i Clipper
 
-Usklađen sa `Epoch` iz grane `feature/proxy-video-engine` (commit e1de25d). `GET .../segments` vraća:
-
-| Polje ovde | Polje u Proxy `Epoch` | Značenje |
-|---|---|---|
-| `recording_session_id` | `session` | nepromenljiv |
-| `utc_anchor` | `utc_anchor` | jedno po sesiji |
-| `timelines[].discontinuity` | `discontinuity` | od 0, raste na svaki prekid |
-| `timelines[].original_pts` | `original_pts` | odmotani video PTS, 90 kHz |
-| `timelines[].elapsed_us` | `elapsed_us` | od sidra sesije, uključujući prekid |
-| `timelines[].fps` | `fps` | izmereno iz prvog segmenta timeline-a |
-
-Identitet originalnog segmenta je `(recording_session_id, sequence)` plus `sha256`. Dostupan je čim je u odgovoru; `available_until` je kraj poslednjeg.
-
-Otvoreno i **nije implementirano**:
-
-- Timeline se ovde zna tek kada je prvi segment objavljen (oko 2 s), a Proxy `Epoch` ga traži na startu. Potrebno je dogovoriti ranu najavu ili da Proxy sidro primeni naknadno.
-- Proxy DVR segmente (`Branch.dvr`) ovaj modul još ne preuzima. Postoji samo upis URL-a.
-- Odakle Proxy čita TS. Obe grane moraju videti iste PTS vrednosti; čitanje preko MediaMTX-a to mora dokazati. Proxy encoder ne pripada ovom modulu.
-
-## Ugovor sa Clipper-om
-
-Po [dokumentima za integraciju](https://github.com/Hitman2002/cliperquick/tree/media-engine-integration-prep/docs): browser koristi Proxy DVR, Clipper backend za eksport čita Original DVR. Backend pozove `segments?start=&end=`, preuzme te fajlove servisnim tokenom i sam seče. Čitanje ne dira recorder. Original URL-ovi ne treba da idu u browser. Pitanja Q1 (pravila pristupa) i Q6 (razdvajanje tokena) ostaju otvorena: za sada postoji samo Bearer, bez potpisanih URL-ova.
+Trajni Proxy DVR, zajednički vremenski ugovor i API za Clipper opisani su u [dvr-proxy-contract.md](dvr-proxy-contract.md).
 
 ## Predlog za zajedničku šemu i API
 
@@ -195,3 +174,14 @@ Konfiguracija mora biti `0600`. U gateway konfiguraciju dodati `"dvr_sink": {"en
 | `dvr/tests/`, `gateway/tests/test_dvr_sink.py` | testovi |
 | `dev/dvr_lab.py` | izolovani scenario i merenje deset kanala |
 | `.github/workflows/dvr-ci.yml` | CI |
+
+### Phase 2B.1
+
+| Fajl | Odgovornost i javni interfejs | Testovi |
+|---|---|---|
+| `dvr/proxy_store.py` (nov) | `ProxyStore`: `ingest`, `finish_epoch`, `recover`, `read`, `resolve`, `gaps`, `final`; `validate`, `Rejected` | `test_proxy_store.py` |
+| `dvr/segmenter.py`, `recorder.py` | sidro pri prvom kadru, `frame_rate`, priključak `observer` | `EarlyAnchorTest` |
+| `dvr/api.py`, `playlist.py` | rute za Clipper, `render_proxy` | `test_proxy_store.py` |
+| `dvr/archiver.py`, `settings.py` | `put_proxy`, timeline-i u `session.json`, `proxy_target_seconds` | `test_archive_keeps_every_map_and_epoch_reference` |
+| `dev/dvr_proxy_lab.py`, `dev/dvr_pts_probe.py` (novi) | integracija sa Proxy modulom, merenje PTS kroz MediaMTX | ručno pokretanje |
+| `dvr/tests/fixtures/dvr-2c/` (novo) | 14 mapa i popis iz Proxy predaje | |

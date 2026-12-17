@@ -50,6 +50,8 @@ Raniji par pokretanja istog dana dao je slične odnose (gateway 23,5 → 32,0 %,
 | `gateway/tests/test_dvr_sink.py` (4): bajt identičnost, odsutan i blokiran recorder, konfiguracija; običan i ASan/UBSan image | prolaze |
 | Postojeći `gateway/tests` (68) sa novim gateway-em | 10 preskočeno, 4 testa pala |
 
+**Naknadno razjašnjeno (Phase 2B.1):** vidi [dvr-proxy-contract.md](dvr-proxy-contract.md#ci-i-lokalni-padovi). Tri pada izazvala je zastarela lokalna slika test klijenta; na svežoj slici prolaze.
+
 Padovi: `test_100_synchronized_handshakes_no_payload_mixing`, `test_aborted_and_rapid_disconnect_recovery` i `test_race_rejects_hostname_and_reports_failed_connect` (testni peer izlazi pre `ready`) daju **iste poruke i na slici izgrađenoj iz neizmenjene ab09fc3** na ovom računaru. `test_pilot_operations_preserve_staging_fixture` zahteva Docker Desktop ili GitHub runner. Nisu ispravljani.
 
 ## Poznata ograničenja

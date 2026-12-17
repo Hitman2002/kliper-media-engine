@@ -28,7 +28,7 @@ TOKEN = "test-token-manage"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
 
-def make_ts(path, seconds=8, *, gop=25, offset=0, audio=1):
+def make_ts(path, seconds=8, *, gop=25, offset=0, audio=1, size="160x120"):
     """H.264 (25 fps, keyframe every `gop` frames) with `audio` AAC tracks."""
     command = [
         "ffmpeg",
@@ -39,7 +39,7 @@ def make_ts(path, seconds=8, *, gop=25, offset=0, audio=1):
         "-f",
         "lavfi",
         "-i",
-        "testsrc2=size=160x120:rate=25",
+        f"testsrc2=size={size}:rate=25",
     ]
     for track in range(audio):
         command += [

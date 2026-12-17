@@ -28,8 +28,9 @@ log = logging.getLogger("kliper.dvr")
 class Channel:
     """Stream state of one channel, independent of which session is active."""
 
-    def __init__(self, channel_id, catalog, storage, settings):
+    def __init__(self, channel_id, catalog, storage, settings, observer=None):
         self.id = channel_id
+        self.observer = observer  # same packets and epochs for the proxy branch
         self.catalog, self.storage, self.settings = catalog, storage, settings
         self.program = Program()
         self.splitter = Splitter()
@@ -79,7 +80,7 @@ class Channel:
             self.writer = None
         if session and not self.writer:
             self.writer = SessionWriter(
-                self.catalog, self.storage, self.settings, session
+                self.catalog, self.storage, self.settings, session, self.observer
             )
             with self.catalog.transaction():
                 self.catalog.db.execute(
@@ -114,6 +115,7 @@ class Channel:
         """Publish the open segment; the session stays active and resumes later."""
         if self.writer:
             self.writer.close_segment()
+            self.writer._end_epoch()
 
 
 def serve(settings: Settings, channel_id: str, stop=lambda: False):

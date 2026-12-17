@@ -440,6 +440,466 @@
     }
    }
   },
+  "/api/v1/sessions/{session_id}/epochs": {
+   "get": {
+    "summary": "Epochs",
+    "description": "Time references of the original, available before any segment closes.",
+    "operationId": "epochs_api_v1_sessions__session_id__epochs_get",
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,80}$",
+       "title": "Session Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/sessions/{session_id}/proxy/segments": {
+   "get": {
+    "summary": "Proxy Segments",
+    "operationId": "proxy_segments_api_v1_sessions__session_id__proxy_segments_get",
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,80}$",
+       "title": "Session Id"
+      }
+     },
+     {
+      "name": "start",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Start"
+      }
+     },
+     {
+      "name": "end",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "End"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/sessions/{session_id}/proxy/segments/{epoch}/{seq}": {
+   "get": {
+    "summary": "Proxy One",
+    "operationId": "proxy_one_api_v1_sessions__session_id__proxy_segments__epoch___seq__get",
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,80}$",
+       "title": "Session Id"
+      }
+     },
+     {
+      "name": "epoch",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Epoch"
+      }
+     },
+     {
+      "name": "seq",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Seq"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/sessions/{session_id}/proxy/segments/{epoch}/{seq}/map": {
+   "get": {
+    "summary": "Proxy Map",
+    "operationId": "proxy_map_api_v1_sessions__session_id__proxy_segments__epoch___seq__map_get",
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,80}$",
+       "title": "Session Id"
+      }
+     },
+     {
+      "name": "epoch",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Epoch"
+      }
+     },
+     {
+      "name": "seq",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Seq"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/sessions/{session_id}/proxy/segments/{epoch}/{seq}/resolve": {
+   "get": {
+    "summary": "Proxy Resolve",
+    "operationId": "proxy_resolve_api_v1_sessions__session_id__proxy_segments__epoch___seq__resolve_get",
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,80}$",
+       "title": "Session Id"
+      }
+     },
+     {
+      "name": "epoch",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Epoch"
+      }
+     },
+     {
+      "name": "seq",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Seq"
+      }
+     },
+     {
+      "name": "proxy_pts",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Proxy Pts"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/sessions/{session_id}/availability": {
+   "get": {
+    "summary": "Availability",
+    "operationId": "availability_api_v1_sessions__session_id__availability_get",
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,80}$",
+       "title": "Session Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/proxy/{session_id}/index.m3u8": {
+   "get": {
+    "summary": "Proxy Index",
+    "operationId": "proxy_index_proxy__session_id__index_m3u8_get",
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,80}$",
+       "title": "Session Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/proxy/{session_id}/{epoch}/{name}": {
+   "get": {
+    "summary": "Proxy Media",
+    "operationId": "proxy_media_proxy__session_id___epoch___name__get",
+    "security": [
+     {
+      "KliperBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,80}$",
+       "title": "Session Id"
+      }
+     },
+     {
+      "name": "epoch",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Epoch"
+      }
+     },
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/sessions/{session_id}/proxy": {
    "put": {
     "summary": "Proxy",

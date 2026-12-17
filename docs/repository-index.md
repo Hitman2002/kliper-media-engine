@@ -51,3 +51,7 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 ## Phase 2B · DVR
 
 [Arhitektura i ugovor](dvr-architecture.md) · [Rezultati](dvr-results.md) · [OpenAPI](dvr-openapi.json) · [Kod](../dvr/) · [Lab harness](../dev/dvr_lab.py) · [CI](../.github/workflows/dvr-ci.yml)
+
+### Phase 2B.1
+
+[Ugovor DVR / Proxy / Clipper](dvr-proxy-contract.md) · [Proxy skladište](../dvr/proxy_store.py) · [Prijemni testovi](../dvr/tests/test_proxy_store.py) · [Proxy lab](../dev/dvr_proxy_lab.py) · [PTS proba](../dev/dvr_pts_probe.py) · [Dokazi](evidence/phase2b1)

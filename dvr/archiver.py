@@ -13,8 +13,9 @@ from pathlib import Path
 import signal
 import time
 
-from .catalog import Catalog
-from .playlist import render
+from .catalog import Catalog, Conflict
+from .playlist import render, render_proxy
+from .proxy_store import ProxyStore
 from .settings import Settings
 from .storage import Storage, publish, write_atomic
 
@@ -30,7 +31,48 @@ class LocalArchive:
     def __init__(self, root):
         self.root = Path(root)
 
-    def put(self, session: dict, segments: list, source: Path) -> None:
+    def put_proxy(self, session, store: ProxyStore) -> None:
+        """Copy every proxy pair with its map, and the epoch references."""
+        rows = store.rows(session["id"])
+        if not rows:
+            return
+        target = self.root / session["id"] / "proxy"
+        for row in rows:
+            directory = target / str(row["epoch"])
+            directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+            name = f"{row['seq']:09d}"
+            for source, suffix, digest in (
+                ("segment.ts", ".ts", row["ts_sha256"]),
+                ("map.json", ".json", row["map_sha256"]),
+            ):
+                final = directory / (name + suffix)
+                if not final.exists():
+                    partial = directory / f".{name}{suffix}.partial"
+                    with open(partial, "wb") as write:
+                        write.write(store.read(row, source))
+                        write.flush()
+                        os.fsync(write.fileno())
+                    publish(partial, final)
+                if file_sha256(final) != digest:
+                    raise OSError(f"checksum mismatch: {final.name}")
+        listed = [row for row in rows if row["listed"]]
+        write_atomic(
+            target / "index.m3u8",
+            render_proxy(listed, store.target_seconds, store.final(session)),
+        )
+        write_atomic(
+            target / "catalog.json",
+            json.dumps(
+                {
+                    "epochs": store.epochs(session["id"]),
+                    "segments": rows,
+                    "gaps": store.gaps(session["id"]),
+                },
+                indent=1,
+            ),
+        )
+
+    def put(self, session: dict, segments: list, source: Path, timelines=()) -> None:
         """Copy and verify every segment; safe to repeat after an interruption."""
         target = self.root / session["id"]
         target.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -52,11 +94,15 @@ class LocalArchive:
         write_atomic(target / "index.m3u8", render(session, segments))
         write_atomic(
             target / "session.json",
-            json.dumps({"session": session, "segments": segments}, indent=1),
+            json.dumps(
+                {"session": session, "segments": segments, "timelines": timelines},
+                indent=1,
+            ),
         )
 
 
 def run_once(catalog: Catalog, storage: Storage, archive: LocalArchive) -> None:
+    proxy = ProxyStore(catalog, storage)
     for session in catalog.all(
         "SELECT * FROM sessions WHERE archive_state IN ('requested','archiving')"
     ):
@@ -68,9 +114,11 @@ def run_once(catalog: Catalog, storage: Storage, archive: LocalArchive) -> None:
                 session,
                 catalog.segments(session["id"]),
                 storage.session_directory(session["id"]),
+                catalog.timelines(session["id"]),
             )
+            archive.put_proxy(session, proxy)
             state, error = "archived", None
-        except OSError as failure:
+        except (OSError, Conflict) as failure:
             log.warning("archive of %s failed: %s", session["id"], failure)
             state, error = "failed", "archive_copy_failed"
         with catalog.transaction():

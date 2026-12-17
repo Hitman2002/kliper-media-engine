@@ -1,9 +1,15 @@
 """Turn one channel's received stream into the segments of one session.
 
-A timeline is a run of media with continuous timestamps. Its UTC anchor is the
-gateway receive time of its first keyframe, paired with that frame's PTS. Any
-loss, source change, timestamp jump or restart ends the timeline, so a gap is
-always visible as a new timeline and an EXT-X-DISCONTINUITY.
+A timeline (the proxy contract's epoch) is a run of media with continuous
+timestamps. Its UTC anchor is the gateway receive time of its first keyframe,
+paired with that frame's PTS, and is stored when that frame arrives, not when
+the segment closes. Any loss, source change, timestamp jump or restart ends the
+timeline, so a gap is always visible as a new timeline and an
+EXT-X-DISCONTINUITY. Timeline numbers are never reused.
+
+An optional observer (the future proxy branch) sees the same packets in the same
+time domain: ``epoch(dict)``, then ``data(bytes)`` chunks, then ``end(number)``.
+It must not block; if it raises, it is dropped and recording continues.
 """
 
 from fractions import Fraction
@@ -26,6 +32,33 @@ MAX_FORWARD_JUMP = 10 * CLOCK
 MAX_BACKWARD_JUMP = CLOCK
 RETRY_AFTER_ERROR_US = 1_000_000
 SPACE_CHECK_BYTES = 1 << 20
+TAP_CHUNK_BYTES = 188 * 174  # whole packets, half of the proxy's chunk limit
+FPS_SAMPLES = 8
+STANDARD_RATES = [
+    Fraction(value)
+    for value in (
+        "24000/1001",
+        "24",
+        "25",
+        "30000/1001",
+        "30",
+        "50",
+        "60000/1001",
+        "60",
+    )
+]
+
+
+def frame_rate(steps: list) -> str:
+    """Rate from a few DTS steps of 90 kHz, snapped to a broadcast rate."""
+    if steps:
+        rate = Fraction(CLOCK * len(steps), sum(steps))
+    else:
+        rate = Fraction(25)
+    nearest = min(STANDARD_RATES, key=lambda standard: abs(standard - rate))
+    rate = nearest if abs(nearest - rate) <= nearest / 2000 else rate
+    rate = rate.limit_denominator(1001)
+    return f"{rate.numerator}/{rate.denominator}"
 
 
 def unwrap(previous: int, raw: int) -> int:
@@ -43,7 +76,6 @@ class Segment:
         self.handle = open(partial, "xb", buffering=1 << 16)
         self.digest = hashlib.sha256()
         self.bytes = 0
-        self.frames = 0  # video access units
 
     def write(self, data: bytes):
         self.handle.write(data)
@@ -54,8 +86,12 @@ class Segment:
 class SessionWriter:
     """Writes one session. Its directory and catalog rows belong to it alone."""
 
-    def __init__(self, catalog, storage, settings, session: dict):
+    def __init__(self, catalog, storage, settings, session: dict, observer=None):
         self.catalog, self.storage, self.settings = catalog, storage, settings
+        self.observer = observer
+        self.tap = bytearray()
+        self.steps = []  # first DTS steps of the current timeline
+        self.fps = None  # set when the current epoch has been announced
         self.id = session["id"]
         self.directory = storage.session_directory(self.id)
         self.directory.mkdir(exist_ok=True, mode=0o700)
@@ -109,6 +145,7 @@ class SessionWriter:
     def break_timeline(self, reason: str):
         """Publish what is complete and remember why the next segment does not follow."""
         self.close_segment()
+        self._end_epoch()
         self.anchor = None
         self.last_dts = self.max_dts = None
         if self.next_seq and reason not in self.pending_breaks:
@@ -143,12 +180,14 @@ class SessionWriter:
         if not self.segment:
             self.discarded_bytes += len(packet)
             return
-        if video and mpegts.payload_start(packet):
-            self.segment.frames += 1
         if program.is_table(mpegts.pid_of(packet)):
             packet = program.renumber(packet)
         try:
             self.segment.write(packet)
+            if self.observer:
+                self.tap += packet
+                if len(self.tap) >= TAP_CHUNK_BYTES:
+                    self.flush_tap()
             self.unchecked += len(packet)
             if self.unchecked >= SPACE_CHECK_BYTES:
                 self.unchecked = 0
@@ -173,6 +212,10 @@ class SessionWriter:
                 dts = raw_dts
             elif 0 < step < CLOCK:
                 self.frame = step
+                if self.anchor and not self.fps:
+                    self.steps.append(step)
+                    if len(self.steps) >= FPS_SAMPLES:
+                        self._announce()
         pts = unwrap(dts, raw_pts)
         self.last_dts = dts
         self.max_dts = dts if self.max_dts is None else max(self.max_dts, dts)
@@ -202,7 +245,17 @@ class SessionWriter:
             return
         if self.anchor is None:
             # Never earlier than what the session already covers.
-            self.anchor = (max(received_us, self.end_us), pts)
+            anchor = (max(received_us, self.end_us), pts)
+            try:
+                self.catalog.db.execute(
+                    "INSERT INTO timelines VALUES (?,?,?,?,'')",
+                    (self.id, self.timeline + 1, *anchor),
+                )
+            except sqlite3.Error:
+                self._fail("catalog_error")
+                return
+            self.timeline += 1
+            self.anchor, self.steps = anchor, []
         utc_us = self.anchor[0] + (pts - self.anchor[1]) * 1_000_000 // CLOCK
         name = f"seg_{self.next_seq:08d}.ts"
         try:
@@ -216,9 +269,64 @@ class SessionWriter:
                 received_us,
                 independent,
             )
-            self.segment.write(program.tables())
+            tables = program.tables()
+            self.segment.write(tables)
+            if self.observer:
+                self.tap += tables
         except OSError:
             self._fail("write_error")
+
+    def _announce(self):
+        """The epoch is known: store its frame rate and give it to the observer."""
+        self.fps = frame_rate(self.steps)
+        try:
+            self.catalog.db.execute(
+                "UPDATE timelines SET fps=? WHERE session_id=? AND timeline=?",
+                (self.fps, self.id, self.timeline),
+            )
+        except sqlite3.Error:
+            log.warning("session %s: frame rate not stored", self.id)
+        if self.observer:
+            first = self.catalog.timelines(self.id)[0]["anchor_utc_us"]
+            self._observe(
+                "epoch",
+                {
+                    "session": self.id,
+                    "utc_anchor_us": first,
+                    "discontinuity": self.timeline,
+                    "original_pts": self.anchor[1],
+                    "elapsed_us": self.anchor[0] - first,
+                    "fps": self.fps,
+                },
+            )
+            self.flush_tap()
+
+    def _observe(self, method, value):
+        if not self.observer:
+            return
+        try:
+            getattr(self.observer, method)(value)
+        except Exception:
+            log.exception("session %s: observer failed and was removed", self.id)
+            self.observer = None
+            self.tap.clear()
+
+    def flush_tap(self):
+        """Hand over buffered packets; nothing is sent before the epoch."""
+        if self.observer and self.fps and self.tap:
+            data, self.tap = bytes(self.tap), bytearray()
+            for offset in range(0, len(data), TAP_CHUNK_BYTES):
+                self._observe("data", data[offset : offset + TAP_CHUNK_BYTES])
+
+    def _end_epoch(self):
+        if self.anchor is None:
+            return
+        if not self.fps:
+            self._announce()
+        self.flush_tap()
+        self._observe("end", self.timeline)
+        self.tap.clear()
+        self.fps = None
 
     def close_segment(self, next_dts=None):
         """Make the current segment durable, then list it."""
@@ -240,27 +348,16 @@ class SessionWriter:
         target = self.target or max(
             math.floor(duration + 0.5), math.floor(self.settings.segment_seconds + 0.5)
         )
-        timeline = self.timeline + (discontinuity or self.timeline < 0)
-        rate = Fraction(segment.frames * CLOCK, max(end - segment.dts, self.frame))
-        rate = rate.limit_denominator(1001)
+        if not self.fps:
+            self._announce()
         try:
             with self.catalog.transaction():
-                if timeline != self.timeline:
-                    self.catalog.db.execute(
-                        "INSERT INTO timelines VALUES (?,?,?,?,?)",
-                        (
-                            self.id,
-                            timeline,
-                            *self.anchor,
-                            f"{rate.numerator}/{rate.denominator}",
-                        ),
-                    )
                 self.catalog.db.execute(
                     "INSERT INTO segments VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (
                         self.id,
                         segment.seq,
-                        timeline,
+                        self.timeline,
                         segment.path.name,
                         segment.bytes,
                         segment.digest.hexdigest(),
@@ -283,7 +380,7 @@ class SessionWriter:
         except sqlite3.Error:
             self._fail("catalog_error")
             return
-        self.timeline, self.target = timeline, target
+        self.target = target
         self.pending_breaks.clear()
         self.next_seq += 1
         self.end_us = segment.utc_us + int(duration * 1e6)
@@ -306,6 +403,7 @@ class SessionWriter:
     def finalize(self):
         """Publish the last segment and end the session."""
         self.close_segment()
+        self._end_epoch()
         state = "completed" if self.next_seq else "failed"
         with self.catalog.transaction():
             self.catalog.db.execute(

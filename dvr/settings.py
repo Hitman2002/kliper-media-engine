@@ -16,6 +16,7 @@ class Settings:
     min_free_bytes: int = 2 << 30
     segment_seconds: float = 2.0
     max_segment_seconds: float = 10.0
+    proxy_target_seconds: int = 8  # fixed TARGETDURATION of the proxy playlist
     idle_close_seconds: float = 5.0
     retention_days: int = 30
     archive_root: str | None = None

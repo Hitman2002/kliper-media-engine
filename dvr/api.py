@@ -3,6 +3,7 @@
 Run: ``KLIPER_DVR_CONFIG=F uvicorn --factory dvr.api:create_app``
 """
 
+import contextlib
 from datetime import datetime
 from hashlib import sha256
 from hmac import compare_digest
@@ -12,19 +13,24 @@ import re
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Path, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
 from .catalog import ENDED, Catalog, Conflict, now_us
-from .playlist import render, utc_text
+from .playlist import render, render_proxy, utc_text
+from .proxy_store import ProxyStore
 from .settings import Settings
 from .storage import Storage
 
 SEGMENT_NAME = re.compile(r"seg_\d{8}\.ts")
 HEARTBEAT_STALE_US = 5_000_000
 SIGNAL_STALE_US = 3_000_000
+
+
+# The proxy contract's session ID; this DVR issues UUIDs.
+SessionKey = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,80}$")]
 
 
 class Strict(BaseModel):
@@ -60,7 +66,8 @@ def _text(us):
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.load(os.environ["KLIPER_DVR_CONFIG"])
     storage = Storage(settings.root, settings.quota_bytes, settings.min_free_bytes)
-    Catalog(storage.catalog_path).close()
+    with contextlib.closing(Catalog(storage.catalog_path)) as catalog:
+        ProxyStore(catalog, storage)
     app = FastAPI(title="Kliper DVR", version="1.0.0")
     bearer = HTTPBearer(auto_error=False, scheme_name="KliperBearer")
 
@@ -102,11 +109,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(404, {"code": "channel_not_found"})
         return str(channel_id)
 
-    def session_or_404(catalog, session_id: UUID) -> dict:
+    def session_or_404(catalog, session_id) -> dict:
         session = catalog.session(str(session_id))
         if not session:
             raise HTTPException(404, {"code": "session_not_found"})
         return session
+
+    def store(catalog) -> ProxyStore:
+        return ProxyStore(catalog, storage, settings.proxy_target_seconds)
+
+    def proxy_url(session_id):
+        return f"{settings.public_base_url}/proxy/{session_id}/index.m3u8"
+
+    def proxy_playlist(catalog, session: dict):
+        """The stored Proxy DVR, else the external location if one was set."""
+        stored = catalog.one(
+            "SELECT 1 FROM proxy_segments WHERE session_id=?", session["id"]
+        )
+        return proxy_url(session["id"]) if stored else session["proxy_dvr_url"]
 
     def original_url(session_id):
         return f"{settings.public_base_url}/dvr/{session_id}/index.m3u8"
@@ -133,7 +153,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "original_dvr_url": original_url(session["id"])
             if totals["segments"]
             else None,
-            "proxy_dvr_url": session["proxy_dvr_url"],
+            "proxy_dvr_url": proxy_playlist(catalog, session),
             "discontinuities": [
                 {
                     "before_sequence": e["next_seq"],
@@ -257,7 +277,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "available_from": _text(totals["first_us"]),
             "available_until": _text(totals["end_us"]),
             "playlist_url": original_url(row["id"]),
-            "proxy_playlist_url": row["proxy_dvr_url"],
+            "proxy_playlist_url": proxy_playlist(catalog, row),
         }
 
     @app.get("/api/v1/sessions/{session_id}/segments", dependencies=[Reader])
@@ -316,6 +336,198 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 for s in chosen
             ],
         }
+
+    def proxy_segment_view(proxy: ProxyStore, row: dict, links: dict) -> dict:
+        key = f"{row['epoch']}/{row['seq']}"
+        base = f"{settings.public_base_url}/api/v1/sessions/{row['session_id']}"
+        return {
+            "key": [row["session_id"], "proxy", row["epoch"], row["seq"]],
+            "discontinuity": row["epoch"],
+            "sequence": row["seq"],
+            "status": proxy.status(row),
+            "media_url": f"{settings.public_base_url}/proxy/{row['session_id']}/"
+            f"{row['epoch']}/{row['seq']:09d}.ts",
+            "map_url": f"{base}/proxy/segments/{key}/map",
+            "utc_start": utc_text(row["utc_us"]),
+            "utc_end": utc_text(row["utc_end_us"]),
+            "duration_seconds": row["duration"],
+            "proxy_ticks": [row["proxy_start"], row["proxy_end"]],
+            "original_ticks": [row["original_start"], row["original_end"]],
+            "original_discontinuity": links.get(row["epoch"]),
+            "size_bytes": row["ts_bytes"],
+            "sha256": row["ts_sha256"],
+            "map_size_bytes": row["map_bytes"],
+            "map_sha256": row["map_sha256"],
+            "in_event_playlist": bool(row["listed"]),
+        }
+
+    def links_of(proxy: ProxyStore, session_id: str) -> dict:
+        return {
+            e["epoch"]: proxy.linked_timeline(session_id, e)
+            for e in proxy.epochs(session_id)
+        }
+
+    @app.get("/api/v1/sessions/{session_id}/epochs", dependencies=[Reader])
+    def epochs(session_id: SessionKey, catalog: Db):
+        """Time references of the original, available before any segment closes."""
+        row = session_or_404(catalog, session_id)
+        timelines = catalog.timelines(row["id"])
+        anchor = timelines[0]["anchor_utc_us"] if timelines else None
+        return {
+            "recording_session_id": row["id"],
+            "utc_anchor": _text(anchor),
+            "utc_anchor_us": anchor,
+            "epochs": [
+                {
+                    "discontinuity": t["timeline"],
+                    "original_pts": t["anchor_pts"],
+                    "elapsed_us": t["anchor_utc_us"] - anchor,
+                    "fps": t["fps"] or None,
+                }
+                for t in timelines
+            ],
+        }
+
+    @app.get("/api/v1/sessions/{session_id}/proxy/segments", dependencies=[Reader])
+    def proxy_segments(
+        session_id: SessionKey,
+        catalog: Db,
+        start: datetime | None = None,
+        end: datetime | None = None,
+    ):
+        row = session_or_404(catalog, session_id)
+        if any(value is not None and value.tzinfo is None for value in (start, end)):
+            raise HTTPException(422, {"code": "time_zone_required"})
+        low = int(start.timestamp() * 1e6) if start else None
+        high = int(end.timestamp() * 1e6) if end else None
+        proxy = store(catalog)
+        links = links_of(proxy, row["id"])
+        return {
+            "recording_session_id": row["id"],
+            "recording_state": row["state"],
+            "segments": [
+                proxy_segment_view(proxy, s, links)
+                for s in proxy.rows(row["id"])
+                if (low is None or s["utc_end_us"] > low)
+                and (high is None or s["utc_us"] < high)
+            ],
+        }
+
+    def proxy_row(catalog, session_id: SessionKey, epoch: int, seq: int):
+        row = session_or_404(catalog, session_id)
+        proxy = store(catalog)
+        segment = proxy.row(row["id"], epoch, seq)
+        if not segment:
+            raise HTTPException(404, {"code": "segment_not_found"})
+        return proxy, segment
+
+    def verified(proxy, segment, name) -> bytes:
+        try:
+            return proxy.read(segment, name)
+        except Conflict as error:
+            raise HTTPException(410, {"code": error.code}) from None
+
+    @app.get(
+        "/api/v1/sessions/{session_id}/proxy/segments/{epoch}/{seq}",
+        dependencies=[Reader],
+    )
+    def proxy_one(session_id: SessionKey, epoch: int, seq: int, catalog: Db):
+        proxy, segment = proxy_row(catalog, session_id, epoch, seq)
+        return proxy_segment_view(
+            proxy, segment, links_of(proxy, segment["session_id"])
+        )
+
+    @app.get(
+        "/api/v1/sessions/{session_id}/proxy/segments/{epoch}/{seq}/map",
+        dependencies=[Reader],
+    )
+    def proxy_map(session_id: SessionKey, epoch: int, seq: int, catalog: Db):
+        proxy, segment = proxy_row(catalog, session_id, epoch, seq)
+        return Response(
+            verified(proxy, segment, "map.json"),
+            media_type="application/json",
+            headers={"ETag": f'"{segment["map_sha256"]}"'},
+        )
+
+    @app.get(
+        "/api/v1/sessions/{session_id}/proxy/segments/{epoch}/{seq}/resolve",
+        dependencies=[Reader],
+    )
+    def proxy_resolve(
+        session_id: SessionKey, epoch: int, seq: int, proxy_pts: int, catalog: Db
+    ):
+        proxy, segment = proxy_row(catalog, session_id, epoch, seq)
+        try:
+            return proxy.resolve(segment["session_id"], epoch, seq, proxy_pts)
+        except Conflict as error:
+            status = 410 if error.code == "map_missing" else 404
+            raise HTTPException(status, {"code": error.code}) from None
+
+    @app.get("/api/v1/sessions/{session_id}/availability", dependencies=[Reader])
+    def availability(session_id: SessionKey, catalog: Db):
+        row = session_or_404(catalog, session_id)
+        proxy = store(catalog)
+
+        def ranges(items):
+            """Merge contiguous (discontinuity, start_us, end_us) pieces."""
+            merged = []
+            for number, low, high in items:
+                if merged and merged[-1][0] == number and low <= merged[-1][2] + 2000:
+                    merged[-1][2] = max(merged[-1][2], high)
+                else:
+                    merged.append([number, low, high])
+            return [
+                {"discontinuity": n, "from": utc_text(a), "to": utc_text(b)}
+                for n, a, b in merged
+            ]
+
+        return {
+            "recording_session_id": row["id"],
+            "recording_state": row["state"],
+            "original": ranges(
+                (s["timeline"], s["utc_us"], s["utc_us"] + int(s["duration"] * 1e6))
+                for s in catalog.segments(row["id"])
+            ),
+            "proxy": ranges(
+                (s["epoch"], s["utc_us"], s["utc_end_us"])
+                for s in proxy.rows(row["id"])
+                if proxy.status(s) == "READY"
+            ),
+            "original_discontinuities": [
+                {"before_sequence": e["next_seq"], "reason": e["reason"]}
+                for e in catalog.events(row["id"])
+            ],
+            "proxy_gaps": proxy.gaps(row["id"]),
+            "proxy_conflicts": [
+                {"discontinuity": c["epoch"], "sequence": c["seq"]}
+                for c in proxy.conflicts(row["id"])
+            ],
+        }
+
+    @app.get("/proxy/{session_id}/index.m3u8", dependencies=[Reader])
+    def proxy_index(session_id: SessionKey, catalog: Db):
+        proxy = store(catalog)
+        catalog.db.execute("BEGIN")
+        row = session_or_404(catalog, session_id)
+        rows = [s for s in proxy.rows(row["id"]) if s["listed"]]
+        catalog.db.execute("COMMIT")
+        if not rows:
+            raise HTTPException(409, {"code": "no_segment_available"})
+        missing = {(s["epoch"], s["seq"]) for s in rows if proxy.status(s) != "READY"}
+        return Response(
+            render_proxy(
+                rows, settings.proxy_target_seconds, proxy.final(row), missing
+            ),
+            media_type="application/vnd.apple.mpegurl",
+            headers={"Cache-Control": "no-cache"},
+        )
+
+    @app.get("/proxy/{session_id}/{epoch}/{name}", dependencies=[Reader])
+    def proxy_media(session_id: SessionKey, epoch: int, name: str, catalog: Db):
+        if not re.fullmatch(r"\d{9}\.ts", name):
+            raise HTTPException(404, {"code": "segment_not_found"})
+        proxy, segment = proxy_row(catalog, session_id, epoch, int(name[:9]))
+        return Response(verified(proxy, segment, "segment.ts"), media_type="video/mp2t")
 
     @app.put("/api/v1/sessions/{session_id}/proxy", status_code=204)
     def proxy(session_id: UUID, body: ProxyLocation, catalog: Db, actor: Manager):
