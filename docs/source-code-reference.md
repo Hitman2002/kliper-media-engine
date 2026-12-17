@@ -159,3 +159,10 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 `control_plane/secret_file.py`, `private_file`: fajl čiji je vlasnik servis bez grupnih i ostalih prava, ili njegov systemd kredencijal (root 0440, montiranje samo za čitanje, ACL samo za UID servisa). Testovi: `test_secret_file.py`.
 
 `control_plane/tests/test_network_plan.py`: ceo mrežni plan slota 01 sa stvarnim `ip` i `nft` u privatnom namespace-u (`KLIPER_TEST_NETNS`). `test_reader_unit.py`: stvarna komanda reader unit-a uz preusmerenje.
+
+## [Phase 2C · Proxy Video](proxy-video.md)
+
+- `proxy/__init__.py` je oznaka paketa. `proxy/__main__.py` čita zaseban stdin i `proxy/example.json` kroz main. Provera CLI je opisana u vodiču.
+- `proxy/profile.py` definiše Profile, resolve i command za FFmpeg. `proxy/branch.py` vodi Branch.offer, status, finish, nadzor procesa i DVR red.
+- `proxy/timeline.py` preko ffprobe u Epoch.measure spaja dekodirane uzorke sa PTS-om zatvorenog segmenta. locate pronalazi kadar u datoj epohi.
+- `proxy/test_proxy.py` proverava izbor backend-a, izolaciju i lookup. `proxy/check.py` generiše parove i testira Branch, Epoch, isolation i rolling na Linuxu. `.github/workflows/proxy-ci.yml` pokreće obe provere uz FFmpeg i DejaVu.

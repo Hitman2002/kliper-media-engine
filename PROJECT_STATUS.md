@@ -72,3 +72,7 @@ gh run list --branch feature/local-media-pipeline --event push --limit 5 --json 
 - **Pre servera.** Ostaju TSan upozorenja i provera oporavka mutex-a, filesystem kvota, deploy identitet, usklađivanje ADR-011 sa pravilima izolacije i [raniji nalazi R1–R3, N12, M1 i R8](docs/reviews/phase1a2-zorin-review-2026-12-13.md). Zelen CI ne daje dozvolu za pilot ili deployment.
 
 [Obim](PROJECT_CONTEXT.md) · [Naredni zadatak](NEXT_TASK.md) · [Roadmap](docs/roadmap.md) · [Standard dokumentacije](docs/documentation-plan.md)
+
+## Paralelna Phase 2C
+
+[Proxy Video](docs/proxy-video.md) · Implementiran samostalan MPEG-TS potrošač sa Live HLS, mapom kadrova i redom za DVR. Provereno na lokalnim sintetičkim CPU parovima. Integracija sa servisima i provera na NVIDIA hardveru ostaju otvorene.
