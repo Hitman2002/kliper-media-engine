@@ -22,7 +22,7 @@ from control_plane.persistent_simulation import DiskSimulation
 from control_plane.worker import Worker, kernel_boot
 from control_plane.systemd_backend import SystemdBackend, publish, PERIOD
 from control_plane.slot_authority import Authority, Ledger, Observation
-from control_plane.unit_broker import Broker
+from control_plane.unit_broker import Broker, START_WAIT
 from control_plane.lab_service import answer, peer, receive, result_of
 
 TEMPLATE = Path("lab/review/gateway-01.json")
@@ -680,6 +680,125 @@ class SlotTests(DatabaseFixture):
                 self.assertEqual(list((self.root / "a").iterdir()), [])
                 self.assertEqual(self.proofs(), 0)
 
+    # ---- Phase 1B.2.7.2: a Start job that is still running is not yet a disagreement
+    def activating(self, **change):
+        """Dispatch once and leave the job running, as systemd shows it before the PID."""
+
+        def queued(live):
+            self.live = live
+            state = dict(pending=1, pid=0, empty=False, bound=False) | change
+            return replace(live, **state)
+
+        self.torn_start(None, queued)
+        self.assertFalse(self.status()["quarantined"])
+        return self.system.obs
+
+    def fresh(self):
+        """A new database and new records for the next case of one test."""
+        self.close_worker(self.worker)
+        self.setUp()
+
+    def assert_waiting(self, polls=2):
+        for _ in range(polls):
+            self.worker.poll()
+        self.assertFalse(self.status()["quarantined"])
+        self.assertEqual(self.status()["runtime_generation"], 1)
+        self.assertEqual(self.system.calls, ["start"])
+        self.assertEqual(list((self.root / "a").iterdir()), [])
+        self.assertEqual(self.proofs(), 0)
+
+    def assert_quarantined(self):
+        self.worker.poll()
+        self.assertTrue(self.status()["quarantined"])
+        self.assertEqual(self.status()["runtime_generation"], 1)
+        self.assertEqual(self.system.calls, ["start"])
+        self.assertEqual(list((self.root / "a").iterdir()), [])
+        self.assertEqual(self.proofs(), 0)
+
+    def test_activating_start_is_adopted_when_it_settles(self):
+        for empty in (False, True):
+            with self.subTest(empty=empty):
+                self.fresh()
+                self.activating(empty=empty)
+                self.assert_waiting()
+                self.system.obs = self.live
+                self.assert_adopted()
+
+    def test_activating_without_invocation_waits(self):
+        self.activating(invocation=None, empty=True)
+        self.assert_waiting()
+        self.system.obs = self.live
+        self.assert_adopted()
+
+    def test_activating_job_that_fails_is_not_repeated(self):
+        obs = self.activating()
+        self.system.obs = Observation(obs.boot, obs.invocation, exit_status=203)
+        self.worker.poll()
+        self.assert_quarantined()
+        self.stop_and_settle()
+        self.assertIsNone(self.status()["runtime_generation"])
+        self.assertEqual(self.system.calls, ["start"])
+
+    def test_process_gone_without_a_job_is_quarantined(self):
+        obs = self.activating()
+        self.system.obs = replace(obs, pending=0)
+        self.assert_quarantined()
+
+    def test_activating_with_another_identity_is_quarantined(self):
+        for change in (
+            dict(pending=99),
+            dict(invocation=str(uuid4())),
+            dict(boot=str(uuid4())),
+        ):
+            with self.subTest(change=change):
+                self.fresh()
+                obs = self.activating()
+                self.assert_waiting(polls=1)
+                self.system.obs = replace(obs, **change)
+                self.assert_quarantined()
+
+    def test_activating_past_its_deadline_is_quarantined_and_keeps_the_lease(self):
+        obs = self.activating()
+        self.assert_waiting()
+        late = time.monotonic() + START_WAIT + 1
+        with patch("control_plane.unit_broker.time.monotonic", return_value=late):
+            self.assert_quarantined()
+        # The job ending later releases nothing by itself. Only a claimed Stop may prove it.
+        self.system.obs = Observation(obs.boot, obs.invocation, exit_status=1)
+        self.worker.poll()
+        self.assertEqual(self.status()["runtime_generation"], 1)
+        self.stop_and_settle()
+        self.assertIsNone(self.status()["runtime_generation"])
+        self.assertEqual(self.system.calls, ["start"])
+
+    def test_control_restart_keeps_the_deadline_and_the_identity(self):
+        obs = self.activating()
+        self.broker = Broker(
+            self.system, self.authority.check, Records(self.root / "b")
+        )
+        self.close_worker(self.worker)
+        self.register()
+        self.assert_waiting()
+        fence = self.broker.records.read("fence")
+        self.assertEqual((fence["start_job"], fence["invocation"]), (1, obs.invocation))
+        self.assertLessEqual(fence["until"], time.monotonic() + START_WAIT)
+        self.system.obs = self.live
+        self.assert_adopted()
+
+    def test_stop_waits_for_an_activating_start(self):
+        self.activating()
+        self.op("stop")
+        for _ in range(3):
+            self.worker.poll()
+        self.assertEqual(self.system.calls, ["start"])
+        self.assertEqual(self.status()["runtime_generation"], 1)
+        self.system.obs = self.live
+        for _ in range(3):
+            self.worker.poll()
+        self.assertEqual(self.system.calls, ["start", "stop"])
+        self.assertIsNone(self.status()["runtime_generation"])
+        self.assertFalse(self.status()["quarantined"])
+
     def test_clean_exit_of_unloaded_unit_releases_lease(self):
         self.start()
         # systemd collects a unit that ended with code 0: no invocation, status 0.
@@ -938,6 +1057,46 @@ class SampleTests(unittest.TestCase):
         with self.assertRaises(BackendError):
             self.adapter(bus).inspect()
         self.assertEqual(bus.reads, 1)
+
+    def slow(self, bus, delay=0.007):
+        """Every property pair takes `delay` on a clock that only the adapter sees."""
+        system = self.adapter(bus)
+        clock = [100.0]
+        read = system._read_unit
+
+        def slow_read(path):
+            clock[0] += delay
+            return read(path)
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        system._read_unit = slow_read
+        for name, value in (("monotonic", lambda: clock[0]), ("sleep", sleep)):
+            patcher = patch.object(systemd_slot.time, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        return system, clock
+
+    def test_slow_reads_stop_at_the_sample_budget(self):
+        # Each of these needs more samples than fit. None may run past the budget, and a
+        # disagreement not seen for every sample is not reported as proven.
+        limit = systemd_slot.SAMPLE_BUDGET + 2 * 0.007
+        for bus in (
+            Bus(MainPID=[321, 0] * systemd_slot.SAMPLES),
+            Bus(MainPID=[321, 0] * 4 + [321]),
+            Bus(MainPID=[999]),
+        ):
+            system, clock = self.slow(bus)
+            with self.assertRaisesRegex(Unavailable, "sample budget spent"):
+                system.inspect()
+            self.assertLessEqual(clock[0] - 100.0, limit + 1e-9)
+            self.assertLess(bus.reads, 2 * systemd_slot.SAMPLES)
+
+    def test_slow_but_still_reads_are_accepted(self):
+        system, clock = self.slow(Bus(), delay=0.02)
+        self.assertEqual(system.inspect().pid, 321)
+        self.assertAlmostEqual(clock[0] - 100.0, 0.04)
 
     def test_settle_outlives_an_unsettled_sample(self):
         system = self.adapter(Bus())

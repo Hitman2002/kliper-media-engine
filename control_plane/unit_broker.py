@@ -6,8 +6,18 @@ from uuid import uuid4
 from .process_backend import BackendError, IdentityMismatch, Unavailable
 from .slot_authority import LIMIT, require, canonical_id, in_time
 
+# A Start job bounds itself in systemd (90 s start timeout by default). Past this it is no
+# longer waited for: the slot is quarantined and the lease stays.
+START_WAIT = 120
+
 # Mutating and proof stages stay under the strict bound. Read-only stages tolerate scheduling jitter.
 SLOW = 0.5
+
+
+def unfinished(obs):
+    """The job is still there and there is no process to confirm yet."""
+    ready = obs.active and obs.invocation and obs.pid and not obs.empty
+    return bool(obs.pending) and not ready
 
 
 def validate(q):
@@ -72,6 +82,20 @@ class Broker:
             start, LIMIT if stage in ("start", "stop", "certify", "refresh") else SLOW
         )
         return result
+
+    def _await(self, obs, boot, fence):
+        """Report a running Start job as temporary: same job, same identity, bounded wait.
+
+        Nothing is recorded, bound or released. The fence keeps the deadline and the first
+        new invocation seen, so a restart of this service changes neither.
+        """
+        require(obs.boot == boot and obs.pending == fence.get("start_job", obs.pending))
+        if obs.invocation and obs.invocation != fence.get("prior"):
+            require(fence.get("invocation", obs.invocation) == obs.invocation)
+            if "invocation" not in fence:
+                self.records.write("fence", fence | dict(invocation=obs.invocation))
+        require(time.monotonic() < fence.get("until", 0))
+        raise Unavailable("start job still pending")
 
     def handle(self, q):
         validate(q)
@@ -190,6 +214,10 @@ class Broker:
                     request=q["request_id"],
                     origin=key,
                 )
+                if verb == "start":
+                    intent |= dict(
+                        until=time.monotonic() + START_WAIT, prior=obs.invocation
+                    )
                 artifact = (
                     self.system.artifact() if verb == "start" else record["artifact"]
                 )
@@ -207,14 +235,15 @@ class Broker:
                     self.records.write("fence", intent | dict(phase="abort"))
                     raise
                 job_id = self.system.submit(verb)
-                if verb == "stop":
-                    self.records.write("fence", intent | dict(stop_job=job_id))
+                intent[f"{verb}_job"] = job_id
+                self.records.write("fence", intent)
                 current = self.system.settle(verb, job_id)
                 if verb == "start":
-                    if current.pending and not (current.active and current.invocation):
-                        # The job has not finished, so the outcome is not known yet. The
-                        # lease stays and a later inspect may only adopt, never repeat.
-                        raise Unavailable("start job still pending")
+                    require(current.pending in (0, job_id))
+                    if unfinished(current):
+                        # The outcome is not known yet. A later inspect may only adopt
+                        # this invocation, never repeat the Start.
+                        self._await(current, obs.boot, intent)
                     require(
                         current.boot == obs.boot
                         and current.active
@@ -255,9 +284,11 @@ class Broker:
         if not record and attempted and not obs.vacant():
             # Start was dispatched and its outcome was never recorded. Do not repeat it.
             # Only the independent authority may bind what is running to this operation.
-            if obs.pending and not obs.active:
-                raise Unavailable("start job still pending")
+            if unfinished(obs):
+                self._await(obs, t[2], fence)
             require(obs.active and obs.invocation and obs.boot == t[2])
+            require(obs.pending in (0, fence.get("start_job", obs.pending)))
+            require(obs.invocation == fence.get("invocation", obs.invocation))
             artifact = self.system.artifact()
             require(
                 self.ask(q, "adopt", obs.invocation, obs.pending, artifact) == "adopted"

@@ -15,6 +15,9 @@ from .process_backend import BackendError, Unavailable
 # torn. A torn or momentarily inconsistent sample is read again within this bound.
 SAMPLES = 5
 PAUSE = 0.01
+# No further sample starts once this much of the call is spent. The authority answers within
+# 100 ms in total, and that limit also covers the artifact check and the database.
+SAMPLE_BUDGET = 0.05
 CHANGING = (
     "ActiveState",
     "Job",
@@ -137,9 +140,11 @@ class SystemdSlot:
 
         Identity of the unit is checked on every read and never retried. The cross checks
         must hold on one sample that did not change while it was taken. A disagreement that
-        stays for every sample is refused. A unit that never holds still proves nothing and
-        is reported as temporary, so the lease stays and nothing is released or bound.
+        stays for every sample is refused. A unit that never holds still, or reads too slow
+        to fit every sample in the budget, prove nothing and are reported as temporary, so
+        the lease stays and nothing is released or bound.
         """
+        started = time.monotonic()
         ctx = self.glib.MainContext.default()
         while ctx.pending():
             ctx.iteration(False)
@@ -147,6 +152,8 @@ class SystemdSlot:
         failure = None
         for attempt in range(SAMPLES):
             if attempt:
+                if time.monotonic() - started + PAUSE >= SAMPLE_BUDGET:
+                    raise Unavailable("sample budget spent")
                 time.sleep(PAUSE)
             u, s = self._read_unit(path)
             try:
