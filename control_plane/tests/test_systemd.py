@@ -7,12 +7,13 @@ import socket
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import uuid4, UUID
 
 import psycopg
 from psycopg.types.json import Jsonb
 from test_api import DatabaseFixture, API, auth
+from control_plane import systemd_slot
 from control_plane.database import connect
 from control_plane.manifest import Records
 from control_plane.process_backend import Target, BackendError, Unavailable
@@ -601,6 +602,100 @@ class SlotTests(DatabaseFixture):
         self.assertEqual(self.system.calls, ["start"])
         self.assertEqual(self.status()["observed_state"], "listening")
 
+    def torn_start(self, error, observed=None):
+        """Dispatch once, then fail the confirmation the way the first Live test did."""
+        self.op("start")
+
+        def settle(verb, job):
+            if observed:
+                self.system.obs = observed(self.system.obs)
+            if error:
+                raise error
+            return self.system.obs
+
+        with patch.object(self.system, "settle", side_effect=settle):
+            self.worker.poll()
+        self.assertEqual(self.system.calls, ["start"])
+        # Nothing was recorded after the fence, by either side.
+        self.assertEqual([p.name for p in (self.root / "b").iterdir()], ["fence"])
+        self.assertEqual(list((self.root / "a").iterdir()), [])
+
+    def assert_adopted(self):
+        self.worker.poll()
+        self.assertEqual(self.system.calls, ["start"])
+        self.assertFalse(self.status()["quarantined"])
+        self.assertEqual(self.status()["observed_state"], "listening")
+        self.assertEqual(len(list((self.root / "a").iterdir())), 1)
+
+    def test_refused_confirmation_quarantines_until_stop_as_first_live(self):
+        self.torn_start(BackendError("torn sample"))
+        self.worker.poll()
+        state = self.status()
+        self.assertEqual(state["quarantine_reason"], "backend")
+        self.assertEqual(state["observed_state"], "orphaned")
+        self.assertEqual(list((self.root / "a").iterdir()), [])
+        self.stop_and_settle()
+        self.assertFalse(self.status()["quarantined"])
+        self.assertIsNone(self.status()["runtime_generation"])
+
+    def test_unsettled_confirmation_is_adopted_not_quarantined(self):
+        self.torn_start(Unavailable("unit changed while sampled"))
+        self.assertFalse(self.status()["quarantined"])
+        self.assertEqual(self.status()["runtime_generation"], 1)
+        self.assert_adopted()
+
+    def test_delayed_start_job_is_adopted_when_it_finishes(self):
+        def queued(live):
+            self.live = live
+            return Observation(live.boot, pending=1)
+
+        self.torn_start(None, queued)
+        # Still queued on the next pass. Nothing is bound, released or started again.
+        self.worker.poll()
+        self.assertFalse(self.status()["quarantined"])
+        self.assertEqual(list((self.root / "a").iterdir()), [])
+        self.system.obs = self.live
+        self.assert_adopted()
+
+    def test_control_service_restart_during_unsettled_start(self):
+        self.torn_start(Unavailable("unit changed while sampled"))
+        self.broker = Broker(
+            self.system, self.authority.check, Records(self.root / "b")
+        )
+        self.authority.records = Records(self.root / "a")
+        self.close_worker(self.worker)
+        self.register()
+        self.assert_adopted()
+
+    def test_unsettled_start_with_other_identity_keeps_lease(self):
+        for change in (dict(boot=str(uuid4())), dict(active=False, pid=0, empty=True)):
+            with self.subTest(change=change):
+                if not self.system.calls:
+                    self.torn_start(Unavailable("unit changed while sampled"))
+                    live = self.system.obs
+                self.system.obs = replace(live, **change)
+                self.worker.poll()
+                self.assertEqual(self.system.calls, ["start"])
+                self.assertEqual(self.status()["runtime_generation"], 1)
+                self.assertEqual(list((self.root / "a").iterdir()), [])
+                self.assertEqual(self.proofs(), 0)
+
+    def test_clean_exit_of_unloaded_unit_releases_lease(self):
+        self.start()
+        # systemd collects a unit that ended with code 0: no invocation, status 0.
+        boot = self.system.obs.boot
+
+        def collected(verb):
+            self.system.calls.append(verb)
+            self.system.obs = Observation(boot, exit_status=0)
+            return len(self.system.calls)
+
+        with patch.object(self.system, "submit", side_effect=collected):
+            self.stop_and_settle()
+        self.assertEqual(self.system.calls, ["start", "stop"])
+        self.assertIsNone(self.status()["runtime_generation"])
+        self.assertFalse(self.status()["quarantined"])
+
     def test_transient_failures_do_not_quarantine(self):
         self.start()
         real = self.broker.authority
@@ -744,6 +839,113 @@ class SlotTests(DatabaseFixture):
         self.assertEqual(self.status()["observed_state"], "listening")
 
 
+class Bus:
+    """Scripted replies for the real adapter. A list is consumed, the last item repeats."""
+
+    INVOCATION = list(UUID("a8837534-a6eb-4316-a15d-a168171edd12").bytes)
+
+    def __init__(self, jobs=([],), **script):
+        self.script = dict(
+            ActiveState=["active"], Job=[0], MainPID=[321], User=["kl-gw01"]
+        ) | {k: list(v) for k, v in script.items()}
+        self.jobs = list(jobs)
+        self.reads = 0
+
+    def value(self, key):
+        values = self.script[key]
+        return values.pop(0) if len(values) > 1 else values[0]
+
+    def manager(self, method, params):
+        if method == "LoadUnit":
+            return ("/unit",)
+        jobs = self.jobs.pop(0) if len(self.jobs) > 1 else self.jobs[0]
+        return ([(j, systemd_slot.UNIT, "start", "running", "/j") for j in jobs],)
+
+    def call(self, path, interface, method, params):
+        if params[0].endswith(".Unit"):
+            self.reads += 1
+            job = self.value("Job")
+            return (
+                dict(
+                    Id=systemd_slot.UNIT,
+                    LoadState="loaded",
+                    NeedDaemonReload=False,
+                    FragmentPath=str(systemd_slot.FRAGMENT),
+                    DropInPaths=[],
+                    ActiveState=self.value("ActiveState"),
+                    Job=(job, "/j"),
+                    InvocationID=self.INVOCATION,
+                ),
+            )
+        return (
+            dict(
+                User=self.value("User"),
+                ControlGroup=systemd_slot.CGROUP,
+                MainPID=self.value("MainPID"),
+                ExecMainStatus=0,
+            ),
+        )
+
+
+class SampleTests(unittest.TestCase):
+    """L-1: one systemd sample spans several reads of a unit that may be changing."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        group = Path(tmp.name + systemd_slot.CGROUP)
+        group.mkdir(parents=True)
+        (group / "cgroup.events").write_text("populated 1\nfrozen 0\n")
+        (group / "cgroup.procs").write_text("321\n")
+        fs = patch.object(systemd_slot, "CGROUPFS", tmp.name)
+        fs.start()
+        self.addCleanup(fs.stop)
+
+    def adapter(self, bus):
+        system = systemd_slot.SystemdSlot.__new__(systemd_slot.SystemdSlot)
+        system.observer, system.removed, system.glib = False, {}, Mock()
+        system.glib.Variant.side_effect = lambda fmt, args: args
+        system.glib.MainContext.default.return_value.pending.return_value = False
+        system._manager, system._call = bus.manager, bus.call
+        return system
+
+    def test_job_ending_between_reads_is_read_again(self):
+        # The first Live test: the unit still names job 7, the job list no longer does.
+        bus = Bus(Job=[7, 0], ActiveState=["activating", "active"])
+        sample = self.adapter(bus).inspect()
+        self.assertEqual((sample.pending, sample.active, sample.pid), (0, True, 321))
+        self.assertEqual(sample.invocation, "a8837534-a6eb-4316-a15d-a168171edd12")
+
+    def test_lasting_disagreement_is_still_refused(self):
+        for bus in (
+            Bus(Job=[7]),
+            Bus(jobs=([7],)),
+            Bus(MainPID=[999]),
+            Bus(ActiveState=["deactivating"]),
+        ):
+            with self.assertRaises(BackendError) as refused:
+                self.adapter(bus).inspect()
+            self.assertNotIsInstance(refused.exception, Unavailable)
+            self.assertEqual(bus.reads, 2 * systemd_slot.SAMPLES)
+
+    def test_unit_that_never_holds_still_is_temporary(self):
+        bus = Bus(MainPID=[321, 0] * systemd_slot.SAMPLES)
+        with self.assertRaises(Unavailable):
+            self.adapter(bus).inspect()
+
+    def test_wrong_identity_is_refused_without_a_second_read(self):
+        bus = Bus(User=["root"])
+        with self.assertRaises(BackendError):
+            self.adapter(bus).inspect()
+        self.assertEqual(bus.reads, 1)
+
+    def test_settle_outlives_an_unsettled_sample(self):
+        system = self.adapter(Bus())
+        live = system.inspect()
+        with patch.object(system, "inspect", side_effect=[Unavailable("x"), live]):
+            self.assertEqual(system.settle("start", 7), live)
+
+
 class WireTests(unittest.TestCase):
     def test_peer_and_duplicate(self):
         a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
@@ -758,9 +960,7 @@ class WireTests(unittest.TestCase):
                 receive(a)
 
     def test_fixed_bus_methods(self):
-        from control_plane.systemd_slot import SystemdSlot
-        from unittest.mock import Mock
-
+        SystemdSlot = systemd_slot.SystemdSlot
         system = SystemdSlot.__new__(SystemdSlot)
         system.observer = False
         system.glib = Mock()

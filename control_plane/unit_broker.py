@@ -211,6 +211,10 @@ class Broker:
                     self.records.write("fence", intent | dict(stop_job=job_id))
                 current = self.system.settle(verb, job_id)
                 if verb == "start":
+                    if current.pending and not (current.active and current.invocation):
+                        # The job has not finished, so the outcome is not known yet. The
+                        # lease stays and a later inspect may only adopt, never repeat.
+                        raise Unavailable("start job still pending")
                     require(
                         current.boot == obs.boot
                         and current.active
@@ -251,6 +255,8 @@ class Broker:
         if not record and attempted and not obs.vacant():
             # Start was dispatched and its outcome was never recorded. Do not repeat it.
             # Only the independent authority may bind what is running to this operation.
+            if obs.pending and not obs.active:
+                raise Unavailable("start job still pending")
             require(obs.active and obs.invocation and obs.boot == t[2])
             artifact = self.system.artifact()
             require(
