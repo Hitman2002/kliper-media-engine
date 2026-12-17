@@ -89,7 +89,7 @@ class Broker:
         Nothing is recorded, bound or released. The fence keeps the deadline and the first
         new invocation seen, so a restart of this service changes neither.
         """
-        require(obs.boot == boot and obs.pending == fence.get("start_job", obs.pending))
+        require(obs.boot == boot and obs.pending == fence.get("start_job"))
         if obs.invocation and obs.invocation != fence.get("prior"):
             require(fence.get("invocation", obs.invocation) == obs.invocation)
             if "invocation" not in fence:
@@ -116,6 +116,16 @@ class Broker:
                     and obs.invocation != record["invocation"]
                 ):
                     raise IdentityMismatch("invocation differs from record")
+            if (
+                fence
+                and fence.get("phase") == "start"
+                and fence.get("operation") == key
+                and obs.boot == t[2]
+                and obs.pending
+                and obs.pending == fence.get("start_job")
+            ):
+                # One wait for the whole Start, also once a PID is there and it is bound.
+                require(time.monotonic() < fence.get("until", 0))
             if verb == "inspect":
                 record = self._reconcile(q, obs, fence, record)
                 if record and record.get("bound") is False and obs.vacant():
@@ -287,7 +297,10 @@ class Broker:
             if unfinished(obs):
                 self._await(obs, t[2], fence)
             require(obs.active and obs.invocation and obs.boot == t[2])
-            require(obs.pending in (0, fence.get("start_job", obs.pending)))
+            # A job is ours only if its number was recorded when it was dispatched. An
+            # interrupted write leaves nothing to compare with, so no running job is taken.
+            require(obs.pending in (0, fence.get("start_job")))
+            require(obs.invocation != fence.get("prior"))
             require(obs.invocation == fence.get("invocation", obs.invocation))
             artifact = self.system.artifact()
             require(

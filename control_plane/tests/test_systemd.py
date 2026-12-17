@@ -799,6 +799,107 @@ class SlotTests(DatabaseFixture):
         self.assertIsNone(self.status()["runtime_generation"])
         self.assertFalse(self.status()["quarantined"])
 
+    def bound_with_running_job(self):
+        """The PID appears while the same Start job is still running."""
+        self.activating()
+        self.system.obs = replace(self.live, pending=1)
+        for _ in range(2):
+            self.worker.poll()
+        self.assertFalse(self.status()["quarantined"])
+        self.assertNotEqual(self.status()["observed_state"], "listening")
+        self.assertEqual(len(list((self.root / "a").iterdir())), 1)
+
+    def expire(self):
+        late = time.monotonic() + START_WAIT + 1
+        return patch("control_plane.unit_broker.time.monotonic", return_value=late)
+
+    def test_deadline_holds_after_the_pid_appears(self):
+        self.bound_with_running_job()
+        with self.expire():
+            self.worker.poll()
+        state = self.status()
+        self.assertEqual(
+            (state["quarantined"], state["quarantine_reason"]), (True, "backend")
+        )
+        self.assertEqual(state["runtime_generation"], 1)
+        self.assertEqual(self.system.calls, ["start"])
+        # The job ending later confirms nothing. Only a claimed Stop releases.
+        self.system.obs = self.live
+        self.worker.poll()
+        self.assertTrue(self.status()["quarantined"])
+        self.assertEqual(self.status()["runtime_generation"], 1)
+        self.stop_and_settle()
+        self.assertEqual(self.system.calls, ["start", "stop"])
+        self.assertIsNone(self.status()["runtime_generation"])
+
+    def test_running_job_within_the_deadline_is_confirmed(self):
+        self.bound_with_running_job()
+        self.system.obs = self.live
+        self.worker.poll()
+        self.assertFalse(self.status()["quarantined"])
+        self.assertEqual(self.status()["observed_state"], "listening")
+        self.assertEqual(self.system.calls, ["start"])
+
+    def lose_job_identity(self, change):
+        """Dispatch, then fail the write that records which job was dispatched."""
+        self.op("start")
+        real = self.broker.records.write
+
+        def lost(name, value):
+            if "start_job" in value:
+                raise Unavailable("broker stopped before recording the job")
+            return real(name, value)
+
+        def settle(verb, job):
+            raise AssertionError("not reached")
+
+        with (
+            patch.object(self.broker.records, "write", side_effect=lost),
+            patch.object(self.system, "settle", side_effect=settle),
+        ):
+            self.worker.poll()
+        self.assertEqual(self.system.calls, ["start"])
+        self.assertNotIn("start_job", self.broker.records.read("fence"))
+        self.live = self.system.obs
+        self.system.obs = replace(self.live, **change)
+        # A new broker process reads the same fence.
+        self.broker = Broker(
+            self.system, self.authority.check, Records(self.root / "b")
+        )
+
+    def test_job_of_unrecorded_identity_is_not_accepted(self):
+        for change in (
+            dict(pending=1, pid=0),
+            dict(pending=99, pid=0),
+            dict(pending=99),
+            dict(pending=1, pid=0, empty=True, invocation=None),
+        ):
+            with self.subTest(change=change):
+                self.fresh()
+                self.lose_job_identity(change)
+                self.assert_quarantined()
+                # Finished or not, this Start is never reported as confirmed.
+                self.system.obs = self.live
+                self.worker.poll()
+                state = self.status()
+                self.assertTrue(state["quarantined"])
+                self.assertNotEqual(state["observed_state"], "listening")
+                self.assertEqual(state["runtime_generation"], 1)
+                self.stop_and_settle()
+                self.assertEqual(self.system.calls, ["start", "stop"])
+                self.assertIsNone(self.status()["runtime_generation"])
+
+    def test_unrecorded_job_that_already_ended_is_adopted(self):
+        # No job is left to identify. The independent authority confirms what runs.
+        self.lose_job_identity({})
+        self.assert_adopted()
+
+    def test_invocation_from_before_the_start_is_not_adopted(self):
+        self.lose_job_identity({})
+        fence = self.broker.records.read("fence")
+        self.broker.records.write("fence", fence | dict(prior=self.live.invocation))
+        self.assert_quarantined()
+
     def test_clean_exit_of_unloaded_unit_releases_lease(self):
         self.start()
         # systemd collects a unit that ended with code 0: no invocation, status 0.

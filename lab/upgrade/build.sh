@@ -31,11 +31,15 @@ done <<<"$targets"
 # Every other file the installer copied, so that the whole installed version is confirmed.
 (cd "$work/old" && find control_plane lab slot -type f | LC_ALL=C sort) | while read -r file; do
  sum=$(digest "$work/old/$file")
+ # The medium (genisoimage -r) gives 0555 to a file that is executable in git and 0444 to
+ # any other, and cp -r keeps that. install -m644 wrote the units in /etc.
+ mode=444
+ [[ ! -x $work/old/$file ]] || mode=555
  case $file in
- control_plane/*) set -- "444 $app/$file" "444 $site/$file" ;;
- lab/*) set -- "444 $site/$file" ;;
- slot/*.service) set -- "444 $app/$file" "644 $units/${file#slot/}" ;;
- slot/*) set -- "444 $app/$file" ;;
+ control_plane/*) set -- "$mode $app/$file" "$mode $site/$file" ;;
+ lab/*) set -- "$mode $site/$file" ;;
+ slot/*.service) set -- "$mode $app/$file" "644 $units/${file#slot/}" ;;
+ slot/*) set -- "$mode $app/$file" ;;
  esac
  for entry; do
   grep -qF -- " ${entry#* }" "$out/MANIFEST" || echo "$sum $entry"

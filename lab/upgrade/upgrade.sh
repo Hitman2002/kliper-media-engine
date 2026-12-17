@@ -72,7 +72,8 @@ digest() {
 [[ $# = 3 && $1 =~ ^(check|apply|rollback)$ && $2 =~ ^[0-9a-f]{40}$ && $3 =~ ^[0-9a-f]{64}$ ]] ||
  fail 'usage: upgrade.sh check|apply|rollback TARGET_SHA PACKAGE_SHA256'
 verb=$1 target_sha=$2 approved=$3
-exec 9>/run/kliper-upgrade.lock
+# Lock an existing root-only directory, opened for reading: a refused run writes nothing.
+exec 9</root
 flock -n 9 || fail 'another upgrade is running'
 cd -- "${guard%/*}"
 save=$STORE/$target_sha

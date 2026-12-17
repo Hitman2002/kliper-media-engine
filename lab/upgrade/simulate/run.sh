@@ -28,10 +28,19 @@ sleep 5
 $D cp "$out/app" "$name:/mnt/app"
 $D cp "$out/package" "$name:/mnt/update"
 $D cp "$repo/lab/upgrade/simulate" "$name:/sim"
-# Rock Ridge ownership and modes of both media.
-$D exec "$name" bash -c 'for m in /mnt/app /mnt/update; do chown -R 0:0 $m; find $m -type f -exec chmod 444 {} +; find $m -type d -exec chmod 555 {} +; done; chown -R 0:0 /sim'
+# The application medium keeps its own Rock Ridge modes, read from the ISO path by path. The
+# package files are all plain files, 0444 on a medium.
+"$repo/lab/upgrade/simulate/iso-modes.sh" "$app" > "$out/app.modes"
+$D cp "$out/app.modes" "$name:/sim/app.modes"
+$D exec "$name" bash -c 'chown -R 0:0 /mnt/app /mnt/update /sim
+ (cd /mnt/app && while read -r mode path; do chmod "$mode" "$path"; done) < /sim/app.modes
+ find /mnt/update -type f -exec chmod 444 {} +; chmod 555 /mnt/app /mnt/update'
 $D exec "$name" bash /sim/guest-setup.sh
 $D exec "$name" bash /sim/start-services.sh
+if [[ ${CYCLE_ONLY:-} ]]; then
+ $D exec "$name" bash /sim/cycle-only.sh "$target" "$sum" 2>&1 | tee "$out/scenarios.log"
+ exit
+fi
 $D exec "$name" bash /sim/shims.sh
 status=0
 $D exec "$name" bash /sim/scenarios.sh "$target" "$sum" 2>&1 | tee "$out/scenarios.log" || status=$?

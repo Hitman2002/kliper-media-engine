@@ -8,11 +8,15 @@ mkdir -p $T/fail /real /etc/kliper-lab /etc/systemd/system /opt/kliper-lab/venv/
 echo 'populated 1' > /sys/fs/cgroup/system.slice/cgroup.events
 for c in cat ls; do cp /usr/bin/$c /real/; done
 
-# The installation, with the installer's commands and the medium's 0444/0555 modes.
+# The installation, with the installer's commands and the modes recorded from the accepted
+# medium, path by path. A file the record does not name, or one it names that is missing,
+# stops the rehearsal.
 umask 022
 cp -r /medium /mnt/app
-find /mnt/app -type f -exec chmod 444 {} +
-find /mnt/app -type d -exec chmod 555 {} +
+(cd /mnt/app && find control_plane lab slot | LC_ALL=C sort) > $T/have
+cut -d' ' -f2 /tests/app-67536ff.modes | LC_ALL=C sort > $T/want
+cmp -s $T/have $T/want || { echo "FAIL medium content differs from the record"; diff $T/want $T/have; exit 1; }
+(cd /mnt/app && while read -r mode path; do chmod "$mode" "$path"; done) < /tests/app-67536ff.modes
 app=/opt/kliper-lab
 site=$app/venv/lib/python3.12/site-packages
 mkdir -p $site
@@ -156,6 +160,13 @@ for verb in check apply; do
  echo psql > $T/fail/runuser; refused "$verb lease unreadable" 'no runtime lease' $verb; /real/rm $T/fail/runuser
  : > /etc/kliper-lab/verified-artifact; refused "$verb marker" 'markers are present' $verb; /real/rm /etc/kliper-lab/verified-artifact
 done
+
+# Another run holds the lock: refused, and no lock file is made anywhere.
+flock /root sleep 3 & holder=$!
+sleep 0.5
+refused 'parallel run' 'another upgrade is running' apply
+wait $holder
+expect 'no lock file' test ! -e /run/kliper-upgrade.lock
 
 refused 'wrong target SHA' 'not built from TARGET_SHA' check 0000000000000000000000000000000000000000
 refused 'wrong package digest' 'not the approved package' apply "$sha" "$(printf '%064d' 0)"
