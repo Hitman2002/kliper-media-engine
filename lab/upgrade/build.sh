@@ -15,23 +15,45 @@ done
 out=$3
 mkdir -p "$out"
 digest() { sha256sum -- "$1" | cut -d' ' -f1; }
-site=/opt/kliper-lab/venv/lib/python3.12/site-packages
+app=/opt/kliper-lab
+site=$app/venv/lib/python3.12/site-packages
+units=/etc/systemd/system
+targets="control_plane/systemd_slot.py $site/control_plane/systemd_slot.py $app/control_plane/systemd_slot.py
+control_plane/unit_broker.py $site/control_plane/unit_broker.py $app/control_plane/unit_broker.py
+slot/kliper-gw@01.service $units/kliper-gw@01.service $app/slot/kliper-gw@01.service"
 : > "$out/MANIFEST"
-while read -r source targets; do
+while read -r source one two; do
  cp "$work/new/$source" "$out/${source##*/}"
- for target in $targets; do
+ for target in $one $two; do
   echo "$(digest "$work/old/$source") $(digest "$work/new/$source") ${source##*/} $target" >> "$out/MANIFEST"
  done
-done <<LIST
-control_plane/systemd_slot.py $site/control_plane/systemd_slot.py /opt/kliper-lab/control_plane/systemd_slot.py
-control_plane/unit_broker.py $site/control_plane/unit_broker.py /opt/kliper-lab/control_plane/unit_broker.py
-slot/kliper-gw@01.service /etc/systemd/system/kliper-gw@01.service /opt/kliper-lab/slot/kliper-gw@01.service
-LIST
+done <<<"$targets"
+# Every other file the installer copied, so that the whole installed version is confirmed.
+(cd "$work/old" && find control_plane lab slot -type f | LC_ALL=C sort) | while read -r file; do
+ sum=$(digest "$work/old/$file")
+ case $file in
+ control_plane/*) set -- "444 $app/$file" "444 $site/$file" ;;
+ lab/*) set -- "444 $site/$file" ;;
+ slot/*.service) set -- "444 $app/$file" "644 $units/${file#slot/}" ;;
+ slot/*) set -- "444 $app/$file" ;;
+ esac
+ for entry; do
+  grep -qF -- " ${entry#* }" "$out/MANIFEST" || echo "$sum $entry"
+ done
+done > "$out/BASELINE"
 # The package is complete only if nothing else in the installed code or slot changed.
 others=$(diff -rq "$work/old" "$work/new" | grep -E '/(control_plane|slot|lab/install)[/:]' |
  grep -vE '/tests[/:]|__pycache__|systemd_slot\.py|unit_broker\.py|kliper-gw@01\.service|journal\.jsonl|inventory\.json' || true)
 [[ -z $others ]] || { printf 'changes outside the package:\n%s\n' "$others" >&2; exit 1; }
-cp "$work/new/lab/upgrade/upgrade.sh" "$out/"
+cp "$work/new/lab/upgrade/upgrade.sh" "$work/new/lab/install/guest.sh" "$out/"
+# The script accepts one installed version only. A package for another one is useless.
+grep -qx "FROM=$old" "$out/upgrade.sh" || { echo 'upgrade.sh is written for another installed version' >&2; exit 1; }
+while read -r was _ _ target; do
+ grep -F -- "$was" "$out/upgrade.sh" >/dev/null || { echo "upgrade.sh expects other content: $target" >&2; exit 1; }
+done < "$out/MANIFEST"
 echo "$new" > "$out/SOURCE_SHA"
-(cd "$out" && sha256sum -- * > ../sums.$$ && mv ../sums.$$ SHA256SUMS)
+echo "$old" > "$out/INSTALLED_SHA"
+# The same listing lab/media/disc.sh writes, so this digest is also that of the medium.
+(cd "$out" && find . -type f ! -path ./SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
 echo "package of $new for installed $old"
+echo "PACKAGE_SHA256 $(digest "$out/SHA256SUMS")"
