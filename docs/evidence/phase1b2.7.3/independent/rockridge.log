@@ -1,0 +1,212 @@
+
+Directory listing of /
+dr-xr-xr-x   8    0    0            2048 Dec 17 2026 [     23 02]  . 
+dr-xr-xr-x   2    0    0            2048 Dec 17 2026 [     23 02]  .. 
+-r--r--r--   1    0    0         5101056 Dec 17 2026 [     43 00]  b1.oci.tar 
+-r--r--r--   1    0    0            2316 Dec 17 2026 [   2534 00]  candidate.json 
+dr-xr-xr-x   4    0    0            6144 Dec 17 2026 [     36 02]  control_plane 
+dr-xr-xr-x   2    0    0            2048 Dec 17 2026 [     32 02]  docs 
+dr-xr-xr-x   6    0    0            2048 Dec 17 2026 [     24 02]  lab 
+dr-xr-xr-x   2    0    0            2048 Dec 17 2026 [     35 02]  mtx 
+-r--r--r--   1    0    0           35022 Dec 17 2026 [   2536 00]  runtime.json 
+-r--r--r--   1    0    0         4931584 Dec 17 2026 [   2554 00]  runtime.sqfs 
+-r--r--r--   1    0    0           14467 Dec 17 2026 [   4962 00]  SHA256SUMS 
+dr-xr-xr-x   2    0    0            4096 Dec 17 2026 [     30 02]  slot 
+-r--r--r--   1    0    0         1148492 Dec 17 2026 [   4970 00]  source.ts 
+-r--r--r--   1    0    0              41 Dec 17 2026 [   5531 00]  SOURCE_SHA 
+dr-xr-xr-x   2    0    0            4096 Dec 17 2026 [     33 02]  wheels 
+
+Directory listing of /control_plane/
+dr-xr-xr-x   4    0    0            6144 Dec 17 2026 [     36 02]  . 
+dr-xr-xr-x   8    0    0            2048 Dec 17 2026 [     23 02]  .. 
+-r--r--r--   1    0    0           12389 Dec 17 2026 [  53611 00]  app.py 
+-r--r--r--   1    0    0             988 Dec 17 2026 [  53618 00]  bootstrap.sql 
+-r--r--r--   1    0    0           11166 Dec 17 2026 [  53619 00]  database.py 
+-r--r--r--   1    0    0             986 Dec 17 2026 [  53625 00]  database_acl.sql 
+-r--r--r--   1    0    0            2148 Dec 17 2026 [  53626 00]  lab_gate.py 
+-r--r--r--   1    0    0            6687 Dec 17 2026 [  53628 00]  lab_service.py 
+-r--r--r--   1    0    0            3616 Dec 17 2026 [  53632 00]  manifest.py 
+dr-xr-xr-x   2    0    0            2048 Dec 17 2026 [     39 02]  migrations 
+-r--r--r--   1    0    0            8375 Dec 17 2026 [  53634 00]  models.py 
+-r--r--r--   1    0    0            4660 Dec 17 2026 [  53639 00]  persistent_simulation.py 
+-r--r--r--   1    0    0            1699 Dec 17 2026 [  53642 00]  policy.py 
+-r--r--r--   1    0    0            1389 Dec 17 2026 [  53643 00]  process_backend.py 
+-r--r--r--   1    0    0            3028 Dec 17 2026 [  53644 00]  request_guard.py 
+-r--r--r--   1    0    0             120 Dec 17 2026 [  53646 00]  requirements.txt 
+-r--r--r--   1    0    0            1812 Dec 17 2026 [  53647 00]  requirements-runtime.lock 
+-r--r--r--   1    0    0            2191 Dec 17 2026 [  53648 00]  requirements-test.lock 
+-r--r--r--   1    0    0              47 Dec 17 2026 [  53650 00]  requirements-test.txt 
+-r--r--r--   1    0    0            2205 Dec 17 2026 [  53651 00]  runtime_integrity.py 
+-r--r--r--   1    0    0            2427 Dec 17 2026 [  53653 00]  secret_file.py 
+-r--r--r--   1    0    0            3189 Dec 17 2026 [  53655 00]  settings.py 
+-r--r--r--   1    0    0            2182 Dec 17 2026 [  53657 00]  simulation.py 
+-r--r--r--   1    0    0           11499 Dec 17 2026 [  53659 00]  slot_authority.py 
+-r--r--r--   1    0    0            5460 Dec 17 2026 [  53665 00]  systemd_backend.py 
+-r--r--r--   1    0    0            6758 Dec 17 2026 [  53668 00]  systemd_slot.py 
+dr-xr-xr-x   2    0    0            4096 Dec 17 2026 [     40 02]  tests 
+-r--r--r--   1    0    0           10998 Dec 17 2026 [  53672 00]  unit_broker.py 
+-r--r--r--   1    0    0             804 Dec 17 2026 [  53678 00]  wait_ready.py 
+-r--r--r--   1    0    0           13324 Dec 17 2026 [  53679 00]  worker.py 
+
+Directory listing of /docs/
+dr-xr-xr-x   2    0    0            2048 Dec 17 2026 [     32 02]  . 
+dr-xr-xr-x   8    0    0            2048 Dec 17 2026 [     23 02]  .. 
+-r--r--r--   1    0    0           11412 Dec 17 2026 [   5625 00]  lab-installation.md 
+-r--r--r--   1    0    0           14883 Dec 17 2026 [   5631 00]  phase1b2.5-results.md 
+
+Directory listing of /lab/
+dr-xr-xr-x   6    0    0            2048 Dec 17 2026 [     24 02]  . 
+dr-xr-xr-x   8    0    0            2048 Dec 17 2026 [     23 02]  .. 
+dr-xr-xr-x   2    0    0            2048 Dec 17 2026 [     29 02]  install 
+dr-xr-xr-x   2    0    0            2048 Dec 17 2026 [     27 02]  media 
+dr-xr-xr-x   2    0    0            4096 Dec 17 2026 [     25 02]  review 
+dr-xr-xr-x   2    0    0            2048 Dec 17 2026 [     28 02]  vm 
+
+Directory listing of /mtx/
+dr-xr-xr-x   2    0    0            2048 Dec 17 2026 [     35 02]  . 
+dr-xr-xr-x   8    0    0            2048 Dec 17 2026 [     23 02]  .. 
+-r--r--r--   1    0    0           11837 Dec 17 2026 [  12260 00]  bundle.json 
+-r--r--r--   1    0    0             715 Dec 17 2026 [  12266 00]  checksums.sha256 
+-r-xr-xr-x   1    0    0        56324825 Dec 17 2026 [  12267 00]  mediamtx 
+-r--r--r--   1    0    0        28345997 Dec 17 2026 [  39770 00]  mediamtx_v1.21.2_linux_amd64.tar.gz 
+
+Directory listing of /slot/
+dr-xr-xr-x   2    0    0            4096 Dec 17 2026 [     30 02]  . 
+dr-xr-xr-x   8    0    0            2048 Dec 17 2026 [     23 02]  .. 
+-r--r--r--   1    0    0             464 Dec 17 2026 [   5606 00]  10-kliper-lab.rules 
+-r--r--r--   1    0    0             522 Dec 17 2026 [   5607 00]  gateway.nft 
+-r--r--r--   1    0    0             834 Dec 17 2026 [   5608 00]  gateway-01.json 
+-r--r--r--   1    0    0            1640 Dec 17 2026 [   5609 00]  inventory.json 
+-r--r--r--   1    0    0               0 Dec 17 2026 [   5610 00]  journal.jsonl 
+-r--r--r--   1    0    0             453 Dec 17 2026 [   5610 00]  kliper.conf 
+-r--r--r--   1    0    0            1147 Dec 17 2026 [   5611 00]  kliper-api.service 
+-r--r--r--   1    0    0             728 Dec 17 2026 [   5612 00]  kliper-authority.service 
+-r--r--r--   1    0    0             654 Dec 17 2026 [   5613 00]  kliper-broker.service 
+-r--r--r--   1    0    0             494 Dec 17 2026 [   5614 00]  kliper-db.service 
+-r--r--r--   1    0    0             895 Dec 17 2026 [   5615 00]  kliper-gw@01.service 
+-r--r--r--   1    0    0             968 Dec 17 2026 [   5616 00]  kliper-live.service 
+-r--r--r--   1    0    0             468 Dec 17 2026 [   5617 00]  kliper-mtx.service 
+-r--r--r--   1    0    0             652 Dec 17 2026 [   5618 00]  kliper-reader.service 
+-r--r--r--   1    0    0             628 Dec 17 2026 [   5619 00]  kliper-source.service 
+-r--r--r--   1    0    0             728 Dec 17 2026 [   5620 00]  kliper-supervisor.service 
+-r--r--r--   1    0    0             565 Dec 17 2026 [   5621 00]  mediamtx.yml.in 
+-r--r--r--   1    0    0             464 Dec 17 2026 [   5622 00]  mtx.nft 
+-r--r--r--   1    0    0             309 Dec 17 2026 [   5623 00]  reader.nft 
+-r--r--r--   1    0    0             493 Dec 17 2026 [   5624 00]  tmpfiles.conf 
+
+Directory listing of /wheels/
+dr-xr-xr-x   2    0    0            4096 Dec 17 2026 [     33 02]  . 
+dr-xr-xr-x   8    0    0            2048 Dec 17 2026 [     23 02]  .. 
+-r--r--r--   1    0    0            5286 Dec 17 2026 [   5639 00]  annotated_doc-0.0.7-py3-none-any.whl 
+-r--r--r--   1    0    0           13427 Dec 17 2026 [   5642 00]  annotated_types-0.8.0-py3-none-any.whl 
+-r--r--r--   1    0    0          134521 Dec 17 2026 [   5649 00]  anyio-4.16.0-py3-none-any.whl 
+-r--r--r--   1    0    0          221822 Dec 17 2026 [   5715 00]  cffi-2.1.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl 
+-r--r--r--   1    0    0          126163 Dec 17 2026 [   5824 00]  click-8.5.1-py3-none-any.whl 
+-r--r--r--   1    0    0         4456482 Dec 17 2026 [   5886 00]  cryptography-46.0.5-cp311-abi3-manylinux_2_34_x86_64.whl 
+-r--r--r--   1    0    0          103094 Dec 17 2026 [   8063 00]  fastapi-0.128.0-py3-none-any.whl 
+-r--r--r--   1    0    0           37515 Dec 17 2026 [   8114 00]  h11-0.16.0-py3-none-any.whl 
+-r--r--r--   1    0    0           70668 Dec 17 2026 [   8133 00]  idna-3.22-py3-none-any.whl 
+-r--r--r--   1    0    0          212774 Dec 17 2026 [   8168 00]  psycopg-3.3.2-py3-none-any.whl 
+-r--r--r--   1    0    0         5132731 Dec 17 2026 [   8272 00]  psycopg_binary-3.3.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl 
+-r--r--r--   1    0    0           62600 Dec 17 2026 [  10779 00]  pycparser-3.12-py3-none-any.whl 
+-r--r--r--   1    0    0          494865 Dec 17 2026 [  10810 00]  pydantic-2.14.4-py3-none-any.whl 
+-r--r--r--   1    0    0         2264846 Dec 17 2026 [  11052 00]  pydantic_core-2.50.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl 
+-r--r--r--   1    0    0           74033 Dec 17 2026 [  12158 00]  starlette-0.50.0-py3-none-any.whl 
+-r--r--r--   1    0    0           45571 Dec 17 2026 [  12195 00]  typing_extensions-4.16.0-py3-none-any.whl 
+-r--r--r--   1    0    0           14874 Dec 17 2026 [  12218 00]  typing_inspection-0.4.5-py3-none-any.whl 
+-r--r--r--   1    0    0           68502 Dec 17 2026 [  12226 00]  uvicorn-0.40.0-py3-none-any.whl 
+
+Directory listing of /control_plane/migrations/
+dr-xr-xr-x   2    0    0            2048 Dec 17 2026 [     39 02]  . 
+dr-xr-xr-x   4    0    0            6144 Dec 17 2026 [     36 02]  .. 
+-r--r--r--   1    0    0            1075 Dec 17 2026 [  53686 00]  001_channels.sql 
+-r--r--r--   1    0    0             923 Dec 17 2026 [  53687 00]  002_lifecycle_and_acl.sql 
+-r--r--r--   1    0    0           28616 Dec 17 2026 [  53688 00]  003_operations.sql 
+-r--r--r--   1    0    0            6157 Dec 17 2026 [  53702 00]  004_runtime.sql 
+-r--r--r--   1    0    0            8953 Dec 17 2026 [  53706 00]  005_authority.sql 
+-r--r--r--   1    0    0            4251 Dec 17 2026 [  53711 00]  006_vacant_proof.sql 
+
+Directory listing of /control_plane/tests/
+dr-xr-xr-x   2    0    0            4096 Dec 17 2026 [     40 02]  . 
+dr-xr-xr-x   4    0    0            6144 Dec 17 2026 [     36 02]  .. 
+-r--r--r--   1    0    0             746 Dec 17 2026 [  53714 00]  credential_probe.py 
+-r--r--r--   1    0    0            9899 Dec 17 2026 [  53715 00]  guard_probe.sh 
+-r--r--r--   1    0    0            2717 Dec 17 2026 [  53720 00]  network_probe.py 
+-r--r--r--   1    0    0             616 Dec 17 2026 [  53722 00]  network_probe.sh 
+-r--r--r--   1    0    0             917 Dec 17 2026 [  53723 00]  sysusers_probe.sh 
+-r--r--r--   1    0    0           31402 Dec 17 2026 [  53724 00]  test_api.py 
+-r--r--r--   1    0    0           14018 Dec 17 2026 [  53740 00]  test_artifact_check.py 
+-r--r--r--   1    0    0           12337 Dec 17 2026 [  53747 00]  test_installation.py 
+-r--r--r--   1    0    0            6822 Dec 17 2026 [  53754 00]  test_lab_api.py 
+-r--r--r--   1    0    0            3929 Dec 17 2026 [  53758 00]  test_lab_review.py 
+-r--r--r--   1    0    0           18992 Dec 17 2026 [  53760 00]  test_lifecycle.py 
+-r--r--r--   1    0    0            2488 Dec 17 2026 [  53770 00]  test_network_plan.py 
+-r--r--r--   1    0    0            2505 Dec 17 2026 [  53772 00]  test_reader_unit.py 
+-r--r--r--   1    0    0            4117 Dec 17 2026 [  53774 00]  test_request_guard.py 
+-r--r--r--   1    0    0           12661 Dec 17 2026 [  53777 00]  test_runtime.py 
+-r--r--r--   1    0    0            5445 Dec 17 2026 [  53784 00]  test_secret_file.py 
+-r--r--r--   1    0    0           34670 Dec 17 2026 [  53787 00]  test_systemd.py 
+-r--r--r--   1    0    0           13494 Dec 17 2026 [  53804 00]  test_worker.py 
+
+Directory listing of /lab/install/
+dr-xr-xr-x   2    0    0            2048 Dec 17 2026 [     29 02]  . 
+dr-xr-xr-x   6    0    0            2048 Dec 17 2026 [     24 02]  .. 
+-r--r--r--   1    0    0            4548 Dec 17 2026 [   5594 00]  application.sh 
+-r--r--r--   1    0    0            2010 Dec 17 2026 [   5597 00]  credentials.py 
+-r--r--r--   1    0    0            5285 Dec 17 2026 [   5598 00]  database.sh 
+-r--r--r--   1    0    0             816 Dec 17 2026 [   5601 00]  guest.sh 
+-r--r--r--   1    0    0            4040 Dec 17 2026 [   5602 00]  packages.sh 
+-r--r--r--   1    0    0            3360 Dec 17 2026 [   5604 00]  runtime.sh 
+
+Directory listing of /lab/media/
+dr-xr-xr-x   2    0    0            2048 Dec 17 2026 [     27 02]  . 
+dr-xr-xr-x   6    0    0            2048 Dec 17 2026 [     24 02]  .. 
+-r--r--r--   1    0    0             840 Dec 17 2026 [   5578 00]  application.sh 
+-r--r--r--   1    0    0            1287 Dec 17 2026 [   5579 00]  check_tree.py 
+-r--r--r--   1    0    0             735 Dec 17 2026 [   5580 00]  disc.sh 
+-r--r--r--   1    0    0            2337 Dec 17 2026 [   5581 00]  provenance.py 
+-r--r--r--   1    0    0            1882 Dec 17 2026 [   5583 00]  resolve.sh 
+-r--r--r--   1    0    0            1555 Dec 17 2026 [   5584 00]  runtime.py 
+
+Directory listing of /lab/review/
+dr-xr-xr-x   2    0    0            4096 Dec 17 2026 [     25 02]  . 
+dr-xr-xr-x   6    0    0            2048 Dec 17 2026 [     24 02]  .. 
+-r--r--r--   1    0    0             464 Dec 17 2026 [   5532 00]  10-kliper-lab.rules 
+-r--r--r--   1    0    0            1612 Dec 17 2026 [   5533 00]  artifact.json 
+-r--r--r--   1    0    0           23853 Dec 17 2026 [   5534 00]  artifact_check.py 
+-r--r--r--   1    0    0             726 Dec 17 2026 [   5546 00]  broker.json 
+-r-xr-xr-x   1    0    0            1697 Dec 17 2026 [   5547 00]  build_artifacts.sh 
+-r--r--r--   1    0    0             834 Dec 17 2026 [   5548 00]  gateway-01.json 
+-r--r--r--   1    0    0             537 Dec 17 2026 [   5549 00]  gateway.nft.in 
+-r--r--r--   1    0    0             745 Dec 17 2026 [   5550 00]  inventory.csv 
+-r--r--r--   1    0    0            1147 Dec 17 2026 [   5551 00]  kliper-api.service 
+-r--r--r--   1    0    0             728 Dec 17 2026 [   5552 00]  kliper-authority.service 
+-r--r--r--   1    0    0             654 Dec 17 2026 [   5553 00]  kliper-broker.service 
+-r--r--r--   1    0    0             494 Dec 17 2026 [   5554 00]  kliper-db.service 
+-r--r--r--   1    0    0             895 Dec 17 2026 [   5555 00]  kliper-gw@.service 
+-r--r--r--   1    0    0             968 Dec 17 2026 [   5556 00]  kliper-live.service 
+-r--r--r--   1    0    0             468 Dec 17 2026 [   5557 00]  kliper-mtx.service 
+-r--r--r--   1    0    0             652 Dec 17 2026 [   5558 00]  kliper-reader.service 
+-r--r--r--   1    0    0             628 Dec 17 2026 [   5559 00]  kliper-source.service 
+-r--r--r--   1    0    0             728 Dec 17 2026 [   5560 00]  kliper-supervisor.service 
+-r--r--r--   1    0    0            2030 Dec 17 2026 [   5561 00]  mediamtx.yml.in 
+-r--r--r--   1    0    0            1155 Dec 17 2026 [   5562 00]  mtx.nft 
+-r--r--r--   1    0    0            1010 Dec 17 2026 [   5563 00]  network-plan.sh 
+-r--r--r--   1    0    0            1002 Dec 17 2026 [   5564 00]  preflight.py 
+-r--r--r--   1    0    0             309 Dec 17 2026 [   5565 00]  reader.nft 
+-r--r--r--   1    0    0           17102 Dec 17 2026 [   5566 00]  README.md 
+-r--r--r--   1    0    0            2454 Dec 17 2026 [   5575 00]  render.py 
+-r--r--r--   1    0    0             493 Dec 17 2026 [   5577 00]  tmpfiles.conf 
+
+Directory listing of /lab/vm/
+dr-xr-xr-x   2    0    0            2048 Dec 17 2026 [     28 02]  . 
+dr-xr-xr-x   6    0    0            2048 Dec 17 2026 [     24 02]  .. 
+-r-xr-xr-x   1    0    0            1306 Dec 17 2026 [   5585 00]  00-create-disk.sh 
+-r-xr-xr-x   1    0    0             683 Dec 17 2026 [   5586 00]  10-install.sh 
+-r-xr-xr-x   1    0    0             635 Dec 17 2026 [   5587 00]  20-freeze-base.sh 
+-r-xr-xr-x   1    0    0             995 Dec 17 2026 [   5588 00]  30-run.sh 
+-r-xr-xr-x   1    0    0             512 Dec 17 2026 [   5589 00]  40-rollback.sh 
+-r--r--r--   1    0    0             573 Dec 17 2026 [   5590 00]  autoinstall-user-data 
+-r--r--r--   1    0    0            1370 Dec 17 2026 [   5591 00]  check_disk.py 
+-r-xr-xr-x   1    0    0            1287 Dec 17 2026 [   5592 00]  common.sh 
+-r--r--r--   1    0    0             512 Dec 17 2026 [   5593 00]  vm.env 

@@ -1,3 +1,11 @@
+# Sledeći zadatak · kratka ciljana potvrda 1B.2.7.3
+
+1. Nezavisna potvrda samo za B-1, B-2 i U-3 u draft PR #13 ([rezultati](docs/phase1b2.7.3-results.md)).
+2. Posle prihvatanja i posebnog odobrenja: [ciljana nadogradnja](docs/lab-upgrade.md) postojećeg VM-a, provere bez Start-a i merenje celog authority poziva u gostu.
+3. Tek zatim odluka o PR11-GW-1 i jednom novom Start-u sa markerima. N-1 ostaje zasebno.
+
+## Istorija
+
 # Sledeći zadatak · ciljana potvrda 1B.2.7.2
 
 1. Nezavisna potvrda ispravki L-1 i U-1 do U-4 u draft PR #13.

@@ -1,0 +1,14 @@
+postgres (PostgreSQL) 18.7 (Debian 18.7-1.pgdg13+5)
+event=evidence_unavailable slot=1
+.event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+.
+----------------------------------------------------------------------
+Ran 2 tests in 3.324s
+
+OK
+before {'desired_state': 'running', 'observed_state': 'unknown', 'process_health': 'unknown', 'source': 'systemd', 'reliable': False, 'age_seconds': 0.029476, 'runtime_generation': 1, 'applied_revision': None, 'last_confirmed_state': None, 'last_confirmed_health': None, 'confirmed_at': None, 'confirmed_generation': None, 'quarantined': False, 'quarantine_reason': None, 'quarantine_since': None, 'quarantine_generation': None, 'exit_confirmed': False} ['start']
+expired {'desired_state': 'running', 'observed_state': 'unknown', 'process_health': 'unknown', 'source': 'systemd', 'reliable': False, 'age_seconds': 0.011228, 'runtime_generation': 1, 'applied_revision': None, 'last_confirmed_state': None, 'last_confirmed_health': None, 'confirmed_at': None, 'confirmed_generation': None, 'quarantined': False, 'quarantine_reason': None, 'quarantine_since': None, 'quarantine_generation': None, 'exit_confirmed': False} ['start']
+finished {'desired_state': 'running', 'observed_state': 'listening', 'process_health': 'healthy', 'source': 'systemd', 'reliable': True, 'age_seconds': 0.013298, 'runtime_generation': 1, 'applied_revision': 1, 'last_confirmed_state': 'listening', 'last_confirmed_health': 'healthy', 'confirmed_at': '2026-12-17T14:36:09.697441Z', 'confirmed_generation': 1, 'quarantined': False, 'quarantine_reason': None, 'quarantine_since': None, 'quarantine_generation': None, 'exit_confirmed': False} ['start']
+job99 {'desired_state': 'running', 'observed_state': 'unknown', 'process_health': 'unknown', 'source': 'none', 'reliable': False, 'age_seconds': None, 'runtime_generation': 1, 'applied_revision': None, 'last_confirmed_state': None, 'last_confirmed_health': None, 'confirmed_at': None, 'confirmed_generation': None, 'quarantined': False, 'quarantine_reason': None, 'quarantine_since': None, 'quarantine_generation': None, 'exit_confirmed': False} ['start']
+finished99 {'desired_state': 'running', 'observed_state': 'listening', 'process_health': 'healthy', 'source': 'systemd', 'reliable': True, 'age_seconds': 0.023618, 'runtime_generation': 1, 'applied_revision': 1, 'last_confirmed_state': 'listening', 'last_confirmed_health': 'healthy', 'confirmed_at': '2026-12-17T14:36:10.837573Z', 'confirmed_generation': 1, 'quarantined': False, 'quarantine_reason': None, 'quarantine_since': None, 'quarantine_generation': None, 'exit_confirmed': False} ['start']

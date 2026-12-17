@@ -1,3 +1,9 @@
+# Phase 1B.2.7.3 · B-1, B-2 i U-3 ispravljeni · čeka ciljanu potvrdu
+
+Ciljane ispravke nalaza [revizije](docs/reviews/phase1b2.7.2-pr13-codex-2026-12-17.md) u draft PR #13 ([rezultati](docs/phase1b2.7.3-results.md)). VM nije pokretan ni menjan. Merge, nadogradnja i novi Start ostaju NO-GO do potvrde i odobrenja.
+
+## Istorija
+
 # Phase 1B.2.7.2 · nalazi revizije PR #13 ispravljeni · čeka ciljanu potvrdu
 
 L-1 (nedovršen Start) i U-1 do U-4 sa rollback-om su ispravljeni u draft PR #13 ([rezultati](docs/phase1b2.7.2-results.md)). Proba nadogradnje u dvojniku iz prihvaćenog APP ISO-a prolazi. VM nije pokretan ni menjan. Merge, nadogradnja i novi Start su NO-GO do nove revizije i odobrenja.

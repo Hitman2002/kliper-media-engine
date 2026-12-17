@@ -1,0 +1,10 @@
+postgres (PostgreSQL) 18.7 (Debian 18.7-1.pgdg13+5)
+event=evidence_unavailable slot=1
+.
+----------------------------------------------------------------------
+Ran 1 test in 0.957s
+
+OK
+during Observation(boot='8e2d1fac-0a55-479e-999d-6aec20a69164', invocation='336ae170-0624-48d4-97b9-223eff39b02b', active=True, empty=True, pending=1, pid=0, exit_status=None, bound=False)
+first {'desired_state': 'running', 'observed_state': 'unknown', 'process_health': 'unknown', 'source': 'none', 'reliable': False, 'age_seconds': None, 'runtime_generation': 1, 'applied_revision': None, 'last_confirmed_state': None, 'last_confirmed_health': None, 'confirmed_at': None, 'confirmed_generation': None, 'quarantined': False, 'quarantine_reason': None, 'quarantine_since': None, 'quarantine_generation': None, 'exit_confirmed': False} ['start']
+stable {'desired_state': 'running', 'observed_state': 'listening', 'process_health': 'healthy', 'source': 'systemd', 'reliable': True, 'age_seconds': 0.031566, 'runtime_generation': 1, 'applied_revision': 1, 'last_confirmed_state': 'listening', 'last_confirmed_health': 'healthy', 'confirmed_at': '2026-12-17T14:32:45.471479Z', 'confirmed_generation': 1, 'quarantined': False, 'quarantine_reason': None, 'quarantine_since': None, 'quarantine_generation': None, 'exit_confirmed': False} ['start']

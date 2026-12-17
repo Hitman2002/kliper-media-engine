@@ -11,7 +11,7 @@ Menja aplikacioni kod i jedinicu bez ponovne instalacije Ubuntu-a, PostgreSQL-a 
 | `kliper-gw@01.service` | `/etc/systemd/system/` | root:root 0644 |
 | `kliper-gw@01.service` | `/opt/kliper-lab/slot/` | root:root 0444 |
 
-Režimi su posledica `lab/install/application.sh`: `cp -r` sa Rock Ridge medija zadržava 0444, a `install -m644` piše 0644 u `/etc`. Ne menjaju se: baza, migracije, uloge, tajne, markeri, wheels, gateway ELF, SquashFS, mreža, nftables, polkit, bazni snapshot.
+Režimi su posledica `lab/install/application.sh`: `cp -r` sa Rock Ridge medija zadržava režim sa medija, a `install -m644` piše 0644 u `/etc`. Medij daje 0444, osim fajlovima koji su u git-u izvršni: oni imaju 0555 (sedam skripti u `lab/review` i `lab/vm`). `BASELINE` traži upravo te režime. `control_plane/tests/app-67536ff.modes` beleži ih po putanji iz prihvaćenog APP ISO-a (`lab/upgrade/simulate/iso-modes.sh`), bez normalizacije. Ne menjaju se: baza, migracije, uloge, tajne, markeri, wheels, gateway ELF, SquashFS, mreža, nftables, polkit, bazni snapshot.
 
 ## Vezivanje za verzije
 
@@ -50,7 +50,7 @@ Režimi su posledica `lab/install/application.sh`: `cp -r` sa Rock Ridge medija 
 Svaka provera traži uspešnu naredbu i očekivani odgovor. Izostanak dokaza zaustavlja rad sa izlazom različitim od 0.
 
 - Pre prve izmene i pre prvog zaustavljanja servisa: paket i obe verzije; tip, vlasnik, režim i sadržaj svih fajlova; bez markera; gateway `inactive`/`failed`, bez procesa, posla i nepraznog cgroup-a; bez systemd poslova; UDP 12020 slobodan (na hladnom gostu: namespace `kl-gw01` dokazano ne postoji); baza aktivna i bez runtime zakupa; svaki kontrolni servis u poznatom stanju.
-- Ponovljen `apply` i pogrešna polazna verzija odbijaju se bez ikakve promene.
+- Ponovljen `apply` i pogrešna polazna verzija odbijaju se bez ikakve promene. Zaključavanje paralelnog pokretanja koristi postojeći direktorijum `/root`, otvoren samo za čitanje, pa ne pravi lock fajl.
 - Kompletna proverena rezervna kopija svih šest postoji pre prvog zaustavljanja. Ako ne može da se napravi, ništa se ne menja.
 - Posle zaustavljanja servisa uslovi se proveravaju ponovo, neposredno pre prve zamene.
 
@@ -64,4 +64,4 @@ Stanje je u `/var/lib/kliper-upgrade/TARGET_SHA/`: `backup/`, `state` i `service
 
 ## Proba u dvojniku
 
-`lab/upgrade/simulate/run.sh APP.iso DEPS.iso TARGET_SHA NOVI_DIR` gradi paket (bez ISO-a), podiže jednokratni kontejner bez mreže (systemd kao PID 1, PostgreSQL 18.7 sa DEPS medija, instalacija iz APP medija istim komandama i režimima, stvarne kontrolne jedinice) i izvršava pun ciklus, odbijanja i prekide. CI izvršava istu skriptu sa zamenama za `systemctl`, `ip` i `runuser` (`control_plane/tests/test_upgrade.py`). Nijedno nije izvršavanje u stvarnom gostu.
+`lab/upgrade/simulate/run.sh APP.iso DEPS.iso TARGET_SHA NOVI_DIR` gradi paket (bez ISO-a), podiže jednokratni kontejner bez mreže (systemd kao PID 1, PostgreSQL 18.7 sa DEPS medija, instalacija iz APP medija istim komandama i režimima, stvarne kontrolne jedinice) i izvršava pun ciklus, odbijanja i prekide. CI izvršava istu skriptu sa zamenama za `systemctl`, `ip` i `runuser` (`control_plane/tests/test_upgrade.py`). Sa `CYCLE_ONLY=1` izvršava samo check, apply i rollback ciklus. Obe probe primenjuju režime sa medija po putanji. Nijedno nije izvršavanje u stvarnom gostu.

@@ -1,0 +1,35 @@
+six targets
+/opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/systemd_slot.py 0:0 444 1
+/opt/kliper-lab/control_plane/systemd_slot.py 0:0 444 1
+/opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/unit_broker.py 0:0 444 1
+/opt/kliper-lab/control_plane/unit_broker.py 0:0 444 1
+/etc/systemd/system/kliper-gw@01.service 0:0 644 1
+/opt/kliper-lab/slot/kliper-gw@01.service 0:0 444 1
+BASELINE differences
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/review/build_artifacts.sh 555 expected 444
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/vm/00-create-disk.sh 555 expected 444
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/vm/10-install.sh 555 expected 444
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/vm/20-freeze-base.sh 555 expected 444
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/vm/30-run.sh 555 expected 444
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/vm/40-rollback.sh 555 expected 444
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/vm/common.sh 555 expected 444
+baseline hashes OK
+check rc=1
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/review/build_artifacts.sh 0:0 555 1
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/vm/00-create-disk.sh 0:0 555 1
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/vm/10-install.sh 0:0 555 1
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/vm/20-freeze-base.sh 0:0 555 1
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/vm/30-run.sh 0:0 555 1
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/vm/40-rollback.sh 0:0 555 1
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/vm/common.sh 0:0 555 1
+upgrade: owner, mode or links of an installed file differ
+apply rc=1
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/review/build_artifacts.sh 0:0 555 1
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/vm/00-create-disk.sh 0:0 555 1
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/vm/10-install.sh 0:0 555 1
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/vm/20-freeze-base.sh 0:0 555 1
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/vm/30-run.sh 0:0 555 1
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/vm/40-rollback.sh 0:0 555 1
+/opt/kliper-lab/venv/lib/python3.12/site-packages/lab/vm/common.sh 0:0 555 1
+upgrade: owner, mode or links of an installed file differ
+targets and service state unchanged

@@ -8,6 +8,7 @@ echo "installed files executable on the medium: $(find /opt/kliper-lab/venv/lib/
 cycle originals
 expect 'services active' active
 expect 'API ready' health
-expect 'slot stopped and reliable' grep -q ' stopped True False$' <(sleep 16; slot_status)
+slot_status >/dev/null; sleep 16 # the first call creates the test channel
+expect 'slot stopped and reliable' grep -q ' stopped True False$' <(slot_status)
 echo "RESULT passed=$passed failed=$failed"
 ((failed == 0))
