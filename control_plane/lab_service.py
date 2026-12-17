@@ -26,6 +26,10 @@ BROKER = ("/run/kl-broker/unit.sock", 24103, 24102, 24110, 2)
 AUTHORITY = ("/run/kl-authority/check.sock", 24105, 24103, 24111, LIMIT)
 log = logging.getLogger("kliper.lab_service")
 
+# Isolated laboratory policy: a gateway exit never causes a second Start. This is code, not
+# configuration, so no environment variable, database row or restart can turn it back on.
+AUTO_RECOVERY = False
+
 # Closed set of reply codes. The reply never carries a message, a path or a credential.
 TEMPORARY = "unavailable"
 REFUSED = "refused"
@@ -165,7 +169,10 @@ def authority():
 
     ledger = Ledger(connect(), connect)
     observer = Authority(
-        ledger, SystemdSlot(observer=True), Records(Path("/var/lib/kl-authority"))
+        ledger,
+        SystemdSlot(observer=True),
+        Records(Path("/var/lib/kl-authority")),
+        auto_recovery=AUTO_RECOVERY,
     )
 
     def check(packet):
@@ -201,7 +208,7 @@ def supervisor():
     )
 
     def build():
-        return Worker(settings, backend, evidence=backend)
+        return Worker(settings, backend, evidence=backend, auto_recovery=AUTO_RECOVERY)
 
     worker = build()
     try:

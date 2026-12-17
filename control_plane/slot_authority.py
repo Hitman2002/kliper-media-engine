@@ -114,8 +114,11 @@ class Ledger:
 class Authority:
     """Compare DB intent to a fresh systemd sample and a private invocation journal."""
 
-    def __init__(self, ledger, system, records):
+    def __init__(self, ledger, system, records, *, auto_recovery=True):
+        """auto_recovery=False refuses the start stage of a recover operation, so the broker
+        cannot launch a recovery even if the worker were to ask for one."""
         self.ledger, self.system, self.records = ledger, system, records
+        self.auto_recovery = auto_recovery
 
     def check(self, request):
         start = time.monotonic()
@@ -164,7 +167,8 @@ class Authority:
         if stage == "start":
             require(
                 state["state"] == "running"
-                and state["action"] in ("start", "restart", "recover")
+                and state["action"]
+                in ("start", "restart") + (("recover",) if self.auto_recovery else ())
                 and state["desired"] == "running"
                 and state["generation"] == target[0]
                 and state["operation"] == origin

@@ -1,3 +1,9 @@
+# Phase 1B.2.9 · laboratorijski profil bez automatskog recovery-ja · draft PR, čeka Codex reviziju
+
+PR #13 je spojen (`9ca799a`), a VM je 17.12.2026 ciljano nadograđen na `3581146` (sve provere prošle, slot `stopped`, gateway nije pokretan). B2-LAB-1 je prihvaćen samo za izolovani lab pod Codex uslovima. Ova celina tehnički sprečava automatski drugi Start u lab profilu ([rezultati i plan primene](docs/phase1b2.9-results.md)). Nije primenjena na VM: potreban je drugi ciljani paket i posebno odobrenje. Novi Live Start i produkcija ostaju NO-GO.
+
+## Istorija
+
 # Phase 1B.2.7.4 · B-2 poreklo procesa · čeka ciljanu potvrdu
 
 Bez upisanog `start_job` proces se više ne usvaja kao potvrđen ([rezultati](docs/phase1b2.7.4-results.md)). B-1 i U-3 su prihvaćeni. Preostala slabost je [B2-LAB-1](docs/risk-b2-lab-1.md): predloženo uslovno prihvatanje samo u izolovanom lab VM-u, nije potvrđeno; blokada za radni server i produkciju. Merge, nadogradnja i Start ostaju NO-GO.
