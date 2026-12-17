@@ -1,6 +1,6 @@
 # Phase 1B.2.7.4 · B-2 poreklo procesa · čeka ciljanu potvrdu
 
-Bez upisanog `start_job` proces se više ne usvaja kao potvrđen ([rezultati](docs/phase1b2.7.4-results.md)). B-1 i U-3 su prihvaćeni. Preostala granica sa upisanim poslom je opisana u rezultatima. Merge, nadogradnja i Start ostaju NO-GO.
+Bez upisanog `start_job` proces se više ne usvaja kao potvrđen ([rezultati](docs/phase1b2.7.4-results.md)). B-1 i U-3 su prihvaćeni. Preostala slabost je [B2-LAB-1](docs/risk-b2-lab-1.md): predloženo uslovno prihvatanje samo u izolovanom lab VM-u, nije potvrđeno; blokada za radni server i produkciju. Merge, nadogradnja i Start ostaju NO-GO.
 
 ## Istorija
 

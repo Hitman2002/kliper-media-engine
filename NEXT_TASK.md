@@ -1,7 +1,7 @@
 # Sledeći zadatak · ciljana potvrda 1B.2.7.4
 
 1. Nezavisna potvrda B-2 slučaja bez upisanog `start_job`, legitimnog oporavka i Stop-a ([rezultati](docs/phase1b2.7.4-results.md)).
-2. Vlasnik odlučuje o preostaloj granici sa upisanim poslom.
+2. Codex ocenjuje predlog uslovnog prihvatanja [B2-LAB-1](docs/risk-b2-lab-1.md). Trajno rešenje je obavezno pre produkcije.
 3. Posle prihvatanja i posebnog odobrenja: [ciljana nadogradnja](docs/lab-upgrade.md), provere bez Start-a. Zatim PR11-GW-1 i eventualni Start. N-1 ostaje zasebno.
 
 ## Istorija
