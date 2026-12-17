@@ -1,4 +1,14 @@
-# Sledeći zadatak · nezavisna revizija R-2 do R-4
+# Sledeći zadatak · odluka o prvom stvarnom Start-u
+
+1. Vlasnik pisano odlučuje o PR11-GW-1 i posebno odobrava (ili ne) jedan Start i markere.
+2. Ako odobri: izvršiti [proceduru prvog Live testa](docs/first-live-procedure.md) na sačuvanom overlay-u, jednom.
+3. Odvojeno odlučiti o N-1 (`KillMode=mixed` za `kliper-db`); traži izmenu unit-a, regresiju i novi APP ISO, pa nije preduslov za prvi test.
+
+Bez odobrenja: ne praviti markere, ne slati Start, ne pokretati gateway ni SRT izvor.
+
+# Prethodni zadaci
+
+## Nezavisna revizija R-2 do R-4 · završena
 
 Pregledati draft PR, posebno izmenu provere tajni (`secret_file.py`), i novi APP ISO. Zatim odluka o merge-u i ponovljena instalacija od čistog overlay-a bez korekcija. PR11-GW-1 zatvoriti ili dobiti pisanu odluku pre prvog Start-a. Prvi Start ostaje neodobren.
 

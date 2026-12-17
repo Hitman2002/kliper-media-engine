@@ -1,3 +1,7 @@
+# Phase 1B.2.6 · čista instalacija potvrđena · čeka odluku o prvom Start-u
+
+PR #12 je spojen (`ab09fc3`), oba CI workflow-a su prošla. Čista instalacija bez korekcija, pet kontrolnih servisa i negativne provere su prošli; slot 01 je `stopped` ([rezultati](docs/phase1b2.6-results.md)). Prvi Start je NO-GO: nije odobren, PR11-GW-1 je otvoren. Novi nalaz N-1 (gašenje baze pri reboot-u). Gateway nije pokretan.
+
 # Phase 1B.2.6 · ispravke R-2 do R-4 čekaju potvrdu · NO-GO za Start
 
 Dijagnostička instalacija na potrošnom overlay-u prošla je do kontrolnih servisa i negativnih provera ([rezultati](docs/phase1b2.6-results.md)). Ona nije prihvaćena instalacija. Potrebni su nezavisna potvrda, merge i ponovljena instalacija od čistog overlay-a. PR11-GW-1 je otvoren.
