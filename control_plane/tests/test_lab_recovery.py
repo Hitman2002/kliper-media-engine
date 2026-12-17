@@ -16,7 +16,7 @@ from control_plane import lab_service
 from control_plane.database import connect
 from control_plane.manifest import Records
 from control_plane.process_backend import BackendError, Target, Unavailable
-from control_plane.slot_authority import Authority, Ledger, Observation
+from control_plane.slot_authority import LIMIT, Authority, Ledger, Observation
 from control_plane.systemd_backend import SystemdBackend
 from control_plane.unit_broker import Broker
 from control_plane.worker import Worker
@@ -57,6 +57,34 @@ class LabRecoveryTests(DatabaseFixture):
             lambda config: None,
             TEMPLATE,
         )
+
+    def record_exchanges(self):
+        """Log (stage, action, outcome class, milliseconds) of every authority exchange.
+
+        The 100 ms budget of the authority is never changed: a late answer is Unavailable,
+        and a test must tell that apart from a refusal on policy grounds.
+        """
+        self.exchanges = []
+        real = self.broker.authority
+
+        def logged(packet):
+            start = time.monotonic()
+            outcome = "answered"
+            try:
+                return real(packet)
+            except Exception as error:  # noqa: BLE001 - recorded, then raised again
+                outcome = type(error).__name__
+                raise
+            finally:
+                self.exchanges.append(
+                    (
+                        packet["stage"],
+                        outcome,
+                        round(1000 * (time.monotonic() - start), 1),
+                    )
+                )
+
+        self.broker.authority = logged
 
     def register(self, auto_recovery):
         self.worker = Worker(
@@ -271,30 +299,53 @@ class LabRecoveryTests(DatabaseFixture):
         job = dict(id=op, generation=2)
         self.backend.command(job, token)
         # What a default worker does before it launches: independent proof of the exit.
+        # A slow runner can miss the 100 ms budget (Unavailable); the next pass retries.
         previous = Target(1, self.ch, 1, first, 1, self.worker.boot)
-        for attempt in range(
-            5
-        ):  # a slow runner can miss the 100 ms budget: next pass retries
+        self.record_exchanges()
+        for attempt in range(5):
             try:
                 self.assertTrue(self.worker._stop(previous, op, token))
                 break
             except Unavailable:
                 if attempt == 4:
-                    raise
+                    raise AssertionError(f"certify never in time: {self.exchanges}")
                 time.sleep(0.2)
         self.worker._call("prepare_launch", op, token, 1)
         target = Target(1, self.ch, 2, op, 1, self.worker.boot)
         self.prime(job, token)
-        with self.assertRaises(BackendError):
+        # Every other condition of the start stage holds, so only the action can refuse it.
+        state = self.ledger.state(self.ch)
+        self.assertEqual(
+            (state["state"], state["action"], state["desired"], state["eligible"]),
+            ("running", "recover", "running", True),
+        )
+        self.assertEqual(state["generation"], 2)
+        self.assertEqual(state["operation"], str(op))
+        self.assertFalse(state["quarantine"])
+        self.assertTrue(self.system.inspect().vacant())
+        self.assertIsNone(self.authority.records.read(str(op)))
+        self.exchanges.clear()
+        with self.assertRaises(BackendError) as refused:
             self.backend.start(target, 12020, "listener")
+        # Refused on policy, not late and not for identity: the exact class, never a subclass.
+        self.assertIs(type(refused.exception), BackendError)
+        starts = [e for e in self.exchanges if e[0] == "start"]
+        self.assertTrue(starts, self.exchanges)
+        self.assertEqual({e[1] for e in starts}, {"BackendError"}, self.exchanges)
         self.assertEqual(self.system.calls, ["start"])
         self.assertIsNone(self.broker.records.read(str(op)))
         self.assertIsNone(self.authority.records.read(str(op)))
-        # Same database row, same system and a default-profile authority: accepted.
+        # Same database row, same system and a default-profile authority: accepted, in time.
         self.stack(True, "c", "d")
+        self.record_exchanges()
         self.prime(job, token)
         self.backend.start(target, 12020, "listener")
         self.assertEqual(self.system.calls, ["start", "start"])
+        accepted = [e for e in self.exchanges if e[0] == "start"]
+        self.assertTrue(accepted, self.exchanges)
+        self.assertEqual({e[1] for e in accepted}, {"answered"}, self.exchanges)
+        # Durations are kept for the record. The limit itself is the authority's, unchanged.
+        self.assertEqual(LIMIT, 0.1)
 
     def test_authority_still_accepts_an_ordinary_start(self):
         self.start()
