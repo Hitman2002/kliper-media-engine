@@ -1,3 +1,11 @@
+# Sledeći zadatak · Codex revizija 1B.2.9
+
+1. Nezavisna revizija zaštite od automatskog recovery-ja ([rezultati](docs/phase1b2.9-results.md)).
+2. Posle prihvatanja: izrada drugog ciljanog paketa (`FROM=3581146`), rollback kopija, medijum i primena uz posebno odobrenje, provere bez Start-a.
+3. Zasebna bezbednosna stavka (pre mrežnog povezivanja gosta). Tek zatim odluka o PR11-GW-1 i jednom Live Start-u. N-1 ostaje zasebno.
+
+## Istorija
+
 # Sledeći zadatak · ciljana potvrda 1B.2.7.4
 
 1. Nezavisna potvrda B-2 slučaja bez upisanog `start_job`, legitimnog oporavka i Stop-a ([rezultati](docs/phase1b2.7.4-results.md)).

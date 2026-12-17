@@ -2,7 +2,7 @@
 
 **Odobrenje za jedan pokušaj iskorišćeno je 17.12.2026.** [Rezultat je FAIL](phase1b2.7-results.md). Posle koraka 4 izvršeni su prekid i REST Stop. Koraci 5–7 ostaju neprovereni. Ne ponavljati bez nove odluke vlasnika.
 
-**Pre novog pokušaja** potrebna je [ciljana nadogradnja](lab-upgrade.md). `unit_sha256` u koraku 2 već odgovara nadograđenoj jedinici. Na nenadograđenom gostu gate zato odbija.
+**Pre novog pokušaja** potrebna je [ciljana nadogradnja](lab-upgrade.md) i [laboratorijska zaštita od automatskog recovery-ja](phase1b2.9-results.md) (druga ciljana nadogradnja, posebno odobrenje i potvrda). `unit_sha256` u koraku 2 već odgovara nadograđenoj jedinici. Na nenadograđenom gostu gate zato odbija.
 
 ## Uslovi pre početka
 

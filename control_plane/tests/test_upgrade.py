@@ -14,6 +14,9 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 UPGRADE = REPO / "lab/upgrade"
 INSTALLED = "67536ff8f518830d272284f6617ec47658101650"
+# The accepted target of this package. build.sh refuses any commit that changes more than the
+# six targets, so a later commit (1B.2.9 changes three more files) needs its own package.
+TARGET = "358114635bc544ada58913315ab4c11ea0542290"
 UBUNTU = "ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18"
 # The copy commands of the installer that place the six targets and the rest of the baseline.
 INSTALL = (
@@ -53,7 +56,7 @@ class UpgradeTests(unittest.TestCase):
             package, medium = temp / "package", temp / "medium"
             medium.mkdir()
             subprocess.run(
-                [UPGRADE / "build.sh", INSTALLED, "HEAD", package],
+                [UPGRADE / "build.sh", INSTALLED, TARGET, package],
                 check=True,
                 capture_output=True,
             )
