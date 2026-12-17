@@ -2,7 +2,9 @@
 
 Polazno: [nezavisna revizija](reviews/phase1b2.7.1-pr13-codex-2026-12-17.md) SHA `a00fb70`, odluka CHANGES REQUIRED. Dokazi recenzenta: [evidence](evidence/phase1b2.7.2/independent/ORIGINALS.sha256). L-2 i ranija L-1 ispravka nisu menjani.
 
-**Nije izvršeno:** postojeći VM nije pokretan, disk, markeri i mreža nisu menjani, nadogradnja nije primenjena u gostu, REST Start nije poslat, novi ISO za gosta nije napravljen, gateway ELF je isti.
+**Nije izvršeno:** postojeći VM nije pokretan, disk, markeri i mreža nisu menjani, nadogradnja nije primenjena u gostu, REST Start nije poslat, gateway ELF je isti.
+
+**Odstupanje od naloga:** nalog zabranjuje novi ISO, a rane probe u dvojniku i jedna provera paketa su preko `lab/media/disc.sh` napravile privremene `KLIPER_UPDATE` ISO fajlove na hostu. Nisu priključeni nijednom VM-u, obrisani su, a `run.sh` ih više ne pravi. Medij za gosta nije isporučen.
 
 ## L-1 · nedovršen Start
 
@@ -66,7 +68,7 @@ CI izvršava istu skriptu sa zamenama (`test_upgrade.py`, `upgrade_probe.sh`): r
 
 ### Šta dvojnik ne dokazuje
 
-Identitet gosta (DMI) je podmetnut unutar kontejnera. Kontejner koristi kernel hosta, bez SquashFS mount-a, bez sysctl i nftables pravila u namespace-ovima i bez medija montiranog sa ISO-a (sadržaj i režimi su preneti). SIGKILL nije nestanak struje: trajnost posle pada gosta oslanja se na `sync` pre `mv` i nije ispitana. Skripta nije izvršena u stvarnom gostu.
+Identitet gosta (DMI) je podmetnut unutar kontejnera. Kontejner koristi kernel hosta, bez SquashFS mount-a, bez sysctl i nftables pravila u namespace-ovima i bez montiranog medija (paket je prekopiran sa režimima 0444). SIGKILL nije nestanak struje: trajnost posle pada gosta oslanja se na `sync` pre `mv` i nije ispitana. Skripta nije izvršena u stvarnom gostu.
 
 ## Ostaje otvoreno
 

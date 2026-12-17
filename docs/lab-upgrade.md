@@ -22,7 +22,7 @@ Režimi su posledica `lab/install/application.sh`: `cp -r` sa Rock Ridge medija 
 
 ## Koraci
 
-1. **Posle prihvatanja revizije**, na hostu, iz checkout-a prihvaćenog commit-a:
+1. **Posle prihvatanja revizije i odobrenja nadogradnje**, na hostu, iz checkout-a prihvaćenog commit-a:
    ```sh
    lab/upgrade/build.sh 67536ff8f518830d272284f6617ec47658101650 TARGET_SHA /novi/paket   # ispisuje PACKAGE_SHA256
    bash lab/media/disc.sh /novi/paket /novi/izlaz KLIPER_UPDATE
@@ -64,4 +64,4 @@ Stanje je u `/var/lib/kliper-upgrade/TARGET_SHA/`: `backup/`, `state` i `service
 
 ## Proba u dvojniku
 
-`lab/upgrade/simulate/run.sh APP.iso DEPS.iso TARGET_SHA NOVI_DIR` gradi paket i medij, podiže jednokratni kontejner bez mreže (systemd kao PID 1, PostgreSQL 18.7 sa DEPS medija, instalacija iz APP medija istim komandama i režimima, stvarne kontrolne jedinice) i izvršava pun ciklus, odbijanja i prekide. CI izvršava istu skriptu sa zamenama za `systemctl`, `ip` i `runuser` (`control_plane/tests/test_upgrade.py`). Nijedno nije izvršavanje u stvarnom gostu.
+`lab/upgrade/simulate/run.sh APP.iso DEPS.iso TARGET_SHA NOVI_DIR` gradi paket (bez ISO-a), podiže jednokratni kontejner bez mreže (systemd kao PID 1, PostgreSQL 18.7 sa DEPS medija, instalacija iz APP medija istim komandama i režimima, stvarne kontrolne jedinice) i izvršava pun ciklus, odbijanja i prekide. CI izvršava istu skriptu sa zamenama za `systemctl`, `ip` i `runuser` (`control_plane/tests/test_upgrade.py`). Nijedno nije izvršavanje u stvarnom gostu.

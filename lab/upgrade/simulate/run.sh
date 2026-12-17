@@ -13,14 +13,12 @@ sha256sum "$app" "$deps"
 7z x -y -o"$out/app" "$app" >/dev/null
 7z x -y -o"$out/deps" "$deps" >/dev/null
 $D build -q -t kliper-upgrade-sim:local -f "$repo/lab/upgrade/simulate/Dockerfile" "$out/deps" >/dev/null
-# The package, then the medium exactly as it will be made, then the medium read back.
+# The package only; no medium image is made. build.sh lists it exactly as lab/media/disc.sh
+# would, so this digest is also the manifest digest of a medium made from it later.
 "$repo/lab/upgrade/build.sh" "$FROM" "$target" "$out/package"
-bash "$repo/lab/media/disc.sh" "$out/package" "$out" KLIPER_UPDATE >/dev/null
-7z x -y -o"$out/medium" "$out/KLIPER_UPDATE.iso" >/dev/null
-sum=$(sha256sum "$out/KLIPER_UPDATE.manifest" | cut -d' ' -f1)
+sum=$(sha256sum "$out/package/SHA256SUMS" | cut -d' ' -f1)
 echo "TARGET_SHA $target"
 echo "PACKAGE_SHA256 $sum"
-sha256sum "$out/KLIPER_UPDATE.iso"
 trap '$D rm -f "$name" >/dev/null 2>&1' EXIT
 $D run -d --name "$name" --label io.kliper.upgrade-sim=true --network none --cgroupns=private \
  --cap-add SYS_ADMIN --cap-add NET_ADMIN --security-opt apparmor=unconfined --security-opt seccomp=unconfined \
@@ -28,7 +26,7 @@ $D run -d --name "$name" --label io.kliper.upgrade-sim=true --network none --cgr
  bash -c 'mount --make-rshared / && mount -o remount,rw /sys/fs/cgroup && exec /sbin/init' >/dev/null
 sleep 5
 $D cp "$out/app" "$name:/mnt/app"
-$D cp "$out/medium" "$name:/mnt/update"
+$D cp "$out/package" "$name:/mnt/update"
 $D cp "$repo/lab/upgrade/simulate" "$name:/sim"
 # Rock Ridge ownership and modes of both media.
 $D exec "$name" bash -c 'for m in /mnt/app /mnt/update; do chown -R 0:0 $m; find $m -type f -exec chmod 444 {} +; find $m -type d -exec chmod 555 {} +; done; chown -R 0:0 /sim'
