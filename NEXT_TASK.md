@@ -1,3 +1,11 @@
+# Sledeći zadatak · ciljana potvrda 1B.2.7.4
+
+1. Nezavisna potvrda B-2 slučaja bez upisanog `start_job`, legitimnog oporavka i Stop-a ([rezultati](docs/phase1b2.7.4-results.md)).
+2. Vlasnik odlučuje o preostaloj granici sa upisanim poslom.
+3. Posle prihvatanja i posebnog odobrenja: [ciljana nadogradnja](docs/lab-upgrade.md), provere bez Start-a. Zatim PR11-GW-1 i eventualni Start. N-1 ostaje zasebno.
+
+## Istorija
+
 # Sledeći zadatak · kratka ciljana potvrda 1B.2.7.3
 
 1. Nezavisna potvrda samo za B-1, B-2 i U-3 u draft PR #13 ([rezultati](docs/phase1b2.7.3-results.md)).

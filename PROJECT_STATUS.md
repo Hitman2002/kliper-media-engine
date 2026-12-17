@@ -1,3 +1,9 @@
+# Phase 1B.2.7.4 · B-2 poreklo procesa · čeka ciljanu potvrdu
+
+Bez upisanog `start_job` proces se više ne usvaja kao potvrđen ([rezultati](docs/phase1b2.7.4-results.md)). B-1 i U-3 su prihvaćeni. Preostala granica sa upisanim poslom je opisana u rezultatima. Merge, nadogradnja i Start ostaju NO-GO.
+
+## Istorija
+
 # Phase 1B.2.7.3 · B-1, B-2 i U-3 ispravljeni · čeka ciljanu potvrdu
 
 Ciljane ispravke nalaza [revizije](docs/reviews/phase1b2.7.2-pr13-codex-2026-12-17.md) u draft PR #13 ([rezultati](docs/phase1b2.7.3-results.md)). VM nije pokretan ni menjan. Merge, nadogradnja i novi Start ostaju NO-GO do potvrde i odobrenja.

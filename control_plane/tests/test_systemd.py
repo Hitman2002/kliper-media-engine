@@ -889,10 +889,44 @@ class SlotTests(DatabaseFixture):
                 self.assertEqual(self.system.calls, ["start", "stop"])
                 self.assertIsNone(self.status()["runtime_generation"])
 
-    def test_unrecorded_job_that_already_ended_is_adopted(self):
-        # No job is left to identify. The independent authority confirms what runs.
-        self.lose_job_identity({})
-        self.assert_adopted()
+    def assert_stop_releases(self):
+        """The only way out: a claimed Stop, without a confirmation or a second Start."""
+        self.stop_and_settle()
+        self.assertEqual(self.system.calls, ["start", "stop"])
+        self.assertIsNone(self.status()["runtime_generation"])
+        self.assertFalse(self.status()["quarantined"])
+        self.assertEqual(self.status()["last_confirmed_state"], "stopped")
+        self.assertIn("exit_certified", self.events())
+
+    def test_finished_job_of_unrecorded_identity_is_never_confirmed(self):
+        # The job ended before the first pass. The same invocation and a replaced one look
+        # alike to a broker that never saw the original, so neither is taken over.
+        for name, change in (
+            ("same", {}),
+            ("replaced", dict(invocation=str(uuid4()), pid=678)),
+        ):
+            with self.subTest(name):
+                self.fresh()
+                self.lose_job_identity(change)
+                self.assert_quarantined()
+                self.assertEqual(self.status()["observed_state"], "orphaned")
+                for _ in range(3):
+                    self.worker.poll()
+                self.assert_quarantined()
+                self.assert_stop_releases()
+
+    def test_unproven_record_never_confirms(self):
+        # Quarantine was not stored (supervisor lost), so inspect is asked again.
+        self.lose_job_identity(dict(invocation=str(uuid4()), pid=678))
+        with patch.object(self.worker, "_quarantine"):
+            self.worker.poll()
+        for _ in range(3):
+            self.worker.poll()
+        state = self.status()
+        self.assertNotEqual(state["observed_state"], "listening")
+        self.assertIsNone(state["last_confirmed_state"])
+        self.assertEqual(state["runtime_generation"], 1)
+        self.assertEqual(self.system.calls, ["start"])
 
     def test_invocation_from_before_the_start_is_not_adopted(self):
         self.lose_job_identity({})

@@ -86,7 +86,8 @@ Za incident sačuvati DB i obe privatne evidencije, zaustaviti automatiku slota 
 | Događaj | Namera i opažanje | Port i dokazi |
 |---|---|---|
 | Start job neuspešan ili odbijen | running, karantin `backend` | Lease ostaje. Stop + `certify_vacant` oslobađa |
-| Pad pre evidencije, unit aktivan | Start ili Stop usvaja invokaciju | Bez drugog StartUnit-a |
+| Pad pre evidencije invokacije, `start_job` upisan | Start ili Stop usvaja invokaciju | Bez drugog StartUnit-a |
+| Pad pre upisa `start_job`, unit aktivan | karantin `backend`; samo odobren Stop usvaja, i to radi zaustavljanja | Lease do dokaza izlaza, bez `listening` |
 | Pending job ili proces bez dokaza | karantin | Lease ostaje dok authority ne potvrdi prazan slot |
 | Authority ili baza nedostupni | poslednje stanje, unreliable posle 15 s | Bez mutacije i bez karantina |
 | Drugačiji InvocationID | orphaned, karantin `identity` | Lease ostaje |

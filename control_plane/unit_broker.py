@@ -276,9 +276,12 @@ class Broker:
                     require(current.invocation in (None, inv))
                 return "submitted"
             require(record and record["invocation"])
-            return self.ask(
+            result = self.ask(
                 q, verb, record["invocation"], record["job"], record["artifact"]
             )
+            if result == "listening" and record.get("unproven"):
+                return "unknown"
+            return result
 
     def _reconcile(self, q, obs, fence, record):
         """Repair a live dispatch only. Empty slots require a separate authority proof."""
@@ -302,6 +305,14 @@ class Broker:
             require(obs.pending in (0, fence.get("start_job")))
             require(obs.invocation != fence.get("prior"))
             require(obs.invocation == fence.get("invocation", obs.invocation))
+            # Without the job number nothing links what runs to the Start that was sent.
+            # Observers agreeing on its present identity is not that link. Refuse once, so
+            # the slot is quarantined. After that only a claimed Stop asks again, and the
+            # record made for it can never confirm the Start.
+            unproven = "start_job" not in fence
+            if unproven and "refused" not in fence:
+                self.records.write("fence", fence | dict(refused=True))
+                raise BackendError("running unit is not proven to come from the Start")
             artifact = self.system.artifact()
             require(
                 self.ask(q, "adopt", obs.invocation, obs.pending, artifact) == "adopted"
@@ -314,6 +325,7 @@ class Broker:
                     invocation=obs.invocation,
                     job=obs.pending,
                     artifact=artifact,
+                    unproven=unproven,
                 ),
             )
             record = self.records.read(key)

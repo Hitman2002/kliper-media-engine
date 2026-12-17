@@ -1,0 +1,34 @@
+PASS old baseline targets active no-lockfile
+/root
+PASS concurrent check
+PASS concurrent apply
+PASS concurrent rollback
+package 9ea1f202f683627be44e9ad03498065a15287acf, installed: 67536ff8f518830d272284f6617ec47658101650
+ready
+PASS old baseline targets active no-lockfile
+PASS new baseline targets active no-lockfile
+applied
+PASS second apply
+PASS new baseline targets active no-lockfile
+PASS old baseline targets active no-lockfile
+rolled-back
+stop kliper-authority.service
+stop kliper-broker.service
+stop kliper-supervisor.service
+stop kliper-api.service
+reload
+start kliper-authority.service
+start kliper-broker.service
+start kliper-supervisor.service
+start kliper-api.service
+stop kliper-authority.service
+stop kliper-broker.service
+stop kliper-supervisor.service
+stop kliper-api.service
+reload
+start kliper-authority.service
+start kliper-broker.service
+start kliper-supervisor.service
+start kliper-api.service
+PASS
+exit=0
