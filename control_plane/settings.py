@@ -6,25 +6,11 @@ from hmac import compare_digest
 from ipaddress import IPv4Network
 import json
 import os
-
 import re
-from stat import S_IMODE, S_ISREG
 
 from cryptography.fernet import Fernet
 
-
-def private_file(path: str) -> str:
-    """Read an owner-only regular file without following symlinks."""
-    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(descriptor) as stream:
-        info = os.fstat(stream.fileno())
-        if (
-            info.st_uid != os.getuid()
-            or S_IMODE(info.st_mode) & 0o077
-            or not S_ISREG(info.st_mode)
-        ):
-            raise ValueError("control-plane secret file must be owner-only")
-        return stream.read(65537).strip()
+from .secret_file import private_file
 
 
 @dataclass(frozen=True)

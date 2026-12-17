@@ -84,6 +84,15 @@ curl -fsS http://127.0.0.1:18081/health/ready
 
 Pre supervisora zahtevati 001–006, prazan runtime, praznu bazu operacija i bez TCP bind-a. API je kl-api na loopback-u sa LoadCredential i blokiranim D-Bus i broker socketima. API health potvrđuje proces i bazu, zasebno proveriti supervisor, polkit, MediaMTX i observer. Za 4 GiB koristiti Live umesto istovremenog curl reader-a. Uz raniji budžet 3520 MiB oduzeti reader 64 i dodati Live 320 MiB, preostaje 320 MiB procenjene margine. Proveriti stvarne pritiske na CPU i RAM pre nastavka.
 
+Posle reboot-a gosta nijedan Kliper servis, mount ni namespace ne postoji. U root Bash konzoli ponoviti, svaku komandu tek posle uspeha prethodne:
+
+~~~bash
+cd /opt/kliper-lab \
+  && bash runtime.sh --prepare-empty-slot \
+  && bash database.sh --prepare-private-cluster \
+  && systemctl start kliper-api kliper-mtx kliper-authority kliper-broker kliper-supervisor
+~~~
+
 ## 4. Negativni testovi i prazan slot
 
 ~~~bash
@@ -112,7 +121,7 @@ systemctl start kliper-live
 chvt 7
 ~~~
 
-Reader mora završiti uspešno. Live čita http://10.63.2.1:8888/ch01/index.m3u8 samo u kl-reader, uz privatni MPV include preko LoadCredential. Potvrditi pokretnu sliku i ton od 880 Hz dok stream traje. Ako nema slike ili zvuka proveriti DRM master, VT, audio uređaj, grupe, kredencijale i HLS status. Ne davati root plejeru. Za prekid iz druge konzole izvršiti sledeće.
+Reader mora završiti uspešno (prati preusmerenje MediaMTX-a i pada na 401 ili 404). Live čita http://10.63.2.1:8888/ch01/index.m3u8 samo u kl-reader, uz privatni MPV include preko LoadCredential. Potvrditi pokretnu sliku i ton od 880 Hz dok stream traje. Ako nema slike ili zvuka proveriti DRM master, VT, audio uređaj, grupe, kredencijale i HLS status. Ne davati root plejeru. Za prekid iz druge konzole izvršiti sledeće.
 
 ~~~bash
 systemctl stop kliper-live kliper-source

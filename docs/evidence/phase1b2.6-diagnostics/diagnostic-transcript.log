@@ -1,0 +1,619 @@
+[00:40:55] # id -u; ls /sys/class/net; mkdir /mnt/deps /mnt/app /mnt/diag && mount -o ro,nodev,nosuid,noexec LABEL=KLIPER_DEPS /mnt/deps && mount -o ro,nodev,nosuid,noexec LABEL=KLIPER_APP /mnt/app && cat /mnt/app/SOURCE_SHA && bash /mnt/app/lab/install/packages.sh --install-dependencies >/root/deps.log 2>&1 && tail -3 /root/deps.log && bash /mnt/app/lab/install/application.sh --stage-only >/root/app.log 2>&1 && tail -1 /root/app.log
+0
+lo
+029bfeb5d6d90dfe8018190f4226e4ab821682da
+ klab @ user manager service: systemd[1013]
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+Staged only. No approval or service activation.
+[rc=0]
+
+[00:41:19] # cd /opt/kliper-lab && sed -i "s/accept }\$/accept; }/" slot/reader.nft && grep -c "accept; }" slot/reader.nft && bash runtime.sh --prepare-empty-slot
+2
+net.ipv4.ip_forward = 0
+net.ipv6.conf.all.disable_ipv6 = 1
+net.ipv4.ip_forward = 0
+net.ipv6.conf.all.disable_ipv6 = 1
+net.ipv4.ip_forward = 0
+net.ipv6.conf.all.disable_ipv6 = 1
+[rc=0]
+
+[00:41:44] # for ns in kl-gw01 kl-mtx kl-reader; do echo "== $ns"; ip -n $ns -br addr; ip -n $ns route; ip netns exec $ns nft list ruleset | grep -cE "accept|drop"; done; findmnt -n -o OPTIONS -M /opt/kliper-lab/alpine; touch /opt/kliper-lab/alpine/x; ip -br link
+== kl-gw01
+lo               UNKNOWN        127.0.0.1/8 
+uplink@if2       UP             10.63.0.1/30 
+10.63.0.0/30 dev uplink proto kernel scope link src 10.63.0.1 
+10.63.1.1 via 10.63.0.2 dev uplink 
+8
+== kl-mtx
+lo               UNKNOWN        127.0.0.1/8 10.63.1.1/32 
+m01@if2          UP             10.63.0.2/30 
+reader@if2       UP             10.63.2.1/30 
+10.63.0.0/30 dev m01 proto kernel scope link src 10.63.0.2 
+10.63.2.0/30 dev reader proto kernel scope link src 10.63.2.1 
+7
+== kl-reader
+lo               UNKNOWN        127.0.0.1/8 
+view@if3         UP             10.63.2.2/30 
+10.63.2.0/30 dev view proto kernel scope link src 10.63.2.2 
+5
+ro,nosuid,nodev,relatime,errors=continue,threads=single
+touch: cannot touch '/opt/kliper-lab/alpine/x': Read-only file system
+lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP>
+[rc=0]
+
+[00:41:59] # cd /opt/kliper-lab && bash database.sh --prepare-private-cluster
+The files belonging to this database system will be owned by user "postgres".
+This user must also own the server process.
+
+The database cluster will be initialized with locale "C.UTF-8".
+The default database encoding has accordingly been set to "UTF8".
+The default text search configuration will be set to "english".
+
+Data page checksums are enabled.
+
+fixing permissions on existing directory /var/lib/kl-pg ... ok
+creating subdirectories ... ok
+selecting dynamic shared memory implementation ... posix
+selecting default "max_connections" ... 100
+selecting default "shared_buffers" ... 128MB
+selecting default time zone ... Etc/UTC
+creating configuration files ... ok
+running bootstrap script ... ok
+performing post-bootstrap initialization ... ok
+syncing data to disk ... ok
+
+Success. You can now start the database server using:
+
+    /usr/lib/postgresql/18/bin/pg_ctl -D /var/lib/kl-pg -l logfile start
+
+NOTICE:  relation "schema_migrations" does not exist, skipping
+NOTICE:  relation "channels" does not exist, skipping
+NOTICE:  relation "channel_audit" does not exist, skipping
+Dedicated cluster ready
+[rc=0]
+
+[00:43:14] # cd /opt/kliper-lab && cp /var/lib/kl-pg/PG_VERSION /dev/null && A=$(sha256sum /etc/kliper-lab/cluster.id /etc/kliper-lab/database.oid /etc/kliper-lab/*.dsn /etc/kliper-lab/supervisor.key | sha256sum) && bash database.sh --prepare-private-cluster && B=$(sha256sum /etc/kliper-lab/cluster.id /etc/kliper-lab/database.oid /etc/kliper-lab/*.dsn /etc/kliper-lab/supervisor.key | sha256sum) && test "$A" = "$B" && echo identity-unchanged && stat -c "%U:%G %a %n" /run/kl-pg /run/kl-pg/.s.PGSQL.55432 /var/lib/kl-pg && runuser -u postgres -- /usr/lib/postgresql/18/bin/psql -X -At -h /run/kl-pg -p 55432 kliper -c "TABLE schema_migrations" -c "SHOW listen_addresses" -c "TABLE lifecycle.runtime" -c "select count(*) from lifecycle.operations" -c "select rolname,rolcanlogin,rolsuper,rolinherit from pg_roles where rolname like \$\$kl%\$\$ order by 1"; ss -lntu
+Dedicated cluster ready
+identity-unchanged
+postgres:kl-db 750 /run/kl-pg
+postgres:kl-db 770 /run/kl-pg/.s.PGSQL.55432
+postgres:postgres 700 /var/lib/kl-pg
+001_channels.sql|0f3131f144073444cc05b5e0c5e5c2e79201876ea0f691ea1ea412c3c246fbfd|2026-12-16 23:41:58.858414+00
+002_lifecycle_and_acl.sql|bb064d8363701461e117639c469916d5e07fbebda025fdeb6b53a3ca6b60f255|2026-12-16 23:41:58.858414+00
+003_operations.sql|5bf268c2704ece740ee661060ca12cdd5de5acfb91e38e13d864b42377aad387|2026-12-16 23:41:58.858414+00
+004_runtime.sql|74439444db9eab7bd2e0a7a20f357a519e75be283ee37207ce2a8493045a6fb1|2026-12-16 23:41:58.858414+00
+005_authority.sql|4c60a9339a7a474f78c8b51fbea3a143421c474f7299c498ee79730fbcde2ad5|2026-12-16 23:41:58.858414+00
+006_vacant_proof.sql|675c2da404c5508ac9ca48d96156ba5365e86593bfba5c303fb061febbc945f3|2026-12-16 23:41:58.858414+00
+
+0
+kl_api|t|f|t
+kl_auditor|t|f|t
+kl_authority|t|f|t
+kl_config|f|f|t
+kl_migrator|t|f|f
+kl_owner|f|f|t
+kl_supervisor|t|f|t
+kl_worker|f|f|t
+Netid State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+udp   UNCONN 0      0         127.0.0.54:53        0.0.0.0:*          
+udp   UNCONN 0      0      127.0.0.53%lo:53        0.0.0.0:*          
+tcp   LISTEN 0      4096      127.0.0.54:53        0.0.0.0:*          
+tcp   LISTEN 0      4096   127.0.0.53%lo:53        0.0.0.0:*
+[rc=0]
+
+[00:44:36] # ls /etc/kliper-lab/guest.json /etc/kliper-lab/verified-artifact 2>&1 | grep -c "No such"; systemctl start kliper-api kliper-mtx kliper-authority kliper-broker kliper-supervisor; echo start-rc=$?; sleep 15; for u in db api mtx authority broker supervisor gw@01; do echo "$u $(systemctl show kliper-$u.service -p ActiveState -p SubState -p NRestarts -p ExecMainStatus --value | tr "\n" " ")"; done; curl -sS -m5 http://127.0.0.1:18081/health/live; echo; curl -sS -m5 http://127.0.0.1:18081/health/ready; echo; journalctl -b -p warning -u "kliper-*" --no-pager | tail -30; journalctl -b -u kliper-supervisor -u kliper-broker -u kliper-authority -u kliper-mtx --no-pager | tail -30
+2
+Job for kliper-api.service failed because the control process exited with error code.
+See "systemctl status kliper-api.service" and "journalctl -xeu kliper-api.service" for details.
+start-rc=1
+db 0 0 active running 
+api 0 1 failed failed 
+mtx 0 0 active running 
+authority 0 1 failed failed 
+broker 0 0 active running 
+supervisor 0 1 failed failed 
+gw@01 0 0 inactive dead 
+curl: (7) Failed to connect to 127.0.0.1 port 18081 after 0 ms: Couldn't connect to server
+
+curl: (7) Failed to connect to 127.0.0.1 port 18081 after 0 ms: Couldn't connect to server
+
+Dec 16 23:44:14 kliper-lab systemd[1]: kliper-supervisor.service: Failed with result 'exit-code'.
+Dec 16 23:44:14 kliper-lab systemd[1]: kliper-authority.service: Failed with result 'exit-code'.
+Dec 16 23:44:19 kliper-lab systemd[1]: kliper-api.service: Failed with result 'exit-code'.
+Dec 16 23:44:19 kliper-lab systemd[1]: Failed to start kliper-api.service - Kliper isolated laboratory API (manual).
+Dec 16 23:44:14 kliper-lab python[7113]:   File "<frozen runpy>", line 88, in _run_code
+Dec 16 23:44:14 kliper-lab python[7113]:   File "/opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/lab_service.py", line 214, in <module>
+Dec 16 23:44:14 kliper-lab python[7113]:     {24102: supervisor, 24103: broker, 24105: authority}[os.getuid()]()
+Dec 16 23:44:14 kliper-lab python[7113]:   File "/opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/lab_service.py", line 161, in authority
+Dec 16 23:44:14 kliper-lab python[7113]:     dsn = credential("database")
+Dec 16 23:44:14 kliper-lab python[7113]:           ^^^^^^^^^^^^^^^^^^^^^^
+Dec 16 23:44:14 kliper-lab python[7113]:   File "/opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/lab_service.py", line 155, in credential
+Dec 16 23:44:14 kliper-lab python[7113]:     return private_file(str(Path(os.environ["CREDENTIALS_DIRECTORY"]) / name))
+Dec 16 23:44:14 kliper-lab python[7113]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Dec 16 23:44:14 kliper-lab python[7113]:   File "/opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/settings.py", line 26, in private_file
+Dec 16 23:44:14 kliper-lab python[7113]:     raise ValueError("control-plane secret file must be owner-only")
+Dec 16 23:44:14 kliper-lab python[7113]: ValueError: control-plane secret file must be owner-only
+Dec 16 23:44:14 kliper-lab systemd[1]: kliper-supervisor.service: Main process exited, code=exited, status=1/FAILURE
+Dec 16 23:44:14 kliper-lab python[7116]: Traceback (most recent call last):
+Dec 16 23:44:14 kliper-lab python[7116]:   File "<frozen runpy>", line 198, in _run_module_as_main
+Dec 16 23:44:14 kliper-lab python[7116]:   File "<frozen runpy>", line 88, in _run_code
+Dec 16 23:44:14 kliper-lab python[7116]:   File "/opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/lab_service.py", line 214, in <module>
+Dec 16 23:44:14 kliper-lab python[7116]:     {24102: supervisor, 24103: broker, 24105: authority}[os.getuid()]()
+Dec 16 23:44:14 kliper-lab python[7116]:   File "/opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/lab_service.py", line 200, in supervisor
+Dec 16 23:44:14 kliper-lab python[7116]:     credential("database"), Fernet(credential("fernet").encode()), ()
+Dec 16 23:44:14 kliper-lab python[7116]:     ^^^^^^^^^^^^^^^^^^^^^^
+Dec 16 23:44:14 kliper-lab python[7116]:   File "/opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/lab_service.py", line 155, in credential
+Dec 16 23:44:14 kliper-lab python[7116]:     return private_file(str(Path(os.environ["CREDENTIALS_DIRECTORY"]) / name))
+Dec 16 23:44:14 kliper-lab python[7116]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Dec 16 23:44:14 kliper-lab python[7116]:   File "/opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/settings.py", line 26, in private_file
+Dec 16 23:44:14 kliper-lab python[7116]:     raise ValueError("control-plane secret file must be owner-only")
+Dec 16 23:44:14 kliper-lab python[7116]: ValueError: control-plane secret file must be owner-only
+Dec 16 23:44:14 kliper-lab systemd[1]: kliper-supervisor.service: Failed with result 'exit-code'.
+Dec 16 23:44:14 kliper-lab systemd[1]: kliper-authority.service: Main process exited, code=exited, status=1/FAILURE
+Dec 16 23:44:14 kliper-lab systemd[1]: kliper-authority.service: Failed with result 'exit-code'.
+[rc=0]
+
+[00:45:29] # journalctl -b -u kliper-api --no-pager | grep -E "Error|error" | tail -8; for u in authority supervisor api; do echo "== $u"; case $u in authority) n=kl-authority;; supervisor) n=kl-supervisor;; api) n=kl-api;; esac; systemd-run -q --wait --pipe -p User=$n -p Group=$n -p LoadCredential=database:/etc/kliper-lab/$u.dsn /bin/sh -c "stat -c \"%U:%G %a %h %F %n\" \$CREDENTIALS_DIRECTORY \$CREDENTIALS_DIRECTORY/database; getfacl -p \$CREDENTIALS_DIRECTORY/database 2>/dev/null || echo no-getfacl; findmnt -n -o FSTYPE,OPTIONS -M \$CREDENTIALS_DIRECTORY"; done
+Dec 16 23:44:14 kliper-lab python[7111]:     raise RuntimeError("invalid control-plane settings") from None
+Dec 16 23:44:14 kliper-lab python[7111]: RuntimeError: invalid control-plane settings
+== authority
+root:root 550 2 directory /run/credentials/run-u29.service
+root:root 440 1 regular file /run/credentials/run-u29.service/database
+no-getfacl
+tmpfs  ro,nosuid,nodev,noexec,relatime,nosymfollow,size=1024k,nr_inodes=1024,mode=700,inode64,noswap
+== supervisor
+root:root 550 2 directory /run/credentials/run-u30.service
+root:root 440 1 regular file /run/credentials/run-u30.service/database
+no-getfacl
+tmpfs  ro,nosuid,nodev,noexec,relatime,nosymfollow,size=1024k,nr_inodes=1024,mode=700,inode64,noswap
+== api
+root:root 550 2 directory /run/credentials/run-u31.service
+root:root 440 1 regular file /run/credentials/run-u31.service/database
+no-getfacl
+tmpfs  ro,nosuid,nodev,noexec,relatime,nosymfollow,size=1024k,nr_inodes=1024,mode=700,inode64,noswap
+[rc=0]
+
+[00:48:03] # mount -o ro,nodev,nosuid LABEL=KLDIAG /mnt/diag && ls /mnt/diag && SITE=$(/opt/kliper-lab/venv/bin/python -I -c "import sysconfig;print(sysconfig.get_path(\"purelib\"))") && for d in $SITE/control_plane /opt/kliper-lab/control_plane; do install -m644 /mnt/diag/secret_file.py /mnt/diag/settings.py $d/; done && systemctl reset-failed && systemctl start kliper-api kliper-authority kliper-supervisor; echo rc=$?; sleep 20; for u in db api mtx authority broker supervisor gw@01; do echo "$u $(systemctl show kliper-$u.service -p ActiveState -p SubState -p NRestarts --value | tr "\n" " ")"; done; curl -sS -m5 http://127.0.0.1:18081/health/live; echo; curl -sS -m5 http://127.0.0.1:18081/health/ready; echo; journalctl -b --since -40s -u "kliper-*" --no-pager | tail -25
+README
+credential_probe.py
+secret_file.py
+settings.py
+rc=0
+db 0 active running 
+api 0 active running 
+mtx 0 active running 
+authority 0 active running 
+broker 0 active running 
+supervisor 0 active running 
+gw@01 0 inactive dead 
+{"status":"ok"}
+{"status":"ready"}
+Dec 16 23:47:40 kliper-lab systemd[1]: Starting kliper-api.service - Kliper isolated laboratory API (manual)...
+Dec 16 23:47:40 kliper-lab systemd[1]: Starting kliper-authority.service - Kliper lab authority (manual)...
+Dec 16 23:47:40 kliper-lab systemd[1]: Starting kliper-supervisor.service - Kliper lab supervisor (manual)...
+Dec 16 23:47:40 kliper-lab systemd[1]: Started kliper-supervisor.service - Kliper lab supervisor (manual).
+Dec 16 23:47:40 kliper-lab systemd[1]: Started kliper-authority.service - Kliper lab authority (manual).
+Dec 16 23:47:41 kliper-lab python[7251]: INFO:     Started server process [7251]
+Dec 16 23:47:41 kliper-lab python[7251]: INFO:     Waiting for application startup.
+Dec 16 23:47:41 kliper-lab python[7251]: INFO:     Application startup complete.
+Dec 16 23:47:41 kliper-lab python[7251]: INFO:     Uvicorn running on http://127.0.0.1:18081 (Press CTRL+C to quit)
+Dec 16 23:47:41 kliper-lab systemd[1]: Started kliper-api.service - Kliper isolated laboratory API (manual).
+[rc=0]
+
+[00:48:56] # rm -rf /run/kp && mkdir -m755 /run/kp && cp /mnt/diag/secret_file.py /mnt/diag/credential_probe.py /run/kp/ && chmod 644 /run/kp/* && printf "probe-value\n" > /root/probe.src && chmod 600 /root/probe.src && for m in 440 444; do printf "probe-value\n" > /run/kp/root-$m; chmod $m /run/kp/root-$m; done && for u in kl-api kl-authority kl-supervisor; do systemd-run -q --wait --pipe --collect -p User=$u -p LoadCredential=probe:/root/probe.src /usr/bin/python3 -I /run/kp/credential_probe.py /run/kp/root-440 /run/kp/root-444; done
+Traceback (most recent call last):
+  File "/run/kp/credential_probe.py", line 16, in <module>
+    private_file(other)
+  File "/run/kp/secret_file.py", line 57, in private_file
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: '/run/kp/root-440'
+Traceback (most recent call last):
+  File "/run/kp/credential_probe.py", line 16, in <module>
+    private_file(other)
+  File "/run/kp/secret_file.py", line 57, in private_file
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: '/run/kp/root-440'
+Traceback (most recent call last):
+  File "/run/kp/credential_probe.py", line 16, in <module>
+    private_file(other)
+  File "/run/kp/secret_file.py", line 57, in private_file
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: '/run/kp/root-440'
+[rc=1]
+
+[00:49:37] # sed -i "s/    except ValueError:/    except (ValueError, PermissionError):/" /run/kp/credential_probe.py && for u in kl-api kl-authority kl-supervisor; do systemd-run -q --wait --pipe --collect -p User=$u -p LoadCredential=probe:/root/probe.src /usr/bin/python3 -I /run/kp/credential_probe.py /run/kp/root-440 /run/kp/root-444 || exit 1; done
+credential probe ok
+credential probe ok
+credential probe ok
+[rc=0]
+
+[00:51:12] # C=http://127.0.0.1:18081/api/v1/channels; curl -sS -i -K /etc/kliper-lab/manage.curl -H "Content-Type: application/json" -d "{\"slot\":1,\"name\":\"Lab 01\",\"enabled\":true,\"mode\":\"listener\",\"bind_host\":\"127.0.0.1\",\"bind_port\":12020,\"allowed_cidrs\":[\"127.0.0.1/32\"]}" $C > /root/create.txt; grep -E "^HTTP|etag|location" /root/create.txt; sed -n "\$p" /root/create.txt; echo; sleep 12; ID=$(sed -n "\$p" /root/create.txt | python3 -I -c "import json,sys;print(json.load(sys.stdin)[\"id\"])"); echo $ID > /root/channel.id; for i in 1 2 3; do date -u +%T; curl -sS -K /etc/kliper-lab/monitor.curl -w " t=%{time_total}" $C/$ID/status; echo; sleep 6; done; journalctl -b --since -1min -u kliper-supervisor -u kliper-broker -u kliper-authority --no-pager | tail -12
+HTTP/1.1 201 Created
+
+location: /api/v1/channels/b34e469e-86ae-490b-92b4-bb1565755b2a
+
+etag: "1"
+
+{"id":"b34e469e-86ae-490b-92b4-bb1565755b2a","slot":1,"configuration":{"name":"Lab 01","enabled":true,"mode":"listener","bind_host":"127.0.0.1","bind_port":12020,"remote_host":null,"remote_port":null,"stream_id_policy":"disabled","expected_stream_id":null,"outgoing_stream_id":null,"latency_ms":120,"allowed_cidrs":["127.0.0.1/32"],"allow_public_cidr":false},"revision":1,"passphrase_configured":false,"status":{"desired_state":"stopped","observed_state":"unknown","process_health":"unknown","source":"none","reliable":false,"age_seconds":null,"runtime_generation":null,"applied_revision":null,"last_confirmed_state":null,"last_confirmed_health":null,"confirmed_at":null,"confirmed_generation":null,"quarantined":false,"quarantine_reason":null,"quarantine_since":null,"quarantine_generation":null,"exit_confirmed":false}}
+23:50:52
+{"desired_state":"stopped","observed_state":"stopped","process_health":"inactive","source":"systemd","reliable":true,"age_seconds":1.230217,"runtime_generation":null,"applied_revision":null,"last_confirmed_state":"stopped","last_confirmed_health":"inactive","confirmed_at":"2026-12-16T23:50:51.037856Z","confirmed_generation":0,"quarantined":false,"quarantine_reason":null,"quarantine_since":null,"quarantine_generation":null,"exit_confirmed":true} t=0.010324
+23:50:58
+{"desired_state":"stopped","observed_state":"stopped","process_health":"inactive","source":"systemd","reliable":true,"age_seconds":2.27314,"runtime_generation":null,"applied_revision":null,"last_confirmed_state":"stopped","last_confirmed_health":"inactive","confirmed_at":"2026-12-16T23:50:56.030292Z","confirmed_generation":0,"quarantined":false,"quarantine_reason":null,"quarantine_since":null,"quarantine_generation":null,"exit_confirmed":true} t=0.020770
+23:51:04
+{"desired_state":"stopped","observed_state":"stopped","process_health":"inactive","source":"systemd","reliable":true,"age_seconds":3.279085,"runtime_generation":null,"applied_revision":null,"last_confirmed_state":"stopped","last_confirmed_health":"inactive","confirmed_at":"2026-12-16T23:51:01.066543Z","confirmed_generation":0,"quarantined":false,"quarantine_reason":null,"quarantine_since":null,"quarantine_generation":null,"exit_confirmed":true} t=0.026903
+-- No entries --
+[rc=0]
+
+[00:52:05] # umount /mnt/diag
+
+[rc=0]
+
+[00:52:28] # mount -o ro,nodev,nosuid LABEL=KLDIAG /mnt/diag && bash /mnt/diag/negative.sh
+--- api
+PASS no-token
+PASS bad-token
+PASS monitor-read
+PASS monitor-write
+PASS monitor-stop
+PASS stop-without-markers
+PASS operations-without-markers
+PASS api-loopback-only
+--- sockets
+PASS api-unit-cannot-open /run/dbus/system_bus_socket
+PASS api-unit-cannot-open /run/kl-broker/unit.sock
+PASS api-unit-cannot-open /run/kl-authority/check.sock
+PASS broker-rejects-root
+FAIL broker-answers-supervisor :: want[refused] got[error PermissionError ]
+PASS authority-rejects-root
+FAIL authority-answers-broker :: want[refused] got[error PermissionError ]
+PASS kl-api-no-broker
+PASS kl-mtx-no-broker
+PASS kl-reader-no-broker
+PASS kl-source-no-broker
+PASS kl-gw01-no-broker
+--- secrets
+PASS kl-api-cannot-read-etc-secrets
+PASS kl-supervisor-cannot-read-etc-secrets
+PASS kl-broker-cannot-read-etc-secrets
+PASS kl-authority-cannot-read-etc-secrets
+PASS kl-mtx-cannot-read-etc-secrets
+PASS kl-reader-cannot-read-etc-secrets
+PASS kl-source-cannot-read-etc-secrets
+PASS kl-gw01-cannot-read-etc-secrets
+PASS kl-mtx-cannot-read-unit-credentials
+PASS kl-reader-cannot-read-unit-credentials
+PASS kl-source-cannot-read-unit-credentials
+PASS kl-gw01-cannot-read-unit-credentials
+PASS gw-cannot-read-mtx-config
+--- database
+PASS api-no-base-table
+PASS api-no-queue-write
+PASS api-no-certify
+PASS api-no-advisory-lock
+PASS api-no-create
+PASS supervisor-no-base-table
+PASS authority-no-queue
+FAIL auditor-no-write :: want[permission denied] got[ERROR:  cannot delete from view "audit" DETAIL:  Views that do not select from a single table or view are not automatically updatable. HINT:  To enable deleting]
+PASS owner-role-not-inherited
+PASS no-tcp
+PASS kl-broker-no-db-socket
+PASS kl-mtx-no-db-socket
+PASS kl-gw01-no-db-socket
+PASS kl-reader-no-db-socket
+PASS kl-source-no-db-socket
+PASS peer-superuser-only-postgres
+--- polkit (checks only, nothing is sent to systemd)
+PASS broker-may-start-slot01
+PASS broker-may-stop-slot01
+PASS broker-not-restart
+PASS broker-not-slot02
+PASS broker-not-other-unit
+PASS api-not-slot01
+PASS broker-real-denial
+--- network
+PASS mtx-listeners
+FAIL hls-without-credentials :: want[^401] got[302]
+FAIL hls-wrong-password :: want[^401] got[302]
+PASS hls-authenticated-no-stream
+PASS reader-other-port
+PASS gw-cannot-read-hls
+PASS kl-gw01-no-external-route
+FAIL kl-gw01-no-external-route-no-forwarding :: want[= 0] got[Cannot open network namespace "kl-gw01-no-external-route": No such file or directory ]
+PASS kl-mtx-no-external-route
+FAIL kl-mtx-no-external-route-no-forwarding :: want[= 0] got[Cannot open network namespace "kl-mtx-no-external-route": No such file or directory ]
+PASS kl-reader-no-external-route
+FAIL kl-reader-no-external-route-no-forwarding :: want[= 0] got[Cannot open network namespace "kl-reader-no-external-route": No such file or directory ]
+PASS main-netns-loopback-only
+PASS main-netns-no-media-ports
+--- slot
+PASS gateway-stopped
+PASS no-jobs
+PASS udp-12020-free
+PASS no-cgroup
+FAIL empty-runtime-lease :: want[^0 ] got[1 ]
+PASS no-markers
+[rc=0]
+
+[00:52:50] # umount /mnt/diag
+
+[rc=0]
+
+[00:53:11] # mount -o ro,nodev,nosuid LABEL=KLDIAG /mnt/diag && bash /mnt/diag/recheck.sh
+supervisor-with-unit-groups: {"digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", "error": "refused"}
+broker-with-unit-groups: {"digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", "error": "refused"}
+kl-gw01 net.ipv4.ip_forward = 0 net.ipv6.conf.all.disable_ipv6 = 1 
+kl-mtx net.ipv4.ip_forward = 0 net.ipv6.conf.all.disable_ipv6 = 1 
+kl-reader net.ipv4.ip_forward = 0 net.ipv6.conf.all.disable_ipv6 = 1 
+HTTP/1.1 302 Found
+
+Location: /ch01/index.m3u8?cookieCheck=1
+
+Set-Cookie: cookieCheck=1; HttpOnly; Secure; SameSite=None; Partitioned
+
+follow[] 401 1 http://10.63.2.1:8888/ch01/index.m3u8?cookieCheck=1
+follow[-u preview:wrong] 401 1 http://10.63.2.1:8888/ch01/index.m3u8?cookieCheck=1
+-[ RECORD 1 ]
+i    | f
+u    | f
+d    | f
+base | f
+
+-[ RECORD 1 ]---------+-------------------------------------
+channel               | b34e469e-86ae-490b-92b4-bb1565755b2a
+desired_state         | stopped
+generation            | 0
+boot                  | 
+current_op            | 
+disable_pending       | f
+slot                  | 1
+config_revision       | 1
+runtime_generation    | 
+runtime_op            | 
+runtime_state         | 
+observed_generation   | 0
+observed_state        | stopped
+process_health        | inactive
+signal_state          | absent
+applied_revision      | 
+observed_at           | 2026-12-16 23:53:06.037089+00
+exit_status           | 
+runtime_revision      | 
+runtime_boot          | 
+quarantine_reason     | 
+quarantine_since      | 
+quarantine_generation | 
+last_confirmed_state  | stopped
+last_confirmed_health | inactive
+confirmed_at          | 2026-12-16 23:53:06.037089+00
+confirmed_generation  | 0
+age_seconds           | 3.142713
+fresh                 | t
+systemd_observer      | t
+
+-[ RECORD 1 ]-----------------------------------
+singleton | t
+boot      | 27e2034d-d037-47e3-be57-c368e99449db
+epoch     | a13dc49d-4431-4c5a-baac-8ab0208c9fc0
+backend   | 7259
+[rc=0]
+
+[00:53:36] # umount /mnt/diag
+
+[rc=0]
+
+[00:56:09] # mount -o ro,nodev,nosuid LABEL=KLDIAG /mnt/diag && bash /mnt/diag/monitor.sh
+--- reader unit as shipped (no stream published)
+Result=success ExecMainStatus=0 ActiveState=inactive 
+--- reader unit with a wrong password
+shipped code=302 rc=0
+curl: (22) The requested URL returned error: 401
+with-location code=401 rc=22
+--- supervisor stopped: status must lose reliability
+{"desired_state":"stopped","observed_state":"stopped","process_health":"inactive","source":"systemd","reliable":true,"age_seconds":0.076163,"last_confirmed_state":"stopped","last_confirmed_health":"inactive","confirmed_at":"2026-12-16T23:54:01.049774Z","exit_confirmed":true} http=200 t=0.014614
+{"desired_state":"stopped","observed_state":"unknown","process_health":"unknown","source":"systemd","reliable":false,"age_seconds":20.148105,"last_confirmed_state":"stopped","last_confirmed_health":"inactive","confirmed_at":"2026-12-16T23:54:01.049774Z","exit_confirmed":false} http=200 t=0.025365
+{"desired_state":"stopped","observed_state":"stopped","process_health":"inactive","source":"systemd","reliable":true,"age_seconds":1.797572,"last_confirmed_state":"stopped","last_confirmed_health":"inactive","confirmed_at":"2026-12-16T23:54:31.460073Z","exit_confirmed":true} http=200 t=0.026347
+--- restart of each control service
+broker active
+{"desired_state":"stopped","observed_state":"stopped","process_health":"inactive","source":"systemd","reliable":true,"age_seconds":3.856892,"last_confirmed_state":"stopped","last_confirmed_health":"inactive","confirmed_at":"2026-12-16T23:54:41.445923Z","exit_confirmed":true} http=200 t=0.010559
+authority active
+{"desired_state":"stopped","observed_state":"stopped","process_health":"inactive","source":"systemd","reliable":true,"age_seconds":0.892594,"last_confirmed_state":"stopped","last_confirmed_health":"inactive","confirmed_at":"2026-12-16T23:54:56.480361Z","exit_confirmed":true} http=200 t=0.020011
+api active
+{"desired_state":"stopped","observed_state":"stopped","process_health":"inactive","source":"systemd","reliable":true,"age_seconds":4.090846,"last_confirmed_state":"stopped","last_confirmed_health":"inactive","confirmed_at":"2026-12-16T23:55:06.468813Z","exit_confirmed":true} http=200 t=0.014115
+mtx active
+{"desired_state":"stopped","observed_state":"stopped","process_health":"inactive","source":"systemd","reliable":true,"age_seconds":1.155259,"last_confirmed_state":"stopped","last_confirmed_health":"inactive","confirmed_at":"2026-12-16T23:55:21.460505Z","exit_confirmed":true} http=200 t=0.018552
+--- database restart
+db 0 active 
+api 0 active 
+authority 0 active 
+broker 0 active 
+supervisor 0 active 
+mtx 0 active 
+{"desired_state":"stopped","observed_state":"stopped","process_health":"inactive","source":"systemd","reliable":true,"age_seconds":4.336817,"last_confirmed_state":"stopped","last_confirmed_health":"inactive","confirmed_at":"2026-12-16T23:56:03.445244Z","exit_confirmed":true} http=200 t=0.009231
+{"status":"ready"} http=200
+      1 event=evidence_unavailable slot=1
+      1 event=poll_failed type=AdminShutdown
+MainPID=0 ActiveState=inactive
+[rc=0]
+
+[00:56:41] # umount /mnt/diag
+
+[rc=0]
+
+[00:57:00] # mount -o ro,nodev,nosuid LABEL=KLDIAG /mnt/diag && bash /mnt/diag/sandbox.sh
+--- gateway sandbox, same settings, busybox instead of the gateway
+/opt/kliper-lab/alpine/config /opt/kliper-lab/alpine/dev /opt/kliper-lab/alpine/output /opt/kliper-lab/alpine/proc /opt/kliper-lab/alpine/run /opt/kliper-lab/alpine/tmp 
+uid=24201 gid=24201 groups=24201
+binary-present
+/bin/sh: cat: not found
+/bin/sh: rm: not found
+config-readonly
+/bin/sh: grep: not found
+/bin/sh: ls: not found
+rc=127
+--- source sandbox: ffprobe only, no SRT output
+program|stream|codec_name=h264|width=640|height=360
+stream|codec_name=aac|sample_rate=48000
+
+stream|codec_name=h264|width=640|height=360
+stream|codec_name=aac|sample_rate=48000
+format|duration=10.021333
+2
+--- live prerequisites
+/dev/dri: by-path card0  /dev/snd: by-path controlC0 hwC0D0 pcmC0D0p seq timer 
+card 0: Intel [HDA Intel], device 0: Generic Analog [Generic Analog]
+connected 
+mpv 0.37.0 Copyright © 2000-2023 mpv/MPlayer/mplayer2 projects
+snd_hda_intel bochs 
+video render audio
+[rc=0]
+
+[00:57:50] # bash /mnt/diag/live.sh
+MemoryCurrent=43266048 CPUUsageNSec=9100247000 ActiveState=active 
+Started kl-live-probe.service - /bin/sh -c "exec /usr/bin/mpv --no-config --include=\$CREDENTIALS_DIRECTORY/preview --no-input-terminal --no-ytdl --vo=drm --ao=alsa --audio-device=alsa/default --hwdec=no --volume=0 --loop-file=inf /opt/kliper-lab/source.ts".
+ (+) Video --vid=1 (h264 640x360 25.000fps)
+ (+) Audio --aid=1 (aac 1ch 48000Hz)
+AO: [alsa] 48000Hz mono 1ch float
+VO: [drm] 640x360 yuv420p
+Stopping kl-live-probe.service - /bin/sh -c "exec /usr/bin/mpv --no-config --include=\$CREDENTIALS_DIRECTORY/preview --no-input-terminal --no-ytdl --vo=drm --ao=alsa --audio-device=alsa/default --hwdec=no --volume=0 --loop-file=inf /opt/kliper-lab/source.ts"...
+kl-live-probe.service: Deactivated successfully.
+Stopped kl-live-probe.service - /bin/sh -c "exec /usr/bin/mpv --no-config --include=\$CREDENTIALS_DIRECTORY/preview --no-input-terminal --no-ytdl --vo=drm --ao=alsa --audio-device=alsa/default --hwdec=no --volume=0 --loop-file=inf /opt/kliper-lab/source.ts".
+kl-live-probe.service: Consumed 9.118s CPU time, 41.7M memory peak, 0B memory swap peak.
+--- real URL, nothing published: expect 404, not 401
+[ffmpeg] http: HTTP error 404 Not Found
+Failed to open http://10.63.2.1:8888/ch01/index.m3u8.
+Exiting... (Errors when loading file)
+kl-live-url.service: Failed with result 'exit-code'.
+[rc=0]
+
+[00:58:08] # umount /mnt/diag
+
+[rc=0]
+
+[00:58:26] # mount -o ro,nodev,nosuid LABEL=KLDIAG /mnt/diag && bash /mnt/diag/gwbox.sh
+binary-present
+publish-readable
+output-writable
+config-readonly
+proc-ok
+dev-ok
+if=lo: if=uplink: 
+rc=0
+/run/kliper-lab/ch01/input:
+total 4
+-rw-r----- 1 24102 24201 48 Dec 16 23:41 publish
+
+/run/kliper-lab/ch01/status:
+total 0
+-rw------- 1 24201 24201 0 Dec 16 23:58 probe
+[rc=0]
+
+[00:58:46] # umount /mnt/diag
+
+[rc=0]
+
+[01:00:05] # mount -o ro,nodev,nosuid LABEL=KLDIAG /mnt/diag && bash /mnt/diag/resources.sh
+db cpu%=0.13 mem=31MiB peak=34MiB
+api cpu%=0.20 mem=39MiB peak=47MiB
+mtx cpu%=0.0 mem=11MiB peak=11MiB
+authority cpu%=0.26 mem=29MiB peak=29MiB
+broker cpu%=0.1 mem=28MiB peak=28MiB
+supervisor cpu%=0.2 mem=26MiB peak=27MiB
+               total        used        free      shared  buff/cache   available
+Mem:            3915         582        2035          13        1558        3333
+Swap:           3914           0        3914
+/dev/vda2        20G  6.6G   12G  36% /
+ 00:00:04 up 21 min,  1 user,  load average: 0.02, 0.03, 0.01
+[rc=0]
+
+[01:00:28] # bash /mnt/diag/backup.sh
+dump-ok
+backup-ok
+cold.tar: OK
+check.dump: OK
+Dedicated cluster ready
+{"status":"ready"}
+{"desired_state":"stopped","observed_state":"stopped","process_health":"inactive","source":"systemd","reliable":true,"age_seconds":2.643362,"runtime_generation":null,"applied_revision":null,"last_confirmed_state":"stopped","last_confirmed_health":"inactive","confirmed_at":"2026-12-17T00:00:25.165297Z","confirmed_generation":0,"quarantined":false,"quarantine_reason":null,"quarantine_since":null,"quarantine_generation":null,"exit_confirmed":true}
+[rc=0]
+
+[01:02:47] # systemctl is-system-running; systemctl --failed --no-legend | head -5; for u in db api mtx authority broker supervisor gw@01; do printf "%s=%s " $u $(systemctl is-active kliper-$u); done; echo; ip netns list | wc -l; mountpoint /opt/kliper-lab/alpine; ls -ld /run/kliper-lab/ch01/input /run/kl-broker /run/kl-authority; pg_lsclusters -h | wc -l
+running
+db=inactive api=inactive mtx=inactive authority=inactive broker=inactive supervisor=inactive gw@01=inactive 
+0
+/opt/kliper-lab/alpine is not a mountpoint
+drwxr-s--- 2 kl-authority  kl-proof 40 Dec 17 00:00 /run/kl-authority
+drwxr-s--- 2 kl-broker     kl-ipc   40 Dec 17 00:00 /run/kl-broker
+drwxr-x--- 2 kl-supervisor kl-gw01  40 Dec 17 00:00 /run/kliper-lab/ch01/input
+0
+[rc=0]
+
+[01:03:49] # cd /opt/kliper-lab && bash runtime.sh --prepare-empty-slot >/root/resume.log 2>&1 && bash database.sh --prepare-private-cluster && systemctl start kliper-api kliper-mtx kliper-authority kliper-broker kliper-supervisor && sleep 15 && for u in db api mtx authority broker supervisor gw@01; do printf "%s=%s " $u $(systemctl is-active kliper-$u); done; echo; curl -fsS http://127.0.0.1:18081/health/ready; echo; curl -fsS -K /etc/kliper-lab/monitor.curl http://127.0.0.1:18081/api/v1/channels/$(cat /root/channel.id)/status; echo
+Dedicated cluster ready
+db=active api=active mtx=active authority=active broker=active supervisor=active gw@01=inactive 
+{"status":"ready"}
+{"desired_state":"stopped","observed_state":"stopped","process_health":"inactive","source":"systemd","reliable":true,"age_seconds":0.618129,"runtime_generation":null,"applied_revision":null,"last_confirmed_state":"stopped","last_confirmed_health":"inactive","confirmed_at":"2026-12-17T00:03:47.447989Z","confirmed_generation":0,"quarantined":false,"quarantine_reason":null,"quarantine_since":null,"quarantine_generation":null,"exit_confirmed":true}
+[rc=0]
+
+[01:04:36] # mkdir -p /mnt/diag /run/kp && chmod 755 /run/kp && mount -o ro,nodev,nosuid LABEL=KLDIAG /mnt/diag && bash /mnt/diag/gate.sh
+== api
+virtualised ok
+fragment ok
+binary ok
+runtime FAILED BackendError 
+== broker
+virtualised ok
+fragment ok
+binary ok
+runtime FAILED BackendError 
+== authority
+virtualised ok
+fragment ok
+binary ok
+runtime FAILED BackendError 
+0
+[rc=0]
+
+[01:04:51] # umount /mnt/diag
+
+[rc=0]
+
+[01:05:11] # mount -o ro,nodev,nosuid LABEL=KLDIAG /mnt/diag && bash /mnt/diag/gate.sh
+== api
+virtualised ok
+fragment ok
+binary ok
+runtime ok
+== broker
+virtualised ok
+fragment ok
+binary ok
+runtime ok
+== authority
+virtualised ok
+fragment ok
+binary ok
+runtime ok
+0
+[rc=0]
+
+[01:05:31] # umount /mnt/diag
+
+[rc=0]
+
+[01:05:50] # mount -o ro,nodev,nosuid LABEL=KLDIAG /mnt/diag && bash /mnt/diag/path.sh
+== broker
+inspect ok: vacant True
+records ok: []
+== authority
+inspect ok: vacant True
+records ok: []
+== supervisor
+publish ok: 0o100640 24102 24201
+publish
+MainPID=0 ActiveState=inactive 
+0
+[rc=0]
+

@@ -1,3 +1,132 @@
+# Phase 1B.2.6 · dijagnostička instalacija · 17.12.2026.
+
+**Ovo nije prihvaćena instalacija.** Izvršena je na potrošnom overlay-u, uz privremene korekcije. Trajne ispravke čekaju nezavisnu potvrdu i ponovljenu instalaciju od čistog overlay-a. **Prvi stvarni Start ostaje NO-GO.** Gateway, SRT izvor, REST Start i lifecycle markeri nisu korišćeni.
+
+## Nalazi
+
+| Oznaka | Nalaz | Posledica | Trajna ispravka i regresija |
+|---|---|---|---|
+| R-2 | `reader.nft`: poslednje pravilo u jednorednom lancu bez `;` | `runtime.sh` pada | Dve `;`. Ceo mrežni plan se primenjuje stvarnim `ip` i `nft` u privatnom namespace-u i proverava paketima (`test_network_plan.py`). |
+| R-3 | systemd 255 predaje kredencijal kao `root:root 0440` sa ACL-om, a `private_file` traži vlasništvo servisa | API, authority i supervisor ne mogu da se pokrenu | `secret_file.py`. `test_secret_file.py`, u CI-ju i stvarni `systemd-run` sa `LoadCredential`. |
+| R-4 | `kliper-reader.service`: `curl --fail` bez `--location`, a MediaMTX prvo vraća 302 | Reader „uspeva“ i sa pogrešnom lozinkom | `--location --max-redirs 3`. `test_reader_unit.py` pokreće komandu iz unit-a. |
+
+### R-3 menja bezbednosnu proveru
+
+Ovo posebno pregledati. Pravilo „samo vlasnik“ ostaje. Dodat je jedan drugi oblik, i svi uslovi moraju važiti: `CREDENTIALS_DIRECTORY` je neposredno pod `/run/credentials`, fajl je u njemu, običan je, sa jednim linkom, vlasnik root, mod 0440, montiranje samo za čitanje, a POSIX ACL daje čitanje vlasniku i tačno UID-u ovog servisa, bez grupe i ostalih. U gostu je primenjena ista trajna ispravka, a ne olabavljena varijanta.
+
+## Privremene korekcije u gostu
+
+| Oznaka | Izmena |
+|---|---|
+| C-1 | `;` u instaliranoj kopiji `/opt/kliper-lab/slot/reader.nft`, pre `runtime.sh`. |
+| C-2 | `secret_file.py` i `settings.py` kopirani u instalirani `control_plane` (venv i `/opt`). |
+
+R-4 je dokazan na neizmenjenom unit-u. Ispravljena komanda je u gostu proverena prolaznim `systemd-run` pozivom.
+
+Odstupanje od profila: treći CD samo za čitanje sa dijagnostičkim [skriptama](evidence/phase1b2.6-diagnostics/scripts). Gost je i dalje bez mrežne kartice i host share-a.
+
+## Rezultati po etapama
+
+| Etapa | Rezultat |
+|---|---|
+| Paketi, `application.sh` | prošlo |
+| `runtime.sh`: SquashFS 531, `systemd-analyze verify`, netns, nftables, rute | prošlo posle C-1. Rootfs odbija upis. |
+| `database.sh`, dva poziva | prošlo. Migracije 001–006, osam uloga, isti identitet klastera, bez TCP-a. |
+| PostgreSQL, API, MediaMTX, authority, broker, supervisor | aktivni posle C-2. `health/live` i `health/ready` prolaze. |
+| Slot 01 | `stopped`, `reliable`, `exit_confirmed`, bez zakupa, `MainPID=0`, bez poslova, UDP 12020 slobodan |
+| Freshness | osvežavanje 5 s. Posle zaustavljanja supervisora `unknown` i `reliable:false`, zatim oporavak. API 9–27 ms. |
+| Restart broker, authority, API, MediaMTX, baze | oporavak bez intervencije |
+| Reboot gosta | ništa se ne pokreće samo. `runtime.sh`, `database.sh`, pa start servisa vraćaju stanje. |
+| Backup i hladni restore (odeljak 6 vodiča) | prošlo kako je napisano |
+
+## Negativne OS provere
+
+API: bez tokena i sa pogrešnim 401, monitor pri pisanju 403, Stop bez markera 501, operacije 501. API unit ne otvara D-Bus, broker ni authority socket. Broker i authority zatvaraju vezu pogrešnom UID-u, a ispravnom odgovaraju `refused` na neispravan zahtev. Osam servisnih korisnika ne čita `/etc/kliper-lab`. DB uloge nemaju pristup baznim tabelama niti advisory lock. Polkit dozvoljava brokeru samo start i stop za slot 01 (provereno bez slanja). Nema default rute ni prosleđivanja. HLS bez lozinke 401 posle preusmerenja, sa lozinkom 404 bez izvora.
+
+U prvom prolazu 9 provera je dalo FAIL. Osam su bile greške same probe (dopunske grupe, prepisana promenljiva, view umesto tabele, redosled preusmerenja). Deveta je otkrila R-4. Ispravljene probe su [ponovljene](evidence/phase1b2.6-diagnostics/scripts/recheck.sh).
+
+## Delovi Start putanje provereni bez Start-a
+
+- Sandbox gateway unit-a sa busybox ljuskom umesto gateway-a: identitet, namespace, `/config` samo za čitanje, `/output` upisiv, lozinka čitljiva.
+- `verify_runtime`, `trusted` i `virtualised` kao API, broker i authority, sa pregledanim vrednostima samo u memoriji. U prvom pozivu sam prosledio praznu referentnu vrednost, pa dnevnik sadrži tri `runtime FAILED`. Sa vrednošću iz evidencije sva tri prolaze.
+- `SystemdSlot.inspect` preko D-Bus-a i upis zapisa brokera i authority-ja.
+- `publish()` iz supervisora: `channel.json` 0640, 24102:24201, zatim uklonjen.
+
+## Live preduslovi i resursi
+
+`bochs` DRM, `snd-hda-intel`, ALSA kartica, MPV 0.37.0. Pod postavkama Live unit-a MPV prikazuje lokalni `source.ts` preko DRM-a i otvara ALSA ([snimak](evidence/phase1b2.6-diagnostics/screenshots/01-mpv-drm-lokalni-fajl.png)). Ton je bio utišan, pa **čujnost nije potvrđena**. MPV: oko 30 % jednog jezgra i 42 MiB za 640x360.
+
+U mirovanju: kontrolni servisi ukupno oko 165 MiB i manje od 0,3 % jezgra svaki. Sistem koristi 582 od 3915 MiB, slobodno 3333 MiB, disk 6,6 od 20 GiB. To pokriva limite gateway-a (320 MiB), izvora (192) i plejera (320). Opterećenje pod stvarnim stream-om nije izmereno.
+
+## Nije moguće proveriti bez Start-a
+
+Izvršavanje gateway binarnog fajla u sandbox-u, SRT prijem i slanje uz `RestrictAddressFamilies`, `JobRemoved` i vezivanje invocation-a, stvarni HLS i MPV prijem, ton, potrošnja pod opterećenjem, sami markeri. PR11-GW-1 ostaje otvoren.
+
+## Povratak i dokazi
+
+Overlay `diag.qcow2` je izbačen iz upotrebe i sačuvan privatno kao `diag.20261217.qcow2.old` (sadrži tajne gosta). Bazni hash je nepromenjen, `lab01.qcow2` je prazan. [Dnevnik](evidence/phase1b2.6-diagnostics/diagnostic-transcript.log).
+
+---
+
+# Phase 1B.2.6 · nastavak 17.12.2026. · zaustavljeno na R-2
+
+**Ishod: instalacija nije završena. NO-GO za prvi stvarni Start.** `runtime.sh` je prošao proveru SquashFS-a, a zatim pao na `reader.nft`. Nijedna sledeća etapa nije pokrenuta. Gateway, SRT izvor, REST Start i lifecycle markeri nisu korišćeni.
+
+## Git i CI
+
+[PR #11](https://github.com/Hitman2002/kliper-media-engine/pull/11) je posle [nezavisne revizije](reviews/phase1b2.6-pr11-codex-2026-12-16.md) i odobrenja vlasnika spojen običnim merge commitom `02e4bbfbbf8b814558ea08434755af3ef93ed572`. Stablo je identično prihvaćenom `029bfeb`. Grane su sačuvane. Oba workflow-a su prošla iz prvog pokušaja: [Channel Manager](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49927249339) i [Gateway](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49927249157).
+
+## Preflight i mediji
+
+Baza `ba9fbd80…`, lanac i prazan overlay, DEPS `b28473be…`, APP `500c957f…`, APP manifest `db1afabf…` i `SOURCE_SHA=029bfeb…` su potvrđeni. Stari APP ISO je sačuvan kao `offline/KLIPER_APP.4d3bfe4.iso`.
+
+## Etape u gostu
+
+| Etapa | Status | Potvrđeno stanje |
+|---|---|---|
+| Boot, read-only mount, kontrolne sume | prošlo | QEMU, odobren UUID, samo `lo`, 475 paketa |
+| `packages.sh` | prošlo | četiri dobra potpisa |
+| `packages.sh --install-dependencies` | prošlo | 675 paketa, PostgreSQL 18.7 bez klastera, `running`, 0 palih |
+| `application.sh --stage-only` | prošlo | identiteti, 10 unit-a, tajne `root 600`, bez markera, sve neaktivno |
+| SquashFS inventar u `runtime.sh` | **prošao** | 531 stavka, `7aff1ed1…`, `ro,nosuid,nodev` |
+| `systemd-analyze verify` u `runtime.sh` | prošao | bez izlaza, `set -e` |
+| Network namespaces i nftables | **palo**, rc=1 | vidi R-2 |
+| `database.sh`, migracije, ACL | nije pokrenuto | `/var/lib/kl-pg` ne postoji |
+| Kontrolni servisi, API health | nisu pokretani | svih sedam `inactive`, 0 poslova, UDP 12020 slobodan |
+| Negativne OS provere, latencija, freshness, DRM/ALSA/MPV | nisu izvršene | |
+
+Dve moje pomoćne provere vratile su `rc=1` zbog greške u samoj proveri (`grep -c` sa nula pogodaka i `findmnt` sa dva cilja). Stanje je zatim potvrđeno ispravnom komandom pre prve instalacione etape.
+
+## Nalaz R-2 · blokira instalaciju
+
+`lab/review/reader.nft`, redovi 2 i 3: poslednje pravilo u lancu napisanom u jednom redu nema `;` pre `}`. nftables 1.0.9 to odbija kao sintaksnu grešku.
+
+Stanje posle pada: `gateway.nft` i `mtx.nft` su učitani, `reader.nft` nije. Svi veth krajevi su `DOWN` i nema ruta.
+
+`nft -c` u gostu, bez učitavanja: `gateway.nft` rc=0, `mtx.nft` rc=0, `reader.nft` rc=1. Kopija sa `accept; }` u redovima 2 i 3 daje rc=0. Preostale komande iz `network.sh` (podizanje veza i ruta) nikad nisu izvršene.
+
+Uzrok propusta: nijedan test ni CI ne proverava nftables fajlove pravim `nft`.
+
+Predlog, nije primenjen: dodati `;` u dva reda, u CI dodati `nft -c -f` nad svim generisanim pravilima u privremenom namespace-u, napraviti novi APP ISO i dobiti nezavisnu potvrdu.
+
+## Otvoreni rizici
+
+- **PR11-GW-1:** timeout drugog sender-a u Gateway CI. Uzrok nije utvrđen. Nije prihvaćen. Pre prvog Start-a potrebno je tehničko zatvaranje ili posebna pisana odluka vlasnika.
+- GW-SRT-1 i provenance: prihvaćeni samo za izolovani jednokanalni lab.
+- Instalacija paketa nadograđuje `dbus` i traži restart. Restart nije deo vodiča. Proveriti pre negativnih D-Bus i polkit proba.
+
+## Resursi i povratak
+
+Posle pada, bez servisa: 404 MiB od 3915 MiB RAM-a, disk 6,5 od 20 GiB. Potrošnja kontrolnih servisa nije izmerena. Gost je ugašen, `40-rollback.sh` je napravio čist overlay, stari je sačuvan kao `lab01.20261216T233155Z.qcow2.old` (sadrži privatne tajne). Bazni hash je nepromenjen.
+
+## Dokazi
+
+[Dnevnik komandi](evidence/phase1b2.6-continuation/install-transcript.log), snimci [greške](evidence/phase1b2.6-continuation/screenshots/02-reader-nft-greska.png) i [stanja pre gašenja](evidence/phase1b2.6-continuation/screenshots/03-pre-gasenja.png).
+
+Procedura REST Start → Live → Stop nije potvrđena u gostu. Nacrt ostaje u [vodiču](lab-installation.md), odeljci 4 i 5.
+
+---
+
 # Phase 1B.2.6 · praktična instalacija · 16.12.2026.
 
 **Ishod: instalacija nije završena. NO-GO za prvi stvarni Start.** `runtime.sh` je pao u gostu. Gateway nije pokretan, REST Start nije poslat, lifecycle markeri nisu pravljeni.

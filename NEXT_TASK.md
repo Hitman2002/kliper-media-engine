@@ -1,6 +1,6 @@
-# Sledeći zadatak · ispravka R-1, pa ponovljena instalacija
+# Sledeći zadatak · nezavisna revizija R-2 do R-4
 
-Ispravke R-1 i `test_fence` su u draft PR-u sa novim APP ISO-om. Potrebna je nezavisna potvrda i odluka o merge-u. Zatim instalacija od čistog overlay-a. Prvi Start ostaje neodobren.
+Pregledati draft PR, posebno izmenu provere tajni (`secret_file.py`), i novi APP ISO. Zatim odluka o merge-u i ponovljena instalacija od čistog overlay-a bez korekcija. PR11-GW-1 zatvoriti ili dobiti pisanu odluku pre prvog Start-a. Prvi Start ostaje neodobren.
 
 Proveriti diff od c12b606, matricu u guard_probe.sh i novi KLIPER_APP (SOURCE_SHA jednak završnom SHA). Bez merge-a i bez pokretanja gosta.
 

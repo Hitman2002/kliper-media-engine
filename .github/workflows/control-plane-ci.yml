@@ -43,10 +43,16 @@ jobs:
           mksquashfs "$base/source" "$base/image" -noappend -quiet
           sudo mount -t squashfs -o loop,ro,nosuid,nodev "$base/image" "$base/mount"
           echo "KLIPER_TEST_SQUASHFS=$base" >> "$GITHUB_ENV"
+      - name: Real nftables tool for the lab network plan
+        run: |
+          command -v nft || { sudo apt-get update && sudo apt-get install -y nftables; }
+          nft --version
       - name: PostgreSQL API integration and process restart
         env:
           KLIPER_TEST_DSN: postgresql://postgres:ephemeral-ci-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/kliper
           KLIPER_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
+          KLIPER_TEST_NETNS: sudo
+          KLIPER_TEST_SYSTEMD: sudo
         run: python -m unittest discover -s control_plane/tests -v
       - name: Existing development and soak guard regressions
         run: python -m unittest discover -s dev -v
