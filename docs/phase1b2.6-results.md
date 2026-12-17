@@ -1,3 +1,73 @@
+# Phase 1B.2.6 · dijagnostička instalacija · 17.12.2026.
+
+**Ovo nije prihvaćena instalacija.** Izvršena je na potrošnom overlay-u, uz privremene korekcije. Trajne ispravke čekaju nezavisnu potvrdu i ponovljenu instalaciju od čistog overlay-a. **Prvi stvarni Start ostaje NO-GO.** Gateway, SRT izvor, REST Start i lifecycle markeri nisu korišćeni.
+
+## Nalazi
+
+| Oznaka | Nalaz | Posledica | Trajna ispravka i regresija |
+|---|---|---|---|
+| R-2 | `reader.nft`: poslednje pravilo u jednorednom lancu bez `;` | `runtime.sh` pada | Dve `;`. Ceo mrežni plan se primenjuje stvarnim `ip` i `nft` u privatnom namespace-u i proverava paketima (`test_network_plan.py`). |
+| R-3 | systemd 255 predaje kredencijal kao `root:root 0440` sa ACL-om, a `private_file` traži vlasništvo servisa | API, authority i supervisor ne mogu da se pokrenu | `secret_file.py`. `test_secret_file.py`, u CI-ju i stvarni `systemd-run` sa `LoadCredential`. |
+| R-4 | `kliper-reader.service`: `curl --fail` bez `--location`, a MediaMTX prvo vraća 302 | Reader „uspeva“ i sa pogrešnom lozinkom | `--location --max-redirs 3`. `test_reader_unit.py` pokreće komandu iz unit-a. |
+
+### R-3 menja bezbednosnu proveru
+
+Ovo posebno pregledati. Pravilo „samo vlasnik“ ostaje. Dodat je jedan drugi oblik, i svi uslovi moraju važiti: `CREDENTIALS_DIRECTORY` je neposredno pod `/run/credentials`, fajl je u njemu, običan je, sa jednim linkom, vlasnik root, mod 0440, montiranje samo za čitanje, a POSIX ACL daje čitanje vlasniku i tačno UID-u ovog servisa, bez grupe i ostalih. U gostu je primenjena ista trajna ispravka, a ne olabavljena varijanta.
+
+## Privremene korekcije u gostu
+
+| Oznaka | Izmena |
+|---|---|
+| C-1 | `;` u instaliranoj kopiji `/opt/kliper-lab/slot/reader.nft`, pre `runtime.sh`. |
+| C-2 | `secret_file.py` i `settings.py` kopirani u instalirani `control_plane` (venv i `/opt`). |
+
+R-4 je dokazan na neizmenjenom unit-u. Ispravljena komanda je u gostu proverena prolaznim `systemd-run` pozivom.
+
+Odstupanje od profila: treći CD samo za čitanje sa dijagnostičkim [skriptama](evidence/phase1b2.6-diagnostics/scripts). Gost je i dalje bez mrežne kartice i host share-a.
+
+## Rezultati po etapama
+
+| Etapa | Rezultat |
+|---|---|
+| Paketi, `application.sh` | prošlo |
+| `runtime.sh`: SquashFS 531, `systemd-analyze verify`, netns, nftables, rute | prošlo posle C-1. Rootfs odbija upis. |
+| `database.sh`, dva poziva | prošlo. Migracije 001–006, osam uloga, isti identitet klastera, bez TCP-a. |
+| PostgreSQL, API, MediaMTX, authority, broker, supervisor | aktivni posle C-2. `health/live` i `health/ready` prolaze. |
+| Slot 01 | `stopped`, `reliable`, `exit_confirmed`, bez zakupa, `MainPID=0`, bez poslova, UDP 12020 slobodan |
+| Freshness | osvežavanje 5 s. Posle zaustavljanja supervisora `unknown` i `reliable:false`, zatim oporavak. API 9–27 ms. |
+| Restart broker, authority, API, MediaMTX, baze | oporavak bez intervencije |
+| Reboot gosta | ništa se ne pokreće samo. `runtime.sh`, `database.sh`, pa start servisa vraćaju stanje. |
+| Backup i hladni restore (odeljak 6 vodiča) | prošlo kako je napisano |
+
+## Negativne OS provere
+
+API: bez tokena i sa pogrešnim 401, monitor pri pisanju 403, Stop bez markera 501, operacije 501. API unit ne otvara D-Bus, broker ni authority socket. Broker i authority zatvaraju vezu pogrešnom UID-u, a ispravnom odgovaraju `refused` na neispravan zahtev. Osam servisnih korisnika ne čita `/etc/kliper-lab`. DB uloge nemaju pristup baznim tabelama niti advisory lock. Polkit dozvoljava brokeru samo start i stop za slot 01 (provereno bez slanja). Nema default rute ni prosleđivanja. HLS bez lozinke 401 posle preusmerenja, sa lozinkom 404 bez izvora.
+
+U prvom prolazu 9 provera je dalo FAIL. Osam su bile greške same probe (dopunske grupe, prepisana promenljiva, view umesto tabele, redosled preusmerenja). Deveta je otkrila R-4. Ispravljene probe su [ponovljene](evidence/phase1b2.6-diagnostics/scripts/recheck.sh).
+
+## Delovi Start putanje provereni bez Start-a
+
+- Sandbox gateway unit-a sa busybox ljuskom umesto gateway-a: identitet, namespace, `/config` samo za čitanje, `/output` upisiv, lozinka čitljiva.
+- `verify_runtime`, `trusted` i `virtualised` kao API, broker i authority, sa pregledanim vrednostima samo u memoriji.
+- `SystemdSlot.inspect` preko D-Bus-a i upis zapisa brokera i authority-ja.
+- `publish()` iz supervisora: `channel.json` 0640, 24102:24201, zatim uklonjen.
+
+## Live preduslovi i resursi
+
+`bochs` DRM, `snd-hda-intel`, ALSA kartica, MPV 0.37.0. Pod postavkama Live unit-a MPV prikazuje lokalni `source.ts` preko DRM-a i otvara ALSA ([snimak](evidence/phase1b2.6-diagnostics/screenshots/01-mpv-drm-lokalni-fajl.png)). Ton je bio utišan, pa **čujnost nije potvrđena**. MPV: oko 30 % jednog jezgra i 42 MiB za 640x360.
+
+U mirovanju: kontrolni servisi ukupno oko 165 MiB i manje od 0,3 % jezgra svaki. Sistem koristi 582 od 3915 MiB, slobodno 3333 MiB, disk 6,6 od 20 GiB. To pokriva limite gateway-a (320 MiB), izvora (192) i plejera (320). Opterećenje pod stvarnim stream-om nije izmereno.
+
+## Nije moguće proveriti bez Start-a
+
+Izvršavanje gateway binarnog fajla u sandbox-u, SRT prijem i slanje uz `RestrictAddressFamilies`, `JobRemoved` i vezivanje invocation-a, stvarni HLS i MPV prijem, ton, potrošnja pod opterećenjem, sami markeri. PR11-GW-1 ostaje otvoren.
+
+## Povratak i dokazi
+
+Overlay `diag.qcow2` je izbačen iz upotrebe i sačuvan privatno kao `diag.20261217.qcow2.old` (sadrži tajne gosta). Bazni hash je nepromenjen, `lab01.qcow2` je prazan. [Dnevnik](evidence/phase1b2.6-diagnostics/diagnostic-transcript.log).
+
+---
+
 # Phase 1B.2.6 · nastavak 17.12.2026. · zaustavljeno na R-2
 
 **Ishod: instalacija nije završena. NO-GO za prvi stvarni Start.** `runtime.sh` je prošao proveru SquashFS-a, a zatim pao na `reader.nft`. Nijedna sledeća etapa nije pokrenuta. Gateway, SRT izvor, REST Start i lifecycle markeri nisu korišćeni.
