@@ -1,0 +1,8 @@
+HTTP/1.1 202 Accepted
+date: Thu, 17 Dec 2026 08:50:27 GMT
+server: uvicorn
+content-length: 126
+content-type: application/json
+location: /api/v1/operations/e56dce8b-90f0-41da-a2d7-6ac12433fdc3
+
+{"operation_id":"e56dce8b-90f0-41da-a2d7-6ac12433fdc3","status_url":"/api/v1/operations/e56dce8b-90f0-41da-a2d7-6ac12433fdc3"}

@@ -1,0 +1,14 @@
+six targets
+/opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/systemd_slot.py 0:0 444 1
+/opt/kliper-lab/control_plane/systemd_slot.py 0:0 444 1
+/opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/unit_broker.py 0:0 444 1
+/opt/kliper-lab/control_plane/unit_broker.py 0:0 444 1
+/etc/systemd/system/kliper-gw@01.service 0:0 644 1
+/opt/kliper-lab/slot/kliper-gw@01.service 0:0 444 1
+BASELINE differences
+baseline hashes OK
+check rc=0
+package 38e96d88a3323cf25503fbc1894c928c717ec60d, installed: 67536ff8f518830d272284f6617ec47658101650
+ready
+apply rc=0
+apply done: 38e96d88a3323cf25503fbc1894c928c717ec60d

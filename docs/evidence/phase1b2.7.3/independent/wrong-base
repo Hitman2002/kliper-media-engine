@@ -1,0 +1,6 @@
+changes outside the package:
+Only in /tmp/tmp.rhiTPmM3Oz/new/control_plane: secret_file.py
+Files /tmp/tmp.rhiTPmM3Oz/old/control_plane/settings.py and /tmp/tmp.rhiTPmM3Oz/new/control_plane/settings.py differ
+Files /tmp/tmp.rhiTPmM3Oz/old/slot/kliper-reader.service and /tmp/tmp.rhiTPmM3Oz/new/slot/kliper-reader.service differ
+Files /tmp/tmp.rhiTPmM3Oz/old/slot/reader.nft and /tmp/tmp.rhiTPmM3Oz/new/slot/reader.nft differ
+status=1
