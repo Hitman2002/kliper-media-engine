@@ -1,3 +1,11 @@
+# Sledeći zadatak · revizija 1B.2.7.1, zatim ciljana nadogradnja
+
+1. Jedna objedinjena nezavisna revizija draft PR-a za L-1 i L-2.
+2. Posle prihvatanja i posebnog odobrenja: [ciljana nadogradnja](docs/lab-upgrade.md) postojećeg VM-a i provere bez Start-a.
+3. Tek zatim odluka o PR11-GW-1 i jednom novom Start-u sa markerima. N-1 ostaje zasebno.
+
+## Istorija
+
 # Sledeći zadatak · dijagnostika pre novog Start-a
 
 1. Izolovati prekid između systemd pokretanja i zapisa invokacije. Proveriti JobRemoved, Job, ListJobs, PID i cgroup sa dvojnicima.

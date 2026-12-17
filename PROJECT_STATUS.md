@@ -1,3 +1,9 @@
+# Phase 1B.2.7.1 · L-1 i L-2 ispravljeni u kodu · čeka reviziju
+
+Uzroci su reprodukovani: razdvojeno čitanje systemd stanja (L-1) i SIGTERM writer podprocesu zbog `KillMode=control-group` (L-2). Ispravke su u grani `fix/phase1b2.7.1-lifecycle` ([rezultati](docs/phase1b2.7.1-results.md)). Instalirani VM nije menjan; [ciljana nadogradnja](docs/lab-upgrade.md) čeka odobrenje. Novi Start je NO-GO.
+
+## Istorija
+
 # Phase 1B.2.7 · FIRST LIVE FAIL · 17.12.2026.
 
 [Jedini odobreni Start](docs/phase1b2.7-results.md) stigao je do Listener-a i karantina backend pre izvora. Stop succeeded, dokaz izlaska potvrđen, markeri uklonjeni, VM ugašen. Systemd beleži izlaz 3. Novi Start nije odobren.

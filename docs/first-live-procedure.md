@@ -2,6 +2,8 @@
 
 **Odobrenje za jedan pokušaj iskorišćeno je 17.12.2026.** [Rezultat je FAIL](phase1b2.7-results.md). Posle koraka 4 izvršeni su prekid i REST Stop. Koraci 5–7 ostaju neprovereni. Ne ponavljati bez nove odluke vlasnika.
 
+**Pre novog pokušaja** potrebna je [ciljana nadogradnja](lab-upgrade.md). Posle nje `unit_sha256` u koraku 2 je `4a3a65a0d828e6a743f141472bf6bef46cac44cf31d4ad080ad1dded34751491`, a ne vrednost ispisana niže.
+
 ## Uslovi pre početka
 
 1. Vlasnik pisano odobrava jedan stvarni Start i pravljenje dva markera.
