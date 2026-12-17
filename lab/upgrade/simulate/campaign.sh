@@ -44,7 +44,7 @@ refused() { # name, expected message, verb [sha sum]
  run "$3" "${4:-$sha}" "${5:-$sum}"; rc=$?
  if ((rc != 0)) && grep -qF -- "$2" /tmp/sim/out && ! grep -qx ready /tmp/sim/out && [[ $(snapshot) = "$before" ]]; then
   ok "$1: refused (rc=$rc), nothing changed"
- else bad "$1: rc=$rc"; fi
+ else bad "$1: rc=$rc"; diff <(echo "$before") <(snapshot) | head -8; fi
 }
 health() { /opt/kliper-lab/venv/bin/python -I -c 'import urllib.request as u; assert u.urlopen("http://127.0.0.1:18081/health/ready",timeout=5).status==200'; }
 slot_status() { /opt/kliper-lab/venv/bin/python -I /sim/probe.py status; }

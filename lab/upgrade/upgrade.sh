@@ -106,16 +106,26 @@ regular() {
  [[ $meta = "0:0 $2 1" ]] || fail "owner, mode or links of $1: $meta, expected 0:0 $2 1"
 }
 
-# Every other installed code and slot file must be the accepted installed version.
+# Every other installed code and slot file must be the accepted installed version. One call
+# each for links, metadata and content, compared as a whole with what BASELINE requires.
 baseline() {
- local sum mode path n=0
+ local sum mode path out paths=() wanted= sums=
  while read -r sum mode path; do
   [[ $path = "$APP"/* || $path = "$UNITS"/* ]] || fail "BASELINE path: $path"
-  regular "$path" "$mode"
-  [[ $(digest "$path") = "$sum" ]] || fail "installed version differs: $path"
-  n=$((n + 1))
+  [[ -f $path && ! -L $path ]] || fail "not a regular file: $path"
+  paths+=("$path")
+  wanted+="$path 0:0 $mode 1"$'\n'
+  sums+="$sum  $path"$'\n'
  done < BASELINE
- ((n > 0)) || fail 'BASELINE is empty'
+ ((${#paths[@]} > 0)) || fail 'BASELINE is empty'
+ out=$(realpath -e -- "${paths[@]}") || fail 'cannot resolve the installed files'
+ [[ $out = "$(printf '%s\n' "${paths[@]}")" ]] || fail 'symbolic link in the path of an installed file'
+ out=$(stat -c '%n %u:%g %a %h' -- "${paths[@]}") || fail 'cannot stat the installed files'
+ if [[ $out != "${wanted%$'\n'}" ]]; then
+  grep -vxF -f <(printf '%s' "$wanted") <<<"$out" >&2 || :
+  fail 'owner, mode or links of an installed file differ'
+ fi
+ printf '%s' "$sums" | sha256sum --quiet --strict -c - >&2 || fail 'installed version differs'
 }
 
 # Sets files=old|new|mixed. Any other content is not ours to touch.

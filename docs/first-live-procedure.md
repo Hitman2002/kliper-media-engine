@@ -2,7 +2,7 @@
 
 **Odobrenje za jedan pokušaj iskorišćeno je 17.12.2026.** [Rezultat je FAIL](phase1b2.7-results.md). Posle koraka 4 izvršeni su prekid i REST Stop. Koraci 5–7 ostaju neprovereni. Ne ponavljati bez nove odluke vlasnika.
 
-**Pre novog pokušaja** potrebna je [ciljana nadogradnja](lab-upgrade.md). Posle nje `unit_sha256` u koraku 2 je `4a3a65a0d828e6a743f141472bf6bef46cac44cf31d4ad080ad1dded34751491`, a ne vrednost ispisana niže.
+**Pre novog pokušaja** potrebna je [ciljana nadogradnja](lab-upgrade.md). `unit_sha256` u koraku 2 već odgovara nadograđenoj jedinici. Na nenadograđenom gostu gate zato odbija.
 
 ## Uslovi pre početka
 
@@ -41,7 +41,7 @@ Zahtevati `ready`, pouzdan `stopped`, `MainPID=0`, bez poslova i slobodan port. 
 
 ## 2. Markeri
 
-Referentne vrednosti su izvedene **van gosta**, iz prihvaćenog APP ISO-a. Ne zamenjivati ih vrednostima izračunatim u gostu. Ako provera odbije, stati.
+Referentne vrednosti su izvedene **van gosta**: `elf_sha256`, `runtime_rootfs` i `squashfs_sha256` iz prihvaćenog APP ISO-a, a `unit_sha256` iz jedinice u paketu za nadogradnju. Ne zamenjivati ih vrednostima izračunatim u gostu. Ako provera odbije, stati.
 
 ~~~bash
 python3 -I - <<'PY'
@@ -51,7 +51,7 @@ documents = {
     "guest.json": {"lab": True, "slot": 1,
                    "machine_id_sha256": hashlib.sha256(machine.encode()).hexdigest()},
     "verified-artifact": {"approved": True, "slot": 1,
-        "unit_sha256": "9113f160fc57f6711bd650045f1aecec2c3ae9fbb0b0fd9f249c9dc3d82f2cdb",
+        "unit_sha256": "4a3a65a0d828e6a743f141472bf6bef46cac44cf31d4ad080ad1dded34751491",
         "elf_sha256": "fe7287f8e27ce9397f692afc011268b8f9e0aac22422b04767c9a9129e016d8b",
         "runtime_rootfs": "7aff1ed1fb11a1802b41e4ea153d5405de92e805ff3340e8d05db0b32e5fa956",
         "squashfs_sha256": "b514f5fdcac0af9b3ffc1e911073c182e30c426562d317dc62d24c9c0f47e500"},

@@ -37,5 +37,6 @@ $D exec "$name" bash /sim/start-services.sh
 $D exec "$name" bash /sim/shims.sh
 status=0
 $D exec "$name" bash /sim/scenarios.sh "$target" "$sum" 2>&1 | tee "$out/scenarios.log" || status=$?
-$D cp "$name:/tmp/sim/boundaries.txt" "$out/boundaries.txt" 2>/dev/null || true
+# /tmp is a tmpfs, which docker cp cannot read.
+$D exec "$name" cat /tmp/sim/boundaries.txt > "$out/boundaries.txt" || status=1
 exit $status

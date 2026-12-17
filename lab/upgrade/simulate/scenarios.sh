@@ -55,7 +55,7 @@ for verb in check apply; do
  systemctl daemon-reload; systemctl restart --no-block kliper-supervisor; sleep 1
  refused "$verb control service in transition" 'jobs are pending' $verb
  rm -r /run/systemd/system/kliper-supervisor.service.d; systemctl daemon-reload; systemctl restart kliper-supervisor
- systemctl stop kliper-db;          refused "$verb database stopped" 'start kliper-db.service first' $verb; systemctl start kliper-db
+ systemctl stop kliper-db; sleep 8; refused "$verb database stopped" 'start kliper-db.service first' $verb; systemctl start kliper-db
  systemctl restart kliper-api kliper-authority kliper-broker kliper-supervisor
 done
 echo '== refusals: package, identity and arguments'
@@ -151,8 +151,8 @@ systemctl stop $CONTROL kliper-mtx
 for ns in kl-gw01 kl-mtx kl-reader; do ip netns del $ns; done
 cycle cold
 expect 'services still stopped, none was started by the upgrade' stopped
-echo 'netns list' > /tmp/sim/fail/ip
 expect 'rollback' upg rollback
+echo 'netns list' > /tmp/sim/fail/ip
 refused 'cold guest, namespaces cannot be listed' 'cannot confirm that UDP 12020 is free' apply
 rm /tmp/sim/fail/ip
 expect 'apply' upg apply
