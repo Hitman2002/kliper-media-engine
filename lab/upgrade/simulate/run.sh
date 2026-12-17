@@ -25,7 +25,7 @@ trap '$D rm -f "$name" >/dev/null 2>&1' EXIT
 $D run -d --name "$name" --label io.kliper.upgrade-sim=true --network none --cgroupns=private \
  --cap-add SYS_ADMIN --cap-add NET_ADMIN --security-opt apparmor=unconfined --security-opt seccomp=unconfined \
  --tmpfs /run --tmpfs /run/lock --tmpfs /tmp:exec kliper-upgrade-sim:local \
- bash -c 'mount -o remount,rw /sys/fs/cgroup && exec /sbin/init' >/dev/null
+ bash -c 'mount --make-rshared / && mount -o remount,rw /sys/fs/cgroup && exec /sbin/init' >/dev/null
 sleep 5
 $D cp "$out/app" "$name:/mnt/app"
 $D cp "$out/medium" "$name:/mnt/update"

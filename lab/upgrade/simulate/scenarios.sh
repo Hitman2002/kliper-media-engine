@@ -44,11 +44,12 @@ for verb in check apply; do
  echo 'netns exec' > /tmp/sim/fail/ip; refused "$verb ip netns exec fails" 'cannot confirm that UDP 12020 is free' $verb; rm -f /tmp/sim/fail/ip
  echo psql > /tmp/sim/fail/runuser; refused "$verb database query fails" 'no runtime lease' $verb; rm -f /tmp/sim/fail/runuser
  ip netns exec kl-gw01 python3 -c 'import socket,time; s=socket.socket(type=socket.SOCK_DGRAM); s.bind(("127.0.0.1",12020)); time.sleep(30)' & holder=$!
- sleep 1; refused "$verb UDP 12020 really bound" 'UDP 12020 is bound' $verb; kill $holder; wait $holder 2>/dev/null
+ sleep 1; expect "$verb UDP holder is bound" test -n "$(ip netns exec kl-gw01 ss -H -lun 'sport = :12020')"
+ refused "$verb UDP 12020 really bound" 'UDP 12020 is bound' $verb; kill $holder; wait $holder 2>/dev/null
  : > /etc/kliper-lab/verified-artifact; refused "$verb marker present" 'markers are present' $verb; rm /etc/kliper-lab/verified-artifact
  ln -s /nonexistent /etc/kliper-lab/guest.json; refused "$verb dangling marker link" 'markers are present' $verb; rm /etc/kliper-lab/guest.json
- systemd-run --quiet --no-block --unit=sim-pending -p Type=oneshot /usr/bin/sleep 20
- sleep 0.5; refused "$verb real pending systemd job" 'jobs are pending' $verb; systemctl stop sim-pending
+ systemd-run --quiet --no-block --unit=sim-pending-$verb -p Type=oneshot /usr/bin/sleep 20
+ sleep 0.5; refused "$verb real pending systemd job" 'jobs are pending' $verb; systemctl stop sim-pending-$verb
  mkdir -p /run/systemd/system/kliper-supervisor.service.d
  printf '[Service]\nExecStartPre=/usr/bin/sleep 25\n' > /run/systemd/system/kliper-supervisor.service.d/sim.conf
  systemctl daemon-reload; systemctl restart --no-block kliper-supervisor; sleep 1
@@ -86,7 +87,12 @@ expect 'six targets old after rollback' hashes old
 echo '== failures during apply and rollback'
 systemctl reset-failed
 echo 'backup.new/3' > /tmp/sim/fail/cp
-refused 'backup preparation fails' 'backup of' apply
+# The half-made copy is the only thing that may differ; targets and services must not.
+before=$(snapshot | grep -v /backup)
+upg apply; rc=$?
+if [[ $rc = 1 && ! -f $SAVE/services && ! -d $SAVE/backup && $(snapshot | grep -v /backup) = "$before" ]] &&
+   grep -q 'backup of' /tmp/sim/out; then ok 'backup preparation fails: refused, no target or service changed'
+else bad "backup preparation fails: rc=$rc"; fi
 rm /tmp/sim/fail/cp
 echo 'start kliper-broker' > /tmp/sim/fail/systemctl
 expect 'apply reports a service that does not start' test "$(upg apply; echo $?)" = 1
