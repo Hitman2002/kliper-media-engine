@@ -187,3 +187,14 @@ Konfiguracija mora biti `0600`. U gateway konfiguraciju dodati `"dvr_sink": {"en
 | `dvr/archiver.py`, `settings.py` | `put_proxy`, timeline-i u `session.json`, `proxy_target_seconds` | `test_archive_keeps_every_map_and_epoch_reference` |
 | `dev/dvr_proxy_lab.py`, `dev/dvr_pts_probe.py` (novi) | integracija sa Proxy modulom, merenje PTS kroz MediaMTX | ručno pokretanje |
 | `dvr/tests/fixtures/dvr-2c/` (novo) | 14 mapa i popis iz Proxy predaje | |
+
+### Phase 2B.3
+
+| Fajl | Promena |
+|---|---|
+| `dvr/proxy_store.py` | provera fajlova pri `ack`/`status`, obnova i prva isporuka posle prekida; keš originala po potpisu fajla; trajanje u oba domena; prelazi generacija (`_touch`), `renew`, `losses`, `proof` |
+| `dvr/proxy_ingest.py` | `Budget`, stvarna naplata, bez I/O pod zaključavanjem, ograničen registar gubitaka |
+| `dvr/segmenter.py`, `dvr/mpegts.py` | kontrolisano odvajanje na granici kadra, ograničen bafer pre FPS-a, `proxy_feed_events`, kopija PAT/PMT bez trošenja brojača originala |
+| `dvr/catalog.py`, `dvr/api.py`, `dvr/archiver.py` | tabela `proxy_feed_events`; `proof`, `losses`, `feed_events` u API-ju i arhivi |
+| `dvr/tests/test_reliability.py`, `dev/dvr_reliability_probe.py` | regresije D1–D5 i merenje |
+

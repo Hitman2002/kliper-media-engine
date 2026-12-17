@@ -34,6 +34,12 @@ RETRY_AFTER_ERROR_US = 1_000_000
 SPACE_CHECK_BYTES = 1 << 20
 TAP_CHUNK_BYTES = 188 * 174  # whole packets, half of the proxy's chunk limit
 FPS_SAMPLES = 8
+# Before the frame rate is known nothing can be handed to the observer. The
+# buffer for it is bounded; past the bound the observer is isolated, not the
+# recording.
+PRE_ANNOUNCE_BYTES = 4 << 20
+PRE_ANNOUNCE_US = 20_000_000
+FEED_EVENTS_PER_SESSION = 256
 STANDARD_RATES = [
     Fraction(value)
     for value in (
@@ -93,6 +99,9 @@ class SessionWriter:
         self.attach_pending = False  # observer joins at the next keyframe
         self.unit = (0, False)  # (unwrapped PTS, keyframe) of the last video unit
         self.tap = bytearray()
+        self.tap_from = None  # PTS of the first unit not yet handed over
+        self.tap_since = 0
+        self.handover = None  # (observer,) waiting for a frame boundary
         self.steps = []  # first DTS steps of the current timeline
         self.fps = None  # set when the current epoch has been announced
         self.id = session["id"]
@@ -179,6 +188,8 @@ class SessionWriter:
         """Add one packet; segments begin on video keyframes."""
         video = mpegts.pid_of(packet) == program.video_pid
         if video and mpegts.payload_start(packet):
+            if self.handover:  # the frame boundary: whole access units are behind
+                self._handover()
             self._video_unit(packet, program, received_us)
             if self.attach_pending:
                 self._try_attach(program)
@@ -190,9 +201,7 @@ class SessionWriter:
         try:
             self.segment.write(packet)
             if self.tapping:
-                self.tap += packet
-                if len(self.tap) >= TAP_CHUNK_BYTES:
-                    self.flush_tap()
+                self._tap(packet)
             self.unchecked += len(packet)
             if self.unchecked >= SPACE_CHECK_BYTES:
                 self.unchecked = 0
@@ -280,7 +289,7 @@ class SessionWriter:
             tables = program.tables()
             self.segment.write(tables)
             if self.tapping:
-                self.tap += tables
+                self._tap(tables)
         except OSError:
             self._fail("write_error")
 
@@ -322,15 +331,43 @@ class SessionWriter:
         )
 
     def attach_observer(self, observer):
-        """Replace the observer while recording; it joins at the next keyframe.
+        """Replace the observer while recording; the new one joins at a keyframe.
 
-        The original recording is not touched: no segment is closed and no
-        timeline is started. The new observer gets an ``epoch`` message with the
-        keyframe's ``start_original_pts``, then PAT/PMT and the stream from that
-        keyframe on.
+        Call it on the recorder thread. The original recording is not touched:
+        no segment is closed and no timeline is started. The outgoing observer
+        gets everything accepted so far: at the next frame boundary the buffered
+        packets are handed over while it is still attached, then it is told the
+        epoch ended. Nothing here waits for the consumer. The new observer gets
+        an ``epoch`` message with the keyframe's ``start_original_pts``, then
+        PAT/PMT and the stream from that keyframe on.
         """
+        if self.handover:  # a second request before the boundary: the latest wins
+            self.handover = (observer,)
+            return
+        if self.observer and self.tapping and self.fps and self.segment:
+            self.handover = (observer,)  # executed at the next video access unit
+            return
+        if self.observer and self.tap:
+            self._feed_event("unconfirmed", "detached_before_announce")
+        self._switch(observer)
+
+    def _handover(self):
+        """The outgoing observer is complete up to here; replace it."""
+        (observer,) = self.handover
+        self.handover = None
+        old = self.observer
+        if old and self.tapping and self.fps:
+            self.flush_tap()  # still attached; refused blocks are recorded
+            if self.observer is old:
+                self._observe("end", self.timeline)
+        elif old and self.tap:
+            self._feed_event("unconfirmed", "detached_before_announce")
+        self._switch(observer)
+
+    def _switch(self, observer):
         self.observer = observer
         self.tap.clear()
+        self.tap_from = None
         if observer is None:
             self.tapping = self.attach_pending = False
         elif self.anchor is None:
@@ -344,29 +381,105 @@ class SessionWriter:
             return
         self.attach_pending, self.tapping = False, True
         self.tap.clear()
-        self.tap += program.tables()
+        self.tap_from = pts
+        self.tap += program.tables(advance=False)
         self._epoch_message(pts)
         self.flush_tap()
 
+    def _tap(self, data: bytes):
+        """Collect packets for the observer within a hard bound."""
+        if not self.tap:
+            self.tap_from = self.unit[0]
+            self.tap_since = now_us()
+        self.tap += data
+        if self.fps:
+            if len(self.tap) >= TAP_CHUNK_BYTES:
+                self.flush_tap()
+        elif (
+            len(self.tap) > PRE_ANNOUNCE_BYTES
+            or now_us() - self.tap_since > PRE_ANNOUNCE_US
+        ):
+            # No frame rate yet, so nothing can be sent: isolate the observer
+            # (a later attach starts a new generation) and keep recording.
+            self._feed_event("unconfirmed", "announce_timeout")
+            self.observer = None
+            self.tapping = self.attach_pending = False
+            self.tap = bytearray()
+            self.tap_from = None
+
     def _observe(self, method, value):
+        """Call the observer. An exception isolates it without a flush; a False
+        from ``data`` means the block was not accepted and is recorded."""
         if not self.observer:
-            return
+            return None
         try:
-            getattr(self.observer, method)(value)
+            accepted = getattr(self.observer, method)(value)
         except Exception:
             log.exception("session %s: observer failed and was removed", self.id)
+            self._feed_event("unconfirmed", "observer_failed")
             self.observer = None
             self.tapping = self.attach_pending = False
             self.tap.clear()
+            self.tap_from = None
+            return False
+        if method == "data" and accepted is False:
+            self._feed_event("unconfirmed", "offer_refused", merge=True)
+        return accepted
 
     def flush_tap(self):
         """Hand over buffered packets; nothing is sent before the epoch."""
         if self.observer and self.fps and self.tap:
             data, self.tap = bytes(self.tap), bytearray()
+            self.tap_from = None
             for offset in range(0, len(data), TAP_CHUNK_BYTES):
+                if not self.observer:  # failed on an earlier chunk: no more
+                    break
                 self._observe("data", data[offset : offset + TAP_CHUNK_BYTES])
 
+    def _feed_event(self, kind, reason, merge=False):
+        """What the proxy branch did not get, as a bounded, durable record."""
+        low = self.tap_from if self.tap_from is not None else self.unit[0]
+        high = self.unit[0]
+        try:
+            with self.catalog.transaction():
+                last = self.catalog.one(
+                    "SELECT * FROM proxy_feed_events WHERE session_id=? "
+                    "ORDER BY id DESC LIMIT 1",
+                    self.id,
+                )
+                if (
+                    merge
+                    and last
+                    and (last["kind"], last["reason"], last["timeline"])
+                    == (kind, reason, self.timeline)
+                ):
+                    self.catalog.db.execute(
+                        "UPDATE proxy_feed_events SET to_pts=MAX(to_pts,?) WHERE id=?",
+                        (high, last["id"]),
+                    )
+                    return
+                count = self.catalog.db.execute(
+                    "SELECT COUNT(*) FROM proxy_feed_events WHERE session_id=?",
+                    (self.id,),
+                ).fetchone()[0]
+                if count >= FEED_EVENTS_PER_SESSION and last:
+                    # Bounded: the newest event absorbs the range.
+                    self.catalog.db.execute(
+                        "UPDATE proxy_feed_events SET to_pts=MAX(to_pts,?) WHERE id=?",
+                        (high, last["id"]),
+                    )
+                    return
+                self.catalog.db.execute(
+                    "INSERT INTO proxy_feed_events (session_id,timeline,kind,reason,"
+                    "from_pts,to_pts,at_us) VALUES (?,?,?,?,?,?,?)",
+                    (self.id, self.timeline, kind, reason, low, high, now_us()),
+                )
+        except sqlite3.Error:
+            log.warning("session %s: feed event not stored", self.id)
+
     def _end_epoch(self):
+        if self.handover:  # the stream ends: the boundary is now
+            self._handover()
         if self.anchor is None:
             return
         if self.attach_pending:  # the observer never saw this epoch

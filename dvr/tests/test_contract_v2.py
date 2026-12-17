@@ -8,6 +8,7 @@ those of the unchanged Proxy at e1de25d (see dev/dvr_v2_fixtures.py).
 from hashlib import sha256
 import json
 from pathlib import Path
+import shutil
 import sqlite3
 import tempfile
 import threading
@@ -727,6 +728,12 @@ class DurationTest(V2Case):
                 self.catalog.db.execute(
                     "DELETE FROM proxy_segments WHERE session_id=?", (self.sid,)
                 )
+                shutil.rmtree(
+                    self.store.pair_directory(
+                        self.sid, generation, segment["sequence"]
+                    ),
+                    ignore_errors=True,
+                )
         self.assertEqual(
             outcome[("half100", 0)], "segment_exceeds_target_duration"
         )  # 8.333 s
@@ -889,6 +896,7 @@ class StalledStorageTest(V2Case):
 
         class Stalled:
             record_drop = staticmethod(inner.record_drop)
+            record_loss = staticmethod(inner.record_loss)
 
             def ingest_ack(self, meta, payload):
                 gate.wait(30)
@@ -934,9 +942,9 @@ class StalledStorageTest(V2Case):
         self.assertEqual(rejects, [])
         worker.stop()
         # Every overflow is recorded with its key.
-        self.assertTrue(self.store.drops(self.sid))
+        self.assertTrue(self.store.losses(self.sid))
         self.assertEqual(
-            {d["reason"] for d in self.store.drops(self.sid)}, {"queue_overflow"}
+            {d["reason"] for d in self.store.losses(self.sid)}, {"queue_overflow"}
         )
         self.assertEqual(self.catalog.session(self.sid)["state"], "recording")
 

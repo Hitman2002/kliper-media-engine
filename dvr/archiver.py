@@ -70,6 +70,8 @@ class LocalArchive:
                     "gaps": store.gaps(session["id"]),
                     "time_gaps": store.time_gaps(session["id"]),
                     "drops": store.drops(session["id"]),
+                    "losses": store.losses(session["id"]),
+                    "feed_events": store.feed_events(session["id"]),
                     "complete": store.complete(session["id"]),
                 },
                 indent=1,

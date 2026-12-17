@@ -495,17 +495,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "exit_code": g["exit_code"],
                     "failure": g["failure"],
                     "reserved": utc_text(g["reserved_us"]),
+                    "proof": proxy.proof(g),
                 }
                 for g in proxy.generations(row["id"])
             ],
-            "drops": [
+            "losses": [
                 {
                     "proxy_generation": d["generation"],
-                    "sequence": d["seq"],
+                    "sequence_from": d["seq_from"],
+                    "sequence_to": d["seq_to"],
                     "reason": d["reason"],
                 }
-                for d in proxy.drops(row["id"])
-            ],  # fmt: skip
+                for d in proxy.losses(row["id"])
+            ],
+            "feed_events": [
+                {
+                    "timeline": e["timeline"],
+                    "kind": e["kind"],
+                    "reason": e["reason"],
+                    "from_original_pts": e["from_pts"],
+                    "to_original_pts": e["to_pts"],
+                    "at": utc_text(e["at_us"]),
+                }
+                for e in proxy.feed_events(row["id"])
+            ],
         }
 
     @app.get("/api/v1/sessions/{session_id}/availability", dependencies=[Reader])

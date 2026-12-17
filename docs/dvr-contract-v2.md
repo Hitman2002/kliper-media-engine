@@ -60,7 +60,7 @@ Odgovor rezerviše `proxy_generation` (stanje `STARTING`, trajno, pre konstrukto
 ```
 `backend` je `cpu` ili `nvenc`; `auto` ili izostanak se odbija (`backend_not_explicit`). Brojevi generacija rastu u okviru cele sesije i ne koriste se ponovo, ni posle neuspeha ni posle 1.0 epoha.
 
-**Stanje** (`type:"running"`): `{"contract_version","type":"running","session","proxy_generation","original_timeline_id","active_backend","device","profile"}` → `RUNNING`, produžuje zakup. Odgovor na `running` i `end` je `type:"state"` sa `state`, `last_sequence`, `confirmed_end`, `failure`.
+**Stanje** (`type:"running"`): `{"contract_version","type":"running","session","proxy_generation","original_timeline_id","active_backend","device","profile"}` → `RUNNING`, produžuje zakup. **Produženje zakupa** (`type:"renew"`, ista identitetska polja, ili ponovljen `running`; Proxy ga šalje na 20 s uz zakup od 60 s) važi samo pod uslovima iz odeljka 4. Odgovor na `running`, `renew` i `end` je `type:"state"` sa `state`, `last_sequence`, `confirmed_end`, `failure`. Svi novi UTC tekstovi (`utc_anchor` u `open`) pišu se kao `datetime.isoformat()` (`2026-01-01T00:00:00+00:00`, mikrosekunde samo kad nisu nula), isto kao Proxy; arhivirane mape se ne menjaju, a prihvata se svaki oblik koji `utc_us` razume.
 
 **Zatvoreni par** (metadata uz TS bajtove): polja 1.0 plus
 ```json
@@ -85,8 +85,10 @@ Odgovor rezerviše `proxy_generation` (stanje `STARTING`, trajno, pre konstrukto
 ```json
 {"contract_version":"2.0","type":"end","session":"…","proxy_generation":1,
  "original_timeline_id":0,"status":"COMPLETED","last_sequence":null,"dropped":0,
- "last_confirmed_range":[a,b],"exit_code":0,"failure":null,"confirmed_end":true}
+ "last_confirmed_range":[a,b],"exit_code":0,"failure":null,"confirmed_end":true,
+ "confirmed":3,"losses":[[8,10,"branch_limit"]]}
 ```
+`losses` su opsezi `[od, do)` sekvenci koje producer nije isporučio, sa razlogom (najviše 1024 po poruci, razlog do 64 znaka). DVR ih trajno čuva (tabela `proxy_losses`, najviše 128 opsega po generaciji; susedni opsezi istog razloga se spajaju, a preko granice se spajaju dva najbliža u `mixed`) i koristi kao razlog `GAP`-a. Spojeni opseg sme da pokrije i sačuvanu sekvencu: razlog se primenjuje samo na sekvence koje stvarno nedostaju. Dodatna polja (`source`, `state`, `confirmed`, `dropped`) se prihvataju i čuvaju.
 Idempotentan: ponovljeno isto vraća isto stanje; drugačije posle `COMPLETED`/`FAILED` je `Conflict(generation_already_finished)`. `UNKNOWN` se može kasnije zameniti definitivnim statusom. `COMPLETED` traži `confirmed_end=true`. Nula je validna sekvenca.
 
 ## 4. Generacije
@@ -97,11 +99,34 @@ Idempotentan: ponovljeno isto vraća isto stanje; drugačije posle `COMPLETED`/`
 | `RUNNING` | `generation_running` / `running`, ili prvi sačuvani par |
 | `COMPLETED` | `end` sa potvrđenim krajem |
 | `FAILED` | `end` sa greškom (i greška konstruktora, bez sekvence) |
-| `UNKNOWN` | `recover_generations`: zakup (`proxy_lease_seconds`, podrazumevano 60) istekao bez završetka; `failure=owner_lost` |
+| `UNKNOWN` | zakup istekao bez završetka (`failure=owner_lost`), ili izgubljen ishod |
 
-`recover_generations(session)` prvo katalogizuje potpune parove i briše nezavršene upise, pa tek onda označava `UNKNOWN`. Vlasnik produžuje zakup sa `renew_generation` / `running`.
+**Dozvoljeni prelazi** (jedino mesto je `ProxyStore._touch` za zakup i `finish_generation` za kraj):
 
-**Praznine.** `COMPLETED` ili `FAILED` sa potvrđenim krajem čini sekvence poznatim: nedostajući broj je `GAP` (razlog: `queue_overflow` iz `proxy_drops`, greška producera ili `not_received`), a generacija koja nije proizvela ništa nema nijednu. `UNKNOWN`, i sve bez potvrđenog kraja posle završetka sesije, ostavlja `UNKNOWN` rep. **`ENDLIST` i istek 120 s ne potvrđuju potpunost**: `ProxyStore.complete()` je tačno samo kad je sesija završena, sve generacije imaju potvrđen kraj (`COMPLETED` ili `FAILED`) i nema sekvencijalnih rupa, vremenskih rupa ni konflikata. Brojevi mogu biti uredni a vreme ipak propušteno (novi `proxy_generation`, restart), pa `time_gaps` meri razmak između uzastopnih parova, a posle završetka sesije i početak i kraj u odnosu na raspon originala (tolerancija 1 s; `after` ili `before` je tada `null`).
+| Iz | U | Kada |
+|---|---|---|
+| `STARTING` | `RUNNING` | `running`, zakup važi |
+| `STARTING`, `RUNNING` | isto stanje, zakup produžen | `running` ili `renew`, zakup važi |
+| `STARTING`, `RUNNING` | `UNKNOWN` | zakup istekao (`recover_generations` ili poruka koja stigne posle roka) |
+| `STARTING`, `RUNNING`, `UNKNOWN` | `COMPLETED`, `FAILED` | `end` (definitivni dokaz) |
+| `COMPLETED`, `FAILED` | isto, ista vrednost | ponovljen `end` (idempotentno) |
+| `COMPLETED`, `FAILED` | drugačiji status | `Conflict(generation_already_finished)` |
+
+Svaki drugi prelaz je odbijen, posebno **nikad `UNKNOWN`, `FAILED` ili `COMPLETED` → `RUNNING`**: `running` i `renew` za takvu generaciju vraćaju `Conflict(generation_not_active)` i ništa ne menjaju. Zakup se proverava i produžava u jednoj `BEGIN IMMEDIATE` transakciji, zajedno sa stanjem; istek se odlučuje u istoj transakciji (`UPDATE … WHERE state IN (…) AND lease_until_us <= ?`), pa istovremeno produženje i istek ne mogu oba da uspeju: ili je zakup produžen (generacija `RUNNING`) ili je zatvoren (`UNKNOWN`, svaka sledeća poruka odbijena). Istekao zakup se nikad ne produžava unazad: poruka koja stigne posle roka zatvara generaciju kao `UNKNOWN` (`owner_lost`) i dobija `Conflict(lease_expired)`. Posle isteka enkodiranje se nastavlja novom, pravilno registrovanom generacijom (`open`). Identitet (`session`, `proxy_generation`, `original_timeline_id`, `active_backend`) mora odgovarati zapisu, inače `Rejected`. Zakasneli definitivni `end` može da `UNKNOWN` zameni sa `COMPLETED`/`FAILED` i dopuni istoriju (praznine, gubici), ali ne otvara ponovo ni generaciju ni listu: `ENDLIST` objavljen kad su sve generacije završne ostaje, jer ni jedna završna generacija ne može da postane `RUNNING`. Zakup i stanja se čuvaju u katalogu, pa prežive restart DVR procesa.
+
+`recover_generations(session)` prvo katalogizuje potpune parove i briše nezavršene upise, pa tek onda označava `UNKNOWN`.
+
+**Praznine.** `COMPLETED` ili `FAILED` sa potvrđenim krajem čini sekvence poznatim: nedostajući broj je `GAP` (razlog iz `losses` producera ili sopstvenog reda, stanje fajlova `media_missing`/`media_corrupt`/`map_missing`/`map_corrupt`, greška producera ili `not_received`). `UNKNOWN`, i sve bez potvrđenog kraja posle završetka sesije, ostavlja `UNKNOWN` rep. Dokaz o kraju (`proof` u API-ju):
+
+| `proof` | Značenje |
+|---|---|
+| `ACTIVE` | generacija je otvorena |
+| `EMPTY_CONFIRMED` | potvrđen kraj, bez `last_sequence`, bez parova i gubitaka: ništa nije proizvedeno |
+| `EMPTY_NEVER_STARTED` | `FAILED` sa `failure` koji počinje sa `start_` pre ikakvog `running`, bez parova, `last_sequence` i gubitaka (konstruktor enkodera nije uspeo); producer ne mora da šalje `confirmed_end` |
+| `CONFIRMED_END` / `LOSSES_REPORTED` | konačna reč producera, bez ili sa izgubljenim sekvencama |
+| `UNKNOWN_END` | završena ili izgubljena bez potvrđenog kraja (npr. ubijen enkoder: `FAILED`, `confirmed_end=false`) |
+
+**`ENDLIST` i istek 120 s ne potvrđuju potpunost**: `ProxyStore.complete()` je tačno samo kad je sesija završena, svaka generacija ima dokaz osim `ACTIVE`/`UNKNOWN_END`, svaki par je `READY` (fajlovi postoje i odgovaraju hash-u), nema sekvencijalnih rupa, vremenskih rupa ni konflikata. Brojevi mogu biti uredni a vreme ipak propušteno (novi `proxy_generation`, restart), pa `time_gaps` meri razmak između uzastopnih čitljivih parova, a posle završetka sesije i početak i kraj u odnosu na raspon originala (tolerancija 1 s; `after` ili `before` je tada `null`).
 
 Preklapanje: par nove generacije koji počinje pre kraja prethodne u istom originalnom timeline-u je sačuvan, ali ne ulazi u EVENT listu (`unlisted_reason=overlaps_previous_generation`). Istorija i prethodni redosled se ne menjaju.
 
@@ -113,7 +138,7 @@ Redosled provera (kod odbijanja je stabilan):
 2. identitet: `discontinuity == proxy_generation`, `backend` eksplicitan, `utc_anchor` (ISO) = `utc_anchor_us`;
 3. mapa: kadrovi neprekidni i strogo rastući u oba domena, konstantan `mux_offset_ticks`, opsezi prema kadrovima;
 4. domen: `frames[0][1] ≥ start_original_pts` i jednako za `sequence 0` (`original_pts_domain_mismatch`);
-5. trajanje: odbijanje ako je mapirani opseg, prijavljeno trajanje ili trajanje izmereno iz TS-a veće od **720000 otkucaja** (`segment_exceeds_target_duration`), uz razliku do jednog otkucaja između njih (`duration_does_not_match_map`/`…_media`). `round(duration)` se više ne koristi. 8,333 s, 8,4 s i 720001 otkucaj se odbijaju; 8,0 s tačno prolazi;
+5. trajanje: **svaki domen zasebno**, poluotvoreni opseg `[početak, kraj)` ne sme preći **720000 otkucaja**: originalni opseg (`original_ticks`), proxy opseg (`proxy_ticks`), prijavljeno trajanje i trajanje izmereno iz TS-a (`segment_exceeds_target_duration`), uz razliku do jednog otkucaja između proxy opsega i prijavljenog/izmerenog trajanja (`duration_does_not_match_map`/`…_media`). Oba kraja moraju imati isti `mux_offset_ticks`: `proxy_ticks[1] − original_ticks[1] == mux_offset_ticks` (`mux_offset_not_constant`); Proxy oba kraja izvodi iz istog zaokruženog koraka, pa za konstantan FPS nije potrebna tolerancija. Vrednosti opsega moraju biti celi brojevi unutar granice (`invalid_map`). `round(duration)` se ne koristi. 8,008 s, 8,333 s, 8,4 s i 720001 otkucaj se odbijaju u svakom domenu, uz ispravan drugi domen; 8,0 s tačno prolazi. Neispravan par se odbija pre ikakvog trajnog upisa;
 6. vreme: `program_date_time` i `utc_end` odgovaraju referenci (`utc_does_not_match_reference`);
 7. TS: ključni kadar prvi, odmotani PTS svih kadrova (bez uklanjanja duplikata, bez sortiranja sirovih vrednosti) jednaki mapi (`video_does_not_match_map`);
 8. katalog: `original_timeline_id` postoji; `original_pts` i `elapsed_us` su tačno par sidra tog timeline-a; `start_original_pts` nije pre njegovog sidra; kadrovi ne prelaze kraj zatvorenog timeline-a; generacija je registrovana i poklapa se sa timeline-om, startom i backend-om (`generation_not_registered`, `generation_identity_mismatch`); verzije se ne mešaju u generaciji (`contract_version_mixed`).
@@ -129,12 +154,17 @@ Redosled provera (kod odbijanja je stabilan):
 | `NOT_AVAILABLE` | van snimljenog opsega ili segment nedostaje | `outside_original_range`, `original_media_missing` |
 | `UNVERIFIED` | identitet nije potvrđen | `original_timeline_not_confirmed`, `frame_not_found_in_original_segment` |
 
-Poređenje je nad odmotanim vrednostima, ne po modulu `M`; prisustvo se proverava čitanjem video PES zaglavlja segmenta (keš od 8 segmenata). Pre ove izmene `original_coverage` je poredio opseg po modulu `M`, što je pri prelazu vraćalo `READY` uz UTC pogrešan za −95.443.717.689 µs.
+Poređenje je nad odmotanim vrednostima, ne po modulu `M`; prisustvo se proverava čitanjem video PES zaglavlja segmenta. **`READY` znači da je kadar sada stvarno dostupan.** Keš (8 segmenata) pamti rezultat uz potpis fajla (veličina, `mtime`, inode): pri svakom pitanju radi se jedan `stat`, pa uklonjen, zamenjen ili skraćen segment poništava keš pri sledećem upitu u istom procesu. Segment mora biti i tačno ono što je recorder upisao u katalog (veličina i SHA-256), inače je odgovor `NOT_AVAILABLE` sa `original_media_damaged`; nedostajući fajl je `original_media_missing`. Mape vremena i istorija ostaju i kad originala više nema; vraćanje fajla ponovo daje `READY`. Presek podataka u TS-u ne dokazuje da se kadar može dekodirati: rez zahteva i proveru integriteta iz kataloga (hash). Pre ove izmene `original_coverage` je poredio opseg po modulu `M`, što je pri prelazu vraćalo `READY` uz UTC pogrešan za −95.443.717.689 µs.
 
 ## 7. Recorder, restart samo Proxy-ja, spor upis
 
 - `Channel.attach_observer(obs)` menja potrošača **bez dodirivanja snimka**: nijedan segment se ne zatvara, nijedan timeline ne počinje. Novi potrošač dobija `epoch` sa `start_original_pts` sledećeg ključnog kadra, zatim PAT/PMT i tok od tog kadra. Original reconnect i dalje završava timeline (`end`) i najavljuje novi.
-- Callback recorder-a samo predaje blok do 32.712 bajtova. `dvr/proxy_ingest.py` (`IngestWorker`) je ograničen red (podrazumevano 8 nepotvrđenih parova i 32 MiB, par u obradi se računa): `submit` nikad ne čeka, a odbijen par se beleži (ključ i opseg) kao `queue_overflow`. Jedna nit upisuje redom i šalje ACK. Prolazna greška se ponavlja sa istim bajtovima do roka (30 s), pa se beleži `storage_unavailable`. Red je u memoriji i ne preživljava pad; za trajnu garanciju koristi se postojeći mehanizam preuzimanja. Ograničenja redova po kanalu i ukupno bira koordinator (pitanje 5, odeljak 11).
+- **Kontrolisano odvajanje** (`SessionWriter.attach_observer`, na niti recorder-a, bez čekanja potrošača): (1) zahtev čeka granicu kadra, tj. početak sledeće video pristupne jedinice, pa su svi prethodni kadri kompletni; (2) na toj granici se `flush_tap()` izvršava dok je stari observer još priključen; (3) ako blok nije prihvaćen (`data` vrati `False`) beleži se `offer_refused`, a ako izuzetak, observer se izoluje; (4) stari observer dobija `end(timeline)` iza poslednjeg bloka (enkoder, fsync i ACK završavaju na zasebnoj niti koordinatora, ne ovde); (5) novi observer se priključuje na sledećem ključnom kadru uz `epoch` i PAT/PMT (`start_original_pts`); (6) koordinator usaglašava potvrđene parove sa ACK-ovima i evidentira razmak. Tok bez novog kadra (kraj epohe) izvršava isti korak. Regresija: bez ovoga stara generacija je u referentnoj probi dobijala 89 umesto 100 kadrova.
+- **Iznenadni pad observer-a** (izuzetak u `epoch`/`data`/`end`): nema flush-a ni blokiranja; observer se izoluje, bafer odbacuje, a nepotvrđeni opseg `[from_pts, to_pts]` (odmotani PTS) upisuje u `proxy_feed_events` (`observer_failed`). Original se ne dira.
+- **Pre najave FPS-a** (dok se ne izmeri 8 DTS koraka) bafer za observer je ograničen: `PRE_ANNOUNCE_BYTES` = 4 MiB i 20 s. Po prekoračenju se observer izoluje (`announce_timeout`), a snimak nastavlja.
+- `proxy_feed_events` je ograničen na 256 redova po sesiji (najnoviji upija opseg); uzastopna odbijanja istog razloga spajaju se u jedan red.
+- Callback recorder-a samo predaje blok do 32.712 bajtova. `dvr/proxy_ingest.py` (`IngestWorker`) je ograničen red: **najviše 8 nepotvrđenih parova i 32 MiB po grani** (par u obradi se računa), uz zajednički `Budget` (podrazumevano 64 MiB za sve grane procesa; koordinator ga prosleđuje svakom radniku). Naplaćuje se stvarna veličina: TS + kanonski JSON mape + 2 KiB režije. `submit` nikad ne čeka i ne drži zaključavanje tokom upisa, povratnih poziva ili baze; odbijen par se beleži u ograničen registar opsega (najviše 256 u memoriji, pa `record_loss`) kao `queue_overflow`. Jedna nit upisuje redom i šalje ACK. Prolazna greška se ponavlja sa istim bajtovima do roka (30 s), pa se beleži `storage_unavailable`. Red je u memoriji i ne preživljava pad; za trajnu garanciju koristi se postojeći mehanizam preuzimanja. Veličine redova i zajednički budžet bira koordinator.
+- **Trajnost potvrde (D1).** `ingest_ack` vraća `duplicate` samo kad su i `segment.ts` i `map.json` na disku nepromenjeni (veličina i SHA-256 jednaki redu u katalogu). Ako nisu, ista isporuka je dokaz kojim se parovi vraćaju: oštećen direktorijum se odvaja (`.damaged-*`), piše se novi par i tek tada sledi ACK. Drugačiji sadržaj pod istim ključem je uvek `conflict` bez zamene. `READY` (`status`), `gaps`, `time_gaps` i `complete` koriste isti proveren status (`MEDIA_MISSING`, `MEDIA_CORRUPT`, `MAP_MISSING`, `MAP_CORRUPT`): par čiji su fajlovi nestali ili oštećeni nije pokriven, nije u `proxy_complete` i u plejlisti je `GAP`. Hash fajla se pamti uz potpis fajla (veličina, `mtime`, inode), pa se netaknut fajl ne čita ponovo. Posle prekida između objave direktorijuma i upisa u katalog, preostali ispravan par je **prva isporuka**: katalogizuje se i ostaje (ne zamenjuje se), a drugačija ponovna isporuka istog ključa je `conflict` i beleži se; neispravan ostatak se odvaja (`.orphan-*`).
 
 ## 8. Efikasnost, GOP, kvota
 
@@ -154,7 +184,7 @@ Svi pozivi traže Bearer (uloga `monitor` je dovoljna za čitanje). Potpisani UR
 | Ruta | Sadržaj |
 |---|---|
 | `GET /api/v1/sessions/{id}/epochs` | referenca originalnih timeline-ova, pre prvog segmenta |
-| `GET /api/v1/sessions/{id}/proxy/generations` | **novo**: registar generacija (`state`, `backend`, `last_sequence`, `confirmed_end`, `failure`) i `drops` |
+| `GET /api/v1/sessions/{id}/proxy/generations` | registar generacija (`state`, `backend`, `last_sequence`, `confirmed_end`, `failure`, **`proof`**), `losses` (opsezi sa razlogom; zamenjuje `drops`) i **`feed_events`** (šta recorder nije predao Proxy grani) |
 | `GET /api/v1/sessions/{id}/proxy/segments` | segmenti sa `proxy_generation`, `original_timeline_id`, `contract_version`, `verification` (`V2` / `LEGACY`), `unlisted_reason` |
 | `…/proxy/segments/{generation}/{seq}` · `/map` · `/resolve?proxy_pts=` | metapodaci, mapa (bajtovi kakvi su stigli), tačan kadar sa `original` iz odeljka 6 |
 | `GET /api/v1/sessions/{id}/availability` | opsezi, `proxy_gaps`, **`proxy_time_gaps`**, **`proxy_complete`**, konflikti |
@@ -168,10 +198,13 @@ Clipper backend uzima original i mape, a operatorski browser samo Proxy HLS. Rez
 1. Da li im odgovaraju tipovi `open`, `running`, `end` i odgovori `state`/`ack`? Ugovor 2C.1 ne propisuje njihov oblik; ovde je minimum izveden iz njegovih odeljaka 2–4.
 2. `running` i `state` nisu u ugovoru; uvedeni su jer ugovor traži `STARTING`→`RUNNING` i trajno stanje. Ako ih ne žele, `RUNNING` se postavlja prvim sačuvanim parom, ali generacija bez para ostaje `STARTING` do isteka zakupa.
 3. `last_confirmed_range` je `[original_start, original_end]` poslednjeg para koji je Proxy potvrdio; DVR ga samo čuva.
-4. Ko produžuje zakup (`renew_generation`) i na kom intervalu? Podrazumevano 60 s.
+4. Zakup: Proxy produžava na 20 s uz zakup od 60 s (odgovor 2C.2). Ugovor sada poznaje i `renew`; ponovljen `running` je isto. Posle isteka ili završnog stanja DVR odbija obe poruke, pa koordinator mora da otvori novu generaciju (`open`).
 5. Veličine redova (8 parova / 32 MiB) i zbirno ograničenje svih kanala su preporuka iz 2C.1; izbor je njihov.
 6. Proxy mora da prosledi `start_original_pts` iz najave, ne iz prvog izlaznog PTS-a.
 7. Sa `Epoch.discontinuity` danas Proxy popunjava i `discontinuity` poruke; u 2.0 mora biti `proxy_generation`, a `original_timeline_id` mora doći iz najave.
+8. (2B.3) Generacija čiji konstruktor enkodera nije uspeo (`failure` počinje sa `start_`) i bez `running`, para i gubitka računa se kao dokazano prazna. Da li Proxy radije šalje `confirmed_end=true` (tada isti ishod bez ove preporuke)? Ubijen ili zaustavljen enkoder ostaje `FAILED` bez `confirmed_end` i `UNKNOWN` rep.
+9. (2B.3) `losses` u `end` se čuva kao opsezi (najviše 1024 po poruci, 128 po generaciji). Proxy-jeva istorija gubitaka treba da je ograničena sa strane producera (nalaz P1 nezavisne revizije, PR #14).
+10. (2B.3) Posle `Conflict(generation_not_active)` ili `lease_expired` koordinator ne sme da nastavi isti proces pod istim brojem: enkoder se zaustavlja, a nastavak ide kroz `open` i novu generaciju.
 
 ## 12. Fixtures i provera
 
@@ -210,3 +243,25 @@ Ostalo izvršeno: Proxy lab 30 s + 10 s sa neizmenjenim `e1de25d` ([rezultat](ev
 - Neverifikovano: višesatni rad, fsync latencija stvarnog diska, p95/p99 (red ih ne meri na disku, samo vreme u redu), više kanala istovremeno sa Proxy-jem, stvarna brzina enkodera.
 - Potpisani playback URL-ovi nisu implementirani (odluka postoji, implementacija čeka koordinaciju).
 - Arhiva v1 se ne popravlja; legacy par sa nedokazivim domenom ostaje bez `READY`.
+
+## 14. Phase 2B.3 · ispravke nezavisne revizije (D1–D5)
+
+Osnova: `6aed0c81c0a59e8434d4732a75875090e7a0ff92`. Svaki nalaz je prvo ponovljen na toj osnovi (`docs/evidence/phase2b3/baseline-*`), pa zatvoren testom iz [`dvr/tests/test_reliability.py`](../dvr/tests/test_reliability.py); od 36 novih testova 29 pada na staroj osnovi (`baseline-failures.log`; nekoliko zbog API-ja koji tamo ne postoji, ostali zbog ponašanja; ne padaju oni koji štite nepromenjeno ponašanje, npr. tačno 720000 i zdrav duplikat). Model vremena iz 2B.2 (odmotani PTS, `lift`, UTC formula) nije dirnut.
+
+| Nalaz | Zatečeno ponašanje | Ispravka | Odeljak |
+|---|---|---|---|
+| **D1** potvrda i sadržaj | obrisan ili nulama prepisan TS daje `duplicate`, `READY`, `complete=True`; posle prekida pre kataloga drugačija mapa je tiho zamenila prvu (`conflicts=0`) | `duplicate` samo uz proveren veličinu+SHA-256 oba fajla; inače identična isporuka restaurira par, drugačija je `conflict`; ostatak posle prekida je prva isporuka i ostaje; `status`/`gaps`/`time_gaps`/`complete` koriste isti proveren status | 7 |
+| **D2** lažan `READY` | uklonjen original, isti `ProxyStore` vraća `READY` (keš po sesiji i sekvenci) | keš po potpisu fajla (`stat`), provera veličine i SHA-256 iz kataloga, `original_media_missing` / `original_media_damaged`; vraćanje fajla opet `READY`; mape ostaju | 6 |
+| **D3** trajanje | `original_ticks` 750000 uz proxy 720000 se trajno upisuje | svaki domen zasebno ≤ 720000, isti `mux_offset` na oba kraja, celi brojevi u granicama, odbijanje pre upisa | 5 |
+| **D4** memorija i blokiranje | tap pre FPS-a raste bez granice (345 MB u probi), `submit` čekao 300 ms, par od 68.351 B naplaćen 5.096 B, 4096 punih objekata u evidenciji | tap ≤ 4 MiB i 20 s pa izolacija observer-a, `submit` bez I/O pod zaključavanjem, stvarna naplata + zajednički `Budget`, evidencija gubitaka u opsezima (256 u memoriji, 128 po generaciji u bazi) | 7 |
+| **D5** zakašnjeli `running` | `UNKNOWN` → `RUNNING`, nestaje `ENDLIST` | tabela prelaza, atomski `_touch`, istek se odlučuje u transakciji, `renew` poruka, završne generacije nikad ne postaju `RUNNING` | 4 |
+| `flush_tap` | bez njega 89 umesto 100 kadrova | kontrolisano odvajanje na granici kadra (odeljak 7), iznenadni pad bez flush-a uz `proxy_feed_events` | 7 |
+| UTC, `losses`, prazna generacija, `renew` | `...000Z` ms; gubici nisu čuvani; `FAILED` bez `confirmed_end` uvek `UNKNOWN`; nema `renew` | `isoformat()` kao Proxy; `proxy_losses`; `proof` (`EMPTY_*`); `renew` | 3, 4 |
+
+Usput otkriveno i zatvoreno: `Program.tables()` pri priključku observer-a je trošio brojač kontinuiteta PAT/PMT **originalnog** snimka (sledeći segment je imao drugačiji bajt). Kopija za observer sada koristi `tables(advance=False)`; test `test_the_original_recording_is_the_same_whatever_the_observer_does` poredi bajtove segmenata sa zdravim, odbijajućim, srušenim i zamenjenim observer-om i bez njega.
+
+**Razlike prema izvornom izveštaju Codex revizije.** (1) Na `edges.py` bez izmene sada prolaze samo probe koje opisuju zatečeno ponašanje: `test_lease`, `test_original_span` i `test_overflow` baš otkrivaju da je stari ishod nemoguć (`generation_not_active`, `segment_exceeds_target_duration`, nema `pending_drops`). (2) Za nalaz D1 revizija traži „oba proverena fajla ili potvrđenu obnovu”: obnova je isporuka identičnog para, pa `ingest_ack` posle brisanja ili oštećenja ponovo vraća `duplicate`, ali tek posle upisa; pre te isporuke par nije `READY` ni u `complete`. (3) Granica `±2⁶²` u `dvr/timebase.py` nasuprot celom `int64` na strani Proxy-ja **nije menjana** (revizija je navela kao dodatnu napomenu, ne kao nalaz D1–D5); usklađivanje ostaje za zamrzavanje šeme. (4) P1 (rok radnika i istorija gubitaka Proxy-ja) je u PR #14 i ovde nije dirnut. (5) Zahtev „isti `mux_offset` na oba kraja uz eksplicitnu politiku zaokruživanja” rešen je jednakošću bez tolerancije, jer Proxy oba kraja izvodi iz istog zaokruženog koraka; ako koordinator uvede promenljiv FPS, politika se mora proširiti.
+
+**Rezultati (lokalno, 17.12.2026, bez GPU-a, VM-a, servera i staging-a)** nalaze se u [dvr-results.md](dvr-results.md#phase-2b3) i `docs/evidence/phase2b3/`.
+
+**Šta nije urađeno ili dokazano.** Nema produkcionog adaptera; hook za kontrolisano odvajanje poziva koordinator na niti recorder-a, a taj poziv ne postoji van testova. Hash fajla se pamti uz `mtime`/inode, pa zlonameran proces sa pristupom direktorijumu koji vrati `mtime` ne bi bio otkriven do sledećeg čitanja kroz `read` (koji uvek proverava hash). Rad sa disk-om pod opterećenjem, gubitak napajanja i više kanala sa pravim Proxy-jem nisu mereni. Odeljak 13 ostaje istorijski zapis rezultata 2B.2.

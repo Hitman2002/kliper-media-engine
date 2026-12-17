@@ -36,6 +36,10 @@ CREATE TABLE IF NOT EXISTS timelines (
 CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, next_seq INTEGER NOT NULL,
   reason TEXT NOT NULL, at_us INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS proxy_feed_events (
+  id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, timeline INTEGER,
+  kind TEXT NOT NULL, reason TEXT NOT NULL, from_pts INTEGER, to_pts INTEGER,
+  at_us INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS operations (
   id TEXT PRIMARY KEY, actor TEXT NOT NULL, idempotency_key TEXT NOT NULL,
   request TEXT NOT NULL, kind TEXT NOT NULL, channel_id TEXT NOT NULL,

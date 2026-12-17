@@ -72,6 +72,25 @@ Padovi: `test_100_synchronized_handshakes_no_payload_mixing`, `test_aborted_and_
 
 Contract v2.0 i prijemni rezultati: [dvr-contract-v2.md](dvr-contract-v2.md#13-rezultati-lokalno-17122026-i-ogranicenja). Dokazi: [evidence/phase2b2](evidence/phase2b2).
 
+## Phase 2B.3
+
+Ispravke D1–D5 i kontrolisano odvajanje: [dvr-contract-v2.md, odeljak 14](dvr-contract-v2.md#14-phase-2b3--ispravke-nezavisne-revizije-d1d5). Dokazi: [evidence/phase2b3](evidence/phase2b3).
+
+| Provera | Ishod |
+|---|---|
+| `python3 -m unittest discover -s dvr/tests -t .` | **90/90** (54 ranijih + 36 u `test_reliability.py`) |
+| isti novi testovi na osnovi `6aed0c8` | 29 od 36 padaju ([log](evidence/phase2b3/baseline-failures.log)) |
+| `ruff check`, `ruff format --check dvr` | prolaze |
+| Proxy 2C.2 (`1f53a48`, neizmenjen) uz novi DVR | `proxy.test_proxy` + `proxy.test_v2` 19/19 (1 preskočen); `replay.py` 150/150 `READY`, najveća UTC greška 0 µs; [provera šeme i fixtures](evidence/phase2b3/proxy-compat-check.log): `DIFFERENCES: []` |
+| `restart.py` (sa `flush_tap`) i `no_flush.py` (bez poziva) | generacija 1 = **100** kadrova u oba ([sa](evidence/phase2b3/proxy-restart-with-flush.json), [bez](evidence/phase2b3/proxy-restart-without-caller-flush.json)); osnova je bez poziva davala 89; generacija 2 = 150 |
+| Gateway `test_dvr_sink.py` (slika `kliper-gateway:dvr-dev`) | 4/4 ([log](evidence/phase2b3/gateway-dvr-sink.log)) |
+| Pravi gateway, SRT, 720p25 sa 2 AAC trake (`dvr_lab.py scenario`) | 45/45 segmenata bajt-identično, 2 audio trake, DVR odbacuje samo svoju granu pri zastoju (7,6 MB), Live 0 odbačenih, arhiva uspela ([json](evidence/phase2b3/gateway-scenario.json)) |
+| Proxy FFmpeg `SIGKILL` / `SIGSTOP` usred prenosa (pravi gateway + SRT) | original 8.617.732 i 8.639.728 B, 0 gubitaka DVR-a, 0 rupa, 2 segmenta, original nastavlja; Proxy `FAILED` (`broken_pipe`, `input_overflow_or_invalid_chunk`) ([log](evidence/phase2b3/proxy-kill-stall.log)) |
+| Merenje D4 ([skripta](../dev/dvr_reliability_probe.py), [rezultat](evidence/phase2b3/reliability-probe.json)) | 4 reda × 2000 poziva uz potrošača koji ne odgovara: najduži `submit` **0,3 ms** (osnova 300 ms), 32 prihvaćena (4 × 8), vrh `Budget`-a 2,9 MB od 8 MiB, evidencija ≤ 1 opseg; tap pre FPS-a najviše 4.193.904 B uz granicu 4 MiB (osnova 345 MB), original nastavio da piše; vrh RSS 51,6 MiB |
+| Zatečena merenja na osnovi | [baseline-measurements.txt](evidence/phase2b3/baseline-measurements.txt) |
+
+Nije izvršeno: GPU, VM, ISO, staging, radni server, produkcioni adapter; nema promena u PR #14 niti PR #13. Dve probe iz izvornog izveštaja (`edges.py`, `extra.py` test_hold) opisuju zatečeno ponašanje pa na novom kodu padaju namerno; zamenjuju ih regresioni testovi.
+
 ## Šta nije dirano
 
 PR #13, lifecycle moduli, migracije, laboratorijski VM, staging, serveri i postojeći servisi. ISO nije pravljen. `PROJECT_STATUS.md` i `NEXT_TASK.md` nisu menjani, da se izbegne konflikt sa PR #13.

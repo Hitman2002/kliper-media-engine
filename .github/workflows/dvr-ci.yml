@@ -3,7 +3,7 @@ on:
   push:
     branches: [feature/dvr-recording-engine]
   pull_request:
-    paths: ["dvr/**", "gateway/**", "dev/dvr_lab.py", "dev/dvr_proxy_lab.py", "dev/dvr_pts_probe.py", "dev/dvr_v2_fixtures.py", ".github/workflows/dvr-ci.yml"]
+    paths: ["dvr/**", "gateway/**", "dev/dvr_lab.py", "dev/dvr_proxy_lab.py", "dev/dvr_pts_probe.py", "dev/dvr_v2_fixtures.py", "dev/dvr_reliability_probe.py", ".github/workflows/dvr-ci.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,7 +18,7 @@ jobs:
           python-version: "3.12"
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: python -m pip install --require-hashes -r control_plane/requirements-test.lock
-      - run: python -m ruff check dvr dev/dvr_lab.py dev/dvr_proxy_lab.py dev/dvr_pts_probe.py dev/dvr_v2_fixtures.py gateway/tests/test_dvr_sink.py
+      - run: python -m ruff check dvr dev/dvr_lab.py dev/dvr_proxy_lab.py dev/dvr_pts_probe.py dev/dvr_v2_fixtures.py dev/dvr_reliability_probe.py gateway/tests/test_dvr_sink.py
       - run: python -m ruff format --check dvr
       - name: Recorder, playlist and API tests
         run: python -m unittest discover -s dvr/tests -t . -v

@@ -116,10 +116,21 @@ class Program:
         self._counters[pid] = counter
         return packet[:3] + bytes([packet[3] & 0xF0 | counter]) + packet[4:]
 
-    def tables(self) -> bytes:
-        """The last complete PAT and PMT, ready to start a segment."""
+    def tables(self, advance=True) -> bytes:
+        """The last complete PAT and PMT, ready to start a segment.
+
+        ``advance=False`` is for a copy that is not part of the recording (the
+        proxy branch joining): the continuity counters of the recording are not
+        consumed, so attaching an observer never changes a recorded byte.
+        """
         packets = self._tables.get(0, []) + self._tables.get(self.pmt_pid, [])
-        return b"".join(self.renumber(packet) for packet in packets)
+        if advance:
+            return b"".join(self.renumber(packet) for packet in packets)
+        saved = dict(self._counters)
+        try:
+            return b"".join(self.renumber(packet) for packet in packets)
+        finally:
+            self._counters = saved
 
     def observe(self, packet: bytes) -> None:
         """Collect a PAT or PMT section, which may span several packets."""

@@ -12,7 +12,7 @@ the proxy branch (PR #14) as they come from its queue.
 
 import collections
 import contextlib
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import fcntl
 import hashlib
 import json
@@ -20,6 +20,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import threading
 import uuid
 
 from . import mpegts
@@ -45,6 +46,9 @@ CAPABILITIES = (
 TERMINAL = ("COMPLETED", "FAILED", "UNKNOWN")
 LEASE_SECONDS = 60
 PRESENCE_CACHE = 8
+VERIFIED_ENTRIES = 4096
+LOSS_RANGES = 128  # per generation, stored
+MAX_END_LOSSES = 1024  # accepted in one end message
 # The proxy may start or end this much inside the original's span.
 EDGE_US = 1_000_000
 # After the session ends the producer may still drain its queue.
@@ -85,6 +89,11 @@ CREATE TABLE IF NOT EXISTS proxy_generations (
   last_sequence INTEGER, dropped INTEGER NOT NULL DEFAULT 0, last_range TEXT,
   exit_code INTEGER, failure TEXT, confirmed_end INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (session_id, generation));
+CREATE TABLE IF NOT EXISTS proxy_losses (
+  session_id TEXT NOT NULL, generation INTEGER NOT NULL, seq_from INTEGER NOT NULL,
+  seq_to INTEGER NOT NULL, original_start INTEGER, original_end INTEGER,
+  reason TEXT NOT NULL, at_us INTEGER NOT NULL,
+  PRIMARY KEY (session_id, generation, seq_from));
 CREATE TABLE IF NOT EXISTS proxy_drops (
   session_id TEXT NOT NULL, generation INTEGER NOT NULL, seq INTEGER NOT NULL,
   original_start INTEGER, original_end INTEGER, reason TEXT NOT NULL,
@@ -112,6 +121,46 @@ def utc_us(text: str) -> int:
         raise ValueError("time zone required")
     delta = moment - datetime(1970, 1, 1, tzinfo=timezone.utc)
     return (delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds
+
+
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
+def iso_us(us: int) -> str:
+    """UTC with an explicit offset, as ``datetime.isoformat`` writes it (the
+    Proxy's format): ``2026-01-01T00:00:00+00:00``, microseconds only when they
+    are not zero. Exact for any integer."""
+    return (_EPOCH + timedelta(microseconds=us)).isoformat()
+
+
+_verified = collections.OrderedDict()
+_verified_lock = threading.Lock()
+
+
+def verified_sha256(path: Path, size: int):
+    """SHA-256 of a file, or None when its size is not the expected one.
+
+    The result is remembered per (path, size, mtime, inode): a file that was
+    replaced or rewritten is read again, one that is untouched is not.
+    """
+    status = path.stat()  # FileNotFoundError and OSError are the caller's
+    if status.st_size != size:
+        return None
+    key = (str(path), status.st_size, status.st_mtime_ns, status.st_ino)
+    with _verified_lock:
+        found = _verified.get(key)
+        if found:
+            _verified.move_to_end(key)
+            return found
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        while chunk := handle.read(1 << 20):
+            digest.update(chunk)
+    with _verified_lock:
+        _verified[key] = digest.hexdigest()
+        while len(_verified) > VERIFIED_ENTRIES:
+            _verified.popitem(last=False)
+    return digest.hexdigest()
 
 
 def content_sha256(metadata: dict) -> str:
@@ -300,6 +349,10 @@ def validate_v2(metadata: dict, payload: bytes, max_ticks: int) -> None:
             metadata["original_ticks"],
             metadata["proxy_ticks"],
         )
+        if len(original_ticks) != 2 or len(proxy_ticks) != 2:
+            raise Rejected("invalid_map")
+        if any(not _integer(v, -INT64, INT64) for v in (*original_ticks, *proxy_ticks)):
+            raise Rejected("invalid_map")
         if (
             frames[0][1] != original_ticks[0]
             or frames[0][2] != proxy_ticks[0]
@@ -313,7 +366,17 @@ def validate_v2(metadata: dict, payload: bytes, max_ticks: int) -> None:
         ):
             raise Rejected("original_pts_domain_mismatch")
         span = proxy_ticks[1] - proxy_ticks[0]
+        # Each domain is limited by itself: a valid proxy range does not make
+        # an overlong original range valid, or the other way round.
+        original_span = original_ticks[1] - original_ticks[0]
+        if original_span > max_ticks:
+            raise Rejected("segment_exceeds_target_duration")
         _check_duration(metadata, span, max_ticks)
+        # The same mux offset at both ends: the two half-open ranges describe the
+        # same frames. The Proxy derives both ends from one rounded step, so no
+        # tolerance is needed for constant frame rates.
+        if proxy_ticks[1] - original_ticks[1] != offset:
+            raise Rejected("mux_offset_not_constant")
         begin = utc_us(metadata["program_date_time"])
         finish = utc_us(metadata["utc_end"])
         if abs(begin - expected_us(metadata, frames[0][1])) > 1:
@@ -358,8 +421,15 @@ def validate(metadata: dict, payload: bytes, max_ticks: int = 8 * CLOCK) -> None
 class ProxyStore:
     """Uses the DVR catalog and session directories; one instance per process."""
 
-    def __init__(self, catalog, storage, target_seconds=8, lease_seconds=LEASE_SECONDS):
-        self.catalog, self.storage = catalog, storage
+    def __init__(
+        self,
+        catalog,
+        storage,
+        target_seconds=8,
+        lease_seconds=LEASE_SECONDS,
+        clock=now_us,
+    ):
+        self.catalog, self.storage, self.clock = catalog, storage, clock
         self.target_seconds = target_seconds
         self.max_ticks = target_seconds * CLOCK
         self.lease_us = lease_seconds * 1_000_000
@@ -492,50 +562,85 @@ class ProxyStore:
                     backend,
                     fps or timeline["fps"] or None,
                     owner,
-                    now_us() + self.lease_us,
-                    now_us(),
+                    self.clock() + self.lease_us,
+                    self.clock(),
                 ),
             )
         return generation
 
+    def _touch(self, session_id, generation, *, running=False, **fields):
+        """The one place where a lease is checked and extended, atomically.
+
+        Allowed only for a generation that is STARTING or RUNNING *and* whose
+        lease has not run out, decided inside one immediate transaction, so a
+        concurrent expiry (``recover_generations``) and a renewal cannot both
+        win. Anything else raises and changes nothing, except that an expired
+        lease is closed here as UNKNOWN (owner_lost) and is never extended
+        retroactively. UNKNOWN, FAILED and COMPLETED never become RUNNING.
+        """
+        expired = False
+        with self.catalog.transaction():
+            row = self.generation(session_id, generation)
+            if not row:
+                raise Rejected("generation_not_registered")
+            if row["state"] not in ("STARTING", "RUNNING"):
+                raise Conflict("generation_not_active")
+            now = self.clock()
+            if row["lease_until_us"] is not None and row["lease_until_us"] <= now:
+                self.catalog.db.execute(
+                    "UPDATE proxy_generations SET state='UNKNOWN', "
+                    "failure=COALESCE(failure,'owner_lost'), finished_us=?, "
+                    "lease_until_us=NULL WHERE session_id=? AND generation=?",
+                    (now, session_id, generation),
+                )
+                expired = True
+            elif running:
+                if fields["active_backend"] not in (None, row["backend"]):
+                    raise Rejected("backend_changed_in_generation")
+                profile = fields["profile"]
+                self.catalog.db.execute(
+                    "UPDATE proxy_generations SET state='RUNNING', active_backend=?, "
+                    "device=?, profile=?, started_us=COALESCE(started_us,?), "
+                    "lease_until_us=? WHERE session_id=? AND generation=?",
+                    (
+                        fields["active_backend"] or row["active_backend"],
+                        fields["device"] or row["device"],
+                        json.dumps(profile, sort_keys=True)
+                        if profile
+                        else row["profile"],
+                        now,
+                        now + self.lease_us,
+                        session_id,
+                        generation,
+                    ),
+                )
+            else:
+                self.catalog.db.execute(
+                    "UPDATE proxy_generations SET lease_until_us=? "
+                    "WHERE session_id=? AND generation=?",
+                    (now + self.lease_us, session_id, generation),
+                )
+        if expired:
+            raise Conflict("lease_expired")
+        return row
+
     def generation_running(
         self, session_id, generation, *, active_backend=None, device=None, profile=None
     ):
-        """The encoder started: STARTING -> RUNNING (repeating it is harmless)."""
-        row = self._open_generation(session_id, generation)
-        if active_backend not in (None, row["backend"]):
-            raise Rejected("backend_changed_in_generation")
-        self.catalog.db.execute(
-            "UPDATE proxy_generations SET state='RUNNING', active_backend=?, device=?, "
-            "profile=?, started_us=COALESCE(started_us,?), lease_until_us=? "
-            "WHERE session_id=? AND generation=?",
-            (
-                active_backend or row["active_backend"],
-                device or row["device"],
-                json.dumps(profile, sort_keys=True) if profile else row["profile"],
-                now_us(),
-                now_us() + self.lease_us,
-                session_id,
-                generation,
-            ),
+        """The encoder started: STARTING -> RUNNING. Repeating it while the
+        generation is RUNNING and its lease is valid is only a renewal."""
+        self._touch(
+            session_id,
+            generation,
+            running=True,
+            active_backend=active_backend,
+            device=device,
+            profile=profile,
         )
 
     def renew_generation(self, session_id, generation):
-        """The owner is alive; extends the lease."""
-        self._open_generation(session_id, generation)
-        self.catalog.db.execute(
-            "UPDATE proxy_generations SET lease_until_us=? "
-            "WHERE session_id=? AND generation=?",
-            (now_us() + self.lease_us, session_id, generation),
-        )
-
-    def _open_generation(self, session_id, generation):
-        row = self.generation(session_id, generation)
-        if not row:
-            raise Rejected("generation_not_registered")
-        if row["state"] in ("COMPLETED", "FAILED"):
-            raise Conflict("generation_finished")
-        return row
+        """The owner is alive; extends the lease of the active generation."""
+        self._touch(session_id, generation)
 
     def finish_generation(
         self,
@@ -623,31 +728,125 @@ class ProxyStore:
         """After the owner is lost: complete pairs are catalogued, a generation
         whose lease ran out becomes UNKNOWN. Returns the generations changed."""
         self.recover(session_id)
-        at_us = now_us() if at_us is None else at_us
+        at_us = self.clock() if at_us is None else at_us
         changed = []
         with self.catalog.transaction():
+            # Decided by the row as it is inside this transaction: a renewal
+            # that committed first has moved the lease and is not overridden.
             for row in self.generations(session_id):
-                if (
-                    row["state"] in ("STARTING", "RUNNING")
-                    and row["lease_until_us"] is not None
-                    and row["lease_until_us"] <= at_us
-                ):
-                    self.catalog.db.execute(
-                        "UPDATE proxy_generations SET state='UNKNOWN', "
-                        "failure=COALESCE(failure,'owner_lost'), finished_us=?, "
-                        "lease_until_us=NULL WHERE session_id=? AND generation=?",
-                        (at_us, session_id, row["generation"]),
-                    )
+                if row["state"] not in ("STARTING", "RUNNING"):
+                    continue
+                done = self.catalog.db.execute(
+                    "UPDATE proxy_generations SET state='UNKNOWN', "
+                    "failure=COALESCE(failure,'owner_lost'), finished_us=?, "
+                    "lease_until_us=NULL WHERE session_id=? AND generation=? "
+                    "AND state IN ('STARTING','RUNNING') "
+                    "AND lease_until_us IS NOT NULL AND lease_until_us<=?",
+                    (at_us, session_id, row["generation"], at_us),
+                )
+                if done.rowcount:
                     changed.append(row["generation"])
         return changed
 
     def record_drop(self, session_id, generation, seq, original_range, reason):
         """A pair the producer could not deliver: its key and range are kept."""
+        self.record_loss(session_id, generation, seq, seq + 1, original_range, reason)
+
+    def record_loss(
+        self, session_id, generation, seq_from, seq_to, original_range, reason
+    ):
+        """Sequences [seq_from, seq_to) that did not reach the store, and why.
+
+        Stored as ranges, at most LOSS_RANGES per generation: touching ranges
+        with one reason are merged, and past the bound the two closest ranges
+        become one ("mixed" if their reasons differ). A merged range may name
+        sequences that were stored; ``gaps`` only explains missing ones.
+        """
+        if not (
+            _integer(seq_from)
+            and _integer(seq_to)
+            and seq_from < seq_to
+            and isinstance(reason, str)
+            and 0 < len(reason) <= 64
+        ):
+            raise Rejected("invalid_status")
         low, high = original_range or (None, None)
-        self.catalog.db.execute(
-            "INSERT OR IGNORE INTO proxy_drops VALUES (?,?,?,?,?,?,?)",
-            (session_id, generation, seq, low, high, reason, now_us()),
+        with self.catalog.transaction():
+            ranges = [
+                [
+                    r["seq_from"],
+                    r["seq_to"],
+                    r["reason"],
+                    r["original_start"],
+                    r["original_end"],
+                ]
+                for r in self.catalog.all(
+                    "SELECT * FROM proxy_losses WHERE session_id=? AND generation=? "
+                    "ORDER BY seq_from",
+                    session_id,
+                    generation,
+                )
+            ]
+            ranges.append([seq_from, seq_to, reason, low, high])
+            ranges.sort(key=lambda r: (r[0], r[1]))
+            merged = []
+            for item in ranges:
+                last = merged[-1] if merged else None
+                if last and (
+                    item[0] < last[1] or (item[0] == last[1] and item[2] == last[2])
+                ):
+                    self._join(last, item)
+                else:
+                    merged.append(item)
+            while len(merged) > LOSS_RANGES:
+                gaps = [merged[i + 1][0] - merged[i][1] for i in range(len(merged) - 1)]
+                at = gaps.index(min(gaps))
+                self._join(merged[at], merged.pop(at + 1))
+            self.catalog.db.execute(
+                "DELETE FROM proxy_losses WHERE session_id=? AND generation=?",
+                (session_id, generation),
+            )
+            self.catalog.db.executemany(
+                "INSERT INTO proxy_losses VALUES (?,?,?,?,?,?,?,?)",
+                [
+                    (session_id, generation, a, b, lo, hi, why, now_us())
+                    for a, b, why, lo, hi in merged
+                ],
+            )
+
+    @staticmethod
+    def _join(into, other):
+        into[1] = max(into[1], other[1])
+        into[2] = into[2] if into[2] == other[2] else "mixed"
+        lows = [v for v in (into[3], other[3]) if v is not None]
+        highs = [v for v in (into[4], other[4]) if v is not None]
+        into[3], into[4] = (
+            (min(lows) if lows else None),
+            (max(highs) if highs else None),
         )
+
+    def losses(self, session_id):
+        """The recorded losses; single drops of earlier versions are included."""
+        rows = self.catalog.all(
+            "SELECT * FROM proxy_losses WHERE session_id=? ORDER BY generation, seq_from",
+            session_id,
+        )
+        known = {(r["generation"], r["seq_from"]) for r in rows}
+        for d in self.drops(session_id):
+            if (d["generation"], d["seq"]) not in known:
+                rows.append(
+                    {
+                        "session_id": session_id,
+                        "generation": d["generation"],
+                        "seq_from": d["seq"],
+                        "seq_to": d["seq"] + 1,
+                        "original_start": d["original_start"],
+                        "original_end": d["original_end"],
+                        "reason": d["reason"],
+                        "at_us": d["at_us"],
+                    }
+                )
+        return sorted(rows, key=lambda r: (r["generation"], r["seq_from"]))
 
     def drops(self, session_id):
         return self.catalog.all(
@@ -655,11 +854,20 @@ class ProxyStore:
             session_id,
         )
 
+    def feed_events(self, session_id):
+        """What the recorder could not hand to the proxy branch."""
+        return self.catalog.all(
+            "SELECT * FROM proxy_feed_events WHERE session_id=? ORDER BY id",
+            session_id,
+        )
+
     def handle(self, message: dict) -> dict:
         """The lifecycle messages of contract 2.0 (pairs go through `ingest`).
 
         ``open``: reserve a generation and return the authoritative reference.
-        ``running``: the encoder started. ``end``: final status.
+        ``running``: the encoder started. ``renew``: the owner is alive.
+        ``end``: final status. Both ``running`` and ``renew`` only extend the
+        lease of a generation that is still active; see ``_touch``.
         """
         contract_of(message)
         if contract_of(message) is None:
@@ -691,7 +899,23 @@ class ProxyStore:
                 device=message.get("device"),
                 profile=message.get("profile"),
             )
+        elif kind == "renew":
+            self.renew_generation(sid, generation)
         elif kind == "end":
+            losses = message.get("losses") or []
+            if not isinstance(losses, list) or len(losses) > MAX_END_LOSSES:
+                raise Rejected("invalid_status")
+            for item in losses:
+                if not (
+                    isinstance(item, list)
+                    and len(item) == 3
+                    and _integer(item[0])
+                    and _integer(item[1])
+                    and item[0] < item[1]
+                    and isinstance(item[2], str)
+                    and 0 < len(item[2]) <= 64
+                ):
+                    raise Rejected("invalid_status")
             self.finish_generation(
                 sid,
                 generation,
@@ -703,6 +927,8 @@ class ProxyStore:
                 failure=message.get("failure"),
                 confirmed_end=message.get("confirmed_end", False),
             )
+            for seq_from, seq_to, reason in losses:
+                self.record_loss(sid, generation, seq_from, seq_to, None, reason)
         else:
             raise Rejected("unknown_message_type")
         return self.state_message(sid, generation)
@@ -719,7 +945,7 @@ class ProxyStore:
             "proxy_generation": generation,
             "original_timeline_id": row["original_timeline"],
             "utc_anchor_us": first,
-            "utc_anchor": utc_text(first),
+            "utc_anchor": iso_us(first),
             "original_pts": timeline["anchor_pts"],
             "elapsed_us": timeline["anchor_utc_us"] - first,
             "start_original_pts": row["start_original_pts"],
@@ -805,13 +1031,20 @@ class ProxyStore:
             self._check_generation(sid, metadata, version)
             previous = self.row(sid, epoch, seq)
             if previous:
-                if (previous["ts_sha256"], previous["content_sha256"]) == (
+                if (previous["ts_sha256"], previous["content_sha256"]) != (
                     ts_hash,
                     content,
                 ):
-                    return "duplicate", key, ts_hash, content, label
-                self._conflict(root, sid, epoch, seq, payload, raw, ts_hash, content)
-                return "conflict", key, ts_hash, content, label
+                    self._conflict(
+                        root, sid, epoch, seq, payload, raw, ts_hash, content
+                    )
+                    return "conflict", key, ts_hash, content, label
+                # The same pair again. The acknowledgement says "durable and
+                # identical", so both files are proven first; if they are not
+                # intact, this delivery is the proof that restores them.
+                if self.status(previous) != "READY":
+                    self._restore(previous, payload, raw)
+                return "duplicate", key, ts_hash, content, label
             self._check_epoch(sid, metadata)
             used = self.catalog.used_bytes() + len(payload) + len(raw)
             refusal = self.storage.refusal(used)
@@ -822,15 +1055,77 @@ class ProxyStore:
             parent = self._directories(sid, "proxy", str(epoch))
             final = self.pair_directory(sid, epoch, seq)
             if final.exists():
-                # Published but never catalogued: the retry must be identical.
-                stored = self._read_pair(final)
-                if not stored or stored[0] != payload or stored[1] != raw:
+                # Published but never catalogued, by an interrupted write. If it
+                # is a valid pair it is the first delivery of this key and it
+                # stays, whatever the retry says; otherwise it is set aside.
+                first = self._leftover(sid, final)
+                if first is None:
                     os.rename(final, parent / f".orphan-{uuid.uuid4().hex}")
+                    fsync_directory(parent)
                     self._write_pair(parent, final.name, payload, raw)
+                else:
+                    stored_ts, stored_raw, stored_meta = first
+                    stored_hash = hashlib.sha256(stored_ts).hexdigest()
+                    stored_content = content_sha256(stored_meta)
+                    self._commit(
+                        stored_meta, stored_ts, stored_raw, stored_hash, stored_content
+                    )
+                    if (stored_hash, stored_content) != (ts_hash, content):
+                        self._conflict(
+                            root, sid, epoch, seq, payload, raw, ts_hash, content
+                        )
+                        return "conflict", key, ts_hash, content, label
+                    return "stored", key, ts_hash, content, label
             else:
                 self._write_pair(parent, final.name, payload, raw)
             self._commit(metadata, payload, raw, ts_hash, content)
         return "stored", key, ts_hash, content, label
+
+    def _leftover(self, sid, directory: Path):
+        """A pair that an interrupted write published without a catalog row:
+        its bytes and map if it is complete and valid, else None."""
+        found = self._read_pair(directory)
+        if not found:
+            return None
+        payload, raw = found
+        try:
+            metadata = json.loads(raw)
+            validate(metadata, payload, self.max_ticks)
+            if (
+                metadata["session"],
+                metadata["discontinuity"],
+                metadata["sequence"],
+            ) != (
+                sid,
+                int(directory.parent.name),
+                int(directory.name),
+            ):
+                return None
+            self._check_epoch(sid, metadata)
+            version = contract_of(metadata)
+            if version:
+                self._check_original(metadata, self.catalog.timelines(sid))
+            self._check_generation(sid, metadata, version)
+        except (ValueError, TypeError, KeyError):
+            return None
+        return payload, raw, metadata
+
+    def _restore(self, row, payload: bytes, raw: bytes) -> None:
+        """Identical redelivery of a catalogued pair whose files are damaged or
+        gone. The damaged copy is kept aside; the catalog row follows the new
+        map bytes (same content, possibly other formatting)."""
+        sid, epoch, seq = row["session_id"], row["epoch"], row["seq"]
+        parent = self._directories(sid, "proxy", str(epoch))
+        final = self.pair_directory(sid, epoch, seq)
+        if final.exists():
+            os.rename(final, parent / f".damaged-{uuid.uuid4().hex}")
+            fsync_directory(parent)
+        self._write_pair(parent, final.name, payload, raw)
+        self.catalog.db.execute(
+            "UPDATE proxy_segments SET map_bytes=?, map_sha256=? "
+            "WHERE session_id=? AND epoch=? AND seq=?",
+            (len(raw), hashlib.sha256(raw).hexdigest(), sid, epoch, seq),
+        )
 
     def _check_original(self, metadata, timelines):
         """The reference must be the recorder's own, and the frames inside it."""
@@ -1098,17 +1393,20 @@ class ProxyStore:
         )
 
     def status(self, row: dict) -> str:
-        """Cheap check for listings; reading a map or media verifies the hash."""
+        """READY only when both files exist and are the bytes that were
+        acknowledged: size and SHA-256 are checked (a file that was not touched
+        since it was last verified is not read again)."""
         directory = self.pair_directory(row["session_id"], row["epoch"], row["seq"])
-        for name, size, status in (
-            ("segment.ts", row["ts_bytes"], "MEDIA_MISSING"),
-            ("map.json", row["map_bytes"], "MAP_MISSING"),
+        for name, size, digest, missing, damaged in (
+            ("segment.ts", "ts_bytes", "ts_sha256", "MEDIA_MISSING", "MEDIA_CORRUPT"),
+            ("map.json", "map_bytes", "map_sha256", "MAP_MISSING", "MAP_CORRUPT"),
         ):
             try:
-                if (directory / name).stat().st_size != size:
-                    return status
-            except FileNotFoundError:
-                return status
+                found = verified_sha256(directory / name, row[size])
+            except OSError:
+                return missing
+            if found != row[digest]:
+                return damaged
         return "READY"
 
     def read(self, row: dict, name: str) -> bytes:
@@ -1179,24 +1477,45 @@ class ProxyStore:
             return None
         return self.linked_timeline(session_id, epoch_row)
 
-    def original_pts(self, session_id, segment):
-        """Unwrapped video PTS present in an original segment, or None."""
+    def original_frames(self, session_id, segment):
+        """(unwrapped video PTS in an original segment, None), or (None, why).
+
+        Remembered per file signature (size, mtime, inode): a removed, replaced
+        or damaged file is noticed at the next lookup, an untouched one costs
+        a stat. The segment must also be the bytes the recorder catalogued.
+        """
         key = (session_id, segment["seq"])
-        if key in self.presence:
-            self.presence.move_to_end(key)
-            return self.presence[key]
         path = self.storage.session_directory(session_id) / segment["name"]
         try:
-            units, _ = video_units(path.read_bytes())
-            found = frozenset(
-                pts for pts, _ in lift_stream(units, segment["dts_start"])
-            )
+            status = path.stat()
+        except OSError:
+            self.presence.pop(key, None)
+            return None, "original_media_missing"
+        signature = (status.st_size, status.st_mtime_ns, status.st_ino)
+        hit = self.presence.get(key)
+        if hit and hit[0] == signature:
+            self.presence.move_to_end(key)
+            return hit[1], hit[2]
+        found, problem = None, None
+        try:
+            data = path.read_bytes()
+            if len(data) != segment["bytes"] or (
+                hashlib.sha256(data).hexdigest() != segment["sha256"]
+            ):
+                problem = "original_media_damaged"
+            else:
+                units, _ = video_units(data)
+                found = frozenset(
+                    pts for pts, _ in lift_stream(units, segment["dts_start"])
+                )
+        except FileNotFoundError:
+            problem = "original_media_missing"
         except (OSError, Rejected, ValueError):
-            return None
-        self.presence[key] = found
+            problem = "original_media_damaged"
+        self.presence[key] = (signature, found, problem)
         if len(self.presence) > PRESENCE_CACHE:
             self.presence.popitem(last=False)
-        return found
+        return found, problem
 
     def original_coverage(self, row, metadata, original_pts) -> dict:
         """READY only when the timeline, the unwrapped PTS and the UTC reference
@@ -1228,9 +1547,9 @@ class ProxyStore:
             if not start - CLOCK <= original_pts < end + CLOCK:
                 continue  # the unwrapped values are compared as they are
             covered = True
-            found = self.original_pts(sid, segment)
+            found, problem = self.original_frames(sid, segment)
             if found is None:
-                return answer("NOT_AVAILABLE", "original_media_missing", segment["seq"])
+                return answer("NOT_AVAILABLE", problem, segment["seq"])
             if original_pts in found:
                 return answer(
                     "READY",
@@ -1254,10 +1573,38 @@ class ProxyStore:
         UNKNOWN, and anything without a confirmed end after the session
         ended, leaves an UNKNOWN tail. Legacy 1.0 keeps its old reading.
         """
-        rows = self.rows(session_id)
-        dropped = {(d["generation"], d["seq"]): d for d in self.drops(session_id)}
+        rows = every = self.rows(session_id)
+        # A pair whose files are gone or damaged is not stored for this purpose.
+        damage = {}
+        readable = []
+        for r in rows:
+            problem = self.status(r)
+            if problem == "READY":
+                readable.append(r)
+            else:
+                damage[(r["epoch"], r["seq"])] = problem.lower()
+        rows = readable
+        lost = collections.defaultdict(list)
+        for item in self.losses(session_id):
+            lost[item["generation"]].append(item)
         ended = self.catalog.session(session_id)["state"] in ENDED
         result = []
+
+        def explain(number, low, high, default):
+            """[low, high) split by the reasons the producer gave."""
+            pieces, at = [], low
+            for item in lost[number]:
+                a, b = max(item["seq_from"], at), min(item["seq_to"], high)
+                if a >= b:
+                    continue
+                if a > at:
+                    pieces.append((at, a, default))
+                pieces.append((a, b, item["reason"]))
+                at = b
+            if at < high:
+                pieces.append((at, high, default))
+            return pieces
+
         for generation in self.generations(session_id):
             number, state = generation["generation"], generation["state"]
             stored = [r["seq"] for r in rows if r["epoch"] == number]
@@ -1265,7 +1612,14 @@ class ProxyStore:
             for seq in stored:
                 if seq > expected:
                     for missing in range(expected, seq):
-                        reason = (dropped.get((number, missing)) or {}).get("reason")
+                        reason = damage.get((number, missing)) or next(
+                            (
+                                x[2]
+                                for x in explain(number, missing, missing + 1, None)
+                                if x[2]
+                            ),
+                            None,
+                        )
                         result.append(
                             (
                                 number,
@@ -1279,12 +1633,28 @@ class ProxyStore:
             last = generation["last_sequence"]
             legacy = generation["contract_version"] == "1.0"
             terminal = state in TERMINAL
-            sure = state in ("COMPLETED", "FAILED") and generation["confirmed_end"]
+            sure = self._sure(
+                generation, any(r["epoch"] == number for r in every), number in lost
+            )
             if last is not None and terminal and last >= expected:
-                result.append(
-                    (number, expected, last + 1, "GAP",
-                     generation["failure"] or "not_received")
-                )  # fmt: skip
+                for low, high, reason in explain(
+                    number,
+                    expected,
+                    last + 1,
+                    generation["failure"] or "not_received",
+                ):
+                    at = low
+                    for bad in sorted(
+                        k for (g, k) in damage if g == number and low <= k < high
+                    ):  # a damaged pair is named as such
+                        if bad > at:
+                            result.append((number, at, bad, "GAP", reason))
+                        result.append(
+                            (number, bad, bad + 1, "GAP", damage[(number, bad)])
+                        )
+                        at = bad + 1
+                    if at < high:
+                        result.append((number, at, high, "GAP", reason))
                 expected = last + 1
             if legacy:
                 tail = not (terminal and last is not None) and (ended or terminal)
@@ -1301,6 +1671,50 @@ class ProxyStore:
             for gap in result
         ]  # fmt: skip
 
+    @staticmethod
+    def _sure(generation, has_rows, has_losses) -> bool:
+        """The producer's end is known: a confirmed end, or a generation that
+        failed before its encoder was ever started and produced nothing (the
+        producer's ``start_*`` failure with no ``running``, pair or loss)."""
+        if (
+            generation["state"] in ("COMPLETED", "FAILED")
+            and generation["confirmed_end"]
+        ):
+            return True
+        return (
+            generation["state"] == "FAILED"
+            and generation["started_us"] is None
+            and generation["last_sequence"] is None
+            and not has_rows
+            and not has_losses
+            and str(generation["failure"] or "").startswith("start_")
+        )
+
+    def proof(self, generation: dict) -> str:
+        """What is known about the end of a generation.
+
+        ACTIVE: still open. EMPTY_CONFIRMED: ended with a confirmed end, no last
+        sequence, nothing stored and nothing lost, so it produced nothing.
+        EMPTY_NEVER_STARTED: failed at start before any encoder ran, no end
+        message needed. CONFIRMED_END / LOSSES_REPORTED: the producer's final
+        word, without or with lost sequences. UNKNOWN_END: ended or lost without
+        a confirmed end.
+        """
+        if generation["state"] in ("STARTING", "RUNNING"):
+            return "ACTIVE"
+        number, sid = generation["generation"], generation["session_id"]
+        lost = any(r["generation"] == number for r in self.losses(sid))
+        stored = any(r["epoch"] == number for r in self.rows(sid))
+        if not self._sure(generation, stored, lost):
+            return "UNKNOWN_END"
+        if not generation["confirmed_end"]:
+            return "EMPTY_NEVER_STARTED"
+        if lost or generation["dropped"]:
+            return "LOSSES_REPORTED"
+        if generation["last_sequence"] is None and not stored:
+            return "EMPTY_CONFIRMED"
+        return "CONFIRMED_END"
+
     def time_gaps(self, session_id) -> list:
         """Original time with no readable proxy pair, in UTC microseconds.
 
@@ -1309,7 +1723,8 @@ class ProxyStore:
         """
         # Every stored pair counts, listed in the playlist or not.
         rows = sorted(
-            self.rows(session_id), key=lambda r: (r["utc_us"], r["epoch"], r["seq"])
+            (r for r in self.rows(session_id) if self.status(r) == "READY"),
+            key=lambda r: (r["utc_us"], r["epoch"], r["seq"]),
         )
         result, reach = [], None
         for row in rows:
@@ -1359,9 +1774,16 @@ class ProxyStore:
             session["state"] in ENDED
             and generations
             and all(
-                g["state"] in ("COMPLETED", "FAILED") and g["confirmed_end"]
+                self.proof(g)
+                in (
+                    "EMPTY_NEVER_STARTED",
+                    "EMPTY_CONFIRMED",
+                    "CONFIRMED_END",
+                    "LOSSES_REPORTED",
+                )
                 for g in generations
             )
+            and all(self.status(r) == "READY" for r in self.rows(session_id))
             and not self.gaps(session_id)
             and not self.time_gaps(session_id)
             and not self.conflicts(session_id)
