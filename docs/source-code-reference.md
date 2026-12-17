@@ -170,3 +170,15 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 | control_plane/tests/test_lab_recovery.py | unittest → LabRecoveryTests, pravi PostgreSQL, Manager iz test_systemd | Izlaz, restart, zakazan recover, Stop, authority i podrazumevani profil |
 
 [Rezultati i plan primene](phase1b2.9-results.md).
+
+## Phase 1B.2.10 · drugi ciljani upgrade paket
+
+| Putanja | Pozivalac, interfejs i rezultat | Zavisnosti, greške i test |
+|---|---|---|
+| lab/upgrade/recovery-guard/build.sh | Vlasnik repozitorijuma → paket za gost na 3581146 (worker, slot_authority, lab_service), BASELINE iz tri stabla | git, render.py. Odbija druge izmene i cilj prvog paketa. test_upgrade_guard |
+| lab/upgrade/recovery-guard/upgrade.sh | Gost → check, apply, rollback, kao prvi alat, uz proveru politike iz venv-a | Guard kao instaleri, guest.sh. UpgradeCycle, PolicyLoadTests |
+| control_plane/tests/test_upgrade_guard.py | unittest → inventar iz prvog paketa, odbijanja, politika, ciklus u kontejneru | Docker (ciklus), git. Prvi paket mora ostati 46bbd7f6… |
+| control_plane/tests/upgrade_probe.sh | Parametrizovan za drugi paket (PROBE_*, /p1) | Samo u kontejneru |
+
+[Rezultati i plan primene](phase1b2.10-recovery-guard-upgrade.md).
+

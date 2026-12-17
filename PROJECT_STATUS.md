@@ -1,3 +1,9 @@
+# Phase 1B.2.10 · drugi upgrade paket pripremljen · čeka Codex ciljanu reviziju
+
+PR #17 je spojen (`a188032`, tree identičan pregledanom `02d90fd`). Za VM koji je na `3581146` pripremljen je [drugi ciljani paket i alat](docs/phase1b2.10-recovery-guard-upgrade.md) (draft PR). Nije primenjen: VM nije pokretan, ISO nije pravljen, Start nije poslat. T-1 (razlog odbijanja Authority-ja) je zaseban test-only PR. PR11-GW-1 je otvoren, N-1 odvojen. Novi Live Start i produkcija ostaju NO-GO.
+
+## Istorija
+
 # Phase 1B.2.9 · laboratorijski profil bez automatskog recovery-ja · draft PR, čeka Codex reviziju
 
 PR #13 je spojen (`9ca799a`), a VM je 17.12.2026 ciljano nadograđen na `3581146` (sve provere prošle, slot `stopped`, gateway nije pokretan). B2-LAB-1 je prihvaćen samo za izolovani lab pod Codex uslovima. Ova celina tehnički sprečava automatski drugi Start u lab profilu ([rezultati i plan primene](docs/phase1b2.9-results.md)). Nije primenjena na VM: potreban je drugi ciljani paket i posebno odobrenje. Novi Live Start i produkcija ostaju NO-GO.

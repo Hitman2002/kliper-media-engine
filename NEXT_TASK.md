@@ -1,3 +1,11 @@
+# Sledeći zadatak · ciljana revizija drugog upgrade paketa
+
+1. Nezavisna revizija alata i paketa ([plan i provere](docs/phase1b2.10-recovery-guard-upgrade.md)) i test-only PR za T-1.
+2. Posle prihvatanja i posebnog odobrenja: rollback kopija, medijum i primena na VM, provere bez Start-a.
+3. Zasebna bezbednosna stavka pre mrežnog povezivanja gosta. Tek zatim odluka o PR11-GW-1 i jednom Live Start-u. N-1 ostaje odvojen.
+
+## Istorija
+
 # Sledeći zadatak · Codex revizija 1B.2.9
 
 1. Nezavisna revizija zaštite od automatskog recovery-ja ([rezultati](docs/phase1b2.9-results.md)).

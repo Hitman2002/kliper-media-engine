@@ -1,6 +1,6 @@
 # Ciljana nadogradnja instaliranog laboratorijskog VM-a
 
-Menja aplikacioni kod i jedinicu bez ponovne instalacije Ubuntu-a, PostgreSQL-a i zavisnosti. **Predlog. Nije primenjen na instalirani VM.** Svaka primena traži posebno odobrenje.
+Drugi alat, za zaštitu od automatskog recovery-ja posle ove nadogradnje, je u [phase1b2.10](phase1b2.10-recovery-guard-upgrade.md). Menja aplikacioni kod i jedinicu bez ponovne instalacije Ubuntu-a, PostgreSQL-a i zavisnosti. **Predlog. Nije primenjen na instalirani VM.** Svaka primena traži posebno odobrenje.
 
 ## Šta se menja
 
