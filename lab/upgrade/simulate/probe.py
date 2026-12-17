@@ -37,9 +37,10 @@ def channel():
 
 def report(name, samples, failed=0):
     samples.sort()
-    pick = lambda q: round(
-        1000 * samples[min(len(samples) - 1, int(q * len(samples)))], 2
-    )
+
+    def pick(q):
+        return round(1000 * samples[min(len(samples) - 1, int(q * len(samples)))], 2)
+
     print(
         f"{name}: n={len(samples)} failed={failed} median={pick(0.5)} "
         f"p99={pick(0.99)} max={pick(1)} ms"
