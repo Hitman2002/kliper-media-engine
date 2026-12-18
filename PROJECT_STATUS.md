@@ -112,3 +112,15 @@ gh run list --branch feature/local-media-pipeline --event push --limit 5 --json 
 - **Pre servera.** Ostaju TSan upozorenja i provera oporavka mutex-a, filesystem kvota, deploy identitet, usklađivanje ADR-011 sa pravilima izolacije i [raniji nalazi R1–R3, N12, M1 i R8](docs/reviews/phase1a2-zorin-review-2026-12-13.md). Zelen CI ne daje dozvolu za pilot ili deployment.
 
 [Obim](PROJECT_CONTEXT.md) · [Naredni zadatak](NEXT_TASK.md) · [Roadmap](docs/roadmap.md) · [Standard dokumentacije](docs/documentation-plan.md)
+
+## Paralelna Phase 2C
+
+[Proxy Video](docs/proxy-video.md) · Implementiran samostalan MPEG-TS potrošač sa Live HLS, mapom kadrova i redom za DVR. Provereno na lokalnim sintetičkim CPU parovima. Integracija sa servisima i provera na NVIDIA hardveru ostaju otvorene.
+
+## Phase 2C.2 · Proxy Contract 2.0
+
+[Implementiran Proxy deo i primeri za DVR](docs/proxy-contract-v2.md). Lokalni CPU testovi su prošli. Trajni v2 prijem i zajednički adapter ostaju za DVR integraciju.
+
+[Phase 2C.2 · P1](docs/proxy-contract-v2.md) · Proxy ograničava istoriju gubitaka na 128 opsega. Zajednički test sa DVR 5df1335 potvrđuje prijem završetka sa 1026 prvobitnih opsega i očuvanje stvarnih rupa.
+
+[Proxy P1 · watchdog](docs/proxy-contract-v2.md) · Usklađeno sa osnovom a188032 posle PR #13 i #17. Rok od 50 ms proveren pri zadržavanju ostatka poruke 600 ms. Lokalno prošla 22 postojeća testa i dve nove regresije.

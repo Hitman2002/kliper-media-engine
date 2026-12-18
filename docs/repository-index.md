@@ -47,3 +47,13 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 ### Instalacija slota 01
 
 [Vodič](lab-installation.md) · [alat za medije](../lab/media/) · [skripte gosta](../lab/install/) · [profil](../lab/review/) · [autorska provera](reviews/phase1b2.5-acceptance-2026-12-16.md) · [ponavljanje](phase1b2.5-results.md#nezavisno-ponavljanje) · [dokazi](evidence/phase1b2.5/remediation/).
+
+## Phase 2C
+
+[Proxy Video](proxy-video.md) · [Python modul i testovi](../proxy/) · lokalno proverena CPU grana, DVR adapter i NVIDIA merenja ostaju otvoreni.
+
+## Phase 2C.2
+
+[Proxy ugovor](proxy-contract-v2.md) · [šema](../proxy/contract-v2.schema.json) · [primeri i TS](../proxy/fixtures/) · [sat](../proxy/contract.py) · [predaja](../proxy/delivery.py) · [koordinator](../proxy/coordinator.py) · [regresije](../proxy/test_v2.py)
+
+[Zajednički P1 test završnog statusa](../proxy/dvr_loss_probe.py) · [Semantika losses](proxy-contract-v2.md)
