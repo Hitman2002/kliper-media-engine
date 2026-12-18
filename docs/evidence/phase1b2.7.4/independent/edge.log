@@ -1,0 +1,14 @@
+event=evidence_unavailable slot=1
+event=backend_unavailable slot=1
+.event=evidence_unavailable slot=1
+event=backend_unavailable slot=1
+.
+----------------------------------------------------------------------
+Ran 2 tests in 4.299s
+
+OK
+before {'desired_state': 'running', 'observed_state': 'unknown', 'process_health': 'unknown', 'source': 'systemd', 'reliable': False, 'age_seconds': 0.016888, 'runtime_generation': 1, 'applied_revision': None, 'last_confirmed_state': None, 'last_confirmed_health': None, 'confirmed_at': None, 'confirmed_generation': None, 'quarantined': False, 'quarantine_reason': None, 'quarantine_since': None, 'quarantine_generation': None, 'exit_confirmed': False} ['start']
+expired {'desired_state': 'running', 'observed_state': 'orphaned', 'process_health': 'unknown', 'source': 'systemd', 'reliable': False, 'age_seconds': 0.882208, 'runtime_generation': 1, 'applied_revision': None, 'last_confirmed_state': None, 'last_confirmed_health': None, 'confirmed_at': None, 'confirmed_generation': None, 'quarantined': True, 'quarantine_reason': 'backend', 'quarantine_since': '2026-12-17T16:32:17.663962Z', 'quarantine_generation': 1, 'exit_confirmed': False} ['start']
+finished {'desired_state': 'running', 'observed_state': 'orphaned', 'process_health': 'unknown', 'source': 'systemd', 'reliable': False, 'age_seconds': 1.279782, 'runtime_generation': 1, 'applied_revision': None, 'last_confirmed_state': None, 'last_confirmed_health': None, 'confirmed_at': None, 'confirmed_generation': None, 'quarantined': True, 'quarantine_reason': 'backend', 'quarantine_since': '2026-12-17T16:32:17.663962Z', 'quarantine_generation': 1, 'exit_confirmed': False} ['start']
+job99 {'desired_state': 'running', 'observed_state': 'orphaned', 'process_health': 'unknown', 'source': 'simulation', 'reliable': False, 'age_seconds': 0.021509, 'runtime_generation': 1, 'applied_revision': None, 'last_confirmed_state': None, 'last_confirmed_health': None, 'confirmed_at': None, 'confirmed_generation': None, 'quarantined': True, 'quarantine_reason': 'backend', 'quarantine_since': '2026-12-17T16:32:20.025627Z', 'quarantine_generation': 1, 'exit_confirmed': False} ['start']
+finished99 {'desired_state': 'running', 'observed_state': 'orphaned', 'process_health': 'unknown', 'source': 'simulation', 'reliable': False, 'age_seconds': 0.424399, 'runtime_generation': 1, 'applied_revision': None, 'last_confirmed_state': None, 'last_confirmed_health': None, 'confirmed_at': None, 'confirmed_generation': None, 'quarantined': True, 'quarantine_reason': 'backend', 'quarantine_since': '2026-12-17T16:32:20.025627Z', 'quarantine_generation': 1, 'exit_confirmed': False} ['start']

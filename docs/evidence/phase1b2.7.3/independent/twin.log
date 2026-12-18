@@ -1,0 +1,132 @@
+PASS installed modes
+PASS check
+PASS apply
+PASS targets new
+PASS services back
+PASS repeated apply stops nothing
+PASS check after apply is not ready
+PASS rollback
+PASS targets old
+PASS services back after rollback
+PASS state rolled-back
+PASS repeated rollback does nothing
+PASS second apply
+PASS targets new again
+PASS no APPLIED claim survives rollback
+PASS rollback again
+PASS check wrong mode
+PASS check wrong owner
+PASS check unknown content
+PASS check symbolic link
+PASS check directory
+PASS check other file mode
+PASS check list-jobs fails
+PASS check gateway unreadable
+PASS check service unreadable
+PASS check netns exec fails
+PASS check port bound
+PASS check netns list fails
+PASS check namespace listed but absent
+PASS check pending job
+PASS check service in transition
+PASS check gateway active
+PASS check database stopped
+PASS check lease held
+PASS check lease unreadable
+PASS apply wrong mode
+PASS apply wrong owner
+PASS apply unknown content
+PASS apply symbolic link
+PASS apply directory
+PASS apply other file mode
+PASS apply list-jobs fails
+PASS apply gateway unreadable
+PASS apply service unreadable
+PASS apply netns exec fails
+PASS apply port bound
+PASS apply netns list fails
+PASS apply namespace listed but absent
+PASS apply pending job
+PASS apply service in transition
+PASS apply gateway active
+PASS apply database stopped
+PASS apply lease held
+PASS apply lease unreadable
+PASS wrong target SHA
+PASS wrong package digest
+PASS relisted package
+PASS changed payload
+PASS extra file
+PASS not the approved guest
+PASS apply
+PASS rollback without one backup copy
+PASS rollback with a damaged copy
+PASS rollback after repair
+PASS failed backup stops nothing
+PASS failed start is an error
+PASS apply while unfinished
+PASS recover
+PASS recovered targets
+PASS recovered services
+main: line 85:  9903 Killed                  setsid -w /bin/bash -c 'echo $$ > /tmp/twin/pgid; exec /bin/bash /mnt/update/upgrade.sh "$@"' x "$@" > $T/out 2>&1
+interrupted apply 19 137 sync -- /var/lib/kliper-upgrade/02f2b03d28942668be115994981a173f7f9a8a3f/backup.new/2
+recovered rolled-back
+main: line 85: 10328 Killed                  setsid -w /bin/bash -c 'echo $$ > /tmp/twin/pgid; exec /bin/bash /mnt/update/upgrade.sh "$@"' x "$@" > $T/out 2>&1
+interrupted apply 30 137 sync -- /var/lib/kliper-upgrade/02f2b03d28942668be115994981a173f7f9a8a3f/services.tmp
+recovered rolled-back
+main: line 85: 10795 Killed                  setsid -w /bin/bash -c 'echo $$ > /tmp/twin/pgid; exec /bin/bash /mnt/update/upgrade.sh "$@"' x "$@" > $T/out 2>&1
+interrupted apply 36 137 systemctl stop kliper-authority.service kliper-broker.service kliper-supervisor.service kliper-api.service
+recovered rolled-back
+main: line 85: 11618 Killed                  setsid -w /bin/bash -c 'echo $$ > /tmp/twin/pgid; exec /bin/bash /mnt/update/upgrade.sh "$@"' x "$@" > $T/out 2>&1
+interrupted apply 54 137 sync -- /opt/kliper-lab/control_plane/systemd_slot.py.upgrade
+recovered rolled-back
+main: line 85: 12624 Killed                  setsid -w /bin/bash -c 'echo $$ > /tmp/twin/pgid; exec /bin/bash /mnt/update/upgrade.sh "$@"' x "$@" > $T/out 2>&1
+interrupted apply 77 137 sync -- /opt/kliper-lab/slot/kliper-gw@01.service.upgrade
+recovered rolled-back
+main: line 85: 13679 Killed                  setsid -w /bin/bash -c 'echo $$ > /tmp/twin/pgid; exec /bin/bash /mnt/update/upgrade.sh "$@"' x "$@" > $T/out 2>&1
+interrupted apply 79 137 sync -- /opt/kliper-lab/slot
+recovered rolled-back
+main: line 85: 14738 Killed                  setsid -w /bin/bash -c 'echo $$ > /tmp/twin/pgid; exec /bin/bash /mnt/update/upgrade.sh "$@"' x "$@" > $T/out 2>&1
+interrupted apply 89 137 systemctl start kliper-broker.service
+recovered rolled-back
+main: line 85: 15858 Killed                  setsid -w /bin/bash -c 'echo $$ > /tmp/twin/pgid; exec /bin/bash /mnt/update/upgrade.sh "$@"' x "$@" > $T/out 2>&1
+interrupted apply 95 137 sync -- /var/lib/kliper-upgrade/02f2b03d28942668be115994981a173f7f9a8a3f/state.tmp
+recovered rolled-back
+main: line 85: 17002 Killed                  setsid -w /bin/bash -c 'echo $$ > /tmp/twin/pgid; exec /bin/bash /mnt/update/upgrade.sh "$@"' x "$@" > $T/out 2>&1
+interrupted apply 98 137 rm -f -- /var/lib/kliper-upgrade/02f2b03d28942668be115994981a173f7f9a8a3f/services
+recovered rolled-back
+main: line 85: 18600 Killed                  setsid -w /bin/bash -c 'echo $$ > /tmp/twin/pgid; exec /bin/bash /mnt/update/upgrade.sh "$@"' x "$@" > $T/out 2>&1
+interrupted rollback 12 137 sync -- /var/lib/kliper-upgrade/02f2b03d28942668be115994981a173f7f9a8a3f/services.tmp
+recovered rolled-back
+main: line 85: 19740 Killed                  setsid -w /bin/bash -c 'echo $$ > /tmp/twin/pgid; exec /bin/bash /mnt/update/upgrade.sh "$@"' x "$@" > $T/out 2>&1
+interrupted rollback 18 137 systemctl stop kliper-authority.service kliper-broker.service kliper-supervisor.service kliper-api.service
+recovered rolled-back
+main: line 85: 21047 Killed                  setsid -w /bin/bash -c 'echo $$ > /tmp/twin/pgid; exec /bin/bash /mnt/update/upgrade.sh "$@"' x "$@" > $T/out 2>&1
+interrupted rollback 36 137 sync -- /opt/kliper-lab/control_plane/systemd_slot.py.upgrade
+recovered rolled-back
+main: line 85: 22453 Killed                  setsid -w /bin/bash -c 'echo $$ > /tmp/twin/pgid; exec /bin/bash /mnt/update/upgrade.sh "$@"' x "$@" > $T/out 2>&1
+interrupted rollback 59 137 sync -- /opt/kliper-lab/slot/kliper-gw@01.service.upgrade
+recovered rolled-back
+main: line 85: 23908 Killed                  setsid -w /bin/bash -c 'echo $$ > /tmp/twin/pgid; exec /bin/bash /mnt/update/upgrade.sh "$@"' x "$@" > $T/out 2>&1
+interrupted rollback 61 137 sync -- /opt/kliper-lab/slot
+recovered rolled-back
+main: line 85: 25283 Killed                  setsid -w /bin/bash -c 'echo $$ > /tmp/twin/pgid; exec /bin/bash /mnt/update/upgrade.sh "$@"' x "$@" > $T/out 2>&1
+interrupted rollback 74 137 systemctl is-active -q kliper-supervisor.service
+recovered rolled-back
+main: line 85: 26730 Killed                  setsid -w /bin/bash -c 'echo $$ > /tmp/twin/pgid; exec /bin/bash /mnt/update/upgrade.sh "$@"' x "$@" > $T/out 2>&1
+interrupted rollback 80 137 rm -f -- /var/lib/kliper-upgrade/02f2b03d28942668be115994981a173f7f9a8a3f/services
+recovered rolled-back
+/opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/systemd_slot.py 0:0 444 1
+/opt/kliper-lab/control_plane/systemd_slot.py 0:0 444 1
+/opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/unit_broker.py 0:0 444 1
+/opt/kliper-lab/control_plane/unit_broker.py 0:0 444 1
+/etc/systemd/system/kliper-gw@01.service 0:0 644 1
+/opt/kliper-lab/slot/kliper-gw@01.service 0:0 444 1
+5ee7c6afd7ceb2cd5e76d9af74ee301767c5a92a88a9a582840a9023fda3d975  /opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/systemd_slot.py
+5ee7c6afd7ceb2cd5e76d9af74ee301767c5a92a88a9a582840a9023fda3d975  /opt/kliper-lab/control_plane/systemd_slot.py
+04576ade92bbbbbb592aee93881219293e69f88d5183198237477c68906ca3a4  /opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/unit_broker.py
+04576ade92bbbbbb592aee93881219293e69f88d5183198237477c68906ca3a4  /opt/kliper-lab/control_plane/unit_broker.py
+4a3a65a0d828e6a743f141472bf6bef46cac44cf31d4ad080ad1dded34751491  /etc/systemd/system/kliper-gw@01.service
+4a3a65a0d828e6a743f141472bf6bef46cac44cf31d4ad080ad1dded34751491  /opt/kliper-lab/slot/kliper-gw@01.service
+35
+FINAL PASS

@@ -1,0 +1,5 @@
+QEMU wavcapture snd0 (samo zvuk gosta), 17.12.2026., MPV lokalni source.ts, --volume=60, Master 59 % tokom testa
+WAV SHA-256 c6911fd3b952d06d557f15f754a7e88bc27b0c8d1a0d0871dfcb4cb1bf2713c4 (fajl ostaje van Git-a)
+44100 Hz, 2 kanala, 39.8 s; sekunde sa signalom: 39
+t=2s 880 Hz -30.9 dBFS; t=10s 868 Hz -25.8 dBFS; t=18s 880 Hz -25.8 dBFS; t=26s 881 Hz -31.3 dBFS; t=34s 880 Hz -31.1 dBFS
+(frekvencija = broj prolaza kroz nulu u prozoru od 1 s)

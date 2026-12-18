@@ -14,7 +14,9 @@ BindReadOnlyPaths=/run/kliper-lab/ch%i/input:/config
 BindPaths=/run/kliper-lab/ch%i/status:/output
 ExecStart=/usr/local/bin/kliper-gateway --config /config/channel.json
 Restart=no
-KillMode=control-group
+# SIGTERM goes to the gateway only, which drains and reaps its own writers. Sending it to
+# them as well ends the media writer mid-flight. SIGKILL after the timeout covers the group.
+KillMode=mixed
 TimeoutStopSec=10
 NoNewPrivileges=yes
 CapabilityBoundingSet=

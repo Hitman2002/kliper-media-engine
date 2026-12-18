@@ -160,6 +160,17 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 
 `control_plane/tests/test_network_plan.py`: ceo mrežni plan slota 01 sa stvarnim `ip` i `nft` u privatnom namespace-u (`KLIPER_TEST_NETNS`). `test_reader_unit.py`: stvarna komanda reader unit-a uz preusmerenje.
 
+## Phase 1B.2.9 · laboratorijski profil bez automatskog recovery-ja
+
+| Putanja | Pozivalac, interfejs i rezultat | Zavisnosti, greške i test |
+|---|---|---|
+| control_plane/worker.py | Worker(auto_recovery=True): sa False _monitor ne zove begin_recovery, a _execute završava preuzet recover kao failed bez prepare_launch i Start-a | psycopg. test_lab_recovery, test_recovery_limit (podrazumevani profil) |
+| control_plane/slot_authority.py | Authority(auto_recovery=True): sa False faza start odbija action recover | BackendError. test_authority_refuses_the_start_stage_of_a_recover |
+| control_plane/lab_service.py | AUTO_RECOVERY = False je konstanta koju supervisor i authority prosleđuju | Bez okruženja i baze. test_lab_services_pass_the_policy |
+| control_plane/tests/test_lab_recovery.py | unittest → LabRecoveryTests, pravi PostgreSQL, Manager iz test_systemd | Izlaz, restart, zakazan recover, Stop, authority i podrazumevani profil |
+
+[Rezultati i plan primene](phase1b2.9-results.md).
+
 ## [Phase 2C · Proxy Video](proxy-video.md)
 
 - `proxy/__init__.py` je oznaka paketa. `proxy/__main__.py` čita zaseban stdin i `proxy/example.json` kroz main. Provera CLI je opisana u vodiču.

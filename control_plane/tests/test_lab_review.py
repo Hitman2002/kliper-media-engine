@@ -21,6 +21,7 @@ class LabReviewTests(unittest.TestCase):
             "RootDirectory=/opt/kliper-lab/alpine",
             "NetworkNamespacePath=",
             "NoNewPrivileges=yes",
+            "KillMode=mixed\n",
         ):
             self.assertIn(required, unit)
         self.assertNotIn("[Install]", unit)

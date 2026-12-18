@@ -1,0 +1,7 @@
+before: same 54b87755-6eab-464c-90b5-d494e27d7463 54b87755-6eab-464c-90b5-d494e27d7463 54b87755-6eab-464c-90b5-d494e27d7463 listening False 1 ['start'] 1
+before: disagree b77bc758-a7db-46c8-b13a-9b0e40026611 754be0ec-926d-4404-97df-0d3867b836a6 b77bc758-a7db-46c8-b13a-9b0e40026611 orphaned True 1 ['start'] 0
+before: replacement 3609d1fb-713d-4653-9b73-3e79394b5819 3a536f40-c482-4b32-8c18-48e66fb947c8 3a536f40-c482-4b32-8c18-48e66fb947c8 listening False 1 ['start'] 1
+before: wrongboot aa49d604-fdcd-4908-a63d-1778b2083c57 aa49d604-fdcd-4908-a63d-1778b2083c57 aa49d604-fdcd-4908-a63d-1778b2083c57 orphaned True 1 ['start'] 0
+before: empty e010db0a-24a4-4e29-b024-a92b5b0eaf93 e010db0a-24a4-4e29-b024-a92b5b0eaf93 e010db0a-24a4-4e29-b024-a92b5b0eaf93 orphaned True 1 ['start'] 0
+before: noPID ff3d96f4-6243-465d-8259-63aad3c29930 ff3d96f4-6243-465d-8259-63aad3c29930 ff3d96f4-6243-465d-8259-63aad3c29930 orphaned True 1 ['start'] 0
+before: artifact 6e73f55a-6dfd-45e4-80a5-1941f289d85e 6e73f55a-6dfd-45e4-80a5-1941f289d85e 6e73f55a-6dfd-45e4-80a5-1941f289d85e orphaned True 1 ['start'] 0
