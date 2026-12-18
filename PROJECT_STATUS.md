@@ -1,3 +1,7 @@
+# Phase 1B.2.11 · uzrok povremenog CI pada utvrđen · čeka reviziju
+
+`test_lab_recovery` je povremeno padao na `b615c29` jer authority sesija JIT-uje svaki upit (37 do 43 ms) dok tabele nisu analizirane. Ispravka je jedna linija u `Ledger._adopt` (`SET jit=off`), limit od 100 ms nepromenjen, bez retry-a. [Dokazi](docs/phase1b2.11-authority-jit.md). PR #13, #17 i Proxy modul #14 su očuvani. PR #19 treba rebase i novu izgradnju paketa posle spajanja.
+
 # Phase 1B.2.9 · laboratorijski profil bez automatskog recovery-ja · draft PR, čeka Codex reviziju
 
 PR #13 je spojen (`9ca799a`), a VM je 17.12.2026 ciljano nadograđen na `3581146` (sve provere prošle, slot `stopped`, gateway nije pokretan). B2-LAB-1 je prihvaćen samo za izolovani lab pod Codex uslovima. Ova celina tehnički sprečava automatski drugi Start u lab profilu ([rezultati i plan primene](docs/phase1b2.9-results.md)). Nije primenjena na VM: potreban je drugi ciljani paket i posebno odobrenje. Novi Live Start i produkcija ostaju NO-GO.
