@@ -55,7 +55,7 @@ sessions/<sid>/proxy/<epoch>/<sequence 9 cifara>/segment.ts
 
 `recover` pokreće koordinator posle restarta; API ga ne poziva sam. Ulaz je Python poziv `ingest(metadata, payload)`, bez HTTP ingest rute.
 
-**Playliste su odvojene:** original `/dvr/{sid}/index.m3u8`, proxy `/proxy/{sid}/index.m3u8`, isti session ID. Proxy lista je EVENT sa fiksnim `TARGETDURATION` (`proxy_target_seconds`, 8); duži segment se odbija. Par koji stigne posle novijeg čuva se i vidi preko API-ja, ali se ne umeće u listu (`in_event_playlist=false`). `ENDLIST` se dodaje kada je sesija završena i sve epohe javile završetak, ili 120 s posle kraja sesije.
+**Playliste su odvojene:** original `/dvr/{sid}/index.m3u8`, proxy `/proxy/{sid}/index.m3u8`, isti session ID. Proxy lista je EVENT sa fiksnim `TARGETDURATION` (`proxy_target_seconds`, najviše 8 s = 720000 otkucaja u oba domena, strože se sme, više ne); duži segment se odbija. Par koji stigne posle novijeg čuva se i vidi preko API-ja, ali se ne umeće u listu (`in_event_playlist=false`). `ENDLIST` se dodaje kada je sesija završena i sve epohe javile završetak, ili 120 s posle kraja sesije.
 
 ## 3. API za Clipper backend i Admin frontend
 

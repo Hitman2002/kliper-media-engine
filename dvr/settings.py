@@ -37,6 +37,14 @@ class Settings:
             raise ValueError("root must be an absolute path of at most 60 bytes")
         if not (1 <= settings.segment_seconds <= settings.max_segment_seconds <= 30):
             raise ValueError("invalid segment durations")
+        # Contract v2.0 fixes 8 s (720000 ticks) as the upper bound; a smaller
+        # value is stricter, a larger one is not allowed.
+        if (
+            isinstance(settings.proxy_target_seconds, bool)
+            or not isinstance(settings.proxy_target_seconds, int)
+            or not 1 <= settings.proxy_target_seconds <= 8
+        ):
+            raise ValueError("proxy_target_seconds must be an integer of 1..8")
         if settings.quota_bytes <= 0 or settings.min_free_bytes < 0:
             raise ValueError("invalid storage limits")
         for item in settings.credentials:

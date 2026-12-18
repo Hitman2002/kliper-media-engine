@@ -95,7 +95,11 @@ class IngestWorker:
             "rejected": 0,
             "retries": 0,
             "gave_up": 0,
+            "ledger_lost": 0,
+            "stop_timeouts": 0,
         }
+        self.active = None  # the pair being written: (metadata, size)
+        self.stop_confirmed = False
         self.latencies = []
         self.thread = threading.Thread(target=self._run, daemon=True)
 
@@ -103,7 +107,17 @@ class IngestWorker:
         self.thread.start()
         return self
 
-    def stop(self, timeout=5.0):
+    def stop(self, timeout=5.0) -> bool:
+        """Ask the worker to end and wait at most ``timeout`` seconds.
+
+        True: the worker has ended and every pair is settled. False: the
+        deadline passed while a write was still in progress; that is *not* a
+        confirmed end. The waiting pairs are owed as ``stopped`` and released
+        here, exactly once. The pair being written keeps its budget until the
+        worker really finishes it and is released there; its outcome (stored or
+        failed) is whatever the write turns out to be, never ``stopped``.
+        Calling it again is safe and can only confirm the end later.
+        """
         with self.condition:
             self.stopping = True
             self.condition.notify_all()
@@ -113,7 +127,11 @@ class IngestWorker:
             for metadata, _, size, _ in left:
                 self._owe(metadata, "stopped")
                 self._release(size)
+            self.stop_confirmed = not self.thread.is_alive()
+            if not self.stop_confirmed:
+                self.stats["stop_timeouts"] += 1
         self._flush_ledger()
+        return self.stop_confirmed
 
     @staticmethod
     def charge(metadata: dict, payload: bytes) -> int:
@@ -154,24 +172,68 @@ class IngestWorker:
     def _owe(self, metadata, reason):
         """Remember a refused pair. Called with the lock held; no I/O here."""
         try:
-            key = [metadata["session"], metadata["discontinuity"]]
+            session = metadata["session"]
+            generation = metadata["discontinuity"]
             seq = metadata["sequence"]
             low, high = (metadata.get("original_ticks") or (None, None))[:2]
-        except (KeyError, TypeError):
+        except (KeyError, TypeError, ValueError):
             return
-        last = self.ledger[-1] if self.ledger else None
-        if last and last[:2] == key and last[3] == seq and last[4] == reason:
-            last[3] = seq + 1
-            last[6] = high if high is not None else last[6]
+        if not (
+            isinstance(session, str)
+            and all(
+                isinstance(v, int) and not isinstance(v, bool)
+                for v in (generation, seq)
+            )
+        ):
             return
-        self.ledger.append([*key, seq, seq + 1, reason, low, high])
-        if len(self.ledger) > LEDGER_RANGES:
+        self._insert([session, generation, seq, seq + 1, reason, low, high])
+
+    def _insert(self, entry):
+        """Put a range into the ledger, which stays sorted by (session,
+        generation, from), with no two ranges of one generation overlapping, so
+        the order refusals arrive in never matters. Bounded by LEDGER_RANGES."""
+        ledger = self.ledger
+        index = 0
+        while index < len(ledger) and ledger[index][:3] <= entry[:3]:
+            index += 1
+        ledger.insert(index, entry)
+        changed = True
+        while changed:
+            changed = False
+            if index > 0 and self._touching(ledger[index - 1], ledger[index]):
+                self._join(ledger[index - 1], ledger.pop(index))
+                index -= 1
+                changed = True
+            if index + 1 < len(ledger) and self._touching(
+                ledger[index], ledger[index + 1]
+            ):
+                self._join(ledger[index], ledger.pop(index + 1))
+                changed = True
+        while len(ledger) > LEDGER_RANGES:
             self._coalesce()
 
+    @staticmethod
+    def _touching(a, b):
+        """Same generation and overlapping, or adjacent with one reason."""
+        return a[:2] == b[:2] and (b[2] < a[3] or (b[2] == a[3] and a[4] == b[4]))
+
+    @staticmethod
+    def _join(a, b):
+        gap = b[2] - a[3]
+        a[3] = max(a[3], b[3])
+        if gap > 0:  # sequences nobody reported refused are inside now
+            a[4] = "coalesced"
+        else:
+            a[4] = a[4] if a[4] == b[4] else "mixed"
+        lows = [v for v in (a[5], b[5]) if v is not None]
+        highs = [v for v in (a[6], b[6]) if v is not None]
+        a[5], a[6] = (min(lows) if lows else None), (max(highs) if highs else None)
+
     def _coalesce(self):
-        """Merge the two neighbouring entries with the smallest gap. The merged
-        range may cover pairs that were stored; the store only applies it to
-        sequences that are in fact missing."""
+        """Merge the two neighbours of one generation with the smallest gap. The
+        merged range covers both, so no refused sequence loses its record; it is
+        marked ``coalesced`` when it spans sequences that were not refused, and
+        the store only applies it to sequences that are in fact missing."""
         best, where = None, None
         for index in range(len(self.ledger) - 1):
             a, b = self.ledger[index], self.ledger[index + 1]
@@ -180,15 +242,13 @@ class IngestWorker:
             gap = b[2] - a[3]
             if best is None or gap < best:
                 best, where = gap, index
-        if where is None:  # only separate generations: keep the newest detail
+        if where is None:
+            # More generations than ranges: nothing can be merged. The oldest
+            # detail goes, and this is counted, never silent.
             del self.ledger[0]
+            self.stats["ledger_lost"] += 1
             return
-        a, b = self.ledger[where], self.ledger.pop(where + 1)
-        a[3] = max(a[3], b[3])
-        a[4] = a[4] if a[4] == b[4] else "mixed"
-        lows = [v for v in (a[5], b[5]) if v is not None]
-        highs = [v for v in (a[6], b[6]) if v is not None]
-        a[5], a[6] = (min(lows) if lows else None), (max(highs) if highs else None)
+        self._join(self.ledger[where], self.ledger.pop(where + 1))
 
     def ledger_snapshot(self) -> list:
         with self.condition:
@@ -211,9 +271,8 @@ class IngestWorker:
             except (TypeError, sqlite3.Error, OSError):
                 log.exception("proxy loss not recorded")
                 with self.condition:  # keep the rest for the next round, bounded
-                    self.ledger = entries[index:] + self.ledger
-                    while len(self.ledger) > LEDGER_RANGES:
-                        self._coalesce()
+                    for left in entries[index:]:
+                        self._insert(left)
                 return
 
     def snapshot(self) -> dict:
@@ -225,27 +284,35 @@ class IngestWorker:
                 queued=len(self.queue),
                 queued_bytes=self.bytes,
                 oldest_seconds=oldest,
+                writing=self.active is not None,
+                stop_confirmed=self.stop_confirmed,
                 ledger=len(self.ledger),
                 p95_seconds=ordered[int(len(ordered) * 0.95)] if ordered else None,
             )
 
     def _run(self):
-        while True:
-            self._flush_ledger()
-            with self.condition:
-                while not self.queue and not self.stopping and not self.ledger:
-                    self.condition.wait()
-                if not self.queue:
-                    if self.ledger and not self.stopping:
-                        continue
-                    return
-                metadata, payload, size, queued_at = self.queue[0]
-            self._deliver(metadata, payload, queued_at)
-            with self.condition:
-                self.queue.popleft()
-                self._release(size)
-                if self.stopping and not self.queue:
-                    return
+        try:
+            while True:
+                self._flush_ledger()
+                with self.condition:
+                    while not self.queue and not self.stopping and not self.ledger:
+                        self.condition.wait()
+                    if not self.queue:
+                        if self.ledger and not self.stopping:
+                            continue
+                        return
+                    # The pair leaves the queue but keeps its bytes charged until
+                    # its write has really ended, so stop() cannot free them.
+                    metadata, payload, size, queued_at = self.queue.popleft()
+                    self.active = (metadata, size)
+                try:
+                    self._deliver(metadata, payload, queued_at)
+                finally:
+                    with self.condition:
+                        self.active = None
+                        self._release(size)  # the one place an active pair ends
+        finally:
+            self._flush_ledger()  # also the late ledger of a stop that timed out
 
     def _deliver(self, metadata, payload, queued_at):
         deadline = time.monotonic() + self.deadline
@@ -255,7 +322,7 @@ class IngestWorker:
             except Rejected as error:
                 # A refusal of the content, or a full quota, is not repeated.
                 self.stats["rejected"] += 1
-                self.reject(self._key(metadata), error.code)
+                self._call(self.reject, self._key(metadata), error.code)
                 return
             except (OSError, sqlite3.Error):
                 # Transient: the same bytes again, within the deadline.
@@ -268,13 +335,22 @@ class IngestWorker:
                     else:
                         self.condition.wait(self.pause)
                 if stop:  # the callback runs outside the lock
-                    self.reject(self._key(metadata), "storage_unavailable")
+                    self._call(self.reject, self._key(metadata), "storage_unavailable")
                     return
                 continue
             self.stats["acknowledged"] += 1
             self.latencies = (self.latencies + [time.monotonic() - queued_at])[-512:]
-            self.acknowledge(ack)
+            self._call(self.acknowledge, ack)
             return
+
+    @staticmethod
+    def _call(callback, *args):
+        """A callback of the owner (it may already be gone after a stop) never
+        takes the worker down or leaves a pair's resources held."""
+        try:
+            callback(*args)
+        except Exception:  # noqa: BLE001
+            log.exception("proxy ingest callback failed")
 
     @staticmethod
     def _key(metadata):

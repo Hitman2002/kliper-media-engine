@@ -687,7 +687,13 @@ class QueueTest(V2Case):
         covered = set()
         for row in rows:
             covered.update(range(row["seq_from"], row["seq_to"]))
-        self.assertTrue(set(range(1, 10001, 2)) <= covered)  # nothing was forgotten
+        refused = set(range(1, 10001, 2)) - {
+            r["seq"]
+            for r in self.store.catalog.all(
+                "SELECT seq FROM proxy_segments WHERE session_id=?", self.sid
+            )
+        }
+        self.assertTrue(refused <= covered)  # nothing was forgotten
 
     def test_one_budget_for_all_queues(self):
         pairs, generation = self.pairs()
@@ -800,11 +806,9 @@ class LossTest(Prepared):
                 unknown: "UNKNOWN_END",
             },
         )
-        # Bounded: a message cannot carry an unbounded history...
-        many = [[i * 2, i * 2 + 1, "branch_limit"] for i in range(5000)]
-        with self.assertRaisesRegex(Rejected, "invalid_status"):
-            self.store.handle(dict(end, losses=many))
-        # ...and what is stored is merged to a fixed number of ranges.
+        # 2B.3.1: the final message is accepted whatever the number of ranges
+        # (see test_final_fixes.EndLossesTest); what is stored is bounded:
+        # merged to a fixed number of ranges.
         for i in range(0, 1000, 2):
             self.store.record_loss(self.sid, unknown, i, i + 1, None, "queue_overflow")
         stored = [r for r in self.store.losses(self.sid) if r["generation"] == unknown]

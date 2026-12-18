@@ -91,6 +91,21 @@ Ispravke D1–D5 i kontrolisano odvajanje: [dvr-contract-v2.md, odeljak 14](dvr-
 
 Nije izvršeno: GPU, VM, ISO, staging, radni server, produkcioni adapter; nema promena u PR #14 niti PR #13. Dve probe iz izvornog izveštaja (`edges.py`, `extra.py` test_hold) opisuju zatečeno ponašanje pa na novom kodu padaju namerno; zamenjuju ih regresioni testovi.
 
+## Phase 2B.3.1
+
+Četiri otvorena nalaza (D3, D4a, D4b, D5) i usaglašavanje završne evidencije: [dvr-contract-v2.md, odeljak 15](dvr-contract-v2.md#15-phase-2b31--četiri-otvorena-nalaza-d3-d4a-d4b-d5). Dokazi: [evidence/phase2b31](evidence/phase2b31).
+
+| Provera | Ishod |
+|---|---|
+| `python3 -m unittest discover -s dvr/tests -t .` | **139/139** (90 ranijih + 49 u `test_final_fixes.py`; jedan stari test prilagođen) ([log](evidence/phase2b31/dvr-tests.log)) |
+| novi testovi na osnovi `5df1335` | 27 pada i 53 greške (nedostaje API ili staro ponašanje) ([log](evidence/phase2b31/baseline-new-tests.log)) |
+| ponovljene reprodukcije revizije | osnova: [log](evidence/phase2b31/repro-baseline-5df1335.log); novi kod: [log](evidence/phase2b31/repro-fixed.log) |
+| `ruff check`, `ruff format --check dvr` | prolaze |
+| Proxy 2C.2 (`1f53a48`, neizmenjen) uz novi DVR | 19/19 (1 preskočen) ([log](evidence/phase2b31/proxy-tests.log)); `replay.py` 150/150 `READY`, UTC greška 0 µs; šema i fixtures `DIFFERENCES: []`; `restart.py` i `no_flush.py`: generacija 1 = 100 kadrova, generacija 2 = 150 |
+| Gateway | nije menjan; testovi i izolovani CI rade u radnom toku (nisu ponovo pokretani lokalno) |
+
+Nije izvršeno: GPU, VM, ISO, staging, radni server, produkcioni adapter; PR #14 i PR #13 nisu menjani.
+
 ## Šta nije dirano
 
 PR #13, lifecycle moduli, migracije, laboratorijski VM, staging, serveri i postojeći servisi. ISO nije pravljen. `PROJECT_STATUS.md` i `NEXT_TASK.md` nisu menjani, da se izbegne konflikt sa PR #13.

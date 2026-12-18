@@ -47,8 +47,9 @@ TERMINAL = ("COMPLETED", "FAILED", "UNKNOWN")
 LEASE_SECONDS = 60
 PRESENCE_CACHE = 8
 VERIFIED_ENTRIES = 4096
+MAX_SEGMENT_SECONDS = 8  # contract v2.0: a pair spans at most 8 s in each domain
+ABSOLUTE_MAX_TICKS = MAX_SEGMENT_SECONDS * 90_000
 LOSS_RANGES = 128  # per generation, stored
-MAX_END_LOSSES = 1024  # accepted in one end message
 # The proxy may start or end this much inside the original's span.
 EDGE_US = 1_000_000
 # After the session ends the producer may still drain its queue.
@@ -409,7 +410,11 @@ def validate_v2(metadata: dict, payload: bytes, max_ticks: int) -> None:
 
 
 def validate(metadata: dict, payload: bytes, max_ticks: int = 8 * CLOCK) -> None:
-    """The map must describe exactly the video in the payload (either version)."""
+    """The map must describe exactly the video in the payload (either version).
+
+    The contract's bound is absolute: whatever the caller passes, no domain may
+    exceed ``MAX_SEGMENT_SECONDS``; a configuration can only be stricter."""
+    max_ticks = min(max_ticks, ABSOLUTE_MAX_TICKS)
     if not isinstance(metadata, dict):
         raise Rejected("invalid_map")
     if contract_of(metadata) is None:
@@ -430,6 +435,14 @@ class ProxyStore:
         clock=now_us,
     ):
         self.catalog, self.storage, self.clock = catalog, storage, clock
+        if (
+            isinstance(target_seconds, bool)
+            or not isinstance(target_seconds, int)
+            or not 1 <= target_seconds <= MAX_SEGMENT_SECONDS
+        ):
+            raise ValueError(
+                f"proxy target duration must be 1..{MAX_SEGMENT_SECONDS} seconds"
+            )
         self.target_seconds = target_seconds
         self.max_ticks = target_seconds * CLOCK
         self.lease_us = lease_seconds * 1_000_000
@@ -594,9 +607,12 @@ class ProxyStore:
                     (now, session_id, generation),
                 )
                 expired = True
+            elif fields.get("active_backend") not in (None, row["backend"]):
+                # The same identity check for running and renew, made before
+                # anything is written: a contradicting backend changes neither
+                # the lease nor the state.
+                raise Rejected("backend_changed_in_generation")
             elif running:
-                if fields["active_backend"] not in (None, row["backend"]):
-                    raise Rejected("backend_changed_in_generation")
                 profile = fields["profile"]
                 self.catalog.db.execute(
                     "UPDATE proxy_generations SET state='RUNNING', active_backend=?, "
@@ -638,9 +654,10 @@ class ProxyStore:
             profile=profile,
         )
 
-    def renew_generation(self, session_id, generation):
-        """The owner is alive; extends the lease of the active generation."""
-        self._touch(session_id, generation)
+    def renew_generation(self, session_id, generation, *, active_backend=None):
+        """The owner is alive; extends the lease of the active generation. A
+        ``active_backend`` that contradicts the generation is refused."""
+        self._touch(session_id, generation, active_backend=active_backend)
 
     def finish_generation(
         self,
@@ -755,22 +772,32 @@ class ProxyStore:
     def record_loss(
         self, session_id, generation, seq_from, seq_to, original_range, reason
     ):
-        """Sequences [seq_from, seq_to) that did not reach the store, and why.
-
-        Stored as ranges, at most LOSS_RANGES per generation: touching ranges
-        with one reason are merged, and past the bound the two closest ranges
-        become one ("mixed" if their reasons differ). A merged range may name
-        sequences that were stored; ``gaps`` only explains missing ones.
-        """
-        if not (
-            _integer(seq_from)
-            and _integer(seq_to)
-            and seq_from < seq_to
-            and isinstance(reason, str)
-            and 0 < len(reason) <= 64
-        ):
-            raise Rejected("invalid_status")
+        """Sequences [seq_from, seq_to) that did not reach the store, and why."""
         low, high = original_range or (None, None)
+        self.record_losses(
+            session_id, generation, [(seq_from, seq_to, reason, low, high)]
+        )
+
+    def record_losses(self, session_id, generation, items):
+        """Many loss ranges ``(from, to, reason, low, high)`` in one transaction.
+
+        Stored as ranges, at most LOSS_RANGES per generation, whatever the
+        number of items or the order they arrive in: touching ranges with one
+        reason are merged, and past the bound the two closest ranges become one
+        ("coalesced" if sequences nobody reported lie between them, otherwise
+        "mixed" if their reasons differ). A merged range may name sequences that
+        were stored; ``gaps`` only explains missing ones. Nothing is dropped:
+        every reported sequence stays inside some stored range.
+        """
+        for seq_from, seq_to, reason, _, _ in items:
+            if not (
+                _integer(seq_from)
+                and _integer(seq_to)
+                and seq_from < seq_to
+                and isinstance(reason, str)
+                and 0 < len(reason) <= 64
+            ):
+                raise Rejected("invalid_status")
         with self.catalog.transaction():
             ranges = [
                 [
@@ -787,7 +814,7 @@ class ProxyStore:
                     generation,
                 )
             ]
-            ranges.append([seq_from, seq_to, reason, low, high])
+            ranges.extend([a, b, why, lo, hi] for a, b, why, lo, hi in items)
             ranges.sort(key=lambda r: (r[0], r[1]))
             merged = []
             for item in ranges:
@@ -802,6 +829,7 @@ class ProxyStore:
                 gaps = [merged[i + 1][0] - merged[i][1] for i in range(len(merged) - 1)]
                 at = gaps.index(min(gaps))
                 self._join(merged[at], merged.pop(at + 1))
+            now = now_us()
             self.catalog.db.execute(
                 "DELETE FROM proxy_losses WHERE session_id=? AND generation=?",
                 (session_id, generation),
@@ -809,15 +837,19 @@ class ProxyStore:
             self.catalog.db.executemany(
                 "INSERT INTO proxy_losses VALUES (?,?,?,?,?,?,?,?)",
                 [
-                    (session_id, generation, a, b, lo, hi, why, now_us())
+                    (session_id, generation, a, b, lo, hi, why, now)
                     for a, b, why, lo, hi in merged
                 ],
             )
 
     @staticmethod
     def _join(into, other):
+        gap = other[0] - into[1]
         into[1] = max(into[1], other[1])
-        into[2] = into[2] if into[2] == other[2] else "mixed"
+        if gap > 0:  # sequences nobody reported lost are now inside the range
+            into[2] = "coalesced"
+        else:
+            into[2] = into[2] if into[2] == other[2] else "mixed"
         lows = [v for v in (into[3], other[3]) if v is not None]
         highs = [v for v in (into[4], other[4]) if v is not None]
         into[3], into[4] = (
@@ -900,10 +932,15 @@ class ProxyStore:
                 profile=message.get("profile"),
             )
         elif kind == "renew":
-            self.renew_generation(sid, generation)
+            self.renew_generation(
+                sid, generation, active_backend=message.get("active_backend")
+            )
         elif kind == "end":
             losses = message.get("losses") or []
-            if not isinstance(losses, list) or len(losses) > MAX_END_LOSSES:
+            # No limit on the count: the producer's schema has none, and a
+            # final message that is refused would leave the generation RUNNING.
+            # The store bounds what it keeps (record_losses), not what it takes.
+            if not isinstance(losses, list):
                 raise Rejected("invalid_status")
             for item in losses:
                 if not (
@@ -927,8 +964,9 @@ class ProxyStore:
                 failure=message.get("failure"),
                 confirmed_end=message.get("confirmed_end", False),
             )
-            for seq_from, seq_to, reason in losses:
-                self.record_loss(sid, generation, seq_from, seq_to, None, reason)
+            self.record_losses(
+                sid, generation, [(a, b, why, None, None) for a, b, why in losses]
+            )
         else:
             raise Rejected("unknown_message_type")
         return self.state_message(sid, generation)
