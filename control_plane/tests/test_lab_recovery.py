@@ -5,6 +5,7 @@ Real SQL roles and wire protocol, fake system manager only. Never use the host b
 
 from pathlib import Path
 import tempfile
+import threading
 import time
 from unittest.mock import ANY, patch
 from uuid import UUID
@@ -21,6 +22,32 @@ from control_plane.systemd_backend import SystemdBackend
 from control_plane.unit_broker import Broker
 from control_plane.worker import Worker
 from control_plane.lab_service import answer, result_of
+
+
+EX = []
+STALLS = []
+_STOP = []
+
+
+def _stall_probe():
+    """Diagnostic: how long does a 5 ms sleep really take on this runner?"""
+    while not _STOP:
+        began = time.monotonic()
+        time.sleep(0.005)
+        over = time.monotonic() - began - 0.005
+        if over > 0.03:
+            STALLS.append((round(time.time() % 1000, 2), round(1000 * over)))
+
+
+def setUpModule():
+    threading.Thread(target=_stall_probe, daemon=True).start()
+
+
+def tearDownModule():
+    _STOP.append(1)
+    slow = [e for e in EX if e[4] >= 30]
+    print(f"diag-all exchanges={len(EX)} max_ms={max(e[4] for e in EX)} slow={slow}")
+    print(f"diag-all stalls(over 30 ms)={STALLS}")
 
 
 class LabRecoveryTests(DatabaseFixture):
@@ -41,6 +68,30 @@ class LabRecoveryTests(DatabaseFixture):
         self.stack(False, "a", "b")
         self.register(False)
 
+    def _watched(self, real):
+        name = self.id().split(".")[-1]
+
+        def watched(packet):
+            began = time.monotonic()
+            outcome = "answered"
+            try:
+                return real(packet)
+            except Exception as error:  # noqa: BLE001 - recorded, then raised again
+                outcome = f"{type(error).__name__}:{str(error)[:50]}"
+                raise
+            finally:
+                EX.append(
+                    (
+                        name,
+                        packet["stage"],
+                        outcome,
+                        round(time.time() % 1000, 2),
+                        round(1000 * (time.monotonic() - began), 1),
+                    )
+                )
+
+        return watched
+
     def stack(self, auto_recovery, authority_dir, broker_dir):
         """Authority, broker and backend over the same ledger, system and database."""
         self.authority = Authority(
@@ -50,7 +101,9 @@ class LabRecoveryTests(DatabaseFixture):
             auto_recovery=auto_recovery,
         )
         self.broker = Broker(
-            self.system, self.authority.check, Records(self.root / broker_dir)
+            self.system,
+            self._watched(self.authority.check),
+            Records(self.root / broker_dir),
         )
         self.backend = SystemdBackend(
             lambda packet: result_of(answer(self.broker.handle, packet, "d")),
