@@ -110,6 +110,14 @@ def _commit_probe():
             time.sleep(0.02)
 
 
+def db_settings():
+    with psycopg.connect(os.environ["KLIPER_TEST_DSN"], autocommit=True) as db:
+        return db.execute(
+            "SELECT current_setting('jit'), current_setting('jit_above_cost'),"
+            " pg_jit_available()"
+        ).fetchone()
+
+
 def _timed_ledger():
     for name in ("state", "pulse", "certify"):
         real = getattr(Ledger, name)
@@ -172,9 +180,17 @@ def tearDownModule():
             n for n, line in enumerate(text) if "plan:" in line and "duration" in line
         ]
         print(f"diag-all auto_explain plans={len(marks)}")
-        for n in marks[:2]:
-            for line in text[n : n + 40]:
-                print("diag-all plan|", line[:200])
+        jit = [
+            line
+            for line in text
+            if any(
+                w in line for w in ("JIT:", "Functions:", "Timing: Generation", "jit")
+            )
+        ]
+        print(f"diag-all jit lines={len(jit)}")
+        for line in jit[:12]:
+            print("diag-all jit|", line[:200])
+        print("diag-all settings:", db_settings())
     except Exception as error:  # noqa: BLE001 - diagnostic only
         print("diag-all logs unavailable", type(error).__name__)
     state = [x for x in PARAM if x[3] is not None]
