@@ -11,7 +11,7 @@ Na `b615c29` (merge PR #14) Channel Manager CI povremeno pada u `test_lab_recove
 | Merenje | Rezultat |
 |---|---|
 | Izolovan test, 25 puta, `b615c29` i `a188032`, lokalno | uvek prolazi, razmena 3 do 9 ms |
-| CI, 31 pokretanje dijagnostičke grane (PR #20, samo merenja) | 8 padova, svi u `test_lab_recovery`; u neuspešnim pokretanjima 31 do 69 ms po pozivu `state`/`pulse`/`certify`, u uspešnim 2 do 8 ms |
+| CI, 39 pokretanja dijagnostičke grane (samo merenja, bez izmene ponašanja) | 14 padova, svi u `test_lab_recovery` (8 puta `test_authority_refuses_the_start_stage_of_a_recover`, 5 puta `test_default_worker_still_recovers_once_per_exit`, jednom `test_explicit_start_after_a_refused_recover_is_still_possible`); u neuspešnim pokretanjima 31 do 69 ms po pozivu `state`/`pulse`/`certify`, u uspešnim 2 do 8 ms |
 | Sonda procesa (5 ms spavanje), sonda čitanja, trajnog i asinhronog commit-a, `pg_locks` | bez zastoja: nije CPU, disk, fsync ni zaključavanje |
 | `authority_state` iz druge sesije, istovremeno | isto 24 do 66 ms: sporost je u samoj funkciji |
 | `auto_explain` iz CI baze | `JIT: Functions: 102, Timing: ... Emission 32 do 36 ms, Total 37 do 43 ms`; `Seq Scan on observer_session rows=1540` (podrazumevana procena neanalizirane tabele) |
