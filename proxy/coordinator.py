@@ -1,5 +1,8 @@
 """Control-plane lifecycle for one generation. Only offer() is an ingest callback."""
 from multiprocessing.connection import wait
+import os
+import pickle
+import struct
 import time
 
 from .branch import Branch
@@ -22,24 +25,69 @@ def terminal(key, state, reason, sequence=None, code=None, confirmed=0, losses=N
                 last_confirmed_range=last_range, confirmed_end=state == "COMPLETED")
 
 
-def watch_worker(process, receiver, epoch, timeout):
-    """Parent-side wait for a final message or OS exit, with a finite deadline.
+# One trusted, local POSIX multiprocessing.Connection.send() frame. The
+# producer caps losses at 128 ranges. Reject extended or oversized frames.
+MAX_FINAL_BYTES = 64 * 1024
 
-    Use a dedicated one-way multiprocessing Pipe. Close the parent's copy of
-    the sending end after spawning. Run on an external supervisor thread.
+
+def _read_final(process, receiver, deadline):
+    """Read exactly one length-prefixed message without a blocking recv()."""
+    fd = receiver.fileno()
+    blocking = os.get_blocking(fd)
+    os.set_blocking(fd, False)
+    try:
+        data = bytearray()
+        size = 4
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError
+            ready = wait([receiver, process.sentinel], remaining)
+            if not ready or time.monotonic() >= deadline:
+                raise TimeoutError
+            # Even after worker exit, drain any bytes already in the pipe.
+            try:
+                block = os.read(fd, size - len(data))
+            except BlockingIOError:
+                if process.sentinel in ready:
+                    raise EOFError from None
+                continue
+            if not block:
+                raise EOFError
+            data.extend(block)
+            if len(data) != size:
+                continue
+            if size == 4:
+                length, = struct.unpack("!i", data)
+                if not 0 < length <= MAX_FINAL_BYTES:
+                    raise ValueError("invalid final message length")
+                size += length
+            else:
+                return pickle.loads(data[4:])
+    finally:
+        os.set_blocking(fd, blocking)
+
+
+def watch_worker(process, receiver, epoch, timeout):
+    """One monotonic deadline covers header, body and acceptance of the event.
+
+    Only use a dedicated one-way Pipe from our trusted child. Close the
+    parent's sender after spawning. Discard the receiver after this call.
     """
+    deadline = time.monotonic() + timeout
     key = identity(epoch)
-    ready = wait([receiver, process.sentinel], timeout)
-    if receiver in ready or receiver.poll():
-        try:
-            event = receiver.recv()
-        except (EOFError, OSError):
-            event = None
-        if (isinstance(event, dict) and all(event.get(k) == v for k, v in key.items())
-                and event.get("state") in ("COMPLETED", "FAILED", "UNKNOWN")):
-            return event
-    return terminal(key, "UNKNOWN", "worker_lost" if ready else "worker_timeout",
-                    code=process.exitcode)
+    try:
+        event = _read_final(process, receiver, deadline)
+    except TimeoutError:
+        return terminal(key, "UNKNOWN", "worker_timeout", code=process.exitcode)
+    except (EOFError, OSError, ValueError, pickle.UnpicklingError):
+        event = None
+    if time.monotonic() >= deadline:
+        return terminal(key, "UNKNOWN", "worker_timeout", code=process.exitcode)
+    if (isinstance(event, dict) and all(event.get(k) == v for k, v in key.items())
+            and event.get("state") in ("COMPLETED", "FAILED", "UNKNOWN")):
+        return event
+    return terminal(key, "UNKNOWN", "worker_lost", code=process.exitcode)
 
 
 class Generation:

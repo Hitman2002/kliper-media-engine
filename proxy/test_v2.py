@@ -6,6 +6,8 @@ import json
 import multiprocessing
 import os
 import random
+import struct
+import time
 from pathlib import Path
 import subprocess
 import tempfile
@@ -14,7 +16,7 @@ from unittest.mock import Mock, patch
 
 from .branch import Profile
 from .contract import WRAP, check_span, lift, packet_pts, segment_target
-from .coordinator import Generation, watch_worker
+from .coordinator import Generation, terminal, watch_worker
 from .delivery import Budget, Outbox, canonical
 from .timeline import RecorderEpoch, locate
 
@@ -210,6 +212,61 @@ class DeliveryTests(unittest.TestCase):
             self.assertEqual(job.status()["pending"], 8)
             self.assertTrue((job.branch.directory / "index.m3u8").exists())
             job.finish(0)
+
+
+def _send_parts(sender, prefix, remainder, delay):
+    os.write(sender.fileno(), prefix)
+    time.sleep(delay)
+    if remainder:
+        os.write(sender.fileno(), remainder)
+    sender.close()
+
+
+class WatchdogTests(unittest.TestCase):
+    def framed_event(self):
+        event = terminal(Generation(epoch()).key, "COMPLETED", None, 0, 0, 1)
+        payload = bytes(multiprocessing.reduction.ForkingPickler.dumps(event))
+        return struct.pack("!i", len(payload)) + payload
+
+    def receive(self, prefix, remainder, delay, timeout):
+        ctx = multiprocessing.get_context("spawn")
+        receiver, sender = ctx.Pipe(False)
+        child = ctx.Process(target=_send_parts, args=(sender, prefix, remainder, delay))
+        child.start()
+        sender.close()
+        try:
+            self.assertTrue(receiver.poll(5))
+            started = time.monotonic()
+            event = watch_worker(child, receiver, epoch(), timeout)
+            elapsed = time.monotonic() - started
+            self.assertTrue(os.get_blocking(receiver.fileno()))
+            return event, elapsed
+        finally:
+            child.join(2)
+            receiver.close()
+            if child.is_alive():
+                child.kill()
+                child.join()
+            child.close()
+
+    def test_partial_header_and_body_do_not_extend_deadline(self):
+        frame = self.framed_event()
+        for cut in (2, 5):
+            with self.subTest(cut=cut):
+                result, elapsed = self.receive(frame[:cut], frame[cut:], .600, .050)
+                self.assertEqual((result["state"], result["failure"]),
+                                 ("UNKNOWN", "worker_timeout"))
+                self.assertFalse(result["confirmed_end"])
+                # Allow scheduling jitter, but not a wait for the delayed write.
+                self.assertLess(elapsed, .250)
+
+    def test_fragmented_complete_frame_and_truncated_exit(self):
+        frame = self.framed_event()
+        event, _ = self.receive(frame[:5], frame[5:], .010, 2)
+        self.assertEqual(event["state"], "COMPLETED")
+        for bad in (frame[:5], struct.pack("!i", 65537)):
+            event, _ = self.receive(bad, b"", 0, 2)
+            self.assertEqual((event["state"], event["failure"]), ("UNKNOWN", "worker_lost"))
 
 
 class LifecycleTests(unittest.TestCase):

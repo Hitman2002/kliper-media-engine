@@ -81,3 +81,9 @@ python3 -m venv /tmp/kliper-proxy-tests
 /tmp/kliper-proxy-tests/bin/python -m unittest proxy.test_proxy proxy.test_v2 -v
 python3 -m proxy.check /tmp/kliper-proxy-new-pairs
 ```
+
+### P1 · Rok za završnu poruku radnika
+
+Roditelj koristi zasebnu jednosmernu POSIX cev Python multiprocessing.Pipe(False) samo sa svojim pouzdanim radnikom. Jedan rok po monotonom satu obuhvata prijem zaglavlja i tela. Čitljivost cevi može značiti da je stigao samo deo poruke. watch_worker čita neblokirajuće, prihvata jednu standardnu Connection.send poruku do 64 KiB sa četvorobajtnim zaglavljem i proverava rok pre prihvatanja. Ne koristiti ovaj interni format za spoljne izvore. Po povratku odbaciti prijemni kraj, čak i ako je deo poruke već pročitan.
+
+Istek daje UNKNOWN / worker_timeout i confirmed_end=false. Nepotpun izlaz ugašenog procesa ili neispravna dužina daje UNKNOWN / worker_lost. Roditelj obavlja join i oporavak odvojeno. Rok važi za čekanje, uz uobičajeno odstupanje raspoređivača operativnog sistema. Provera je python3 -m unittest proxy.test_v2.WatchdogTests -v.
