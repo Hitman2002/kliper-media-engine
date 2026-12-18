@@ -42,12 +42,18 @@ def _stall_probe():
 
 PROBE = []
 PARAM = []
+WAITS = []
 LEDGER = []
 
 
 def _commit_probe():
     """Diagnostic: latency of a read, of a durable commit and of an asynchronous commit."""
     with psycopg.connect(os.environ["KLIPER_TEST_DSN"], autocommit=True) as db:
+        db.execute("LOAD 'auto_explain'")
+        db.execute("SET auto_explain.log_min_duration=15")
+        db.execute("SET auto_explain.log_nested_statements=on")
+        db.execute("SET auto_explain.log_analyze=on")
+        db.execute("SET auto_explain.log_buffers=on")
         while not _STOP:
             a = time.monotonic()
             db.execute("SELECT 1").fetchone()
@@ -74,6 +80,14 @@ def _commit_probe():
             if row:
                 db.execute("SELECT lifecycle.authority_state(%s)", (row[0],)).fetchone()
             j = time.monotonic()
+            if row and 1000 * (j - i) >= 20 and len(WAITS) < 3:
+                WAITS.append(
+                    db.execute(
+                        "SELECT pid,usename,state,wait_event_type,wait_event,"
+                        "left(query,70) FROM pg_stat_activity WHERE pid<>pg_backend_pid()"
+                        " AND backend_type='client backend' ORDER BY state"
+                    ).fetchall()
+                )
             PARAM.append(
                 (
                     round(time.time() % 1000, 2),
@@ -140,6 +154,29 @@ def tearDownModule():
         f" advisory locks max={max(x[5] for x in PROBE)}"
     )
     print(f"diag-all probe slow={[x for x in PROBE if max(x[1:5]) >= 20]}")
+    for snapshot in WAITS:
+        print("diag-all activity during a slow authority_state:")
+        for line in snapshot:
+            print("diag-all   ", line)
+    try:
+        import subprocess
+
+        logs = subprocess.run(
+            ["docker", "logs", os.environ["KLIPER_TEST_PG_CONTAINER"]],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        text = (logs.stdout + logs.stderr).splitlines()
+        marks = [
+            n for n, line in enumerate(text) if "plan:" in line and "duration" in line
+        ]
+        print(f"diag-all auto_explain plans={len(marks)}")
+        for n in marks[:2]:
+            for line in text[n : n + 40]:
+                print("diag-all plan|", line[:200])
+    except Exception as error:  # noqa: BLE001 - diagnostic only
+        print("diag-all logs unavailable", type(error).__name__)
     state = [x for x in PARAM if x[3] is not None]
     print(
         f"diag-all other-session: param_query max={max(x[1] for x in PARAM)}"
