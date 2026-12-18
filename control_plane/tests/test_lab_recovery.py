@@ -65,6 +65,7 @@ class LabRecoveryTests(DatabaseFixture):
         and a test must tell that apart from a refusal on policy grounds.
         """
         self.exchanges = []
+        self.reasons = []
         real = self.broker.authority
 
         def logged(packet):
@@ -74,6 +75,7 @@ class LabRecoveryTests(DatabaseFixture):
                 return real(packet)
             except Exception as error:  # noqa: BLE001 - recorded, then raised again
                 outcome = type(error).__name__
+                self.reasons.append((packet["stage"], outcome, str(error)[:60]))
                 raise
             finally:
                 self.exchanges.append(
@@ -304,12 +306,21 @@ class LabRecoveryTests(DatabaseFixture):
         self.record_exchanges()
         for attempt in range(5):
             try:
+                began = time.monotonic()
                 self.assertTrue(self.worker._stop(previous, op, token))
+                print(
+                    f"diag attempt={attempt} ok stop_ms={1000 * (time.monotonic() - began):.1f}"
+                )
                 break
-            except Unavailable:
+            except Unavailable as error:
+                print(
+                    f"diag attempt={attempt} unavailable stop_ms={1000 * (time.monotonic() - began):.1f}"
+                    f" error={error} exchanges={self.exchanges} reasons={self.reasons}"
+                )
                 if attempt == 4:
                     raise AssertionError(f"certify never in time: {self.exchanges}")
                 time.sleep(0.2)
+        print(f"diag exchanges={self.exchanges}")
         self.worker._call("prepare_launch", op, token, 1)
         target = Target(1, self.ch, 2, op, 1, self.worker.boot)
         self.prime(job, token)
