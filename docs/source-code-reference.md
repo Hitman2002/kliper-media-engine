@@ -171,6 +171,33 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 
 [Rezultati i plan primene](phase1b2.9-results.md).
 
+## [Phase 2C · Proxy Video](proxy-video.md)
+
+- `proxy/__init__.py` je oznaka paketa. `proxy/__main__.py` čita zaseban stdin i `proxy/example.json` kroz main. Provera CLI je opisana u vodiču.
+- `proxy/profile.py` definiše Profile, resolve i command za FFmpeg. `proxy/branch.py` vodi Branch.offer, status, finish, nadzor procesa i DVR red.
+- `proxy/timeline.py` preko ffprobe u Epoch.measure spaja dekodirane uzorke sa PTS-om zatvorenog segmenta. locate pronalazi kadar u datoj epohi.
+- `proxy/test_proxy.py` proverava izbor backend-a, izolaciju i lookup. `proxy/check.py` generiše parove i testira Branch, Epoch, isolation i rolling na Linuxu. `.github/workflows/proxy-ci.yml` pokreće obe provere uz FFmpeg i DejaVu.
+
+## [Phase 2C.2 · integrisani Proxy](proxy-contract-v2.md)
+
+- `proxy/contract.py` daje lift, packet_pts, segment_target, start_message i pravila verzije. `proxy/timeline.py` dodaje RecorderEpoch.from_observer i proveru odmotanih paketa.
+- `proxy/delivery.py` daje zajednički Budget, normalizaciju JSON i Outbox.publish/poll/ack/close. `proxy/branch.py` razlikuje legacy i integrisanu predaju.
+- `proxy/coordinator.py` daje Generation.start/offer/status/finish, run_worker i watch_worker za roditeljski proces. Izvršavanje koristi standardnu Python biblioteku i FFmpeg.
+- `proxy/contract-v2.schema.json` i `proxy/fixtures/` definišu razmenu. `proxy/test_v2.py` proverava sat, granice, gubitke, procese, primere i opcionu arhivu uz jsonschema 4.23.0. `proxy/check.py` proverava v2 na vidljivim brojevima kadrova.
+
+- [P1 · DVR proba završetka](../proxy/dvr_loss_probe.py) proverava Outbox i Generation.finish sa ProxyStore 5df1335. add_loss u delivery.py sažima pokriće na 128 opsega. test_v2.py proverava proizvoljan redosled i dug zastoj.
+
+- [P1 · watchdog](proxy-contract-v2.md) · proxy/coordinator.py koristi _read_final u watch_worker za ograničeno neblokirajuće čitanje POSIX cevi. proxy/test_v2.py WatchdogTests proverava delimično zaglavlje i telo, izlaz radnika i zakašnjenje.
+
+## Phase 1B.2.11 · authority sesija bez JIT-a
+
+| Putanja | Pozivalac, interfejs i rezultat | Zavisnosti, greške i test |
+|---|---|---|
+| control_plane/slot_authority.py `Ledger._adopt` | Authority → svaka nova ili ponovo uspostavljena sesija dobija `statement_timeout=80ms` i `jit=off` | Bez JIT-a razmena ostaje u budžetu od 100 ms dok planer nema statistiku. test_authority_session |
+| control_plane/tests/test_authority_session.py | unittest → limit nepromenjen, sesija bez JIT-a i kad server traži JIT, ponovna veza | DatabaseFixture (PostgreSQL) |
+
+[Uzrok i dokazi](phase1b2.11-authority-jit.md).
+
 ## Phase 1B.2.10 · drugi ciljani upgrade paket
 
 | Putanja | Pozivalac, interfejs i rezultat | Zavisnosti, greške i test |
