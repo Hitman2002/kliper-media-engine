@@ -1,4 +1,5 @@
 """Bounded pull delivery. No storage, timers or callbacks on the ingest thread."""
+from bisect import bisect_left
 from dataclasses import dataclass
 from hashlib import sha256
 import json
@@ -8,6 +9,33 @@ import time
 from .contract import VERSION, identity, version
 
 MIB = 1 << 20
+MAX_LOSS_RANGES = 128  # DVR 2B.3 retention limit, below its 1024-entry wire limit.
+
+
+def add_loss(ranges, start, stop, reason):
+    """Maintain sorted half-open coverage, even for late timeouts inside a summary.
+
+    At capacity, bridge the smallest gap. Only DVR can determine which
+    sequences in a mixed range are genuinely missing from its catalog.
+    """
+    at = bisect_left(ranges, start, key=lambda item: item[0])
+    if at:
+        a, b, why = ranges[at - 1]
+        if b > start or (b == start and why == reason):
+            at -= 1
+    end = at
+    while end < len(ranges):
+        a, b, why = ranges[end]
+        if a > stop or (a == stop and why != reason):
+            break
+        start, stop = min(start, a), max(stop, b)
+        if why != reason:
+            reason = "mixed"
+        end += 1
+    ranges[at:end] = [[start, stop, reason]]
+    if len(ranges) > MAX_LOSS_RANGES:
+        i = min(range(len(ranges) - 1), key=lambda n: ranges[n + 1][0] - ranges[n][1])
+        ranges[i:i + 2] = [[ranges[i][0], ranges[i + 1][1], "mixed"]]
 
 
 def canonical(metadata):
@@ -73,15 +101,15 @@ class Outbox:
         self.used = self.confirmed = 0
         self.expected = 0
         self.losses = []
+        self.dropped = 0
         self.closed = False
         self.last_confirmed_range = None
 
     def _lost(self, seq, reason):
-        # Compact consecutive losses of the same kind. Ranges are half-open.
-        if self.losses and self.losses[-1][1:] == [seq, reason]:
-            self.losses[-1][1] += 1
-        else:
-            self.losses.append([seq, seq + 1, reason])
+        # Each sequence is either refused at publication or settled once.
+        # The width of a compacted range can include acknowledged sequences.
+        self.dropped += 1
+        add_loss(self.losses, seq, seq + 1, reason)
 
     def publish(self, meta, raw, payload):
         """Called only by the proxy publisher. Never wait for the DVR consumer."""
@@ -173,4 +201,4 @@ class Outbox:
             return dict(last_confirmed_range=self.last_confirmed_range,
                         pending=len(self.pending), pending_bytes=self.used,
                         confirmed=self.confirmed, losses=[x.copy() for x in self.losses],
-                        dvr_missed=sum(b-a for a, b, _ in self.losses))
+                        dvr_missed=self.dropped)

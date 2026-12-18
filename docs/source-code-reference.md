@@ -173,3 +173,5 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 - `proxy/delivery.py` daje zajednički Budget, normalizaciju JSON i Outbox.publish/poll/ack/close. `proxy/branch.py` razlikuje legacy i integrisanu predaju.
 - `proxy/coordinator.py` daje Generation.start/offer/status/finish, run_worker i watch_worker za roditeljski proces. Izvršavanje koristi standardnu Python biblioteku i FFmpeg.
 - `proxy/contract-v2.schema.json` i `proxy/fixtures/` definišu razmenu. `proxy/test_v2.py` proverava sat, granice, gubitke, procese, primere i opcionu arhivu uz jsonschema 4.23.0. `proxy/check.py` proverava v2 na vidljivim brojevima kadrova.
+
+- [P1 · DVR proba završetka](../proxy/dvr_loss_probe.py) proverava Outbox i Generation.finish sa ProxyStore 5df1335. add_loss u delivery.py sažima pokriće na 128 opsega. test_v2.py proverava proizvoljan redosled i dug zastoj.

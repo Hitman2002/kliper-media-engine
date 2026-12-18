@@ -80,3 +80,5 @@ gh run list --branch feature/local-media-pipeline --event push --limit 5 --json 
 ## Phase 2C.2 · Proxy Contract 2.0
 
 [Implementiran Proxy deo i primeri za DVR](docs/proxy-contract-v2.md). Lokalni CPU testovi su prošli. Trajni v2 prijem i zajednički adapter ostaju za DVR integraciju.
+
+[Phase 2C.2 · P1](docs/proxy-contract-v2.md) · Proxy ograničava istoriju gubitaka na 128 opsega. Zajednički test sa DVR 5df1335 potvrđuje prijem završetka sa 1026 prvobitnih opsega i očuvanje stvarnih rupa.

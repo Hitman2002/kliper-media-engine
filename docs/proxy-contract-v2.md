@@ -10,7 +10,21 @@ Ugovor za direktan recorder observer, Proxy i DVR adapter. Proxy deo implementir
 2. **delivery**. Jedan potrošač preuzima (delivery, map_bytes, ts_bytes) preko outbox.poll(). Isti ključ i oba SHA-256 ostaju nepromenjeni tokom ponavljanja. Ako nema spremnog para, rezultat je None. TS je zatvoren MPEG-TS do 16 MiB. Ne koristiti putanju iz Live prozora.
 3. **segment**. map_bytes je kompletan JSON objekat. Ključ je (session, source, discontinuity, sequence), source je proxy. Original_timeline_id, proxy_generation i početni referentni podaci moraju odgovarati startu. content_sha256 = SHA-256 tačnih bajtova koje šalje Proxy, proizvedenih preko json.dumps(metadata, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8"). ts_sha256 pokriva nezaokružene binarne TS bajtove. Sačuvati primljene bajtove. Ne normalizovati brojeve u drugom jeziku pre kontrole hash-a.
 4. **ack**. Vratiti delivery sa type="ack" i status iz ingest_ack. stored potvrđuje trajan upis TS-a, mape i kataloga. duplicate potvrđuje postojeći identičan par. Trajno odbijanje završava pokušaj pozivom outbox.reject(delivery, "conflict") ili outbox.reject(delivery, "rejected") bez ACK-a. Kod prolazne greške ne potvrđivati. Predati poruku u outbox.ack(). Zakašnjeli, pogrešni ili nepotvrđeni ključevi ne oslobađaju memoriju nekog drugog para.
-5. **final (type=end)**. status i state imaju isti ishod, exit_code je kod procesa, dropped je broj nepotvrđenih sekvenci, last_confirmed_range je original_ticks poslednjeg potvrđenog para ili null. confirmed_end označava poznat kraj. Koordinator prosleđuje završni zapis i kada last_sequence ima vrednost null. confirmed je broj primljenih pozitivnih ACK, a losses niz [prva, prva_izvan, razlog]. Intervali se mogu pojaviti po redosledu otkrivanja. Uporediti sa trajno potvrđenim ključevima. ack_timeout i drain_timeout mogu značiti izgubljenu potvrdu posle uspešnog upisa. branch_limit i shared_limit označavaju nepredate parove. Kod nepoznatog repa prijaviti UNKNOWN i posle obrade poznatih rupa. COMPLETED potvrđuje kraj proizvodnje, a potpunost se utvrđuje posebno.
+5. **final (type=end)**. status i state imaju isti ishod, exit_code je kod procesa, dropped je broj nepotvrđenih sekvenci, last_confirmed_range je original_ticks poslednjeg potvrđenog para ili null. confirmed_end označava poznat kraj. Koordinator prosleđuje završni zapis i kada last_sequence ima vrednost null. confirmed je broj primljenih pozitivnih ACK, a losses niz [prva, prva_izvan, razlog]. Intervali su sortirani po početku, čak i kada se ranije sekvence razreše kasnije. Uporediti sa trajno potvrđenim ključevima. ack_timeout i drain_timeout mogu značiti izgubljenu potvrdu posle uspešnog upisa. branch_limit i shared_limit označavaju nepredate parove. Kod nepoznatog repa prijaviti UNKNOWN i posle obrade poznatih rupa. COMPLETED potvrđuje kraj proizvodnje, a potpunost se utvrđuje posebno.
+
+### P1 · Ograničeno pokriće gubitaka
+
+Prema [DVR 2B.3, odeljak 3](https://github.com/Hitman2002/kliper-media-engine/blob/5df133589103011c06eb994fe817a65433cc83be/docs/dvr-contract-v2.md#3-poruke) prijem dozvoljava 1024 opsega po poruci, a katalog čuva 128 po generaciji. Proxy zadržava najviše 128 već tokom rada. Spaja dodirne opsege istog razloga. Kada pređe limit, dva najbliža opsega spaja u jedan sa razlogom `mixed`. Sažimanje nikad ne odbacuje deo pokrića. Redosled otkrivanja može uticati na granice sažetka.
+
+`dropped` i `dvr_missed` broje pojedinačne nepotvrđene sekvence jednom, nezavisno od širine sažetka. Za završenu proizvodnju od sekvence 0 sa poznatim krajem važi `confirmed + dropped = last_sequence + 1`. Opseg je objašnjenje za nedostajuće sekvence. Može obuhvatiti i uspešno sačuvan par, pa DVR određuje GAP prema čitljivim parovima i poznatom kraju. Gubitak ACK-a ne uklanja sačuvani par. Sažimanje ne menja confirmed_end.
+
+Zajednički test sa DVR commit-om 5df1335 koristi originalni potrošač iz odvojenog checkout-a. Pokrenuti iz korena Proxy grane, uz DVR_ROOT postavljen na koren tog checkout-a.
+
+```sh
+PYTHONPATH="$DVR_ROOT" python3 -m unittest proxy.dvr_loss_probe -v
+```
+
+Test šalje 1026 prvobitnih opsega, zatim sažetu završnu poruku dva puta. Jedan stvarno sačuvani TS i mapa ostaju READY uprkos izgubljenom ACK-u. Preostalih 1025 sekvenci su rupe i complete ostaje false.
 
 ### Identitet i vreme
 

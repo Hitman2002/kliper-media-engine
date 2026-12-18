@@ -4,14 +4,21 @@ import time
 
 from .branch import Branch
 from .contract import identity
-from .delivery import Outbox
+from .delivery import Outbox, add_loss
 
 
-def terminal(key, state, reason, sequence=None, code=None, confirmed=0, losses=None, last_range=None):
+def terminal(key, state, reason, sequence=None, code=None, confirmed=0, losses=None, last_range=None, *, dropped=None):
     """An unknown tail is distinct from a clean generation with zero pairs."""
+    coverage = []
+    for a, b, reason_code in losses or ():
+        add_loss(coverage, a, b, reason_code)
+    if dropped is None:
+        # Direct callers can supply disjoint raw ranges. Outbox supplies
+        # its independent count because its ranges may already be mixed.
+        dropped = sum(b-a for a, b, _ in losses or ())
     return dict(**key, type="end", status=state, state=state, failure=reason,
                 last_sequence=sequence, exit_code=code, confirmed=confirmed,
-                losses=losses or [], dropped=sum(b-a for a, b, _ in losses or []),
+                losses=coverage, dropped=dropped,
                 last_confirmed_range=last_range, confirmed_end=state == "COMPLETED")
 
 
@@ -85,7 +92,8 @@ class Generation:
         reason = status["failure"]
         self.final = terminal(self.key, "FAILED" if reason else "COMPLETED", reason,
                               status["sequence"], status["exit"],
-                              result["confirmed"], result["losses"], result["last_confirmed_range"])
+                              result["confirmed"], result["losses"], result["last_confirmed_range"],
+                              dropped=result["dvr_missed"])
         return self.final
 
 

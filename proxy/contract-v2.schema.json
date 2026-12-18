@@ -489,6 +489,8 @@
         },
         "losses": {
           "type": "array",
+          "maxItems": 1024,
+          "description": "Half-open coverage hints. This producer emits at most 128. Count dropped separately and check gaps against readable DVR pairs.",
           "items": {
             "type": "array",
             "prefixItems": [
@@ -504,6 +506,7 @@
                   "shared_limit",
                   "ack_timeout",
                   "drain_timeout",
+                  "mixed",
                   "conflict",
                   "rejected"
                 ]

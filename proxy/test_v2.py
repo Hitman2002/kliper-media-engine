@@ -5,11 +5,12 @@ from hashlib import sha256
 import json
 import multiprocessing
 import os
+import random
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from .branch import Profile
 from .contract import WRAP, check_span, lift, packet_pts, segment_target
@@ -161,6 +162,45 @@ class DeliveryTests(unittest.TestCase):
         c = Outbox(epoch(), budget, limit=3)
         self.publish(0, c)
         self.assertEqual(c.summary()["losses"], [[0, 1, "branch_limit"]])
+
+    def test_sparse_losses_out_of_order(self):
+        # Each sequence has exactly one outcome, in arbitrary discovery order.
+        seqs = list(range(0, 8192, 2))
+        random.Random(42).shuffle(seqs)
+        for seq in seqs:
+            self.box._lost(seq, "ack_timeout" if seq % 4 else "rejected")
+            self.assertLessEqual(len(self.box.losses), 128)
+        result = self.box.summary()
+        covered = {n for a, b, _ in result["losses"] for n in range(a, b)}
+        self.assertTrue(set(seqs) <= covered)
+        self.assertGreater(len(covered), len(seqs))
+        self.assertEqual(result["dvr_missed"], len(seqs))
+        spans = result["losses"]
+        self.assertTrue(all(a[1] <= b[0] for a, b in zip(spans, spans[1:])))
+
+    def test_sparse_ack_count_and_long_stall(self):
+        job = Generation(epoch())
+        for i in range(2052):
+            self.publish(i, job.outbox)
+            header, _, _ = job.outbox.poll()
+            if i % 2:
+                self.assertTrue(job.outbox.ack(dict(header, type="ack", status="stored")))
+            else:
+                self.assertTrue(job.outbox.reject(header, "conflict"))
+        # Older pending entries settle after 100,000 newer overflows.
+        for i in range(2052, 102060):
+            self.publish(i, job.outbox)
+        job.branch = Mock()
+        job.branch.finish.return_value = dict(sequence=i, exit=0, failure=None)
+        end = job.finish(0)
+        self.assertEqual(end["confirmed"], 1026)
+        self.assertEqual(end["dropped"], 102060 - 1026)
+        self.assertLessEqual(len(end["losses"]), 128)
+        covered = {n for a, b, _ in end["losses"] for n in range(a, b)}
+        self.assertTrue(set(range(0, 2052, 2)) <= covered)
+        self.assertTrue(set(range(2052, 102060)) <= covered)
+        self.assertGreater(len(covered), end["dropped"])
+        self.assertEqual(job.finish(), end)
 
     def test_real_consumer_stall(self):
         with tempfile.TemporaryDirectory() as root:

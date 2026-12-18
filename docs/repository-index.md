@@ -55,3 +55,5 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 ## Phase 2C.2
 
 [Proxy ugovor](proxy-contract-v2.md) · [šema](../proxy/contract-v2.schema.json) · [primeri i TS](../proxy/fixtures/) · [sat](../proxy/contract.py) · [predaja](../proxy/delivery.py) · [koordinator](../proxy/coordinator.py) · [regresije](../proxy/test_v2.py)
+
+[Zajednički P1 test završnog statusa](../proxy/dvr_loss_probe.py) · [Semantika losses](proxy-contract-v2.md)
