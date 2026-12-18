@@ -41,6 +41,7 @@ def _stall_probe():
 
 
 PROBE = []
+PARAM = []
 LEDGER = []
 
 
@@ -65,6 +66,22 @@ def _commit_probe():
             backends = db.execute(
                 "SELECT count(*) FROM pg_catalog.pg_stat_activity"
             ).fetchone()[0]
+            g = time.monotonic()
+            db.execute("SELECT %s::int", (1,)).fetchone()
+            h = time.monotonic()
+            row = db.execute("SELECT channel FROM lifecycle.runtime LIMIT 1").fetchone()
+            i = time.monotonic()
+            if row:
+                db.execute("SELECT lifecycle.authority_state(%s)", (row[0],)).fetchone()
+            j = time.monotonic()
+            PARAM.append(
+                (
+                    round(time.time() % 1000, 2),
+                    round(1000 * (h - g), 1),
+                    round(1000 * (i - h), 1),
+                    round(1000 * (j - i), 1) if row else None,
+                )
+            )
             PROBE.append(
                 (
                     round(time.time() % 1000, 2),
@@ -123,6 +140,13 @@ def tearDownModule():
         f" advisory locks max={max(x[5] for x in PROBE)}"
     )
     print(f"diag-all probe slow={[x for x in PROBE if max(x[1:5]) >= 20]}")
+    state = [x for x in PARAM if x[3] is not None]
+    print(
+        f"diag-all other-session: param_query max={max(x[1] for x in PARAM)}"
+        f" runtime_view max={max(x[2] for x in PARAM)} authority_state samples={len(state)}"
+        f" max={max((x[3] for x in state), default=None)}"
+        f" slow={[x for x in PARAM if max(x[1], x[2], x[3] or 0) >= 20]}"
+    )
 
 
 class LabRecoveryTests(DatabaseFixture):
