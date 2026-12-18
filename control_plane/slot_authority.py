@@ -64,6 +64,11 @@ class Ledger:
         db.autocommit = True
         require(db.execute("SELECT current_user").fetchone()[0] == "kl_authority")
         db.execute("SET statement_timeout='80ms'")
+        # Every statement of this session is tiny and must answer inside the 100 ms budget.
+        # Until autovacuum has analysed the lifecycle tables the planner prices them at its
+        # defaults, far above jit_above_cost, and PostgreSQL then compiles the plan with
+        # LLVM first: 30 to 50 ms per exchange that no query this small can ever win back.
+        db.execute("SET jit=off")
         self.db = db
 
     def _run(self, sql, params):

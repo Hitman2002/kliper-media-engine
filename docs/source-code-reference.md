@@ -188,3 +188,13 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 - [P1 · DVR proba završetka](../proxy/dvr_loss_probe.py) proverava Outbox i Generation.finish sa ProxyStore 5df1335. add_loss u delivery.py sažima pokriće na 128 opsega. test_v2.py proverava proizvoljan redosled i dug zastoj.
 
 - [P1 · watchdog](proxy-contract-v2.md) · proxy/coordinator.py koristi _read_final u watch_worker za ograničeno neblokirajuće čitanje POSIX cevi. proxy/test_v2.py WatchdogTests proverava delimično zaglavlje i telo, izlaz radnika i zakašnjenje.
+
+## Phase 1B.2.11 · authority sesija bez JIT-a
+
+| Putanja | Pozivalac, interfejs i rezultat | Zavisnosti, greške i test |
+|---|---|---|
+| control_plane/slot_authority.py `Ledger._adopt` | Authority → svaka nova ili ponovo uspostavljena sesija dobija `statement_timeout=80ms` i `jit=off` | Bez JIT-a razmena ostaje u budžetu od 100 ms dok planer nema statistiku. test_authority_session |
+| control_plane/tests/test_authority_session.py | unittest → limit nepromenjen, sesija bez JIT-a i kad server traži JIT, ponovna veza | DatabaseFixture (PostgreSQL) |
+
+[Uzrok i dokazi](phase1b2.11-authority-jit.md).
+
