@@ -1,6 +1,6 @@
-# Phase 1B.2.11 · uzrok povremenog CI pada utvrđen · čeka reviziju
+# Phase 1B.2.11 · PR #21 spojen (`22dabd8`) · drugi upgrade paket ponovo izgrađen · čeka ciljanu reviziju
 
-`test_lab_recovery` je povremeno padao na `b615c29` jer authority sesija JIT-uje svaki upit (37 do 43 ms) dok tabele nisu analizirane. Ispravka je jedna linija u `Ledger._adopt` (`SET jit=off`), limit od 100 ms nepromenjen, bez retry-a. [Dokazi](docs/phase1b2.11-authority-jit.md). PR #13, #17 i Proxy modul #14 su očuvani. PR #19 treba rebase i novu izgradnju paketa posle spajanja.
+`test_lab_recovery` je povremeno padao na `b615c29` jer authority sesija JIT-uje svaki upit (37 do 43 ms) dok tabele nisu analizirane. Ispravka je jedna linija u `Ledger._adopt` (`SET jit=off`), limit od 100 ms nepromenjen, bez retry-a. [Dokazi](docs/phase1b2.11-authority-jit.md). PR #13, #17 i Proxy modul #14 su očuvani. Prvi paket iz PR #19 više nije kandidat; PR #19 je usklađen sa osnovom i paket ponovo izgrađen (nije primenjen).
 
 # Phase 1B.2.10 · drugi upgrade paket pripremljen · čeka Codex ciljanu reviziju
 

@@ -105,6 +105,16 @@ class PackageTests(Packages):
             self.assertNotEqual(old, new)
         self.assertEqual(sorted({m[2] for m in manifest}), sorted(TARGETS))
 
+    def test_slot_authority_is_the_accepted_one_with_jit_off(self):
+        """PR #21 accepted this exact file: the digest of both guest copies is pinned."""
+        accepted = "ce109c5a9081ea18467ad5b97474f383b9c7eb0db7b5ba6d1297e51f4a944677"
+        manifest = rows(self.second / "MANIFEST")
+        copies = [m for m in manifest if m[2] == "slot_authority.py"]
+        self.assertEqual(len(copies), 2)
+        for old, new, source, path in copies:
+            self.assertEqual(new, accepted, path)
+        self.assertEqual(sha(self.second / "slot_authority.py"), accepted)
+
     def test_baseline_is_the_guest_after_the_first_upgrade(self):
         """171 files: the first package's baseline, minus our targets, plus its own targets."""
         ours = {m[3] for m in rows(self.second / "MANIFEST")}
@@ -238,6 +248,16 @@ class PolicyLoadTests(unittest.TestCase):
 
     def test_new_code_fails_the_rollback_check(self):
         self.assertNotEqual(self.load("new", "LOADED_OLD").returncode, 0)
+
+    def test_the_recovery_policy_without_jit_off_is_refused(self):
+        """Only the missing jit=off differs from the accepted code: the check must see it."""
+        shutil.copytree(self.temp / "new", self.temp / "nojit")
+        target = self.temp / "nojit" / "control_plane" / "slot_authority.py"
+        text = target.read_text()
+        self.assertIn('db.execute("SET jit=off")', text)
+        target.write_text(text.replace('db.execute("SET jit=off")', "pass"))
+        self.assertNotEqual(self.load("nojit", "LOADED_NEW").returncode, 0)
+        self.addCleanup(shutil.rmtree, self.temp / "nojit", True)
 
     def test_code_from_another_place_is_not_the_installed_one(self):
         other = self.temp / "elsewhere"

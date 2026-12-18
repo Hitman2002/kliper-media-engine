@@ -71,13 +71,45 @@ from control_plane import lab_service, slot_authority, worker
 assert lab_service.__file__.startswith(sys.argv[1] + "/control_plane/")
 assert lab_service.AUTO_RECOVERY is False
 assert inspect.signature(worker.Worker).parameters["auto_recovery"].default is True
-assert inspect.signature(slot_authority.Authority).parameters["auto_recovery"].default is True'
+assert inspect.signature(slot_authority.Authority).parameters["auto_recovery"].default is True
+
+class Session:
+ autocommit = False
+ def __init__(self):
+  self.sql = []
+ def execute(self, query, *rest):
+  self.sql.append(query)
+  return self
+ def fetchone(self):
+  return ("kl_authority",)
+
+
+session = Session()
+slot_authority.Ledger(session)
+assert "SET statement_timeout=\x2780ms\x27" in session.sql
+assert "SET jit=off" in session.sql'
 LOADED_OLD='import inspect, sys
 from control_plane import lab_service, slot_authority, worker
 assert lab_service.__file__.startswith(sys.argv[1] + "/control_plane/")
 assert not hasattr(lab_service, "AUTO_RECOVERY")
 assert "auto_recovery" not in inspect.signature(worker.Worker).parameters
-assert "auto_recovery" not in inspect.signature(slot_authority.Authority).parameters'
+assert "auto_recovery" not in inspect.signature(slot_authority.Authority).parameters
+
+class Session:
+ autocommit = False
+ def __init__(self):
+  self.sql = []
+ def execute(self, query, *rest):
+  self.sql.append(query)
+  return self
+ def fetchone(self):
+  return ("kl_authority",)
+
+
+session = Session()
+slot_authority.Ledger(session)
+assert "SET statement_timeout=\x2780ms\x27" in session.sql
+assert "SET jit=off" not in session.sql'
 fail() { printf 'upgrade: %s\n' "$1" >&2; exit 1; }
 digest() {
  local out

@@ -1,13 +1,13 @@
 # Phase 1B.2.10 · drugi ciljani upgrade paket (laboratorijski profil bez automatskog recovery-ja)
 
-Alat za primenu [zaštite iz 1B.2.9](phase1b2.9-results.md) (PR #17, spojen u `a188032`) na VM koji je već ciljano nadograđen na `3581146`. **Alat je pripremljen i testiran. Nije primenjen na VM**, VM nije pokretan, ISO nije pravljen, Start nije poslat. Prvi (prihvaćeni) paket i njegov `upgrade.sh`/`build.sh` nisu menjani.
+Alat za primenu [zaštite iz 1B.2.9](phase1b2.9-results.md) (PR #17, spojen u `a188032`) i [authority sesije bez JIT-a](phase1b2.11-authority-jit.md) (PR #21, spojen u `22dabd8`) na VM koji je već ciljano nadograđen na `3581146`. **Alat je pripremljen i testiran. Nije primenjen na VM**, VM nije pokretan, ISO nije pravljen, Start nije poslat. Prvi (prihvaćeni) paket i njegov `upgrade.sh`/`build.sh` nisu menjani.
 
 ## Šta paket menja
 
 | Izvor | Odredišta u gostu | Vlasnik i režim |
 |---|---|---|
 | `control_plane/worker.py` | venv `site-packages/control_plane/`, `/opt/kliper-lab/control_plane/` | root:root 0444 |
-| `control_plane/slot_authority.py` | ista dva mesta | root:root 0444 |
+| `control_plane/slot_authority.py` (sa `SET jit=off`, PR #21) | ista dva mesta | root:root 0444, SHA-256 `ce109c5a9081ea18467ad5b97474f383b9c7eb0db7b5ba6d1297e51f4a944677` u obe kopije |
 | `control_plane/lab_service.py` | ista dva mesta | root:root 0444 |
 
 Šest ciljeva. Ne menjaju se baza, migracije, uloge, tajne, markeri, jedinica `kliper-gw@01.service`, gateway ELF, SquashFS, mreža, polkit ni APP/DEPS ISO.
@@ -26,8 +26,8 @@ Alat za primenu [zaštite iz 1B.2.9](phase1b2.9-results.md) (PR #17, spojen u `a
 
 **Učitavanje politike iz instaliranog venv-a.** Posle zamene (`apply`) i posle povratka (`rollback`) `upgrade.sh` pokreće `/opt/kliper-lab/venv/bin/python -I -B` i traži:
 
-- posle `apply`: `control_plane.lab_service` je učitan iz `site-packages` venv-a, `AUTO_RECOVERY is False`, a podrazumevana vrednost `auto_recovery` u `Worker` i `Authority` je `True`;
-- posle `rollback`: politika ne postoji (`AUTO_RECOVERY` odsutan, nijedan konstruktor nema `auto_recovery`).
+- posle `apply`: `control_plane.lab_service` je učitan iz `site-packages` venv-a, `AUTO_RECOVERY is False`, podrazumevana vrednost `auto_recovery` u `Worker` i `Authority` je `True`, a `Ledger` na lažnoj sesiji izvršava `SET statement_timeout='80ms'` i `SET jit=off`;
+- posle `rollback`: politika ne postoji (`AUTO_RECOVERY` odsutan, nijedan konstruktor nema `auto_recovery`) i `Ledger` ne izvršava `SET jit=off`.
 
 Neuspeh prekida postupak sa greškom. Isti izrazi se u testu izvršavaju nad oba stanja koda, uključujući slučaj da je modul učitan sa drugog mesta.
 
@@ -54,3 +54,7 @@ Neuspeh prekida postupak sa greškom. Isti izrazi se u testu izvršavaju nad oba
 | Ceo ciklus check, apply, rollback, odbijanja i prekidi na svakoj granici naredbe, iz gosta kakvog je ostavio prvi paket (kontejner bez mreže, dvojnici komandi) | `UpgradeCycle` |
 
 Prvi paket i dalje prolazi svoj ciklus (`test_upgrade`). Pun rezultat i CI su u PR-u. **Nije izvršeno:** proba u pravom gostu, primena na VM, bilo kakav Start.
+
+## Ponovna izgradnja posle PR #21
+
+Prvi izgrađeni paket iz ovog PR-a (`SOURCE_SHA 987ac47`, `PACKAGE_SHA256 91933588…44d4`) **nije više kandidat za primenu**: nosio je `slot_authority.py` bez `SET jit=off`. PR #21 (`22dabd8`) menja tu datoteku, pa je paket izgrađen iznova iz grane usklađene sa osnovom `22dabd8` (novi `SOURCE_SHA` i `PACKAGE_SHA256` su u PR-u i u paketu za reviziju). Dodate provere: pinovan SHA-256 `slot_authority.py` u obe kopije, provera `jit=off` iz instaliranog venv-a i test da kod sa politikom ali bez `jit=off` ne prolazi proveru.
