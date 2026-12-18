@@ -57,12 +57,23 @@ def _commit_probe():
             db.execute("SELECT txid_current()").fetchone()
             d = time.monotonic()
             db.execute("SET synchronous_commit=on")
+            e = time.monotonic()
+            locks = db.execute(
+                "SELECT count(*) FROM pg_catalog.pg_locks WHERE locktype='advisory'"
+            ).fetchone()[0]
+            f = time.monotonic()
+            backends = db.execute(
+                "SELECT count(*) FROM pg_catalog.pg_stat_activity"
+            ).fetchone()[0]
             PROBE.append(
                 (
                     round(time.time() % 1000, 2),
                     round(1000 * (b - a), 1),
                     round(1000 * (c - b), 1),
                     round(1000 * (d - c), 1),
+                    round(1000 * (f - e), 1),
+                    locks,
+                    backends,
                 )
             )
             time.sleep(0.02)
@@ -101,14 +112,17 @@ def tearDownModule():
     print(f"diag-all stalls(over 30 ms)={STALLS}")
     slow_ledger = [e for e in LEDGER if e[2] >= 30]
     print(f"diag-all ledger calls={len(LEDGER)} slow={slow_ledger}")
-    reads, syncs, asyncs = (sorted(x[i] for x in PROBE) for i in (1, 2, 3))
+    reads, syncs, asyncs, scans = (sorted(x[i] for x in PROBE) for i in (1, 2, 3, 4))
     mid = len(PROBE) // 2
     print(
         f"diag-all probe samples={len(PROBE)} median_ms read={reads[mid]}"
         f" durable_commit={syncs[mid]} async_commit={asyncs[mid]}"
-        f" max_ms read={reads[-1]} durable_commit={syncs[-1]} async_commit={asyncs[-1]}"
+        f" pg_locks_scan={scans[mid]} max_ms read={reads[-1]} durable_commit={syncs[-1]}"
+        f" async_commit={asyncs[-1]} pg_locks_scan={scans[-1]}"
+        f" backends min/max={min(x[6] for x in PROBE)}/{max(x[6] for x in PROBE)}"
+        f" advisory locks max={max(x[5] for x in PROBE)}"
     )
-    print(f"diag-all probe slow={[x for x in PROBE if max(x[1:]) >= 30]}")
+    print(f"diag-all probe slow={[x for x in PROBE if max(x[1:5]) >= 20]}")
 
 
 class LabRecoveryTests(DatabaseFixture):
