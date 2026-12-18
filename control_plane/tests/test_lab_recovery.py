@@ -4,6 +4,7 @@ Real SQL roles and wire protocol, fake system manager only. Never use the host b
 """
 
 from pathlib import Path
+import os
 import tempfile
 import threading
 import time
@@ -39,8 +40,58 @@ def _stall_probe():
             STALLS.append((round(time.time() % 1000, 2), round(1000 * over)))
 
 
+PROBE = []
+LEDGER = []
+
+
+def _commit_probe():
+    """Diagnostic: latency of a read, of a durable commit and of an asynchronous commit."""
+    with psycopg.connect(os.environ["KLIPER_TEST_DSN"], autocommit=True) as db:
+        while not _STOP:
+            a = time.monotonic()
+            db.execute("SELECT 1").fetchone()
+            b = time.monotonic()
+            db.execute("SELECT txid_current()").fetchone()
+            c = time.monotonic()
+            db.execute("SET synchronous_commit=off")
+            db.execute("SELECT txid_current()").fetchone()
+            d = time.monotonic()
+            db.execute("SET synchronous_commit=on")
+            PROBE.append(
+                (
+                    round(time.time() % 1000, 2),
+                    round(1000 * (b - a), 1),
+                    round(1000 * (c - b), 1),
+                    round(1000 * (d - c), 1),
+                )
+            )
+            time.sleep(0.02)
+
+
+def _timed_ledger():
+    for name in ("state", "pulse", "certify"):
+        real = getattr(Ledger, name)
+
+        def timed(self, *args, _real=real, _name=name):
+            began = time.monotonic()
+            try:
+                return _real(self, *args)
+            finally:
+                LEDGER.append(
+                    (
+                        _name,
+                        round(time.time() % 1000, 2),
+                        round(1000 * (time.monotonic() - began), 1),
+                    )
+                )
+
+        setattr(Ledger, name, timed)
+
+
 def setUpModule():
+    _timed_ledger()
     threading.Thread(target=_stall_probe, daemon=True).start()
+    threading.Thread(target=_commit_probe, daemon=True).start()
 
 
 def tearDownModule():
@@ -48,6 +99,16 @@ def tearDownModule():
     slow = [e for e in EX if e[4] >= 30]
     print(f"diag-all exchanges={len(EX)} max_ms={max(e[4] for e in EX)} slow={slow}")
     print(f"diag-all stalls(over 30 ms)={STALLS}")
+    slow_ledger = [e for e in LEDGER if e[2] >= 30]
+    print(f"diag-all ledger calls={len(LEDGER)} slow={slow_ledger}")
+    reads, syncs, asyncs = (sorted(x[i] for x in PROBE) for i in (1, 2, 3))
+    mid = len(PROBE) // 2
+    print(
+        f"diag-all probe samples={len(PROBE)} median_ms read={reads[mid]}"
+        f" durable_commit={syncs[mid]} async_commit={asyncs[mid]}"
+        f" max_ms read={reads[-1]} durable_commit={syncs[-1]} async_commit={asyncs[-1]}"
+    )
+    print(f"diag-all probe slow={[x for x in PROBE if max(x[1:]) >= 30]}")
 
 
 class LabRecoveryTests(DatabaseFixture):
