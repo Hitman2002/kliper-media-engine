@@ -5,6 +5,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Connect, Plugin } from 'vite';
+import { SECRET, SIGNED_PREFIX, sign } from '../src/api/mock/signing.ts';
 
 export const SEGMENT_SECONDS = 2;
 export const SEGMENT_COUNT = 30;
@@ -29,7 +30,30 @@ export function livePlaylist(nowMs: number): string {
   return lines.join('\n') + '\n';
 }
 
+/**
+ * `/synthetic/signed/<expires>.<sig>/<rest>` is served only while the signature is valid, then
+ * handled as `/synthetic/<rest>`. Segment URLs are relative, so they inherit the signed path.
+ */
+export function signedPath(url: string, nowMs: number): { rest: string } | { status: 403 } | null {
+  const match = new RegExp(`^${SIGNED_PREFIX}/(\\d+)\\.([0-9a-f]{8})/([^?]*)`).exec(url);
+  if (!match) return null;
+  const [, expires, signature, rest] = match;
+  if (signature !== sign(SECRET, expires!) || Number(expires) * 1000 <= nowMs) return { status: 403 };
+  return { rest: `/synthetic/${rest}` };
+}
+
 export function syntheticLive(): Plugin {
+  const signed: Connect.NextHandleFunction = (req, res, next) => {
+    const result = signedPath(req.url ?? '', Date.now());
+    if (!result) return next();
+    if ('status' in result) {
+      res.statusCode = 403;
+      res.end('expired or invalid signature');
+      return;
+    }
+    req.url = result.rest;
+    next();
+  };
   const handler =
     (root: string): Connect.NextHandleFunction =>
     (req, res, next) => {
@@ -42,9 +66,11 @@ export function syntheticLive(): Plugin {
   return {
     name: 'kliper-synthetic-live',
     configureServer(server) {
+      server.middlewares.use(signed);
       server.middlewares.use(handler(server.config.publicDir));
     },
     configurePreviewServer(server) {
+      server.middlewares.use(signed);
       server.middlewares.use(handler(join(server.config.root, server.config.build.outDir)));
     },
   };

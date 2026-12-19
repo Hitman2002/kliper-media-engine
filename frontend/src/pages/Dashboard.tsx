@@ -10,7 +10,12 @@ const SLOTS = Array.from({ length: 10 }, (_, i) => i + 1);
 const VIEWS = [1, 4, 10] as const;
 
 export function Dashboard() {
-  const { channels, stats } = useEngine();
+  const { channels, metrics } = useEngine();
+  const readings = metrics && [...metrics.values()].map((m) => m.signal);
+  const withSignal =
+    readings && readings.some((r) => r.ok)
+      ? readings.filter((r) => r.ok && r.value === 'present').length
+      : undefined;
   const [params, setParams] = useSearchParams();
   const view = VIEWS.find((v) => String(v) === params.get('view')) ?? 10;
   const pages = Math.ceil(10 / view);
@@ -57,7 +62,7 @@ export function Dashboard() {
           <span>Kritično: {count((t) => t === 'critical')}</span>
           <span>
             Sa signalom:{' '}
-            {stats ? [...stats.values()].filter((s) => s.signal === 'present').length : 'n/d'}
+            {withSignal ?? 'n/d'}
           </span>
         </p>
       )}

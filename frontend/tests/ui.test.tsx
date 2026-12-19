@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,8 +6,6 @@ import { AppRoutes } from '../src/App';
 import { httpError, ApiError } from '../src/api/errors';
 import { MockControlApi, seedChannels } from '../src/api/mock/control';
 import type { ControlApi } from '../src/api/types';
-import { Player } from '../src/components/Player';
-import { SYNTHETIC_LIVE } from '../src/components/sources';
 import { EngineProvider } from '../src/state/engine';
 import type { Session } from '../src/state/session';
 
@@ -15,7 +13,7 @@ const attach = vi.hoisted(() => vi.fn());
 vi.mock('../src/components/hlsEngine', () => ({ attachHls: attach }));
 
 beforeEach(() => {
-  attach.mockImplementation(() => () => {});
+  attach.mockImplementation(() => ({ destroy() {} }));
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
   sessionStorage.clear();
@@ -160,34 +158,131 @@ describe('DVR and monitoring', () => {
     open('/dvr', apiSession, new MockControlApi());
     expect(screen.getByText(/SIMULACIJA/)).toBeDefined();
     await userEvent.click((await screen.findAllByRole('button', { name: 'Pusti' }))[0]!);
-    expect(attach.mock.calls.at(-1)![1]).toBe('/synthetic/main/vod.m3u8');
+    await waitFor(() =>
+      expect(attach.mock.calls.at(-1)![1]).toMatch(/^\/synthetic\/signed\/\d+\.[0-9a-f]{8}\/proxy\/vod\.m3u8$/),
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Pređi na Live' }));
-    expect(attach.mock.calls.at(-1)![1]).toBe('/synthetic/proxy/live.m3u8');
+    await waitFor(() => expect(attach.mock.calls.at(-1)![1]).toContain('/proxy/live.m3u8'));
   });
 
   it('marks missing metrics unavailable in API mode', async () => {
     open('/monitoring/gpu', apiSession, new MockControlApi());
-    expect(screen.getByText('Nije dostupno')).toBeDefined();
+    expect((await screen.findAllByText('n/d')).length).toBeGreaterThan(0);
     expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.queryByText(/\d+ %/)).toBeNull();
   });
 });
 
-describe('player', () => {
-  it('defaults to proxy and offers controls, errors and retry', async () => {
-    attach.mockImplementation((_video, _url, onError: (m: string) => void) => {
-      onError('manifestLoadError');
-      return () => {};
+describe('acceptance: monitoring without invented values', () => {
+  it('shows n/d with the backend reason for every metric in API mode', async () => {
+    open('/', apiSession, new MockControlApi());
+    const [first] = await tiles();
+    await waitFor(() =>
+      expect(
+        within(first!).getAllByText('n/d').some((e) => e.dataset.unavailable === 'supervisor_not_connected'),
+      ).toBe(true),
+    );
+    for (const label of ['Ulaz', 'Izlaz (Proxy)', 'RTT', 'Gubitak', 'Retransmisije', 'Video', 'Audio', 'Rad kanala', 'Reconnect']) {
+      const row = within(first!).getByText(label).closest('div')!;
+      expect(row.textContent).toContain('n/d');
+      expect(row.textContent).not.toMatch(/\d/);
+    }
+  });
+
+  it('lists SRT statistics as unavailable and asks telemetry for each channel', async () => {
+    const api = new MockControlApi();
+    const telemetry = vi.spyOn(api, 'telemetry');
+    open('/monitoring/srt', apiSession, api);
+    await waitFor(() => expect(telemetry).toHaveBeenCalledTimes(10));
+    expect(screen.getByText(/available=false/)).toBeDefined();
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(10);
+    for (const row of rows) expect(row.textContent).not.toMatch(/kb\/s|\d+ ms/);
+  });
+
+  it('shows demo readings only in demo mode', async () => {
+    open('/monitoring/srt');
+    await waitFor(() => expect(screen.getAllByText('Prisutan').length).toBe(5));
+  });
+});
+
+describe('acceptance: caller and listener configuration', () => {
+  const fill = async (label: string | RegExp, value: string) =>
+    userEvent.type(await screen.findByLabelText(label), value);
+
+  it('creates a Caller channel with remote host and port', async () => {
+    const api = new MockControlApi();
+    vi.spyOn(api, 'listChannels').mockResolvedValue(seedChannels().slice(0, 2));
+    const create = vi.spyOn(api, 'createChannel');
+    open('/channels/new?slot=3', apiSession, api);
+    await fill('Naziv', 'Caller kanal');
+    await userEvent.selectOptions(await screen.findByLabelText('SRT režim'), 'caller');
+    await fill('Udaljeni host / IP', '10.20.30.40');
+    await fill('Udaljeni port', '9000');
+    await userEvent.click(await screen.findByRole('button', { name: 'Kreiraj kanal' }));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    const body = create.mock.calls[0]![0];
+    expect(body).toMatchObject({
+      slot: 3,
+      name: 'Caller kanal',
+      mode: 'caller',
+      remote_host: '10.20.30.40',
+      remote_port: 9000,
     });
-    render(<Player sources={SYNTHETIC_LIVE} title="t" />);
-    expect(attach.mock.calls[0]![1]).toBe('/synthetic/proxy/live.m3u8');
-    expect(screen.getByRole('alert').textContent).toContain('manifestLoadError');
-    expect(screen.getByRole('status').textContent).toBe('Greška');
-    await userEvent.click(screen.getByText('Pokušaj ponovo'));
-    expect(attach).toHaveBeenCalledTimes(2);
-    await userEvent.click(screen.getByText('Unmute'));
-    expect(screen.getByText('Mute')).toBeDefined();
-    await userEvent.selectOptions(screen.getByLabelText('Video izvor'), 'main');
-    expect(attach.mock.calls.at(-1)![1]).toBe('/synthetic/main/live.m3u8');
-    fireEvent.playing(screen.getByLabelText('t'));
+    expect(body.bind_port).toBeNull();
+  });
+
+  it('creates a Listener channel with a local port and ACL', async () => {
+    const api = new MockControlApi();
+    vi.spyOn(api, 'listChannels').mockResolvedValue(seedChannels().slice(0, 2));
+    const create = vi.spyOn(api, 'createChannel');
+    open('/channels/new?slot=4', apiSession, api);
+    await fill('Naziv', 'Listener kanal');
+    await userEvent.selectOptions(await screen.findByLabelText('SRT režim'), 'listener');
+    await fill(/^Lokalni port/, '11023');
+    await userEvent.click(await screen.findByRole('button', { name: 'Kreiraj kanal' }));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0]![0]).toMatchObject({
+      slot: 4,
+      mode: 'listener',
+      bind_port: 11023,
+      remote_host: null,
+      remote_port: null,
+    });
+  });
+
+  it('refuses a Caller without a remote host before sending anything', async () => {
+    const api = new MockControlApi();
+    vi.spyOn(api, 'listChannels').mockResolvedValue([]);
+    const create = vi.spyOn(api, 'createChannel');
+    open('/channels/new?slot=5', apiSession, api);
+    await fill('Naziv', 'Bez hosta');
+    await userEvent.selectOptions(await screen.findByLabelText('SRT režim'), 'caller');
+    await userEvent.click(await screen.findByRole('button', { name: 'Kreiraj kanal' }));
+    expect(create).not.toHaveBeenCalled();
+    expect(await screen.findAllByText(/host/i)).not.toHaveLength(0);
+  });
+});
+
+describe('acceptance: Start/Stop, status change and error', () => {
+  it('shows desired and observed state apart and the operation result', async () => {
+    const api = new MockControlApi();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const channel = seedChannels()[0]!;
+    open(`/channels/${channel.id}`, apiSession, api);
+    expect(await screen.findByText('Željeno stanje')).toBeDefined();
+    expect(screen.getByText('Opaženo stanje')).toBeDefined();
+    await userEvent.click(await screen.findByRole('button', { name: 'Stop' }));
+    await screen.findByText(/Ishod još nije potvrđen/);
+  });
+
+  it('reports an unreachable service and keeps lifecycle blocked', async () => {
+    const api = new MockControlApi();
+    vi.spyOn(api, 'lifecycle').mockRejectedValue(new ApiError(503, 'Servis nije dostupan.', 'unknown'));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    open(`/channels/${seedChannels()[0]!.id}`, apiSession, api);
+    await userEvent.click(await screen.findByRole('button', { name: 'Stop' }));
+    await screen.findByText(/ISHOD NEPOZNAT/);
+    expect((screen.getByRole('button', { name: 'Stop' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

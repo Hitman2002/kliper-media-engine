@@ -1,5 +1,6 @@
 /** Small shared presentation pieces. Status never relies on color alone. */
 import type { ReactNode } from 'react';
+import { reasonText, type Reading } from '../api/monitoring';
 import type { Indicator, Tone } from '../domain/channelStatus';
 
 const ICONS: Record<Tone, string> = {
@@ -60,4 +61,23 @@ export function Facts({ items }: { items: [string, ReactNode][] }) {
       ))}
     </dl>
   );
+}
+
+/** A reading, or an explicit "n/d" with the reason as tooltip. A missing value is never replaced. */
+export function Metric<T>({
+  reading,
+  format,
+}: {
+  reading: Reading<T> | undefined;
+  format: (value: T) => ReactNode;
+}) {
+  if (!reading) return <span className="metric-na">n/d</span>;
+  if (!reading.ok) {
+    return (
+      <span className="metric-na" title={reasonText(reading.reason)} data-unavailable={reading.reason}>
+        n/d
+      </span>
+    );
+  }
+  return <>{format(reading.value)}</>;
 }

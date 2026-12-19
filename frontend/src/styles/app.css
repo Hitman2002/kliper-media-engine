@@ -147,3 +147,6 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--border); }
   .multiview-10, .multiview-4 { grid-template-columns: minmax(0, 1fr); }
   .topbar { flex-wrap: wrap; }
 }
+.player-wait { position: absolute; inset: auto 6px 6px auto; font-size: 11px; padding: 1px 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.7); color: #c3c9d1; }
+.metric-na { color: var(--muted); cursor: help; }
+.alarm-list { margin: 0; padding-left: 16px; }

@@ -1,6 +1,6 @@
-# Administratorski panel · Phase 2A
+# Administratorski panel · Phase 2A i 2D.1
 
-Web panel Engine-a za deset kanala, u `frontend/`. Koristi postojeći [REST API](api-contract.md) gde postoji, a ostalo je mock ili je označeno kao nedostupno. Panel ne menja backend i ne pokreće medijske procese.
+Web panel Engine-a za deset kanala, u `frontend/`. API ugovor za metrike i playback: [admin-frontend-api-contract.md](admin-frontend-api-contract.md). Koristi postojeći [REST API](api-contract.md) gde postoji, a ostalo je mock ili je označeno kao nedostupno. Panel ne menja backend i ne pokreće medijske procese.
 
 ## Tehnologija
 
@@ -14,11 +14,12 @@ Razlog: backend je JSON API bez server-side prikaza, panel je interna aplikacija
 |---|---|---|
 | Kanali, konfiguracija, status, operacije | Mock u memoriji | Stvarni API |
 | Health | Mock | `/health/live`, `/health/ready` |
-| Signal, bitrate, RTT, gubici, retransmisije, rezolucija, FPS, kodeci, trajanje, DVR i proxy status | Mock | „n/d“ |
-| Live preview | Sintetički HLS | Nedostupan; test signal samo na izričit zahtev |
-| DVR stranica | Mock | Isti mock, sa oznakom SIMULACIJA; imena su „Demo kanal N“ |
+| Signal, ulazni i izlazni bitrate, RTT, gubici, retransmisije, video, audio trake, rad kanala, reconnect, DVR i proxy status, alarmi | `MockMonitoringApi` | „n/d“ sa razlogom (`/telemetry` vraća `available=false`) |
+| Proxy Live preview | Potpisani fixture URL nad sintetičkim HLS-om | Nedostupan (`UnavailablePlaybackApi`); test signal samo na izričit klik, označen |
+| DVR stranica i Proxy DVR playback | Mock | Isti mock i fixture playback, sa oznakom SIMULACIJA; imena su „Demo kanal N“ |
 | Opis, izlazi, preview, proxy, DVR i arhiva kanala | Mock, izmenljivo | Zaključano, ništa se ne šalje |
-| CPU, RAM, GPU, disk, mreža, audit, istorija grešaka | Mock | „Nije dostupno“ |
+| CPU, RAM, GPU, VRAM, disk, aktivne DVR i Proxy sesije | Mock | „n/d“ (`no_endpoint`) |
+| Mreža, audit, istorija grešaka | Mock | „Nije dostupno“ |
 
 ## Lokalno pokretanje
 
@@ -52,7 +53,7 @@ API nema CORS zaglavlja, pa `vite` prosleđuje `/api` i `/health`. Posluživanje
 ## Testovi
 
 ```bash
-node npm run test                                  # unit, komponentni i OpenAPI ugovor
+node npm run test                                  # unit, komponentni, player, monitoring i OpenAPI ugovor
 node npm run build
 ./scripts/e2e.sh                                   # Playwright, demo režim
 KLIPER_E2E_TOKEN="$(cat ~/.local/state/kliper-admin-dev/token)" KLIPER_API_URL=http://127.0.0.1:18081 \
@@ -77,54 +78,52 @@ KLIPER_E2E_TOKEN="$(cat ~/.local/state/kliper-admin-dev/token)" KLIPER_API_URL=h
 |---|---|---|
 | `src/api/types.ts` | Tipovi ugovora i `ControlApi` | `contract.test.ts` |
 | `src/api/http.ts`, `errors.ts` | `HttpControlApi`, `ApiError` sa ishodom `rejected` ili `unknown` | `http.test.ts` |
-| `src/api/extras.ts` | `ExtrasApi`: ugovor za ono što backend još nema | `ui.test.tsx` |
-| `src/api/mock/` | `MockControlApi`, `MockExtrasApi` | `domain.test.ts`, `ui.test.tsx` |
+| `src/api/monitoring.ts` | `Reading<T>` (vrednost ili `unavailable` sa razlogom), `ChannelMetrics`, `HostMetrics`, `ActiveSessions`, `MonitoringApi` | `monitoring.test.ts` |
+| `src/api/http-monitoring.ts` | Stvarni režim: samo `/telemetry` po kanalu; ostalo `unavailable`; ne veruje nepoznatom obliku | `monitoring.test.ts`, `ui.test.tsx` |
+| `src/api/playback.ts` | `PlaybackApi`, `PlaybackTicket`, `PlaybackUnavailable`, `UnavailablePlaybackApi`; samo Proxy | `player.test.tsx` |
+| `src/api/extras.ts` | `ExtrasApi`: DVR sesije, postavke, istorija, audit (samo mock) | `ui.test.tsx` |
+| `src/api/mock/` | `MockControlApi`, `MockExtrasApi`, `MockMonitoringApi`, `MockPlaybackApi` (potpisani fixture URL, `signing.ts`) | `domain.test.ts`, `monitoring.test.ts`, `player.test.tsx` |
 | `src/domain/channelStatus.ts` | `processIndicator`: karantin, zastarelo, nepouzdano | `domain.test.ts` |
 | `src/domain/lifecycle.ts` | `submit`, `poll`, `canRequest` | `domain.test.ts` |
 | `src/domain/configForm.ts` | `toForm`, `validate`, `toWrite` prema `models.py` | `domain.test.ts`, `contract.test.ts` |
 | `src/domain/format.ts` | Prikaz slota, vremena i veličine | posredno |
 | `src/state/engine.tsx` | `EngineProvider`, `useEngine`: kanali, operacije, izbor providera | `ui.test.tsx` |
 | `src/state/usePoll.ts`, `session.ts` | Sekvencijalni polling i izbor konekcije | `ui.test.tsx` |
-| `src/components/Player.tsx`, `hlsEngine.ts` | HLS player: Play, Mute, Fullscreen, Live, stanje veze, greška, izvor. Prvi izvor (proxy) je podrazumevan | `ui.test.tsx`, `demo.spec.ts` |
-| `src/components/Preview.tsx`, `sources.ts` | Kada kanal sme da prikaže video | `ui.test.tsx` |
+| `src/components/Player.tsx` | Proxy HLS player: traži tiket, obnavlja ga pre isteka, ponovo se povezuje (back-off 1/2/4/8 s, najviše 4), stanja loading, connecting, playing, paused, buffering, reconnecting, unavailable, error; oslobađa sve pri zatvaranju | `player.test.tsx`, `demo.spec.ts` |
+| `src/components/hlsEngine.ts` | `attachHls`: jedina tačka sa hls.js; bez `xhrSetup`, pa nijedno zaglavlje ne ide uz medijske zahteve | `player.test.tsx` (zamena), `demo.spec.ts` |
+| `src/components/Preview.tsx` | Kada kanal sme da prikaže Proxy preview | `ui.test.tsx` |
 | `src/components/ChannelTile.tsx`, `LifecycleControls.tsx` | Pločica kanala i Start/Stop sa operacijom | `ui.test.tsx` |
 | `src/components/ConfigForm.tsx`, `ExtrasForm.tsx` | Stvarna konfiguracija i mock postavke | `ui.test.tsx`, `api.spec.ts` |
 | `src/components/Layout.tsx`, `ui.tsx` | Navigacija, tema, `Badge`, `MockNotice`, `Unavailable` | `demo.spec.ts` |
 | `src/components/TrendChart.tsx` | Jedna serija, hover i tabela | `demo.spec.ts` |
 | `src/pages/` | Connect, Dashboard, Channels, ChannelDetail, Dvr, Monitoring | `ui.test.tsx`, `e2e/` |
-| `scripts/` | Sintetički HLS, live playlist plugin, `dev-api.*`, `e2e.sh` | `domain.test.ts`, `e2e/` |
+| `scripts/` | Sintetički HLS, live playlist plugin sa proverom potpisa, `dev-api.*`, `e2e.sh` | `player.test.tsx`, `e2e/` |
 
 ## Arhitektura
 
+Dijagram toka podataka i stanja playera je u [API ugovoru](admin-frontend-api-contract.md#4-mermaid--tok-podataka). Kratko:
+
 ```mermaid
 flowchart LR
-    subgraph Browser
-        UI[Stranice i komponente] --> State[EngineProvider<br/>polling i lifecycle]
-        State --> Control[ControlApi]
-        UI --> Extras[ExtrasApi]
-        UI --> Player[Player / hls.js]
-    end
-    Control -->|DEMO| MockC[MockControlApi]
-    Control -->|REST API| Http[HttpControlApi]
-    Extras --> MockE[MockExtrasApi]
-    Http -->|/api, /health<br/>isto poreklo| Proxy[Vite proxy]
-    Proxy --> API[FastAPI control plane]
-    API --> DB[(PostgreSQL)]
-    DB -.-> Supervisor[Supervisor<br/>izvan ovog rada]
-    Player --> Synth[Sintetički HLS<br/>public/synthetic]
+    UI[Stranice] --> E[EngineProvider]
+    E --> C[ControlApi: REST ili mock]
+    E --> M[MonitoringApi: telemetry ili mock]
+    E --> P[PlaybackApi: nedostupan ili fixture]
+    P -- samo URL --> Pl[Player + hls.js]
+    C --> API[Control plane] --> DB[(PostgreSQL)]
 ```
 
 ## Ograničenja i potrebni API-ji
 
-Panel nije proveren sa stvarnim kanalima, gateway-em ni supervisor-om, niti u Firefox-u i Safari-ju. Deset istovremenih playera provereno je samo sa istim malim sintetičkim izvorom; opterećenje sa stvarnim proxy streamovima nije mereno.
+Obnova tiketa zamenjuje HLS instancu (kratak rebuffer; izmereno 96 ms u Chromium-u). Panel nije proveren sa stvarnim kanalima, gateway-em ni supervisor-om, niti u Firefox-u i Safari-ju. Deset istovremenih playera provereno je samo sa istim malim sintetičkim izvorom; opterećenje sa stvarnim proxy streamovima nije mereno.
 
-Da bi mock zamenili stvarni podaci, backend treba da izloži: Live i DVR HLS URL, telemetriju po kanalu, DVR sesije i komande, opis/izlaze/proxy/DVR postavke, host metrike, istoriju grešaka i audit, i ulogu prijavljenog korisnika (panel je sada saznaje tek iz 403).
+Da bi mock zamenili stvarni podaci, backend treba da izloži ono što opisuje [API ugovor](admin-frontend-api-contract.md): Proxy playback tiket, monitoring po kanalu, host metrike i aktivne sesije, plus DVR sesije i komande, opis/izlaze/proxy/DVR postavke, istoriju grešaka, audit i ulogu prijavljenog korisnika (panel je sada saznaje tek iz 403). Proxy (PR #14) je u osnovi kao biblioteka bez REST ili playback endpointa, a DVR (PR #16) nije preuzet, pa su Proxy preview i Proxy DVR playback samo fixture/mock.
 
 Nalaz pri integraciji: u laboratorijskom profilu, dok supervisor nikad nije upisao `lifecycle.host`, Start/Stop vraća 404 „Channel not found“ (`STRICT` upit u `lifecycle.enqueue_operation`). Backend nije menjan.
 
 ## Screenshotovi
 
-Demo režim koristi izmišljene podatke. Slike 20–24 su iz REST API režima sa privremenom bazom. [Sve slike](evidence/admin-frontend/screenshots/).
+Demo režim koristi izmišljene podatke. Slike 20–24 i 27–29 su iz REST API režima sa privremenom bazom (deset kanala, pet Caller i pet Listener). [Sve slike](evidence/admin-frontend/screenshots/).
 
 | Stranica | Slika |
 |---|---|
@@ -136,4 +135,23 @@ Demo režim koristi izmišljene podatke. Slike 20–24 su iz REST API režima sa
 | CPU, RAM, GPU, disk, mreža | [09](evidence/admin-frontend/screenshots/09-cpu.png) · [10](evidence/admin-frontend/screenshots/10-ram.png) · [11](evidence/admin-frontend/screenshots/11-gpu.png) · [12](evidence/admin-frontend/screenshots/12-disk.png) · [13](evidence/admin-frontend/screenshots/13-network.png) |
 | SRT, sesije, upozorenja, health, audit | [14](evidence/admin-frontend/screenshots/14-srt.png) · [15](evidence/admin-frontend/screenshots/15-sessions.png) · [16](evidence/admin-frontend/screenshots/16-alerts.png) · [17](evidence/admin-frontend/screenshots/17-health.png) · [18](evidence/admin-frontend/screenshots/18-audit.png) |
 | Uzak ekran | [19](evidence/admin-frontend/screenshots/19-mobile.png) |
+| Player: ponovno povezivanje, greška | [25](evidence/admin-frontend/screenshots/25-player-reconnecting.png) · [26](evidence/admin-frontend/screenshots/26-player-error.png) |
+| API režim: servis nedostupan, health pao, SRT n/d | [27](evidence/admin-frontend/screenshots/27-api-service-unreachable.png) · [28](evidence/admin-frontend/screenshots/28-api-health-down.png) · [29](evidence/admin-frontend/screenshots/29-api-srt-unavailable.png) |
 | API režim: pregled, health, nedostupno | [21](evidence/admin-frontend/screenshots/21-api-dashboard.png) · [22](evidence/admin-frontend/screenshots/22-api-health.png) · [23](evidence/admin-frontend/screenshots/23-api-unavailable.png) |
+
+## Phase 2D.1 · integracija i prijemni testovi
+
+Grana je spojena sa integracionom osnovom `39c73a1` običnim merge-om (bez force push-a). DVR izmene iz PR #16 nisu preuzete.
+
+| Zahtev | Provera |
+|---|---|
+| Deset kanala u panelu | `api.spec.ts`: slot 1 i 2 kroz formu, slotovi 3–10 kroz REST, deset pločica, pet Caller i pet Listener; `demo.spec.ts` |
+| Caller i Listener konfiguracija | `ui.test.tsx` (tačno telo zahteva, odbijanje Caller-a bez hosta), `api.spec.ts` protiv stvarnog API-ja |
+| Start/Stop nad izolovanim API-jem | `api.spec.ts`: Start i Stop ostaju `queued`; željeno i opaženo stanje odvojeno |
+| Promena statusa i greška | `ui.test.tsx` (nepoznat ishod, 501, 503); `api.spec.ts`: prekinut `/channels` gasi kontrole i prikazuje „nisu aktuelni“, `/health/ready` 503 daje „Nedostupno“ |
+| Metrika bez izmišljanja | `monitoring.test.ts`, `ui.test.tsx`: u API režimu svako polje je „n/d“ sa razlogom i bez cifara |
+| Proxy preview i oporavak playera | `player.test.tsx` (obnova, 403, back-off, granica pokušaja, nedostupno), `demo.spec.ts` (stvarni 403 odgovori, obnova pri roku 12 s, trajna greška sa „Pokušaj ponovo“) |
+| Bez curenja resursa | `player.test.tsx`: 25 otvaranja i zatvaranja, nula otvorenih handle-ova i tajmera, prekinut zahtev; `demo.spec.ts`: posle šest krugova playera nijedan `MediaSource` blob nije ostao |
+| Bez tokena u playeru | `demo.spec.ts` i `api.spec.ts`: nijedan medijski zahtev nema `authorization` ni `cookie`; `hlsEngine.ts` nema `xhrSetup` |
+
+Poznata ograničenja: Proxy i DVR playback postoje samo kao fixture; stvarni endpoint ne postoji. Gateway, supervisor i stvarni kanali nisu pokretani.

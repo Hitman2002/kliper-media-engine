@@ -2,7 +2,6 @@
 import { useCallback, useState } from 'react';
 import type { DvrSession } from '../api/extras';
 import { Player } from '../components/Player';
-import { SYNTHETIC_DVR, SYNTHETIC_LIVE } from '../components/sources';
 import { Badge, MockNotice, PageHead } from '../components/ui';
 import type { Tone } from '../domain/channelStatus';
 import { bytes, dateTime, since, slotLabel } from '../domain/format';
@@ -17,7 +16,7 @@ const ARCHIVE: Record<DvrSession['archive'], [Tone, string]> = {
 };
 
 export function Dvr() {
-  const { demo, mock, channels } = useEngine();
+  const { demo, mock, channels, fixtures } = useEngine();
   const load = useCallback(() => mock.sessions(), [mock]);
   const sessions = usePoll(load, 3000);
   const [playing, setPlaying] = useState<DvrSession>();
@@ -86,7 +85,12 @@ export function Dvr() {
           <Player
             key={`${playing.id}-${live}`}
             title="DVR playback"
-            sources={live ? SYNTHETIC_LIVE : [SYNTHETIC_DVR]}
+            playback={fixtures}
+            request={
+              live
+                ? { kind: 'proxy-live', slot: playing.slot }
+                : { kind: 'proxy-dvr', sessionId: playing.id }
+            }
           />
           <div className="button-row">
             <button onClick={() => setLive(!live)}>

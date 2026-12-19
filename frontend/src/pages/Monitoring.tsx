@@ -1,120 +1,199 @@
 /** Monitoring sections. In API mode only values derived from real responses are shown. */
-import { useCallback } from 'react';
+import { useCallback, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import type { MetricKind } from '../api/extras';
+import type { Capacity } from '../api/monitoring';
 import { MONITORING } from '../components/Layout';
 import { TrendChart } from '../components/TrendChart';
-import { Badge, Facts, PageHead, Unavailable } from '../components/ui';
+import { Badge, Facts, Metric, PageHead, Unavailable } from '../components/ui';
 import { desiredLabel, processIndicator } from '../domain/channelStatus';
-import { dateTime, DASH, since, slotLabel } from '../domain/format';
+import { bytes, dateTime, DASH, duration, since, slotLabel } from '../domain/format';
 import { useEngine } from '../state/engine';
 import { usePoll } from '../state/usePoll';
 
+const pct = (v: number) => `${v.toFixed(0)} %`;
+const capacity = (c: Capacity) =>
+  `${bytes(c.used)} / ${bytes(c.total)} (${((c.used / c.total) * 100).toFixed(0)} %)`;
+
 function Resources({ kind, title }: { kind: MetricKind; title: string }) {
-  const { demo, mock } = useEngine();
+  const { demo, mock, monitoring } = useEngine();
   const load = useCallback(() => mock.metrics(kind), [mock, kind]);
   const { data } = usePoll(load, 5000);
-  if (!demo) {
-    return (
-      <Unavailable title={title}>
-        Control plane još nema API za ovu metriku. Vrednosti se ne prikazuju dok ne postoji izvor.
-      </Unavailable>
-    );
-  }
+  const host = usePoll(
+    useCallback((signal: AbortSignal) => monitoring.host(signal), [monitoring]),
+    5000,
+  ).data;
+  const items: [string, ReactNode][] =
+    kind === 'cpu'
+      ? [['CPU opterećenje', <Metric key="c" reading={host?.cpu_percent} format={pct} />]]
+      : kind === 'ram'
+        ? [['RAM', <Metric key="r" reading={host?.ram_bytes} format={capacity} />]]
+        : kind === 'gpu'
+          ? [
+              ['GPU opterećenje', <Metric key="g" reading={host?.gpu_percent} format={pct} />],
+              ['VRAM', <Metric key="v" reading={host?.vram_bytes} format={capacity} />],
+            ]
+          : kind === 'disk'
+            ? [['Disk (snimci)', <Metric key="d" reading={host?.disk_bytes} format={capacity} />]]
+            : [];
+  const unavailable = items.length === 0 || (host && Object.values(host).every((r) => !r.ok));
   return (
-    <div className="charts">
-      {data?.map((series) => <TrendChart key={series.label} series={series} />)}
-    </div>
+    <>
+      {items.length > 0 && (
+        <section className="card">
+          <Facts items={items} />
+          {!demo && unavailable && (
+            <p className="muted">
+              Control plane još nema API za ove metrike. Vrednosti se ne prikazuju dok ne postoji
+              izvor (predlog: GET /api/v1/monitoring/host).
+            </p>
+          )}
+        </section>
+      )}
+      {demo ? (
+        <div className="charts">
+          {data?.map((series) => <TrendChart key={series.label} series={series} />)}
+        </div>
+      ) : (
+        items.length === 0 && (
+          <Unavailable title={title}>
+            Control plane još nema API za ovu metriku. Vrednosti se ne prikazuju dok ne postoji izvor.
+          </Unavailable>
+        )
+      )}
+    </>
   );
 }
 
 function Srt() {
-  const { demo, stats, channels, api } = useEngine();
-  const first = channels.data?.[0]?.id;
-  const load = useCallback(
-    async (signal: AbortSignal) => (first ? api.telemetry(first, signal) : null),
-    [api, first],
-  );
-  const telemetry = usePoll(load, 10_000).data;
-  if (!demo) {
-    return (
-      <Unavailable title="SRT statistika">
-        Odgovor telemetrije: <code>available=false</code>
-        {telemetry ? `, razlog: ${telemetry.reason}` : ''}.
-      </Unavailable>
-    );
-  }
+  const { demo, metrics, channels } = useEngine();
+  const header = [
+    'Kanal', 'Signal', 'Ulaz kb/s', 'Izlaz kb/s', 'RTT ms', 'Gubitak %', 'Retransmisije',
+    'Video', 'Audio', 'Rad', 'Reconnect',
+  ];
   return (
-    <div className="card table-scroll">
-      <table>
-        <thead>
-          <tr>
-            {['Kanal', 'Signal', 'Bitrate kb/s', 'RTT ms', 'Gubitak %', 'Retransmisije'].map((h) => (
-              <th key={h}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {channels.data?.map((c) => {
-            const s = stats?.get(c.slot);
-            return (
-              <tr key={c.id}>
-                <td>
-                  {slotLabel(c.slot)} · {c.configuration.name}
-                </td>
-                <td>{s?.signal === 'present' ? 'Prisutan' : 'Nema'}</td>
-                <td>{s?.bitrate_kbps ?? DASH}</td>
-                <td>{s?.rtt_ms ?? DASH}</td>
-                <td>{s?.loss_percent ?? DASH}</td>
-                <td>{s?.retransmissions ?? DASH}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <>
+      {!demo && (
+        <p className="notice" role="note">
+          Telemetrija kanala (<code>GET /api/v1/channels/{'{id}'}/telemetry</code>) trenutno vraća{' '}
+          <code>available=false</code>. Polja ispod su zato „n/d“; razlog je u oznaci polja.
+        </p>
+      )}
+      <div className="card table-scroll">
+        <table>
+          <thead>
+            <tr>
+              {header.map((h) => (
+                <th key={h}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {channels.data?.map((c) => {
+              const m = metrics?.get(c.slot);
+              return (
+                <tr key={c.id}>
+                  <td>
+                    {slotLabel(c.slot)} · {c.configuration.name}
+                  </td>
+                  <td>
+                    <Metric reading={m?.signal} format={(v) => (v === 'present' ? 'Prisutan' : 'Nema')} />
+                  </td>
+                  <td><Metric reading={m?.input_bitrate_kbps} format={String} /></td>
+                  <td><Metric reading={m?.output_bitrate_kbps} format={String} /></td>
+                  <td><Metric reading={m?.rtt_ms} format={String} /></td>
+                  <td><Metric reading={m?.loss_percent} format={String} /></td>
+                  <td><Metric reading={m?.retransmissions} format={String} /></td>
+                  <td>
+                    <Metric reading={m?.video} format={(v) => `${v.width}×${v.height}@${v.fps} ${v.codec}`} />
+                  </td>
+                  <td>
+                    <Metric reading={m?.audio_tracks} format={(t) => t.map((a) => `${a.codec} ${a.channels}ch`).join(', ') || '—'} />
+                  </td>
+                  <td><Metric reading={m?.uptime_seconds} format={duration} /></td>
+                  <td><Metric reading={m?.reconnects} format={String} /></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
 function Sessions() {
-  const { channels, stats } = useEngine();
+  const { channels, metrics, monitoring } = useEngine();
+  const active = usePoll(
+    useCallback((signal: AbortSignal) => monitoring.sessions(signal), [monitoring]),
+    5000,
+  ).data;
   const running = channels.data?.filter((c) => c.status.desired_state === 'running') ?? [];
+  const list = (kind: 'dvr' | 'proxy', title: string) => (
+    <section className="card">
+      <h2>{title}</h2>
+      <Metric
+        reading={active?.[kind]}
+        format={(items) =>
+          items.length ? (
+            <ul className="recordings">
+              {items.map((s) => (
+                <li key={s.id}>
+                  <code>{s.id}</code>
+                  <span>{slotLabel(s.slot)}</span>
+                  <span className="mono">{since(s.started_at)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            'Nema aktivnih sesija.'
+          )
+        }
+      />
+    </section>
+  );
   return (
-    <div className="card table-scroll">
-      <p className="muted">
-        Kanali čije je željeno stanje Pokrenut. To nije dokaz da postoji aktivan ulazni signal.
-      </p>
-      <table>
-        <thead>
-          <tr>
-            <th>Kanal</th>
-            <th>Željeno</th>
-            <th>Proces</th>
-            <th>Trajanje sesije</th>
-          </tr>
-        </thead>
-        <tbody>
-          {running.map((c) => (
-            <tr key={c.id}>
-              <td>
-                {slotLabel(c.slot)} · {c.configuration.name}
-              </td>
-              <td>{desiredLabel(c.status)}</td>
-              <td>
-                <Badge {...processIndicator(c.status, channels.stale)} />
-              </td>
-              <td>{stats ? since(stats.get(c.slot)?.session_started_at ?? null) : 'Nije dostupno'}</td>
+    <>
+      <div className="card table-scroll">
+        <p className="muted">
+          Kanali čije je željeno stanje Pokrenut. To nije dokaz da postoji aktivan ulazni signal.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Kanal</th>
+              <th>Željeno</th>
+              <th>Proces</th>
+              <th>Trajanje sesije</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-      {!running.length && <p>Nema kanala sa željenim stanjem Pokrenut.</p>}
-    </div>
+          </thead>
+          <tbody>
+            {running.map((c) => (
+              <tr key={c.id}>
+                <td>
+                  {slotLabel(c.slot)} · {c.configuration.name}
+                </td>
+                <td>{desiredLabel(c.status)}</td>
+                <td>
+                  <Badge {...processIndicator(c.status, channels.stale)} />
+                </td>
+                <td>
+                  <Metric reading={metrics?.get(c.slot)?.uptime_seconds} format={duration} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!running.length && <p>Nema kanala sa željenim stanjem Pokrenut.</p>}
+      </div>
+      {list('dvr', 'Aktivne DVR sesije')}
+      {list('proxy', 'Aktivne Proxy sesije')}
+    </>
   );
 }
 
 function Alerts() {
-  const { demo, mock, channels } = useEngine();
+  const { demo, mock, channels, metrics } = useEngine();
   const load = useCallback(() => (demo ? mock.alerts() : Promise.resolve([])), [demo, mock]);
   const history = usePoll(load, 10_000).data ?? [];
   const derived = (channels.data ?? []).flatMap((c) => {
@@ -123,8 +202,33 @@ function Alerts() {
       ? []
       : [{ channel: c, indicator }];
   });
+  const readings = [...(metrics?.values() ?? [])];
+  const alarmsKnown = readings.some((m) => m.alarms.ok);
+  const alarms = readings.flatMap((m) =>
+    m.alarms.ok ? m.alarms.value.map((a) => ({ ...a, slot: m.slot })) : [],
+  );
   return (
     <>
+      <section className="card table-scroll">
+        <h2>Alarmi kanala</h2>
+        {!alarmsKnown ? (
+          <p className="muted">
+            <Badge tone="neutral" label="Nije dostupno" /> Backend još ne izdaje alarme po kanalu.
+          </p>
+        ) : alarms.length ? (
+          <ul className="recordings">
+            {alarms.map((a) => (
+              <li key={`${a.slot}-${a.code}`}>
+                <Badge tone={a.severity} label={a.severity === 'critical' ? 'Kritično' : 'Upozorenje'} />
+                <span>{slotLabel(a.slot)}</span>
+                <span className="muted">{a.message}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>Nema aktivnih alarma.</p>
+        )}
+      </section>
       <section className="card table-scroll">
         <h2>Trenutno stanje kanala</h2>
         {derived.length ? (

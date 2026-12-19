@@ -2,22 +2,6 @@
  * Contracts for functions the engine does not implement yet. Only the mock provider satisfies
  * them today; a screen showing this data must carry the MOCK marking.
  */
-export interface StreamStats {
-  signal: 'present' | 'absent';
-  bitrate_kbps: number | null;
-  rtt_ms: number | null;
-  loss_percent: number | null;
-  retransmissions: number | null;
-  width: number | null;
-  height: number | null;
-  fps: number | null;
-  video_codec: string | null;
-  audio_codec: string | null;
-  session_started_at: string | null;
-  recording: 'recording' | 'idle';
-  proxy: 'ready' | 'generating' | 'off';
-}
-
 export interface DvrSession {
   id: string;
   slot: number;
@@ -63,7 +47,6 @@ export interface AuditEntry {
 }
 
 export interface ExtrasApi {
-  streamStats(): Promise<Map<number, StreamStats>>;
   sessions(): Promise<DvrSession[]>;
   startRecording(slot: number, name: string): Promise<void>;
   stopRecording(sessionId: string): Promise<void>;

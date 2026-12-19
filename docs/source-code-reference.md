@@ -162,7 +162,7 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 
 ## Phase 2A · Administratorski panel
 
-Putanje, javni interfejsi i testovi po modulu su u [dokumentaciji panela](admin-frontend.md#struktura-i-komponente).
+Putanje, javni interfejsi i testovi po modulu su u [dokumentaciji panela](admin-frontend.md#struktura-i-komponente). Phase 2D.1 dodaje `frontend/src/api/monitoring.ts`, `http-monitoring.ts`, `playback.ts`, `mock/monitoring.ts`, `mock/playback.ts`, `mock/signing.ts` i prepisan `components/Player.tsx`; ugovor je u [admin-frontend-api-contract.md](admin-frontend-api-contract.md).
 
 | Putanja | Odgovornost | Zavisnosti i provera |
 |---|---|---|

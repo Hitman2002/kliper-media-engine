@@ -7,13 +7,12 @@ import type {
   ExtrasApi,
   MetricKind,
   MetricSeries,
-  StreamStats,
 } from '../extras';
 
-const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
+export const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
 
 /** Deterministic wobble so demo values move without random noise in tests. */
-const wave = (seed: number, base: number, amplitude: number, t = Date.now() / 5000) =>
+export const wave = (seed: number, base: number, amplitude: number, t = Date.now() / 5000) =>
   Math.round((base + amplitude * Math.sin(t + seed)) * 100) / 100;
 
 const session = (
@@ -35,7 +34,7 @@ const session = (
 });
 
 export class MockExtrasApi implements ExtrasApi {
-  private dvr: DvrSession[] = [
+  dvr: DvrSession[] = [
     session(1, 1, 'Arena 1', 3720, null, 'none'),
     session(2, 2, 'Arena 2', 1280, null, 'none'),
     session(3, 5, 'Teren A', 640, null, 'none'),
@@ -45,31 +44,6 @@ export class MockExtrasApi implements ExtrasApi {
   ];
   private readonly settings = new Map<number, ChannelExtrasConfig>();
   private serial = 6;
-
-  async streamStats(): Promise<Map<number, StreamStats>> {
-    const stats = new Map<number, StreamStats>();
-    for (let slot = 1; slot <= 10; slot++) {
-      const present = slot <= 5;
-      stats.set(slot, {
-        signal: present ? 'present' : 'absent',
-        bitrate_kbps: present ? Math.round(wave(slot, 6000, 350)) : null,
-        rtt_ms: present ? wave(slot, 18, 6) : null,
-        loss_percent: present ? Math.abs(wave(slot, 0.04, 0.04)) : null,
-        retransmissions: present ? slot * 7 : null,
-        width: present ? 1920 : null,
-        height: present ? 1080 : null,
-        fps: present ? 25 : null,
-        video_codec: present ? 'H.264' : null,
-        audio_codec: present ? 'AAC' : null,
-        session_started_at: present ? ago(3600 + slot * 137) : null,
-        recording: this.dvr.some((s) => s.slot === slot && s.state === 'recording')
-          ? 'recording'
-          : 'idle',
-        proxy: !present ? 'off' : slot === 4 ? 'generating' : 'ready',
-      });
-    }
-    return stats;
-  }
 
   async sessions() {
     return structuredClone(this.dvr);
