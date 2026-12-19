@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Proxy per-generation monitoring snapshot",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "contract_version",
+    "channel_id",
+    "recording_session_id",
+    "observed_at_us",
+    "window_ms",
+    "original_timeline_id",
+    "proxy_generation",
+    "reconnects",
+    "backend",
+    "nvdec",
+    "encoder_state",
+    "failure",
+    "input_fps",
+    "output_fps",
+    "ts_kbps",
+    "cpu_pct",
+    "encode_mean_ms",
+    "rss_bytes",
+    "gpu",
+    "queue",
+    "ack",
+    "last_sequence",
+    "confirmed_end",
+    "dropped",
+    "losses"
+  ],
+  "properties": {
+    "version": {
+      "const": "1.0"
+    },
+    "contract_version": {
+      "const": "2.0"
+    },
+    "channel_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "recording_session_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "observed_at_us": {"type": "integer", "minimum": 0},
+    "window_ms": {"type": "integer", "minimum": 0},
+    "original_timeline_id": {"type": "integer", "minimum": 0},
+    "proxy_generation": {"type": "integer", "minimum": 0},
+    "reconnects": {"type": "integer", "minimum": 0},
+    "backend": {
+      "enum": [
+        "cpu",
+        "nvenc"
+      ]
+    },
+    "nvdec": {
+      "type": "boolean"
+    },
+    "encoder_state": {
+      "enum": [
+        "STARTING",
+        "RUNNING",
+        "DRAINING",
+        "COMPLETED",
+        "FAILED",
+        "UNKNOWN"
+      ]
+    },
+    "failure": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "input_fps": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "output_fps": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "ts_kbps": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "cpu_pct": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "encode_mean_ms": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "rss_bytes": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "gpu": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device",
+        "encode_pct",
+        "decode_pct",
+        "vram_mib"
+      ],
+      "properties": {
+        "device": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "encode_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "decode_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "vram_mib": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    },
+    "queue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "input_chunks",
+        "pending",
+        "pending_bytes",
+        "shared_used_bytes",
+        "shared_limit_bytes"
+      ],
+      "properties": {
+        "input_chunks": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 128
+        },
+        "pending": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "pending_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 33554432
+        },
+        "shared_used_bytes": {"type": "integer", "minimum": 0},
+        "shared_limit_bytes": {"type": "integer", "minimum": 0}
+      }
+    },
+    "ack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "confirmed",
+        "retries",
+        "last_ack_us"
+      ],
+      "properties": {
+        "confirmed": {"type": "integer", "minimum": 0},
+        "retries": {"type": "integer", "minimum": 0},
+        "last_ack_us": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    },
+    "last_sequence": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "confirmed_end": {
+      "type": "boolean"
+    },
+    "dropped": {"type": "integer", "minimum": 0},
+    "losses": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {"type": "integer", "minimum": 0},
+          {"type": "integer", "minimum": 0},
+          {
+            "type": "string",
+            "minLength": 1
+          }
+        ],
+        "minItems": 3,
+        "maxItems": 3
+      }
+    }
+  }
+}
