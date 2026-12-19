@@ -1,0 +1,14 @@
+test_fragmented_losses (proxy.dvr_loss_probe.EndContract.test_fragmented_losses) ... FAIL
+
+======================================================================
+FAIL: test_fragmented_losses (proxy.dvr_loss_probe.EndContract.test_fragmented_losses)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-1000/s/128088098439/scratchpad/x2/proxy/dvr_loss_probe.py", line 60, in test_fragmented_losses
+    with self.assertRaisesRegex(Rejected, "invalid_status"):
+AssertionError: Rejected not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.287s
+
+FAILED (failures=1)

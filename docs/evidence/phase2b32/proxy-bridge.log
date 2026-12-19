@@ -1,0 +1,39 @@
+test_drop (__main__.Bridge.test_drop) ... cut 43428 30080 False
+encoder 0 0 990000 None
+delivery 0 30 Counter({'READY': 30}) [990000] [1094400] 1 COMPLETED
+encoder 1 0 1170000 None
+delivery 1 100 Counter({'READY': 100}) [1170000] [1526400] 2 COMPLETED
+ok
+test_flush (__main__.Bridge.test_flush) ... tap False 30 100 [{'from_us': 1797701487156021, 'to_us': 1797701487956021, 'after': [0, 0], 'before': [1, 0], 'same_generation': False}]
+cut 43428 30080 True
+encoder 0 0 990000 None
+delivery 0 30 Counter({'READY': 30}) [990000] [1094400] 1 COMPLETED
+encoder 1 0 1170000 None
+delivery 1 100 Counter({'READY': 100}) [1170000] [1526400] 2 COMPLETED
+ok
+test_half (__main__.Bridge.test_half) ... tap True 30 100 [{'from_us': 1797701487835695, 'to_us': 1797701488635695, 'after': [0, 0], 'before': [1, 0], 'same_generation': False}]
+encoder 0 0 900000 None
+delivery 0 132 Counter({'READY': 132}) [900000] [1882500] 2 COMPLETED
+ok
+test_reconnect (__main__.Bridge.test_reconnect) ... duration 8.0
+refused 720001 segment_exceeds_target_duration
+refused 720720 segment_exceeds_target_duration
+refused 750000 segment_exceeds_target_duration
+encoder 0 0 8589844592 None
+delivery 0 150 Counter({'READY': 150}) [8589844592] [8590380992] 3 COMPLETED
+encoder 1 1 990000 None
+delivery 1 150 Counter({'READY': 150}) [990000] [1526400] 3 COMPLETED
+ok
+test_wrap (__main__.Bridge.test_wrap) ... events [] []
+encoder 0 0 8589844592 None
+delivery 0 150 Counter({'READY': 150}) [8589844592] [8590380992] 3 COMPLETED
+ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 3.435s
+
+OK
+complete True []
+missing original {'status': 'NOT_AVAILABLE', 'discontinuity': 0, 'sequence': 0, 'reason': 'original_media_missing', 'verification': None}
+missing original {'status': 'NOT_AVAILABLE', 'discontinuity': 0, 'sequence': 0, 'reason': 'original_media_missing', 'verification': None}
+after missing file ACK duplicate status READY complete True

@@ -15,6 +15,7 @@ import contextlib
 from datetime import datetime, timedelta, timezone
 import fcntl
 import hashlib
+import heapq
 import json
 import os
 from pathlib import Path
@@ -50,6 +51,7 @@ VERIFIED_ENTRIES = 4096
 MAX_SEGMENT_SECONDS = 8  # contract v2.0: a pair spans at most 8 s in each domain
 ABSOLUTE_MAX_TICKS = MAX_SEGMENT_SECONDS * 90_000
 LOSS_RANGES = 128  # per generation, stored
+MAX_END_LOSSES = 1024  # one end message: the Proxy contract v2.0 schema limit
 # The proxy may start or end this much inside the original's span.
 EDGE_US = 1_000_000
 # After the session ends the producer may still drain its queue.
@@ -423,6 +425,102 @@ def validate(metadata: dict, payload: bytes, max_ticks: int = 8 * CLOCK) -> None
         validate_v2(metadata, payload, max_ticks)
 
 
+def _join_ranges(into, other):
+    """Widen ``into`` to cover ``other``. A gap between them means sequences
+    nobody reported lost are inside now: ``coalesced`` (and it stays so)."""
+    gap = other[0] - into[1]
+    into[1] = max(into[1], other[1])
+    if gap > 0 or "coalesced" in (into[2], other[2]):
+        into[2] = "coalesced"
+    else:
+        into[2] = into[2] if into[2] == other[2] else "mixed"
+    lows = [v for v in (into[3], other[3]) if v is not None]
+    highs = [v for v in (into[4], other[4]) if v is not None]
+    into[3], into[4] = (
+        (min(lows) if lows else None),
+        (max(highs) if highs else None),
+    )
+
+
+def normalize_losses(items, limit=LOSS_RANGES, validate=True):
+    """Loss ranges ``(from, to, reason, low, high)`` as at most ``limit``
+    sorted, non-overlapping ranges that cover every reported sequence.
+
+    Touching ranges with one reason are merged first. Past the limit the two
+    closest neighbours are merged until it holds, always the smallest gap first
+    (a heap over a linked list: O(n log n), never quadratic). The result does
+    not depend on the order of ``items``.
+    """
+    ranges = []
+    for item in items:
+        a, b, reason, low, high = item
+        if validate and not (
+            _integer(a)
+            and _integer(b)
+            and a < b
+            and isinstance(reason, str)
+            and 0 < len(reason) <= 64
+        ):
+            raise Rejected("invalid_status")
+        ranges.append([a, b, reason, low, high])
+    ranges.sort(key=lambda r: (r[0], r[1]))
+    merged = []
+    for item in ranges:
+        last = merged[-1] if merged else None
+        if last and (item[0] < last[1] or (item[0] == last[1] and item[2] == last[2])):
+            _join_ranges(last, item)
+        else:
+            merged.append(item)
+    count = len(merged)
+    if count <= limit:
+        return merged
+    after = list(range(1, count)) + [-1]
+    before = [-1] + list(range(count - 1))
+    version = [0] * count
+    alive = [True] * count
+    heap = [(merged[i + 1][0] - merged[i][1], i, 0, i + 1, 0) for i in range(count - 1)]
+    heapq.heapify(heap)
+    while count > limit and heap:
+        _, left, left_version, right, right_version = heapq.heappop(heap)
+        if not (
+            alive[left]
+            and alive[right]
+            and after[left] == right
+            and version[left] == left_version
+            and version[right] == right_version
+        ):
+            continue
+        _join_ranges(merged[left], merged[right])
+        alive[right] = False
+        version[left] += 1
+        after[left] = after[right]
+        if after[left] != -1:
+            before[after[left]] = left
+            heapq.heappush(
+                heap,
+                (
+                    merged[after[left]][0] - merged[left][1],
+                    left,
+                    version[left],
+                    after[left],
+                    version[after[left]],
+                ),
+            )
+        if before[left] != -1:
+            heapq.heappush(
+                heap,
+                (
+                    merged[left][0] - merged[before[left]][1],
+                    before[left],
+                    version[before[left]],
+                    left,
+                    version[left],
+                ),
+            )
+        count -= 1
+    return [r for r, keep in zip(merged, alive) if keep]
+
+
 class ProxyStore:
     """Uses the DVR catalog and session directories; one instance per process."""
 
@@ -671,8 +769,13 @@ class ProxyStore:
         exit_code=None,
         failure=None,
         confirmed_end=False,
+        losses=None,
     ) -> dict:
         """Final status of a generation; possible with no pair ever stored.
+
+        ``losses`` (ranges ``(from, to, reason, low, high)``) are stored in the
+        same transaction as the state: a reader sees both or neither, and a
+        refused end (conflict) stores no losses.
 
         Idempotent: the same status again changes nothing, a different one after
         COMPLETED or FAILED is a conflict. UNKNOWN may later become definite.
@@ -690,6 +793,7 @@ class ProxyStore:
         if status == "COMPLETED" and not confirmed_end:
             raise Rejected("completed_requires_confirmed_end")
         self._session(session_id)
+        prepared = normalize_losses(losses or [])  # before any lock is taken
         values = (
             status,
             last_sequence,
@@ -728,6 +832,8 @@ class ProxyStore:
                     "finished_us=?, lease_until_us=NULL WHERE session_id=? AND generation=?",
                     (*values, now_us(), session_id, generation),
                 )
+            if prepared:
+                self._store_losses(session_id, generation, prepared)
         return self.generation(session_id, generation)
 
     def finish_epoch(self, session_id, epoch, last_sequence, failure=None):
@@ -782,79 +888,43 @@ class ProxyStore:
         """Many loss ranges ``(from, to, reason, low, high)`` in one transaction.
 
         Stored as ranges, at most LOSS_RANGES per generation, whatever the
-        number of items or the order they arrive in: touching ranges with one
-        reason are merged, and past the bound the two closest ranges become one
-        ("coalesced" if sequences nobody reported lie between them, otherwise
-        "mixed" if their reasons differ). A merged range may name sequences that
-        were stored; ``gaps`` only explains missing ones. Nothing is dropped:
-        every reported sequence stays inside some stored range.
+        number of items or the order they arrive in. See ``normalize_losses``.
         """
-        for seq_from, seq_to, reason, _, _ in items:
-            if not (
-                _integer(seq_from)
-                and _integer(seq_to)
-                and seq_from < seq_to
-                and isinstance(reason, str)
-                and 0 < len(reason) <= 64
-            ):
-                raise Rejected("invalid_status")
+        prepared = normalize_losses(items)  # CPU only, before the write lock
         with self.catalog.transaction():
-            ranges = [
-                [
-                    r["seq_from"],
-                    r["seq_to"],
-                    r["reason"],
-                    r["original_start"],
-                    r["original_end"],
-                ]
-                for r in self.catalog.all(
-                    "SELECT * FROM proxy_losses WHERE session_id=? AND generation=? "
-                    "ORDER BY seq_from",
-                    session_id,
-                    generation,
-                )
-            ]
-            ranges.extend([a, b, why, lo, hi] for a, b, why, lo, hi in items)
-            ranges.sort(key=lambda r: (r[0], r[1]))
-            merged = []
-            for item in ranges:
-                last = merged[-1] if merged else None
-                if last and (
-                    item[0] < last[1] or (item[0] == last[1] and item[2] == last[2])
-                ):
-                    self._join(last, item)
-                else:
-                    merged.append(item)
-            while len(merged) > LOSS_RANGES:
-                gaps = [merged[i + 1][0] - merged[i][1] for i in range(len(merged) - 1)]
-                at = gaps.index(min(gaps))
-                self._join(merged[at], merged.pop(at + 1))
-            now = now_us()
-            self.catalog.db.execute(
-                "DELETE FROM proxy_losses WHERE session_id=? AND generation=?",
-                (session_id, generation),
-            )
-            self.catalog.db.executemany(
-                "INSERT INTO proxy_losses VALUES (?,?,?,?,?,?,?,?)",
-                [
-                    (session_id, generation, a, b, lo, hi, why, now)
-                    for a, b, why, lo, hi in merged
-                ],
-            )
+            self._store_losses(session_id, generation, prepared)
 
-    @staticmethod
-    def _join(into, other):
-        gap = other[0] - into[1]
-        into[1] = max(into[1], other[1])
-        if gap > 0:  # sequences nobody reported lost are now inside the range
-            into[2] = "coalesced"
-        else:
-            into[2] = into[2] if into[2] == other[2] else "mixed"
-        lows = [v for v in (into[3], other[3]) if v is not None]
-        highs = [v for v in (into[4], other[4]) if v is not None]
-        into[3], into[4] = (
-            (min(lows) if lows else None),
-            (max(highs) if highs else None),
+    def _store_losses(self, session_id, generation, prepared):
+        """Inside a transaction: merge the prepared ranges (at most
+        LOSS_RANGES) with the stored ones (at most LOSS_RANGES): a few hundred
+        entries, so the lock is held for a bounded, short time."""
+        stored = [
+            [
+                r["seq_from"],
+                r["seq_to"],
+                r["reason"],
+                r["original_start"],
+                r["original_end"],
+            ]
+            for r in self.catalog.all(
+                "SELECT * FROM proxy_losses WHERE session_id=? AND generation=? "
+                "ORDER BY seq_from",
+                session_id,
+                generation,
+            )
+        ]
+        merged = normalize_losses([*stored, *prepared], validate=False)
+        now = now_us()
+        self.catalog.db.execute(
+            "DELETE FROM proxy_losses WHERE session_id=? AND generation=?",
+            (session_id, generation),
+        )
+        self.catalog.db.executemany(
+            "INSERT INTO proxy_losses VALUES (?,?,?,?,?,?,?,?)",
+            [
+                (session_id, generation, a, b, lo, hi, why, now)
+                for a, b, why, lo, hi in merged
+            ],
         )
 
     def losses(self, session_id):
@@ -937,10 +1007,12 @@ class ProxyStore:
             )
         elif kind == "end":
             losses = message.get("losses") or []
-            # No limit on the count: the producer's schema has none, and a
-            # final message that is refused would leave the generation RUNNING.
-            # The store bounds what it keeps (record_losses), not what it takes.
-            if not isinstance(losses, list):
+            # Bounded before anything is copied or sorted: the Proxy contract
+            # v2.0 schema allows MAX_END_LOSSES ranges and the producer sends
+            # at most LOSS_RANGES. A longer list is refused with no change at
+            # all (the generation stays as it was); the producer recovers by
+            # sending the same end with the ranges merged (see section 15).
+            if not isinstance(losses, list) or len(losses) > MAX_END_LOSSES:
                 raise Rejected("invalid_status")
             for item in losses:
                 if not (
@@ -963,9 +1035,7 @@ class ProxyStore:
                 exit_code=message.get("exit_code"),
                 failure=message.get("failure"),
                 confirmed_end=message.get("confirmed_end", False),
-            )
-            self.record_losses(
-                sid, generation, [(a, b, why, None, None) for a, b, why in losses]
+                losses=[(a, b, why, None, None) for a, b, why in losses],
             )
         else:
             raise Rejected("unknown_message_type")

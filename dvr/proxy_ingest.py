@@ -99,6 +99,8 @@ class IngestWorker:
             "stop_timeouts": 0,
         }
         self.active = None  # the pair being written: (metadata, size)
+        self.flushing = False  # a thread is writing loss records
+        self.flush_failed = False  # the last attempt did not reach the store
         self.stop_confirmed = False
         self.latencies = []
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -108,30 +110,53 @@ class IngestWorker:
         return self
 
     def stop(self, timeout=5.0) -> bool:
-        """Ask the worker to end and wait at most ``timeout`` seconds.
+        """Ask the worker to end; return within ``timeout`` seconds, always.
 
-        True: the worker has ended and every pair is settled. False: the
-        deadline passed while a write was still in progress; that is *not* a
-        confirmed end. The waiting pairs are owed as ``stopped`` and released
-        here, exactly once. The pair being written keeps its budget until the
-        worker really finishes it and is released there; its outcome (stored or
-        failed) is whatever the write turns out to be, never ``stopped``.
-        Calling it again is safe and can only confirm the end later.
+        The one deadline covers everything this call does: waiting for the
+        worker, and writing the loss records. True: the worker has ended, every
+        pair is settled and every loss is stored. False: something is still
+        running (a write, or a loss record blocked in the database); that is
+        *not* a confirmed end. Nothing is freed early: the waiting pairs are
+        owed as ``stopped`` and released here, once, because no thread holds
+        them; the pair being written keeps its budget until the worker really
+        finishes it, and its outcome (stored or failed) is whatever the write
+        turns out to be, never ``stopped``. Loss records are written by a
+        helper thread, never by the caller, so a locked database cannot hold
+        this call; what it has not stored yet stays in the ledger or in the
+        helper's hands and is stored when the database answers. Calling stop
+        again is safe and can only confirm the end later.
         """
+        deadline = time.monotonic() + timeout
         with self.condition:
             self.stopping = True
             self.condition.notify_all()
-        self.thread.join(timeout)
+        if self.thread.is_alive():  # a worker never started has nothing to join
+            self.thread.join(max(0.0, deadline - time.monotonic()))
         with self.condition:
             left, self.queue = list(self.queue), collections.deque()
             for metadata, _, size, _ in left:
                 self._owe(metadata, "stopped")
                 self._release(size)
-            self.stop_confirmed = not self.thread.is_alive()
+        with self.condition:
+            self.flush_failed = False
+        self._flush_in_background()
+        with self.condition:
+            while (
+                self.flushing or (self.ledger and not self.flush_failed)
+            ) and time.monotonic() < deadline:
+                self.condition.wait(max(0.0, deadline - time.monotonic()))
+            self.stop_confirmed = (
+                not self.thread.is_alive() and not self.ledger and not self.flushing
+            )
             if not self.stop_confirmed:
                 self.stats["stop_timeouts"] += 1
-        self._flush_ledger()
-        return self.stop_confirmed
+            return self.stop_confirmed
+
+    def _flush_in_background(self):
+        with self.condition:
+            if not self.ledger or self.flushing:
+                return
+        threading.Thread(target=self._flush_ledger, daemon=True).start()
 
     @staticmethod
     def charge(metadata: dict, payload: bytes) -> int:
@@ -147,8 +172,10 @@ class IngestWorker:
         size = self.charge(metadata, payload)
         taken = False
         with self.condition:
+            # max_pairs counts every pair that is not confirmed yet: the ones
+            # waiting and the one being written.
             fits = (
-                len(self.queue) < self.max_pairs
+                len(self.queue) + (self.active is not None) < self.max_pairs
                 and self.bytes + size <= self.max_bytes
                 and not self.stopping
             )
@@ -221,7 +248,7 @@ class IngestWorker:
     def _join(a, b):
         gap = b[2] - a[3]
         a[3] = max(a[3], b[3])
-        if gap > 0:  # sequences nobody reported refused are inside now
+        if gap > 0 or "coalesced" in (a[4], b[4]):  # unreported sequences inside
             a[4] = "coalesced"
         else:
             a[4] = a[4] if a[4] == b[4] else "mixed"
@@ -255,25 +282,42 @@ class IngestWorker:
             return [list(entry) for entry in self.ledger]
 
     def _flush_ledger(self):
+        """Store the recorded losses. One thread at a time; it keeps going
+        until the ledger is empty, so losses added meanwhile are not left."""
         with self.condition:
-            entries, self.ledger = self.ledger, []
-        for index, entry in enumerate(entries):
-            session, generation, seq_from, seq_to, reason, low, high = entry
-            try:
-                self.store.record_loss(
-                    session,
-                    generation,
-                    seq_from,
-                    seq_to,
-                    (low, high) if low is not None and high is not None else None,
-                    reason,
-                )
-            except (TypeError, sqlite3.Error, OSError):
-                log.exception("proxy loss not recorded")
-                with self.condition:  # keep the rest for the next round, bounded
-                    for left in entries[index:]:
-                        self._insert(left)
+            if self.flushing:
                 return
+            self.flushing = True
+        try:
+            while True:
+                with self.condition:
+                    entries, self.ledger = self.ledger, []
+                if not entries:
+                    return
+                for index, entry in enumerate(entries):
+                    session, generation, seq_from, seq_to, reason, low, high = entry
+                    try:
+                        self.store.record_loss(
+                            session,
+                            generation,
+                            seq_from,
+                            seq_to,
+                            (low, high)
+                            if low is not None and high is not None
+                            else None,
+                            reason,
+                        )
+                    except (TypeError, sqlite3.Error, OSError):
+                        log.exception("proxy loss not recorded")
+                        with self.condition:  # keep the rest, bounded
+                            self.flush_failed = True
+                            for left in entries[index:]:
+                                self._insert(left)
+                        return
+        finally:
+            with self.condition:
+                self.flushing = False
+                self.condition.notify_all()
 
     def snapshot(self) -> dict:
         with self.condition:
@@ -299,6 +343,7 @@ class IngestWorker:
                         self.condition.wait()
                     if not self.queue:
                         if self.ledger and not self.stopping:
+                            self.condition.wait(self.pause)  # a failing store
                             continue
                         return
                     # The pair leaves the queue but keeps its bytes charged until

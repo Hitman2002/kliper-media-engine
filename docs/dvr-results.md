@@ -106,6 +106,22 @@ Nije izvršeno: GPU, VM, ISO, staging, radni server, produkcioni adapter; nema p
 
 Nije izvršeno: GPU, VM, ISO, staging, radni server, produkcioni adapter; PR #14 i PR #13 nisu menjani.
 
+## Phase 2B.3.2
+
+B1–B3 i usklađivanje sa osnovom `22dabd8`: [dvr-contract-v2.md, odeljak 16](dvr-contract-v2.md#16-phase-2b32--b1b3-i-usklađivanje-sa-integracionom-osnovom). Dokazi: [evidence/phase2b32](evidence/phase2b32).
+
+| Provera | Ishod |
+|---|---|
+| DVR skup | **163/163** (139 ranijih + 24 u `test_phase232.py`) ([log](evidence/phase2b32/dvr-tests.log)) |
+| B1 `stop(30 ms)`, baza zaključana 450 ms | osnova 474 ms; sada **31 ms**, `False`, budžet drži samo aktivni par, razlozi upisani posle otključavanja ([osnova](evidence/phase2b32/repro-baseline-b9cb441.log), [sada](evidence/phase2b32/repro-fixed.log)) |
+| B2 nepotvrđeni parovi (`max_pairs=8`) | osnova 9 (1 + 8); sada 8 (1 + 7) |
+| B3 `end` | osnova: 1024 → 571 ms, 4096 → 13,5 s, 16384 → 250 s (sa posmatračem), čitalac vidi `COMPLETED` bez razloga; sada 1024 → 32 ms bez nedoslednog stanja, 4096 i 16384 → `invalid_status` za 0,1 ms bez promene |
+| `proxy.dvr_loss_probe` (zajednički test) | pada na `b9cb441`, prolazi |
+| Proxy testovi (`proxy.test_proxy`, `proxy.test_v2`) | 23/23 (1 preskočen); `replay.py` 150/150 `READY`, UTC 0 µs; `restart.py` i `no_flush.py` 100 / 150 kadrova; `bridge.py` OK |
+| `ruff check`, `ruff format --check dvr` | prolaze |
+
+Nije izvršeno: GPU, VM, ISO, staging, radni server, produkcioni adapter; PR #14 i #13 nisu menjani.
+
 ## Šta nije dirano
 
 PR #13, lifecycle moduli, migracije, laboratorijski VM, staging, serveri i postojeći servisi. ISO nije pravljen. `PROJECT_STATUS.md` i `NEXT_TASK.md` nisu menjani, da se izbegne konflikt sa PR #13.

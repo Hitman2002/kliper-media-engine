@@ -474,9 +474,8 @@ class DurableLossTest(V2Case):
 
 
 class EndLossesTest(V2Case):
-    """Alignment with the Proxy: the final message is never refused for its
-    number of loss ranges (the producer's schema has no limit), and what the
-    DVR keeps stays bounded."""
+    """Alignment with Proxy Contract v2.0: an end message carries at most 1024
+    loss ranges (its schema), and what the DVR keeps stays bounded."""
 
     def ended(self, count, **extra):
         from dvr.tests import v2
@@ -510,8 +509,8 @@ class EndLossesTest(V2Case):
         }
         return generation, self.store.handle(dict(end, **extra)), losses
 
-    def test_the_final_message_is_accepted_for_any_number_of_ranges(self):
-        for count in (1024, 1025, 1026, 4000):
+    def test_the_final_message_is_accepted_up_to_the_contract_limit(self):
+        for count in (1, 128, 1024):
             with self.subTest(count=count):
                 self.setUp()
                 generation, state, losses = self.ended(count)
