@@ -1,0 +1,13 @@
+logLevel: info
+api: no
+metrics: no
+playback: no
+rtsp: no
+rtmp: no
+webrtc: no
+moq: no
+hls: no
+srt: yes
+srtAddress: 127.0.0.1:28890
+paths:
+  ch01:

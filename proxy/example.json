@@ -1,0 +1,11 @@
+{
+  "epoch": {
+    "session": "match",
+    "utc_anchor": "2026-01-01T00:00:00Z",
+    "discontinuity": 0,
+    "original_pts": 900000,
+    "elapsed_us": 0,
+    "fps": "25/1"
+  },
+  "profile": {"backend": "auto", "height": 720, "kbps": 3500, "gop": 100}
+}

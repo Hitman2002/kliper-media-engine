@@ -1,0 +1,218 @@
+2026-12-17T07:45:17+00:00 kliper-lab systemd[1]: Starting kliper-db.service - Private Kliper PostgreSQL 18.7 (manual)...
+2026-12-17T07:45:17+00:00 kliper-lab postgres[7043]: 2026-12-17 07:45:17.323 UTC [7043] LOG:  starting PostgreSQL 18.7 (Ubuntu 18.7-1.pgdg24.04+5) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+2026-12-17T07:45:17+00:00 kliper-lab postgres[7043]: 2026-12-17 07:45:17.323 UTC [7043] LOG:  listening on Unix socket "/run/kl-pg/.s.PGSQL.55432"
+2026-12-17T07:45:17+00:00 kliper-lab postgres[7049]: 2026-12-17 07:45:17.330 UTC [7049] LOG:  database system was shut down at 2026-12-17 07:45:17 UTC
+2026-12-17T07:45:17+00:00 kliper-lab postgres[7043]: 2026-12-17 07:45:17.337 UTC [7043] LOG:  database system is ready to accept connections
+2026-12-17T07:45:17+00:00 kliper-lab systemd[1]: Started kliper-db.service - Private Kliper PostgreSQL 18.7 (manual).
+2026-12-17T07:47:26+00:00 kliper-lab systemd[1]: Starting kliper-api.service - Kliper isolated laboratory API (manual)...
+2026-12-17T07:47:26+00:00 kliper-lab systemd[1]: Started kliper-mtx.service - Kliper private lab MediaMTX.
+2026-12-17T07:47:26+00:00 kliper-lab systemd[1]: Starting kliper-authority.service - Kliper lab authority (manual)...
+2026-12-17T07:47:26+00:00 kliper-lab systemd[1]: Starting kliper-broker.service - Kliper lab broker (manual)...
+2026-12-17T07:47:26+00:00 kliper-lab systemd[1]: Starting kliper-supervisor.service - Kliper lab supervisor (manual)...
+2026-12-17T07:47:26+00:00 kliper-lab systemd[1]: Started kliper-supervisor.service - Kliper lab supervisor (manual).
+2026-12-17T07:47:26+00:00 kliper-lab systemd[1]: Started kliper-authority.service - Kliper lab authority (manual).
+2026-12-17T07:47:26+00:00 kliper-lab systemd[1]: Started kliper-broker.service - Kliper lab broker (manual).
+2026-12-17T07:47:27+00:00 kliper-lab python[7193]: INFO:     Started server process [7193]
+2026-12-17T07:47:27+00:00 kliper-lab python[7193]: INFO:     Waiting for application startup.
+2026-12-17T07:47:27+00:00 kliper-lab python[7193]: INFO:     Application startup complete.
+2026-12-17T07:47:27+00:00 kliper-lab python[7193]: INFO:     Uvicorn running on http://127.0.0.1:18081 (Press CTRL+C to quit)
+2026-12-17T07:47:27+00:00 kliper-lab systemd[1]: Started kliper-api.service - Kliper isolated laboratory API (manual).
+2026-12-17T07:50:17+00:00 kliper-lab postgres[7047]: 2026-12-17 07:50:17.368 UTC [7047] LOG:  checkpoint starting: time
+2026-12-17T07:52:08+00:00 kliper-lab postgres[7047]: 2026-12-17 07:52:08.928 UTC [7047] LOG:  checkpoint complete: wrote 1112 buffers (13.6%), wrote 3 SLRU buffers; 1 WAL file(s) added, 0 removed, 0 recycled; write=111.458 s, sync=0.038 s, total=111.560 s; sync files=391, longest=0.015 s, average=0.001 s; distance=5613 kB, estimate=5613 kB; lsn=0/1CF0B78, redo lsn=0/1CECA08
+2026-12-17T07:55:18+00:00 kliper-lab postgres[7047]: 2026-12-17 07:55:18.028 UTC [7047] LOG:  checkpoint starting: time
+2026-12-17T07:55:20+00:00 kliper-lab postgres[7047]: 2026-12-17 07:55:20.570 UTC [7047] LOG:  checkpoint complete: wrote 25 buffers (0.3%), wrote 1 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=2.512 s, sync=0.010 s, total=2.542 s; sync files=15, longest=0.007 s, average=0.001 s; distance=190 kB, estimate=5071 kB; lsn=0/1D1C5C0, redo lsn=0/1D1C568
+2026-12-17T08:00:18+00:00 kliper-lab postgres[7047]: 2026-12-17 08:00:18.632 UTC [7047] LOG:  checkpoint starting: time
+2026-12-17T08:00:21+00:00 kliper-lab postgres[7047]: 2026-12-17 08:00:21.180 UTC [7047] LOG:  checkpoint complete: wrote 25 buffers (0.3%), wrote 1 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=2.513 s, sync=0.012 s, total=2.549 s; sync files=13, longest=0.010 s, average=0.001 s; distance=200 kB, estimate=4584 kB; lsn=0/1D4E7D0, redo lsn=0/1D4E740
+2026-12-17T08:04:20+00:00 kliper-lab postgres[7975]: 2026-12-17 08:04:20.689 UTC [7975] ERROR:  permission denied for table channels
+2026-12-17T08:04:20+00:00 kliper-lab postgres[7975]: 2026-12-17 08:04:20.689 UTC [7975] STATEMENT:  select * from public.channels
+2026-12-17T08:04:20+00:00 kliper-lab postgres[7984]: 2026-12-17 08:04:20.703 UTC [7984] ERROR:  permission denied for table operations
+2026-12-17T08:04:20+00:00 kliper-lab postgres[7984]: 2026-12-17 08:04:20.703 UTC [7984] STATEMENT:  delete from lifecycle.operations
+2026-12-17T08:04:20+00:00 kliper-lab postgres[7993]: 2026-12-17 08:04:20.717 UTC [7993] ERROR:  function lifecycle.certify_vacant() does not exist at character 8
+2026-12-17T08:04:20+00:00 kliper-lab postgres[7993]: 2026-12-17 08:04:20.717 UTC [7993] HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
+2026-12-17T08:04:20+00:00 kliper-lab postgres[7993]: 2026-12-17 08:04:20.717 UTC [7993] STATEMENT:  select lifecycle.certify_vacant()
+2026-12-17T08:04:20+00:00 kliper-lab postgres[8002]: 2026-12-17 08:04:20.730 UTC [8002] ERROR:  permission denied for function pg_advisory_lock
+2026-12-17T08:04:20+00:00 kliper-lab postgres[8002]: 2026-12-17 08:04:20.730 UTC [8002] STATEMENT:  select pg_advisory_lock(1,1)
+2026-12-17T08:04:20+00:00 kliper-lab postgres[8011]: 2026-12-17 08:04:20.743 UTC [8011] ERROR:  permission denied for schema lifecycle at character 14
+2026-12-17T08:04:20+00:00 kliper-lab postgres[8011]: 2026-12-17 08:04:20.743 UTC [8011] STATEMENT:  create table lifecycle.x(i int)
+2026-12-17T08:04:20+00:00 kliper-lab postgres[8020]: 2026-12-17 08:04:20.756 UTC [8020] ERROR:  permission denied for table channels
+2026-12-17T08:04:20+00:00 kliper-lab postgres[8020]: 2026-12-17 08:04:20.756 UTC [8020] STATEMENT:  select * from public.channels
+2026-12-17T08:04:20+00:00 kliper-lab postgres[8029]: 2026-12-17 08:04:20.768 UTC [8029] ERROR:  permission denied for view queue
+2026-12-17T08:04:20+00:00 kliper-lab postgres[8029]: 2026-12-17 08:04:20.768 UTC [8029] STATEMENT:  select * from lifecycle.queue
+2026-12-17T08:04:20+00:00 kliper-lab postgres[8046]: 2026-12-17 08:04:20.790 UTC [8046] ERROR:  permission denied for table channels
+2026-12-17T08:04:20+00:00 kliper-lab postgres[8046]: 2026-12-17 08:04:20.790 UTC [8046] STATEMENT:  select * from public.channels
+2026-12-17T08:04:20+00:00 kliper-lab postgres[8096]: 2026-12-17 08:04:20.830 UTC [8096] LOG:  provided user name (postgres) and authenticated user name (root) do not match
+2026-12-17T08:04:20+00:00 kliper-lab postgres[8096]: 2026-12-17 08:04:20.830 UTC [8096] FATAL:  Peer authentication failed for user "postgres"
+2026-12-17T08:04:20+00:00 kliper-lab postgres[8096]: 2026-12-17 08:04:20.830 UTC [8096] DETAIL:  Connection matched file "/var/lib/kl-pg/pg_hba.conf" line 1: "local all postgres peer"
+2026-12-17T08:04:21+00:00 kliper-lab mediamtx[7194]: 2026/12/17 08:04:21 WAR [HLS] [session 5ea9c22a] failed to authenticate: authentication failed
+2026-12-17T08:05:18+00:00 kliper-lab postgres[7047]: 2026-12-17 08:05:18.196 UTC [7047] LOG:  checkpoint starting: time
+2026-12-17T08:05:20+00:00 kliper-lab postgres[7047]: 2026-12-17 08:05:20.547 UTC [7047] LOG:  checkpoint complete: wrote 23 buffers (0.3%), wrote 1 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=2.313 s, sync=0.011 s, total=2.351 s; sync files=13, longest=0.008 s, average=0.001 s; distance=174 kB, estimate=4143 kB; lsn=0/1D7A080, redo lsn=0/1D7A028
+2026-12-17T08:10:18+00:00 kliper-lab postgres[7047]: 2026-12-17 08:10:18.634 UTC [7047] LOG:  checkpoint starting: time
+2026-12-17T08:10:20+00:00 kliper-lab postgres[7047]: 2026-12-17 08:10:20.270 UTC [7047] LOG:  checkpoint complete: wrote 16 buffers (0.2%), wrote 1 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=1.608 s, sync=0.013 s, total=1.637 s; sync files=10, longest=0.011 s, average=0.002 s; distance=124 kB, estimate=3741 kB; lsn=0/1D992A0, redo lsn=0/1D99248
+2026-12-17T08:14:30+00:00 kliper-lab systemd[1]: Starting kliper-reader.service - Kliper lab reader (manual)...
+2026-12-17T08:14:30+00:00 kliper-lab systemd[1]: Started kliper-reader.service - Kliper lab reader (manual).
+2026-12-17T08:14:30+00:00 kliper-lab curl[8637]: curl: (22) The requested URL returned error: 404
+2026-12-17T08:14:30+00:00 kliper-lab systemd[1]: kliper-reader.service: Main process exited, code=exited, status=22/n/a
+2026-12-17T08:14:30+00:00 kliper-lab systemd[1]: kliper-reader.service: Failed with result 'exit-code'.
+2026-12-17T08:14:36+00:00 kliper-lab mediamtx[7194]: 2026/12/17 08:14:36 WAR [HLS] [session 7c349b48] failed to authenticate: authentication failed
+2026-12-17T08:14:37+00:00 kliper-lab systemd[1]: Stopping kliper-supervisor.service - Kliper lab supervisor (manual)...
+2026-12-17T08:14:37+00:00 kliper-lab systemd[1]: kliper-supervisor.service: Deactivated successfully.
+2026-12-17T08:14:37+00:00 kliper-lab systemd[1]: Stopped kliper-supervisor.service - Kliper lab supervisor (manual).
+2026-12-17T08:14:57+00:00 kliper-lab systemd[1]: Starting kliper-supervisor.service - Kliper lab supervisor (manual)...
+2026-12-17T08:14:57+00:00 kliper-lab systemd[1]: Started kliper-supervisor.service - Kliper lab supervisor (manual).
+2026-12-17T08:15:09+00:00 kliper-lab systemd[1]: Stopping kliper-broker.service - Kliper lab broker (manual)...
+2026-12-17T08:15:09+00:00 kliper-lab systemd[1]: kliper-broker.service: Deactivated successfully.
+2026-12-17T08:15:09+00:00 kliper-lab systemd[1]: Stopped kliper-broker.service - Kliper lab broker (manual).
+2026-12-17T08:15:09+00:00 kliper-lab systemd[1]: Starting kliper-broker.service - Kliper lab broker (manual)...
+2026-12-17T08:15:09+00:00 kliper-lab systemd[1]: Started kliper-broker.service - Kliper lab broker (manual).
+2026-12-17T08:15:18+00:00 kliper-lab postgres[7047]: 2026-12-17 08:15:18.321 UTC [7047] LOG:  checkpoint starting: time
+2026-12-17T08:15:21+00:00 kliper-lab systemd[1]: Stopping kliper-authority.service - Kliper lab authority (manual)...
+2026-12-17T08:15:21+00:00 kliper-lab systemd[1]: kliper-authority.service: Deactivated successfully.
+2026-12-17T08:15:21+00:00 kliper-lab systemd[1]: Stopped kliper-authority.service - Kliper lab authority (manual).
+2026-12-17T08:15:21+00:00 kliper-lab systemd[1]: kliper-authority.service: Consumed 4.705s CPU time, 29.7M memory peak, 0B memory swap peak.
+2026-12-17T08:15:21+00:00 kliper-lab systemd[1]: Starting kliper-authority.service - Kliper lab authority (manual)...
+2026-12-17T08:15:21+00:00 kliper-lab systemd[1]: Started kliper-authority.service - Kliper lab authority (manual).
+2026-12-17T08:15:22+00:00 kliper-lab postgres[7047]: 2026-12-17 08:15:22.511 UTC [7047] LOG:  checkpoint complete: wrote 41 buffers (0.5%), wrote 1 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=4.119 s, sync=0.043 s, total=4.190 s; sync files=14, longest=0.041 s, average=0.004 s; distance=280 kB, estimate=3395 kB; lsn=0/1DDF510, redo lsn=0/1DDF480
+2026-12-17T08:15:33+00:00 kliper-lab systemd[1]: Stopping kliper-api.service - Kliper isolated laboratory API (manual)...
+2026-12-17T08:15:33+00:00 kliper-lab python[7193]: INFO:     Shutting down
+2026-12-17T08:15:33+00:00 kliper-lab python[7193]: INFO:     Waiting for application shutdown.
+2026-12-17T08:15:33+00:00 kliper-lab python[7193]: INFO:     Application shutdown complete.
+2026-12-17T08:15:33+00:00 kliper-lab python[7193]: INFO:     Finished server process [7193]
+2026-12-17T08:15:33+00:00 kliper-lab systemd[1]: kliper-api.service: Deactivated successfully.
+2026-12-17T08:15:33+00:00 kliper-lab systemd[1]: Stopped kliper-api.service - Kliper isolated laboratory API (manual).
+2026-12-17T08:15:33+00:00 kliper-lab systemd[1]: kliper-api.service: Consumed 4.438s CPU time, 47.4M memory peak, 0B memory swap peak.
+2026-12-17T08:15:33+00:00 kliper-lab systemd[1]: Starting kliper-api.service - Kliper isolated laboratory API (manual)...
+2026-12-17T08:15:34+00:00 kliper-lab python[8715]: INFO:     Started server process [8715]
+2026-12-17T08:15:34+00:00 kliper-lab python[8715]: INFO:     Waiting for application startup.
+2026-12-17T08:15:34+00:00 kliper-lab python[8715]: INFO:     Application startup complete.
+2026-12-17T08:15:34+00:00 kliper-lab python[8715]: INFO:     Uvicorn running on http://127.0.0.1:18081 (Press CTRL+C to quit)
+2026-12-17T08:15:34+00:00 kliper-lab systemd[1]: Started kliper-api.service - Kliper isolated laboratory API (manual).
+2026-12-17T08:15:46+00:00 kliper-lab systemd[1]: Stopping kliper-mtx.service - Kliper private lab MediaMTX...
+2026-12-17T08:15:46+00:00 kliper-lab systemd[1]: kliper-mtx.service: Deactivated successfully.
+2026-12-17T08:15:46+00:00 kliper-lab systemd[1]: Stopped kliper-mtx.service - Kliper private lab MediaMTX.
+2026-12-17T08:15:46+00:00 kliper-lab systemd[1]: Started kliper-mtx.service - Kliper private lab MediaMTX.
+2026-12-17T08:15:58+00:00 kliper-lab postgres[7043]: 2026-12-17 08:15:58.846 UTC [7043] LOG:  received fast shutdown request
+2026-12-17T08:15:58+00:00 kliper-lab systemd[1]: Stopping kliper-db.service - Private Kliper PostgreSQL 18.7 (manual)...
+2026-12-17T08:15:58+00:00 kliper-lab postgres[7052]: 2026-12-17 08:15:58.848 UTC [7052] ERROR:  canceling statement due to user request
+2026-12-17T08:15:58+00:00 kliper-lab postgres[7047]: 2026-12-17 08:15:58.848 UTC [7047] LOG:  shutting down
+2026-12-17T08:15:58+00:00 kliper-lab postgres[7047]: 2026-12-17 08:15:58.853 UTC [7047] LOG:  checkpoint starting: shutdown immediate
+2026-12-17T08:15:58+00:00 kliper-lab postgres[7043]: 2026-12-17 08:15:58.853 UTC [7043] LOG:  aborting any active transactions
+2026-12-17T08:15:58+00:00 kliper-lab postgres[8673]: 2026-12-17 08:15:58.853 UTC [8673] FATAL:  terminating connection due to administrator command
+2026-12-17T08:15:58+00:00 kliper-lab postgres[8702]: 2026-12-17 08:15:58.853 UTC [8702] FATAL:  terminating connection due to administrator command
+2026-12-17T08:15:58+00:00 kliper-lab postgres[7043]: 2026-12-17 08:15:58.855 UTC [7043] LOG:  background worker "logical replication launcher" (PID 7052) exited with exit code 1
+2026-12-17T08:15:58+00:00 kliper-lab postgres[7047]: 2026-12-17 08:15:58.872 UTC [7047] LOG:  checkpoint complete: wrote 3 buffers (0.0%), wrote 1 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=0.002 s, sync=0.003 s, total=0.024 s; sync files=4, longest=0.002 s, average=0.001 s; distance=9 kB, estimate=3056 kB; lsn=0/1DE1908, redo lsn=0/1DE1908
+2026-12-17T08:15:58+00:00 kliper-lab postgres[7043]: 2026-12-17 08:15:58.886 UTC [7043] LOG:  database system is shut down
+2026-12-17T08:15:58+00:00 kliper-lab systemd[1]: kliper-db.service: Deactivated successfully.
+2026-12-17T08:15:58+00:00 kliper-lab systemd[1]: Stopped kliper-db.service - Private Kliper PostgreSQL 18.7 (manual).
+2026-12-17T08:15:58+00:00 kliper-lab systemd[1]: kliper-db.service: Consumed 3.404s CPU time, 74.0M memory peak, 0B memory swap peak.
+2026-12-17T08:15:58+00:00 kliper-lab systemd[1]: Starting kliper-db.service - Private Kliper PostgreSQL 18.7 (manual)...
+2026-12-17T08:15:58+00:00 kliper-lab postgres[8754]: 2026-12-17 08:15:58.923 UTC [8754] LOG:  starting PostgreSQL 18.7 (Ubuntu 18.7-1.pgdg24.04+5) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+2026-12-17T08:15:58+00:00 kliper-lab postgres[8754]: 2026-12-17 08:15:58.923 UTC [8754] LOG:  listening on Unix socket "/run/kl-pg/.s.PGSQL.55432"
+2026-12-17T08:15:58+00:00 kliper-lab postgres[8760]: 2026-12-17 08:15:58.936 UTC [8760] LOG:  database system was shut down at 2026-12-17 08:15:58 UTC
+2026-12-17T08:15:58+00:00 kliper-lab postgres[8754]: 2026-12-17 08:15:58.940 UTC [8754] LOG:  database system is ready to accept connections
+2026-12-17T08:15:58+00:00 kliper-lab systemd[1]: Started kliper-db.service - Private Kliper PostgreSQL 18.7 (manual).
+2026-12-17T08:16:02+00:00 kliper-lab python[8670]: event=poll_failed type=AdminShutdown
+2026-12-17T08:16:04+00:00 kliper-lab python[8670]: event=evidence_unavailable slot=1
+2026-12-17T08:17:01+00:00 kliper-lab systemd[1]: Stopping kliper-api.service - Kliper isolated laboratory API (manual)...
+2026-12-17T08:17:01+00:00 kliper-lab systemd[1]: Stopping kliper-authority.service - Kliper lab authority (manual)...
+2026-12-17T08:17:01+00:00 kliper-lab systemd[1]: Stopping kliper-broker.service - Kliper lab broker (manual)...
+2026-12-17T08:17:01+00:00 kliper-lab postgres[8754]: 2026-12-17 08:17:01.171 UTC [8754] LOG:  received fast shutdown request
+2026-12-17T08:17:01+00:00 kliper-lab systemd[1]: Stopping kliper-db.service - Private Kliper PostgreSQL 18.7 (manual)...
+2026-12-17T08:17:01+00:00 kliper-lab systemd[1]: Stopping kliper-mtx.service - Kliper private lab MediaMTX...
+2026-12-17T08:17:01+00:00 kliper-lab postgres[8758]: 2026-12-17 08:17:01.174 UTC [8758] LOG:  shutting down
+2026-12-17T08:17:01+00:00 kliper-lab systemd[1]: Stopping kliper-supervisor.service - Kliper lab supervisor (manual)...
+2026-12-17T08:17:01+00:00 kliper-lab postgres[8754]: 2026-12-17 08:17:01.184 UTC [8754] LOG:  aborting any active transactions
+2026-12-17T08:17:01+00:00 kliper-lab postgres[8758]: 2026-12-17 08:17:01.184 UTC [8758] LOG:  checkpoint starting: shutdown immediate
+2026-12-17T08:17:01+00:00 kliper-lab postgres[8766]: 2026-12-17 08:17:01.195 UTC [8766] FATAL:  terminating connection due to administrator command
+2026-12-17T08:17:01+00:00 kliper-lab systemd[1]: kliper-broker.service: Deactivated successfully.
+2026-12-17T08:17:01+00:00 kliper-lab systemd[1]: Stopped kliper-broker.service - Kliper lab broker (manual).
+2026-12-17T08:17:01+00:00 kliper-lab systemd[1]: kliper-authority.service: Deactivated successfully.
+2026-12-17T08:17:01+00:00 kliper-lab systemd[1]: Stopped kliper-authority.service - Kliper lab authority (manual).
+2026-12-17T08:17:01+00:00 kliper-lab systemd[1]: kliper-mtx.service: Deactivated successfully.
+2026-12-17T08:17:01+00:00 kliper-lab systemd[1]: Stopped kliper-mtx.service - Kliper private lab MediaMTX.
+2026-12-17T08:17:01+00:00 kliper-lab postgres[8758]: 2026-12-17 08:17:01.229 UTC [8758] LOG:  checkpoint complete: wrote 4 buffers (0.0%), wrote 3 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=0.012 s, sync=0.007 s, total=0.055 s; sync files=6, longest=0.003 s, average=0.002 s; distance=12 kB, estimate=12 kB; lsn=0/1DE4CC8, redo lsn=0/1DE4CC8
+2026-12-17T08:17:01+00:00 kliper-lab python[8715]: INFO:     Shutting down
+2026-12-17T08:17:01+00:00 kliper-lab postgres[8754]: 2026-12-17 08:17:01.237 UTC [8754] LOG:  background worker "logical replication launcher" (PID 8763) exited with exit code 1
+2026-12-17T08:17:01+00:00 kliper-lab postgres[8754]: 2026-12-17 08:17:01.237 UTC [8754] LOG:  WAL was shut down unexpectedly
+2026-12-17T08:17:01+00:00 kliper-lab postgres[8754]: 2026-12-17 08:17:01.242 UTC [8754] LOG:  abnormal database system shutdown
+2026-12-17T08:17:01+00:00 kliper-lab postgres[8754]: 2026-12-17 08:17:01.243 UTC [8754] LOG:  database system is shut down
+2026-12-17T08:17:01+00:00 kliper-lab systemd[1]: kliper-db.service: Main process exited, code=exited, status=1/FAILURE
+2026-12-17T08:17:01+00:00 kliper-lab systemd[1]: kliper-db.service: Failed with result 'exit-code'.
+2026-12-17T08:17:01+00:00 kliper-lab systemd[1]: Stopped kliper-db.service - Private Kliper PostgreSQL 18.7 (manual).
+2026-12-17T08:17:01+00:00 kliper-lab systemd[1]: kliper-supervisor.service: Deactivated successfully.
+2026-12-17T08:17:01+00:00 kliper-lab systemd[1]: Stopped kliper-supervisor.service - Kliper lab supervisor (manual).
+2026-12-17T08:17:01+00:00 kliper-lab python[8715]: INFO:     Waiting for application shutdown.
+2026-12-17T08:17:01+00:00 kliper-lab python[8715]: INFO:     Application shutdown complete.
+2026-12-17T08:17:01+00:00 kliper-lab python[8715]: INFO:     Finished server process [8715]
+2026-12-17T08:17:01+00:00 kliper-lab systemd[1]: kliper-api.service: Deactivated successfully.
+2026-12-17T08:17:01+00:00 kliper-lab systemd[1]: Stopped kliper-api.service - Kliper isolated laboratory API (manual).
+-- Boot <redacted> --
+2026-12-17T08:20:55+00:00 kliper-lab systemd[1]: Starting kliper-db.service - Private Kliper PostgreSQL 18.7 (manual)...
+2026-12-17T08:20:55+00:00 kliper-lab postgres[956]: 2026-12-17 08:20:55.799 UTC [956] LOG:  starting PostgreSQL 18.7 (Ubuntu 18.7-1.pgdg24.04+5) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+2026-12-17T08:20:55+00:00 kliper-lab postgres[956]: 2026-12-17 08:20:55.799 UTC [956] LOG:  listening on Unix socket "/run/kl-pg/.s.PGSQL.55432"
+2026-12-17T08:20:55+00:00 kliper-lab postgres[962]: 2026-12-17 08:20:55.811 UTC [962] LOG:  database system was shut down at 2026-12-17 08:17:01 UTC
+2026-12-17T08:20:55+00:00 kliper-lab postgres[956]: 2026-12-17 08:20:55.816 UTC [956] LOG:  database system is ready to accept connections
+2026-12-17T08:20:55+00:00 kliper-lab systemd[1]: Started kliper-db.service - Private Kliper PostgreSQL 18.7 (manual).
+2026-12-17T08:20:56+00:00 kliper-lab systemd[1]: Starting kliper-api.service - Kliper isolated laboratory API (manual)...
+2026-12-17T08:20:56+00:00 kliper-lab systemd[1]: Started kliper-mtx.service - Kliper private lab MediaMTX.
+2026-12-17T08:20:56+00:00 kliper-lab systemd[1]: Starting kliper-authority.service - Kliper lab authority (manual)...
+2026-12-17T08:20:56+00:00 kliper-lab systemd[1]: Starting kliper-broker.service - Kliper lab broker (manual)...
+2026-12-17T08:20:56+00:00 kliper-lab systemd[1]: Starting kliper-supervisor.service - Kliper lab supervisor (manual)...
+2026-12-17T08:20:56+00:00 kliper-lab systemd[1]: Started kliper-authority.service - Kliper lab authority (manual).
+2026-12-17T08:20:56+00:00 kliper-lab systemd[1]: Started kliper-supervisor.service - Kliper lab supervisor (manual).
+2026-12-17T08:20:56+00:00 kliper-lab systemd[1]: Started kliper-broker.service - Kliper lab broker (manual).
+2026-12-17T08:20:56+00:00 kliper-lab python[985]: INFO:     Started server process [985]
+2026-12-17T08:20:56+00:00 kliper-lab python[985]: INFO:     Waiting for application startup.
+2026-12-17T08:20:56+00:00 kliper-lab python[985]: INFO:     Application startup complete.
+2026-12-17T08:20:56+00:00 kliper-lab python[985]: INFO:     Uvicorn running on http://127.0.0.1:18081 (Press CTRL+C to quit)
+2026-12-17T08:20:57+00:00 kliper-lab systemd[1]: Started kliper-api.service - Kliper isolated laboratory API (manual).
+2026-12-17T08:22:07+00:00 kliper-lab systemd[1]: Stopping kliper-api.service - Kliper isolated laboratory API (manual)...
+2026-12-17T08:22:07+00:00 kliper-lab systemd[1]: Stopping kliper-supervisor.service - Kliper lab supervisor (manual)...
+2026-12-17T08:22:07+00:00 kliper-lab systemd[1]: Stopping kliper-broker.service - Kliper lab broker (manual)...
+2026-12-17T08:22:07+00:00 kliper-lab systemd[1]: Stopping kliper-authority.service - Kliper lab authority (manual)...
+2026-12-17T08:22:07+00:00 kliper-lab systemd[1]: Stopping kliper-mtx.service - Kliper private lab MediaMTX...
+2026-12-17T08:22:07+00:00 kliper-lab systemd[1]: kliper-broker.service: Deactivated successfully.
+2026-12-17T08:22:07+00:00 kliper-lab systemd[1]: Stopped kliper-broker.service - Kliper lab broker (manual).
+2026-12-17T08:22:07+00:00 kliper-lab systemd[1]: kliper-mtx.service: Deactivated successfully.
+2026-12-17T08:22:07+00:00 kliper-lab systemd[1]: Stopped kliper-mtx.service - Kliper private lab MediaMTX.
+2026-12-17T08:22:07+00:00 kliper-lab systemd[1]: kliper-authority.service: Deactivated successfully.
+2026-12-17T08:22:07+00:00 kliper-lab systemd[1]: Stopped kliper-authority.service - Kliper lab authority (manual).
+2026-12-17T08:22:07+00:00 kliper-lab systemd[1]: kliper-supervisor.service: Deactivated successfully.
+2026-12-17T08:22:07+00:00 kliper-lab systemd[1]: Stopped kliper-supervisor.service - Kliper lab supervisor (manual).
+2026-12-17T08:22:07+00:00 kliper-lab python[985]: INFO:     Shutting down
+2026-12-17T08:22:07+00:00 kliper-lab python[985]: INFO:     Waiting for application shutdown.
+2026-12-17T08:22:07+00:00 kliper-lab python[985]: INFO:     Application shutdown complete.
+2026-12-17T08:22:07+00:00 kliper-lab python[985]: INFO:     Finished server process [985]
+2026-12-17T08:22:07+00:00 kliper-lab systemd[1]: kliper-api.service: Deactivated successfully.
+2026-12-17T08:22:07+00:00 kliper-lab systemd[1]: Stopped kliper-api.service - Kliper isolated laboratory API (manual).
+2026-12-17T08:22:07+00:00 kliper-lab postgres[956]: 2026-12-17 08:22:07.957 UTC [956] LOG:  received fast shutdown request
+2026-12-17T08:22:07+00:00 kliper-lab systemd[1]: Stopping kliper-db.service - Private Kliper PostgreSQL 18.7 (manual)...
+2026-12-17T08:22:07+00:00 kliper-lab postgres[960]: 2026-12-17 08:22:07.959 UTC [960] LOG:  shutting down
+2026-12-17T08:22:07+00:00 kliper-lab postgres[965]: 2026-12-17 08:22:07.960 UTC [965] ERROR:  canceling statement due to user request
+2026-12-17T08:22:07+00:00 kliper-lab postgres[960]: 2026-12-17 08:22:07.966 UTC [960] LOG:  checkpoint starting: shutdown immediate
+2026-12-17T08:22:07+00:00 kliper-lab postgres[956]: 2026-12-17 08:22:07.967 UTC [956] LOG:  aborting any active transactions
+2026-12-17T08:22:07+00:00 kliper-lab postgres[956]: 2026-12-17 08:22:07.967 UTC [956] LOG:  background worker "logical replication launcher" (PID 965) exited with exit code 1
+2026-12-17T08:22:07+00:00 kliper-lab postgres[960]: 2026-12-17 08:22:07.992 UTC [960] LOG:  checkpoint complete: wrote 35 buffers (0.4%), wrote 3 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=0.007 s, sync=0.005 s, total=0.033 s; sync files=23, longest=0.003 s, average=0.001 s; distance=199 kB, estimate=199 kB; lsn=0/1E16BC0, redo lsn=0/1E16BC0
+2026-12-17T08:22:08+00:00 kliper-lab postgres[956]: 2026-12-17 08:22:08.006 UTC [956] LOG:  database system is shut down
+2026-12-17T08:22:08+00:00 kliper-lab systemd[1]: kliper-db.service: Deactivated successfully.
+2026-12-17T08:22:08+00:00 kliper-lab systemd[1]: Stopped kliper-db.service - Private Kliper PostgreSQL 18.7 (manual).
+2026-12-17T08:22:08+00:00 kliper-lab systemd[1]: Starting kliper-db.service - Private Kliper PostgreSQL 18.7 (manual)...
+2026-12-17T08:22:08+00:00 kliper-lab postgres[1119]: 2026-12-17 08:22:08.401 UTC [1119] LOG:  starting PostgreSQL 18.7 (Ubuntu 18.7-1.pgdg24.04+5) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+2026-12-17T08:22:08+00:00 kliper-lab postgres[1119]: 2026-12-17 08:22:08.401 UTC [1119] LOG:  listening on Unix socket "/run/kl-pg/.s.PGSQL.55432"
+2026-12-17T08:22:08+00:00 kliper-lab postgres[1125]: 2026-12-17 08:22:08.417 UTC [1125] LOG:  database system was shut down at 2026-12-17 08:22:07 UTC
+2026-12-17T08:22:08+00:00 kliper-lab postgres[1119]: 2026-12-17 08:22:08.425 UTC [1119] LOG:  database system is ready to accept connections
+2026-12-17T08:22:08+00:00 kliper-lab systemd[1]: Started kliper-db.service - Private Kliper PostgreSQL 18.7 (manual).
+2026-12-17T08:22:08+00:00 kliper-lab systemd[1]: Starting kliper-api.service - Kliper isolated laboratory API (manual)...
+2026-12-17T08:22:08+00:00 kliper-lab systemd[1]: Started kliper-mtx.service - Kliper private lab MediaMTX.
+2026-12-17T08:22:08+00:00 kliper-lab systemd[1]: Starting kliper-authority.service - Kliper lab authority (manual)...
+2026-12-17T08:22:08+00:00 kliper-lab systemd[1]: Starting kliper-broker.service - Kliper lab broker (manual)...
+2026-12-17T08:22:08+00:00 kliper-lab systemd[1]: Starting kliper-supervisor.service - Kliper lab supervisor (manual)...
+2026-12-17T08:22:08+00:00 kliper-lab systemd[1]: Started kliper-supervisor.service - Kliper lab supervisor (manual).
+2026-12-17T08:22:08+00:00 kliper-lab systemd[1]: Started kliper-authority.service - Kliper lab authority (manual).
+2026-12-17T08:22:08+00:00 kliper-lab systemd[1]: Started kliper-broker.service - Kliper lab broker (manual).
+2026-12-17T08:22:09+00:00 kliper-lab python[1148]: INFO:     Started server process [1148]
+2026-12-17T08:22:09+00:00 kliper-lab python[1148]: INFO:     Waiting for application startup.
+2026-12-17T08:22:09+00:00 kliper-lab python[1148]: INFO:     Application startup complete.
+2026-12-17T08:22:09+00:00 kliper-lab python[1148]: INFO:     Uvicorn running on http://127.0.0.1:18081 (Press CTRL+C to quit)
+2026-12-17T08:22:09+00:00 kliper-lab systemd[1]: Started kliper-api.service - Kliper isolated laboratory API (manual).
+2026-12-17T08:22:44+00:00 kliper-lab python[1154]: event=evidence_unavailable slot=1
+2026-12-17T08:23:59+00:00 kliper-lab python[1154]: event=evidence_unavailable slot=1

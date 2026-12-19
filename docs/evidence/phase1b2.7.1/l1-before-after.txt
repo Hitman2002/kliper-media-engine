@@ -1,0 +1,10 @@
+== old
+inspect n=300 median 6.60 ms max 22.48 ms
+consistent: {'stop': 600, 'start': 426}
+174 ('start', 'BackendError', 'require(jobs == ([u["Job"][0]] if u["Job"][0] else []))')
+== new
+inspect n=300 median 11.85 ms max 34.53 ms
+consistent: {'start': 600, 'stop': 600}
+== slow clean stop, fixed adapter
+during stop: pending_is_stop_job True active False pid>0 True
+after stop : vacant True invocation None exit_status 0

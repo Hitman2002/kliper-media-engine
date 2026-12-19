@@ -1,0 +1,21 @@
+== KillMode=control-group idle
+before: state Listening connected True sent 0 errors 0
+after : state Stopping writer_failed True errors 1 incomplete 1 confirmed 0 dropped 0
+exit: exited/3
+leftover gateway processes: 0
+== KillMode=control-group active
+before: state Connected connected True sent 222404 errors 0
+after : state Stopping writer_failed True errors 1 incomplete 1 confirmed 1 dropped 1316
+exit: exited/3
+leftover gateway processes: 0
+== KillMode=mixed idle
+before: state Listening connected True sent 0 errors 0
+after : state Stopping writer_failed False errors 0 incomplete 0 confirmed 1 dropped 0
+exit: exited/0
+leftover gateway processes: 0
+== KillMode=mixed active
+before: state Connected connected True sent 222404 errors 0
+after : state Stopping writer_failed False errors 0 incomplete 0 confirmed 2 dropped 0
+exit: exited/0
+leftover gateway processes: 0
+fe7287f8e27ce9397f692afc011268b8f9e0aac22422b04767c9a9129e016d8b  accepted runtime: usr/local/bin/kliper-gateway

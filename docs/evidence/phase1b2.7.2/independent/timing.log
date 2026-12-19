@@ -1,0 +1,4 @@
+stable sample OK 2 25.14 within
+last stable sample OK 10 115.33 late
+changing Unavailable 10 116.38 late
+last mismatch BackendError 10 115.86 late

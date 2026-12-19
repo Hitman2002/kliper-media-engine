@@ -1,0 +1,30 @@
+Dec 17 08:47:31 kliper-lab systemd[1]: Starting kliper-db.service - Private Kliper PostgreSQL 18.7 (manual)...
+Dec 17 08:47:31 kliper-lab postgres[933]: 2026-12-17 08:47:31.324 UTC [933] LOG:  starting PostgreSQL 18.7 (Ubuntu 18.7-1.pgdg24.04+5) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+Dec 17 08:47:31 kliper-lab postgres[933]: 2026-12-17 08:47:31.324 UTC [933] LOG:  listening on Unix socket "/run/kl-pg/.s.PGSQL.55432"
+Dec 17 08:47:31 kliper-lab postgres[939]: 2026-12-17 08:47:31.337 UTC [939] LOG:  database system was shut down at 2026-12-17 08:30:59 UTC
+Dec 17 08:47:31 kliper-lab postgres[933]: 2026-12-17 08:47:31.342 UTC [933] LOG:  database system is ready to accept connections
+Dec 17 08:47:31 kliper-lab systemd[1]: Started kliper-db.service - Private Kliper PostgreSQL 18.7 (manual).
+Dec 17 08:47:31 kliper-lab systemd[1]: Starting kliper-api.service - Kliper isolated laboratory API (manual)...
+Dec 17 08:47:31 kliper-lab systemd[1]: Started kliper-mtx.service - Kliper private lab MediaMTX.
+Dec 17 08:47:31 kliper-lab systemd[1]: Starting kliper-authority.service - Kliper lab authority (manual)...
+Dec 17 08:47:31 kliper-lab systemd[1]: Starting kliper-broker.service - Kliper lab broker (manual)...
+Dec 17 08:47:31 kliper-lab systemd[1]: Starting kliper-supervisor.service - Kliper lab supervisor (manual)...
+Dec 17 08:47:31 kliper-lab systemd[1]: Started kliper-authority.service - Kliper lab authority (manual).
+Dec 17 08:47:31 kliper-lab systemd[1]: Started kliper-supervisor.service - Kliper lab supervisor (manual).
+Dec 17 08:47:31 kliper-lab systemd[1]: Started kliper-broker.service - Kliper lab broker (manual).
+Dec 17 08:47:32 kliper-lab python[968]: event=evidence_unavailable slot=1
+Dec 17 08:47:32 kliper-lab python[962]: INFO:     Started server process [962]
+Dec 17 08:47:32 kliper-lab python[962]: INFO:     Waiting for application startup.
+Dec 17 08:47:32 kliper-lab python[962]: INFO:     Application startup complete.
+Dec 17 08:47:32 kliper-lab python[962]: INFO:     Uvicorn running on http://127.0.0.1:18081 (Press CTRL+C to quit)
+Dec 17 08:47:32 kliper-lab systemd[1]: Started kliper-api.service - Kliper isolated laboratory API (manual).
+Dec 17 08:47:37 kliper-lab python[968]: event=evidence_unavailable slot=1
+Dec 17 08:50:32 kliper-lab systemd[1]: Starting kliper-gw@01.service - Kliper lab slot 01...
+Dec 17 08:50:32 kliper-lab systemd[1]: Started kliper-gw@01.service - Kliper lab slot 01.
+Dec 17 08:50:32 kliper-lab kliper-gateway[1221]: {"channel":"e80dffa6-3077-449f-9e24-514fa716bf16","state":"Listening","event":"state","reason":"bound"}
+Dec 17 08:50:32 kliper-lab python[968]: event=backend_unavailable slot=1
+Dec 17 08:51:07 kliper-lab kliper-gateway[1221]: {"channel":"e80dffa6-3077-449f-9e24-514fa716bf16","state":"Stopping","event":"state","reason":"shutdown"}
+Dec 17 08:51:07 kliper-lab systemd[1]: Stopping kliper-gw@01.service - Kliper lab slot 01...
+Dec 17 08:51:07 kliper-lab systemd[1]: kliper-gw@01.service: Main process exited, code=exited, status=3/NOTIMPLEMENTED
+Dec 17 08:51:07 kliper-lab systemd[1]: kliper-gw@01.service: Failed with result 'exit-code'.
+Dec 17 08:51:07 kliper-lab systemd[1]: Stopped kliper-gw@01.service - Kliper lab slot 01.

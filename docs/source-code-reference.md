@@ -169,3 +169,53 @@ Putanje, javni interfejsi i testovi po modulu su u [dokumentaciji panela](admin-
 | [frontend/src/](../frontend/src/) | React panel: API klijent i mock provideri, domenska pravila, stanje, komponente i stranice | React, React Router, hls.js. Vitest u `frontend/tests/`, Playwright u `frontend/e2e/`. |
 | [frontend/scripts/](../frontend/scripts/) | Sintetički HLS, razvojni API sa privremenom bazom i Playwright kontejner | ffmpeg, Docker, `control_plane` (samo čitanje). |
 | [frontend-ci.yml](../.github/workflows/frontend-ci.yml) | Testovi, build i demo e2e panela | Pinovana Playwright slika. |
+
+## Phase 1B.2.9 · laboratorijski profil bez automatskog recovery-ja
+
+| Putanja | Pozivalac, interfejs i rezultat | Zavisnosti, greške i test |
+|---|---|---|
+| control_plane/worker.py | Worker(auto_recovery=True): sa False _monitor ne zove begin_recovery, a _execute završava preuzet recover kao failed bez prepare_launch i Start-a | psycopg. test_lab_recovery, test_recovery_limit (podrazumevani profil) |
+| control_plane/slot_authority.py | Authority(auto_recovery=True): sa False faza start odbija action recover | BackendError. test_authority_refuses_the_start_stage_of_a_recover |
+| control_plane/lab_service.py | AUTO_RECOVERY = False je konstanta koju supervisor i authority prosleđuju | Bez okruženja i baze. test_lab_services_pass_the_policy |
+| control_plane/tests/test_lab_recovery.py | unittest → LabRecoveryTests, pravi PostgreSQL, Manager iz test_systemd | Izlaz, restart, zakazan recover, Stop, authority i podrazumevani profil |
+
+[Rezultati i plan primene](phase1b2.9-results.md).
+
+## [Phase 2C · Proxy Video](proxy-video.md)
+
+- `proxy/__init__.py` je oznaka paketa. `proxy/__main__.py` čita zaseban stdin i `proxy/example.json` kroz main. Provera CLI je opisana u vodiču.
+- `proxy/profile.py` definiše Profile, resolve i command za FFmpeg. `proxy/branch.py` vodi Branch.offer, status, finish, nadzor procesa i DVR red.
+- `proxy/timeline.py` preko ffprobe u Epoch.measure spaja dekodirane uzorke sa PTS-om zatvorenog segmenta. locate pronalazi kadar u datoj epohi.
+- `proxy/test_proxy.py` proverava izbor backend-a, izolaciju i lookup. `proxy/check.py` generiše parove i testira Branch, Epoch, isolation i rolling na Linuxu. `.github/workflows/proxy-ci.yml` pokreće obe provere uz FFmpeg i DejaVu.
+
+## [Phase 2C.2 · integrisani Proxy](proxy-contract-v2.md)
+
+- `proxy/contract.py` daje lift, packet_pts, segment_target, start_message i pravila verzije. `proxy/timeline.py` dodaje RecorderEpoch.from_observer i proveru odmotanih paketa.
+- `proxy/delivery.py` daje zajednički Budget, normalizaciju JSON i Outbox.publish/poll/ack/close. `proxy/branch.py` razlikuje legacy i integrisanu predaju.
+- `proxy/coordinator.py` daje Generation.start/offer/status/finish, run_worker i watch_worker za roditeljski proces. Izvršavanje koristi standardnu Python biblioteku i FFmpeg.
+- `proxy/contract-v2.schema.json` i `proxy/fixtures/` definišu razmenu. `proxy/test_v2.py` proverava sat, granice, gubitke, procese, primere i opcionu arhivu uz jsonschema 4.23.0. `proxy/check.py` proverava v2 na vidljivim brojevima kadrova.
+
+- [P1 · DVR proba završetka](../proxy/dvr_loss_probe.py) proverava Outbox i Generation.finish sa ProxyStore 5df1335. add_loss u delivery.py sažima pokriće na 128 opsega. test_v2.py proverava proizvoljan redosled i dug zastoj.
+
+- [P1 · watchdog](proxy-contract-v2.md) · proxy/coordinator.py koristi _read_final u watch_worker za ograničeno neblokirajuće čitanje POSIX cevi. proxy/test_v2.py WatchdogTests proverava delimično zaglavlje i telo, izlaz radnika i zakašnjenje.
+
+## Phase 1B.2.11 · authority sesija bez JIT-a
+
+| Putanja | Pozivalac, interfejs i rezultat | Zavisnosti, greške i test |
+|---|---|---|
+| control_plane/slot_authority.py `Ledger._adopt` | Authority → svaka nova ili ponovo uspostavljena sesija dobija `statement_timeout=80ms` i `jit=off` | Bez JIT-a razmena ostaje u budžetu od 100 ms dok planer nema statistiku. test_authority_session |
+| control_plane/tests/test_authority_session.py | unittest → limit nepromenjen, sesija bez JIT-a i kad server traži JIT, ponovna veza | DatabaseFixture (PostgreSQL) |
+
+[Uzrok i dokazi](phase1b2.11-authority-jit.md).
+
+## Phase 1B.2.10 · drugi ciljani upgrade paket
+
+| Putanja | Pozivalac, interfejs i rezultat | Zavisnosti, greške i test |
+|---|---|---|
+| lab/upgrade/recovery-guard/build.sh | Vlasnik repozitorijuma → paket za gost na 3581146 (worker, slot_authority, lab_service), BASELINE iz tri stabla | git, render.py. Odbija druge izmene i cilj prvog paketa. test_upgrade_guard |
+| lab/upgrade/recovery-guard/upgrade.sh | Gost → check, apply, rollback, kao prvi alat, uz proveru politike iz venv-a | Guard kao instaleri, guest.sh. UpgradeCycle, PolicyLoadTests |
+| control_plane/tests/test_upgrade_guard.py | unittest → inventar iz prvog paketa, odbijanja, politika, ciklus u kontejneru | Docker (ciklus), git. Prvi paket mora ostati 46bbd7f6… |
+| control_plane/tests/upgrade_probe.sh | Parametrizovan za drugi paket (PROBE_*, /p1) | Samo u kontejneru |
+
+[Rezultati i plan primene](phase1b2.10-recovery-guard-upgrade.md).
+

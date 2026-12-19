@@ -1,3 +1,52 @@
+# Phase 1B.2.11 · PR #21 spojen (`22dabd8`) · drugi upgrade paket ponovo izgrađen · čeka ciljanu reviziju
+
+`test_lab_recovery` je povremeno padao na `b615c29` jer authority sesija JIT-uje svaki upit (37 do 43 ms) dok tabele nisu analizirane. Ispravka je jedna linija u `Ledger._adopt` (`SET jit=off`), limit od 100 ms nepromenjen, bez retry-a. [Dokazi](docs/phase1b2.11-authority-jit.md). PR #13, #17 i Proxy modul #14 su očuvani. Prvi paket iz PR #19 više nije kandidat; PR #19 je usklađen sa osnovom i paket ponovo izgrađen (nije primenjen).
+
+# Phase 1B.2.10 · drugi upgrade paket pripremljen · čeka Codex ciljanu reviziju
+
+PR #17 je spojen (`a188032`, tree identičan pregledanom `02d90fd`). Za VM koji je na `3581146` pripremljen je [drugi ciljani paket i alat](docs/phase1b2.10-recovery-guard-upgrade.md) (draft PR). Nije primenjen: VM nije pokretan, ISO nije pravljen, Start nije poslat. T-1 (razlog odbijanja Authority-ja) je zaseban test-only PR. PR11-GW-1 je otvoren, N-1 odvojen. Novi Live Start i produkcija ostaju NO-GO.
+
+
+# Phase 1B.2.9 · laboratorijski profil bez automatskog recovery-ja · draft PR, čeka Codex reviziju
+
+PR #13 je spojen (`9ca799a`), a VM je 17.12.2026 ciljano nadograđen na `3581146` (sve provere prošle, slot `stopped`, gateway nije pokretan). B2-LAB-1 je prihvaćen samo za izolovani lab pod Codex uslovima. Ova celina tehnički sprečava automatski drugi Start u lab profilu ([rezultati i plan primene](docs/phase1b2.9-results.md)). Nije primenjena na VM: potreban je drugi ciljani paket i posebno odobrenje. Novi Live Start i produkcija ostaju NO-GO.
+
+## Istorija
+
+# Phase 1B.2.7.4 · B-2 poreklo procesa · čeka ciljanu potvrdu
+
+Bez upisanog `start_job` proces se više ne usvaja kao potvrđen ([rezultati](docs/phase1b2.7.4-results.md)). B-1 i U-3 su prihvaćeni. Preostala slabost je [B2-LAB-1](docs/risk-b2-lab-1.md): predloženo uslovno prihvatanje samo u izolovanom lab VM-u, nije potvrđeno; blokada za radni server i produkciju. Merge, nadogradnja i Start ostaju NO-GO.
+
+## Istorija
+
+# Phase 1B.2.7.3 · B-1, B-2 i U-3 ispravljeni · čeka ciljanu potvrdu
+
+Ciljane ispravke nalaza [revizije](docs/reviews/phase1b2.7.2-pr13-codex-2026-12-17.md) u draft PR #13 ([rezultati](docs/phase1b2.7.3-results.md)). VM nije pokretan ni menjan. Merge, nadogradnja i novi Start ostaju NO-GO do potvrde i odobrenja.
+
+## Istorija
+
+# Phase 1B.2.7.2 · nalazi revizije PR #13 ispravljeni · čeka ciljanu potvrdu
+
+L-1 (nedovršen Start) i U-1 do U-4 sa rollback-om su ispravljeni u draft PR #13 ([rezultati](docs/phase1b2.7.2-results.md)). Proba nadogradnje u dvojniku iz prihvaćenog APP ISO-a prolazi. VM nije pokretan ni menjan. Merge, nadogradnja i novi Start su NO-GO do nove revizije i odobrenja.
+
+## Istorija
+
+# Phase 1B.2.7.1 · L-1 i L-2 ispravljeni u kodu · čeka reviziju
+
+Uzroci su reprodukovani: razdvojeno čitanje systemd stanja (L-1) i SIGTERM writer podprocesu zbog `KillMode=control-group` (L-2). Ispravke su u grani `fix/phase1b2.7.1-lifecycle` ([rezultati](docs/phase1b2.7.1-results.md)). Instalirani VM nije menjan; [ciljana nadogradnja](docs/lab-upgrade.md) čeka odobrenje. Novi Start je NO-GO.
+
+## Istorija
+
+# Phase 1B.2.7 · FIRST LIVE FAIL · 17.12.2026.
+
+[Jedini odobreni Start](docs/phase1b2.7-results.md) stigao je do Listener-a i karantina backend pre izvora. Stop succeeded, dokaz izlaska potvrđen, markeri uklonjeni, VM ugašen. Systemd beleži izlaz 3. Novi Start nije odobren.
+
+## Istorija
+
+# Phase 1B.2.6 · čista instalacija potvrđena · čeka odluku o prvom Start-u
+
+PR #12 je spojen (`ab09fc3`), oba CI workflow-a su prošla. Čista instalacija bez korekcija, pet kontrolnih servisa i negativne provere su prošli; slot 01 je `stopped` ([rezultati](docs/phase1b2.6-results.md)). Prvi Start je NO-GO: nije odobren, PR11-GW-1 je otvoren. Novi nalaz N-1 (gašenje baze pri reboot-u). Gateway nije pokretan.
+
 # Phase 1B.2.6 · ispravke R-2 do R-4 čekaju potvrdu · NO-GO za Start
 
 Dijagnostička instalacija na potrošnom overlay-u prošla je do kontrolnih servisa i negativnih provera ([rezultati](docs/phase1b2.6-results.md)). Ona nije prihvaćena instalacija. Potrebni su nezavisna potvrda, merge i ponovljena instalacija od čistog overlay-a. PR11-GW-1 je otvoren.
@@ -72,3 +121,15 @@ gh run list --branch feature/local-media-pipeline --event push --limit 5 --json 
 - **Pre servera.** Ostaju TSan upozorenja i provera oporavka mutex-a, filesystem kvota, deploy identitet, usklađivanje ADR-011 sa pravilima izolacije i [raniji nalazi R1–R3, N12, M1 i R8](docs/reviews/phase1a2-zorin-review-2026-12-13.md). Zelen CI ne daje dozvolu za pilot ili deployment.
 
 [Obim](PROJECT_CONTEXT.md) · [Naredni zadatak](NEXT_TASK.md) · [Roadmap](docs/roadmap.md) · [Standard dokumentacije](docs/documentation-plan.md)
+
+## Paralelna Phase 2C
+
+[Proxy Video](docs/proxy-video.md) · Implementiran samostalan MPEG-TS potrošač sa Live HLS, mapom kadrova i redom za DVR. Provereno na lokalnim sintetičkim CPU parovima. Integracija sa servisima i provera na NVIDIA hardveru ostaju otvorene.
+
+## Phase 2C.2 · Proxy Contract 2.0
+
+[Implementiran Proxy deo i primeri za DVR](docs/proxy-contract-v2.md). Lokalni CPU testovi su prošli. Trajni v2 prijem i zajednički adapter ostaju za DVR integraciju.
+
+[Phase 2C.2 · P1](docs/proxy-contract-v2.md) · Proxy ograničava istoriju gubitaka na 128 opsega. Zajednički test sa DVR 5df1335 potvrđuje prijem završetka sa 1026 prvobitnih opsega i očuvanje stvarnih rupa.
+
+[Proxy P1 · watchdog](docs/proxy-contract-v2.md) · Usklađeno sa osnovom a188032 posle PR #13 i #17. Rok od 50 ms proveren pri zadržavanju ostatka poruke 600 ms. Lokalno prošla 22 postojeća testa i dve nove regresije.

@@ -1,3 +1,84 @@
+# Phase 1B.2.6 · završna čista instalacija · 17.12.2026.
+
+**Instalacija je prošla bez ijedne korekcije u gostu. Prvi stvarni Start ostaje NO-GO do posebne odluke vlasnika.** Gateway, SRT izvor, REST Start i lifecycle markeri nisu korišćeni.
+
+## Git i mediji
+
+[PR #12](https://github.com/Hitman2002/kliper-media-engine/pull/12) spojen je merge commitom `ab09fc3a6e9c2ae08ab6112091992a49f382217c` (stablo `f8df7d95354ef323546decfd1725b3280a22df6f`, identično [odobrenom](reviews/phase1b2.6-pr12-codex-2026-12-17.md)). Oba workflow-a su prošla iz prvog pokušaja: [Channel Manager](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49999563100), [Gateway](https://github.com/Hitman2002/kliper-media-engine/actions/runs/49999563104).
+
+APP `5a6f6ae0…` (147/147 fajlova, manifest `36c72b8d…`, SOURCE_SHA `67536ff`) i DEPS `b28473be…`. Prethodni APP je sačuvan kao `offline/KLIPER_APP.029bfeb.iso`. kliper-lab-01: 2 vCPU, 4096 MiB, 20 GiB, bez mrežne kartice, čist overlay nad nepromenjenom bazom `ba9fbd80…`, dva CD-a samo za čitanje. Trećeg CD-a nije bilo. Gost se vodi preko ranije odobrenog lokalnog QMP socket-a i serijskog dnevnika.
+
+## Etape
+
+| Etapa | Rezultat |
+|---|---|
+| Provera medijuma i netaknutog gosta | PASS (475 paketa, samo `lo`) |
+| `packages.sh` simulacija i instalacija | PASS · 4 ispravna potpisa, 243 paketa (43 nadogradnje, 0 uklanjanja), bez PG klastera |
+| `application.sh --stage-only` | PASS |
+| `runtime.sh` (R-1, R-2) | PASS · SquashFS `ro,nosuid,nodev`, tri izolovana namespace-a |
+| `database.sh`, dvaput | PASS · migracije 001–006, 8 uloga, bez TCP-a |
+| Pet kontrolnih servisa (R-3) | PASS · aktivni, 0 restarta, `health/live` ok, `ready` |
+| Kanal slota 01 | 201 · `stopped`, pouzdan, `exit_confirmed`, `MainPID=0` |
+| Reader bez stream-a (R-4) | ispravno pada: 404 i `ExecMainStatus=22`; pogrešna lozinka 401 |
+
+## Uslovi nezavisne revizije za R-3
+
+U gostu su `/`, `/run`, `/run/credentials` i direktorijum svakog unit-a `root`; montiranje je tmpfs `ro`; fajlovi su `root:root 0440`, jedan link, ACL: vlasnik r, tačno UID tog servisa r, grupa i ostali ništa. `/etc/kliper-lab` i unit-i su `root`. Nema drop-in fajlova ni omogućenih jedinica.
+
+## Negativne provere
+
+82 PASS. Šest redova je u prvom prolazu dalo FAIL zbog greške u sondi (petlja i funkcija `t` delile su promenljivu `n`, pa je ime namespace-a bilo pokvareno). Iste stavke su zatim proverene i prošle: za sva tri namespace-a nema spoljne rute, `ip_forward=0`, IPv6 isključen. Pokriveni su API 401/403/501 i samo loopback; D-Bus, broker i authority socketi; tajne i kredencijali za osam korisnika i između servisa; DB uloge i socket; polkit; mreža i HLS odbijanja; prazan slot, bez posla, cgroup-a, bind-a, zakupa i markera. Provera runtime-a bez markera prolazi kao API, broker i authority.
+
+Druga greška sonde: ACL skripta je prvi put pokrenuta iz `/root`, koji servisi zbog `ProtectHome` ne vide. Ponovljena je iz `/run`.
+
+## Freshness, restart, reboot, recovery
+
+- Status: 30 uzoraka, medijana 26 ms, najviše 32 ms. Potvrda se obnavlja na 5 s, starost oko 3 s.
+- Ugašen supervisor daje `unknown`, `reliable:false`; posle pokretanja se oporavlja. Restarti brokera, authority-ja, API-ja, MediaMTX-a i baze prolaze.
+- Posle reboot-a ništa ne kreće samo. Komanda iz vodiča vraća stanje. `polkit` je `static`, aktivira se preko D-Bus-a na prvi upit; odluke su iste kao pre reboot-a.
+- Backup i hladni restore po tački 6 prolaze.
+
+## Resursi
+
+| Servis | CPU u mirovanju, % jezgra | Memorija, MiB |
+|---|---|---|
+| db | 0,14 | 29 |
+| api | 0,23 | 39 |
+| mtx | <0,1 | 11 |
+| authority | 0,27 | 29 |
+| broker | 0,1 | 28 |
+| supervisor | 0,2 | 26 |
+
+Sistem: 536 od 3915 MiB, 3379 dostupno, swap 0, disk 6,7 od 20 GiB. MPV sa lokalnim fajlom 640×360: oko 32 % jednog jezgra, vrh 53 MiB. Potrošnja pod Live opterećenjem nije merena.
+
+## DRM, ALSA, MPV
+
+bochs DRM `connected`, HDA Intel, mpv 0.37.0 pod identitetom i ograničenjima Live unit-a (transient unit sa lokalnim fajlom). Instalirani `Master` je 73 % i uključen. Zvuk je potvrđen [snimkom samo zvuka gosta](evidence/phase1b2.6-final-install/audio-analysis.txt): 39 s neprekidnog tona 880 Hz. Tokom testa `Master` 59 %, posle vraćen na 73 %. ALSA `default` je pri prvom otvaranju napravio softversku kontrolu `PCM` (100 %), koja ostaje. Čujnost na zvučniku operater nije posebno potvrdio.
+
+![MPV na DRM ekranu](evidence/phase1b2.6-final-install/screenshots/02-mpv-drm-lokalni-fajl.png)
+
+![Završno stanje](evidence/phase1b2.6-final-install/screenshots/01-zavrsno-stanje.png)
+
+## Novi nalaz N-1 · gašenje baze pri reboot-u
+
+Jednom, pri reboot-u, `kliper-db.service` je završio sa `abnormal database system shutdown` i `Failed with result 'exit-code'`. Verovatan uzrok: unit ima podrazumevani `KillMode=control-group`, pa `SIGINT` stiže i logical replication launcher-u, koji izlazi sa kodom 1. Shutdown checkpoint je pre toga završen, a sledeći start nije prijavio oporavak. Ručni stop (backup) i restart bili su uredni. Predlog: `KillMode=mixed`, uz regresiju; uzrok i ispravka nisu još provereni. Nije popravljano u gostu i ne blokira instalaciju.
+
+## Dokazi i stanje
+
+[Dnevnik instalacije](evidence/phase1b2.6-final-install/install-transcript.log), [dnevnik servisa](evidence/phase1b2.6-final-install/guest-journal.log), [sonde](evidence/phase1b2.6-final-install/probes) (`negative.sh` je sačuvan sa ispravljenom petljom; dnevnik prikazuje prvobitni izlaz i ponovljenu proveru). Gost je ugašen. `lab01.qcow2` sadrži ovu instalaciju i privatne tajne gosta; zadržan je za prvi test.
+
+## Preostali rizici i preporuka
+
+| Rizik | Stanje |
+|---|---|
+| PR11-GW-1 | Otvoren, neprihvaćen |
+| Gateway provenance, GW-SRT-1 | Prihvaćeni samo za izolovani jednokanalni lab |
+| Ostatak R-4 | HTTP uspeh ne dokazuje sadržaj; [procedura](first-live-procedure.md) traži listu, segment, dekodiranje, zvuk i odbijanja |
+| Start putanja | Gateway, SRT, JobRemoved i vezivanje invokacije nisu izvršeni na stvarnom OS-u |
+| N-1 | Otvoren, nizak |
+
+**NO-GO za prvi Start sada**: nije odobren i PR11-GW-1 nije odlučen. Tehnička prepreka u instalaciji nije nađena. Preporuka: GO za jedan pokušaj kada vlasnik pisano prihvati PR11-GW-1 uz uslove revizije (jedan slot, jedan izvor, bez reconnect-a) i odobri Start i markere.
+
 # Phase 1B.2.6 · dijagnostička instalacija · 17.12.2026.
 
 **Ovo nije prihvaćena instalacija.** Izvršena je na potrošnom overlay-u, uz privremene korekcije. Trajne ispravke čekaju nezavisnu potvrdu i ponovljenu instalaciju od čistog overlay-a. **Prvi stvarni Start ostaje NO-GO.** Gateway, SRT izvor, REST Start i lifecycle markeri nisu korišćeni.

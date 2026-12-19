@@ -1,0 +1,47 @@
+50069266802 154360145113 success
+2026-12-17T13:55:58.5991410Z HEAD is now at 1493029 Merge 02f2b03d28942668be115994981a173f7f9a8a3f into ab09fc3a6e9c2ae08ab6112091992a49f382217c
+2026-12-17T13:57:21.1549703Z test_upgrade_003_keeps_audit (test_runtime.RuntimeTests.test_upgrade_003_keeps_audit) ... ok
+2026-12-17T13:57:22.0288708Z test_activating_job_that_fails_is_not_repeated (test_systemd.SlotTests.test_activating_job_that_fails_is_not_repeated) ... event=evidence_unavailable slot=1
+2026-12-17T13:57:24.1905557Z test_activating_past_its_deadline_is_quarantined_and_keeps_the_lease (test_systemd.SlotTests.test_activating_past_its_deadline_is_quarantined_and_keeps_the_lease) ... event=evidence_unavailable slot=1
+2026-12-17T13:57:27.0428321Z test_activating_start_is_adopted_when_it_settles (test_systemd.SlotTests.test_activating_start_is_adopted_when_it_settles) ... event=evidence_unavailable slot=1
+2026-12-17T13:57:30.3454425Z test_activating_with_another_identity_is_quarantined (test_systemd.SlotTests.test_activating_with_another_identity_is_quarantined) ... event=evidence_unavailable slot=1
+2026-12-17T13:57:33.8060629Z test_activating_without_invocation_waits (test_systemd.SlotTests.test_activating_without_invocation_waits) ... event=evidence_unavailable slot=1
+2026-12-17T13:58:34.4116950Z test_guest_guard_is_that_of_the_installers (test_upgrade.PackageTests.test_guest_guard_is_that_of_the_installers) ... ok
+2026-12-17T13:58:34.4140096Z test_install_commands_match_the_installer (test_upgrade.PackageTests.test_install_commands_match_the_installer) ... ok
+2026-12-17T14:01:39.3068668Z test_cycle_refusals_and_interruptions (test_upgrade.UpgradeTests.test_cycle_refusals_and_interruptions) ... ok
+2026-12-17T14:01:48.8898035Z Ran 177 tests in 340.815s
+2026-12-17T14:01:48.8898335Z OK
+2026-12-17T14:01:50.1787866Z Ran 79 tests in 1.014s
+2026-12-17T14:01:50.1788231Z OK
+50069266845 154360145375 success
+2026-12-17T13:55:49.5534717Z HEAD is now at 1493029 Merge 02f2b03d28942668be115994981a173f7f9a8a3f into ab09fc3a6e9c2ae08ab6112091992a49f382217c
+2026-12-17T13:55:50.8090598Z Ran 79 tests in 1.009s
+2026-12-17T13:55:50.8090980Z OK
+2026-12-17T14:08:07.2046483Z test_stalled_writer_is_killed_and_reported (test_systemd_stop.SystemdStopTest.test_stalled_writer_is_killed_and_reported) ... skipped 'needs a running systemd, set KLIPER_TEST_SYSTEMD'
+2026-12-17T14:08:07.2048444Z test_stop_during_transfer (test_systemd_stop.SystemdStopTest.test_stop_during_transfer) ... skipped 'needs a running systemd, set KLIPER_TEST_SYSTEMD'
+2026-12-17T14:08:07.2049660Z test_stop_without_input (test_systemd_stop.SystemdStopTest.test_stop_without_input) ... skipped 'needs a running systemd, set KLIPER_TEST_SYSTEMD'
+2026-12-17T14:08:07.2050939Z test_unexpected_writer_exit_stays_an_error (test_systemd_stop.SystemdStopTest.test_unexpected_writer_exit_stays_an_error) ... skipped 'needs a running systemd, set KLIPER_TEST_SYSTEMD'
+2026-12-17T14:08:07.3940478Z Ran 68 tests in 717.623s
+2026-12-17T14:08:07.3940746Z OK (skipped=14)
+2026-12-17T14:08:07.4151281Z ##[group]Run KLIPER_TEST_SYSTEMD=sudo python3 -m unittest discover -s gateway/tests -p test_systemd_stop.py -v
+2026-12-17T14:08:07.4152587Z [36;1mKLIPER_TEST_SYSTEMD=sudo python3 -m unittest discover -s gateway/tests -p test_systemd_stop.py -v[0m
+2026-12-17T14:08:11.5535288Z test_stalled_writer_is_killed_and_reported (test_systemd_stop.SystemdStopTest.test_stalled_writer_is_killed_and_reported) ... ok
+2026-12-17T14:08:14.1204241Z test_stop_during_transfer (test_systemd_stop.SystemdStopTest.test_stop_during_transfer) ... ok
+2026-12-17T14:08:14.5729475Z test_stop_without_input (test_systemd_stop.SystemdStopTest.test_stop_without_input) ... ok
+2026-12-17T14:08:15.2868018Z test_unexpected_writer_exit_stays_an_error (test_systemd_stop.SystemdStopTest.test_unexpected_writer_exit_stays_an_error) ... ok
+2026-12-17T14:08:15.4341190Z Ran 4 tests in 7.955s
+2026-12-17T14:08:15.4341546Z OK
+2026-12-17T14:08:18.2656279Z OK
+2026-12-17T14:09:54.5064265Z Ran 8 tests in 96.161s
+2026-12-17T14:09:54.5064578Z OK
+2026-12-17T14:11:25.3243433Z Ran 8 tests in 90.739s
+2026-12-17T14:11:25.3243690Z OK
+2026-12-17T14:16:11.2283565Z Ran 8 tests in 96.082s
+2026-12-17T14:16:11.2284127Z OK
+2026-12-17T14:17:41.3646429Z Ran 8 tests in 90.047s
+2026-12-17T14:17:41.3646675Z OK
+2026-12-17T14:17:53.8317958Z OK
+2026-12-17T14:17:59.2742452Z OK
+2026-12-17T14:18:05.6894512Z OK
+2026-12-17T14:19:19.2424082Z Ran 11 tests in 73.494s
+2026-12-17T14:19:19.2424492Z OK
