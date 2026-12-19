@@ -1,6 +1,11 @@
-# Phase 1B.2.11 · uzrok povremenog CI pada utvrđen · čeka reviziju
+# Phase 1B.2.11 · PR #21 spojen (`22dabd8`) · drugi upgrade paket ponovo izgrađen · čeka ciljanu reviziju
 
-`test_lab_recovery` je povremeno padao na `b615c29` jer authority sesija JIT-uje svaki upit (37 do 43 ms) dok tabele nisu analizirane. Ispravka je jedna linija u `Ledger._adopt` (`SET jit=off`), limit od 100 ms nepromenjen, bez retry-a. [Dokazi](docs/phase1b2.11-authority-jit.md). PR #13, #17 i Proxy modul #14 su očuvani. PR #19 treba rebase i novu izgradnju paketa posle spajanja.
+`test_lab_recovery` je povremeno padao na `b615c29` jer authority sesija JIT-uje svaki upit (37 do 43 ms) dok tabele nisu analizirane. Ispravka je jedna linija u `Ledger._adopt` (`SET jit=off`), limit od 100 ms nepromenjen, bez retry-a. [Dokazi](docs/phase1b2.11-authority-jit.md). PR #13, #17 i Proxy modul #14 su očuvani. Prvi paket iz PR #19 više nije kandidat; PR #19 je usklađen sa osnovom i paket ponovo izgrađen (nije primenjen).
+
+# Phase 1B.2.10 · drugi upgrade paket pripremljen · čeka Codex ciljanu reviziju
+
+PR #17 je spojen (`a188032`, tree identičan pregledanom `02d90fd`). Za VM koji je na `3581146` pripremljen je [drugi ciljani paket i alat](docs/phase1b2.10-recovery-guard-upgrade.md) (draft PR). Nije primenjen: VM nije pokretan, ISO nije pravljen, Start nije poslat. T-1 (razlog odbijanja Authority-ja) je zaseban test-only PR. PR11-GW-1 je otvoren, N-1 odvojen. Novi Live Start i produkcija ostaju NO-GO.
+
 
 # Phase 1B.2.9 · laboratorijski profil bez automatskog recovery-ja · draft PR, čeka Codex reviziju
 
