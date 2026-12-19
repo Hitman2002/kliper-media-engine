@@ -1,0 +1,16 @@
+== replay
+    "dvr_missed": 0
+  }
+}
+== restart
+    "confirmed": 3
+  }
+]
+== no_flush
+    "confirmed": 3
+  }
+]
+== bridge
+missing original {'status': 'NOT_AVAILABLE', 'discontinuity': 0, 'sequence': 0, 'reason': 'original_media_missing', 'verification': None}
+missing original {'status': 'NOT_AVAILABLE', 'discontinuity': 0, 'sequence': 0, 'reason': 'original_media_missing', 'verification': None}
+after missing file ACK duplicate status READY complete True

@@ -122,6 +122,19 @@ B1–B3 i usklađivanje sa osnovom `22dabd8`: [dvr-contract-v2.md, odeljak 16](d
 
 Nije izvršeno: GPU, VM, ISO, staging, radni server, produkcioni adapter; PR #14 i #13 nisu menjani.
 
+## Phase 2B.3.3
+
+Identitet završnog izveštaja: [dvr-contract-v2.md, odeljak 17](dvr-contract-v2.md#17-phase-2b33--identitet-završnog-izveštaja-b3).
+
+| Provera | Ishod |
+|---|---|
+| DVR skup | **171/171** (163 + 8 u `test_phase233.py`) ([log](evidence/phase2b33/dvr-tests.log)) |
+| Nova ispitivanja na `4b6050a` | 7 od 8 pada (jedan je provera nasleđenog stanja) |
+| Reprodukcija revizije `conflict.py` | original `rejected`, identičan `rejected`, izmenjen `Conflict generation_already_finished`, posle ponovnog otvaranja `rejected` ([log](evidence/phase2b33/conflict-fixed.log)) |
+| Proxy testovi, `proxy.dvr_loss_probe`, `replay`/`restart`/`no_flush`/`bridge` | prolaze ([proxy](evidence/phase2b33/proxy-tests.log), [probe](evidence/phase2b33/p232-probes.log)) |
+
+Nije izvršeno: GPU, VM, ISO, staging, radni server, produkcioni adapter; PR #14 i #13 nisu menjani.
+
 ## Šta nije dirano
 
 PR #13, lifecycle moduli, migracije, laboratorijski VM, staging, serveri i postojeći servisi. ISO nije pravljen. `PROJECT_STATUS.md` i `NEXT_TASK.md` nisu menjani, da se izbegne konflikt sa PR #13.

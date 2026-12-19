@@ -546,6 +546,13 @@ class ProxyStore:
         self.lease_us = lease_seconds * 1_000_000
         self.presence = collections.OrderedDict()
         catalog.db.executescript(SCHEMA + MIGRATION)
+        if "end_digest" not in {
+            r["name"]
+            for r in catalog.db.execute("PRAGMA table_info(proxy_generations)")
+        }:
+            catalog.db.execute(
+                "ALTER TABLE proxy_generations ADD COLUMN end_digest TEXT"
+            )
         have = {
             r["name"] for r in catalog.db.execute("PRAGMA table_info(proxy_segments)")
         }
@@ -793,7 +800,11 @@ class ProxyStore:
         if status == "COMPLETED" and not confirmed_end:
             raise Rejected("completed_requires_confirmed_end")
         self._session(session_id)
-        prepared = normalize_losses(losses or [])  # before any lock is taken
+        # Before any lock is taken. ``reported`` is the message as sent (merged
+        # only where ranges overlap or touch with one reason, never compacted to
+        # LOSS_RANGES): its digest is the identity of the accepted report.
+        reported = normalize_losses(losses or [], limit=MAX_END_LOSSES)
+        prepared = normalize_losses(reported, validate=False)
         values = (
             status,
             last_sequence,
@@ -803,6 +814,9 @@ class ProxyStore:
             failure,
             int(bool(confirmed_end)),
         )
+        digest = hashlib.sha256(
+            json.dumps([values, reported], separators=(",", ":")).encode()
+        ).hexdigest()
         with self.catalog.transaction():
             row = self.generation(session_id, generation)
             if not row:
@@ -823,15 +837,24 @@ class ProxyStore:
                 row["confirmed_end"],
             )
             if row["state"] in ("COMPLETED", "FAILED"):
-                if current != values:
+                # A final report is accepted once. The same one again changes
+                # nothing (no loss is rewritten); any other, including the same
+                # state with other loss reasons or coverage, is a conflict. A
+                # generation finished before the digest existed has none: it
+                # accepts only a repeat that carries no losses.
+                stored = row["end_digest"]
+                if current != values or (
+                    stored != digest if stored is not None else bool(reported)
+                ):
                     raise Conflict("generation_already_finished")
-            else:
-                self.catalog.db.execute(
-                    "UPDATE proxy_generations SET state=?, last_sequence=?, dropped=?, "
-                    "last_range=?, exit_code=?, failure=?, confirmed_end=?, "
-                    "finished_us=?, lease_until_us=NULL WHERE session_id=? AND generation=?",
-                    (*values, now_us(), session_id, generation),
-                )
+                return row
+            self.catalog.db.execute(
+                "UPDATE proxy_generations SET state=?, last_sequence=?, dropped=?, "
+                "last_range=?, exit_code=?, failure=?, confirmed_end=?, "
+                "finished_us=?, lease_until_us=NULL, end_digest=? "
+                "WHERE session_id=? AND generation=?",
+                (*values, now_us(), digest, session_id, generation),
+            )
             if prepared:
                 self._store_losses(session_id, generation, prepared)
         return self.generation(session_id, generation)

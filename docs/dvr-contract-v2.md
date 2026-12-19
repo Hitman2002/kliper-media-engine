@@ -89,7 +89,7 @@ Odgovor rezerviše `proxy_generation` (stanje `STARTING`, trajno, pre konstrukto
  "confirmed":3,"losses":[[8,10,"branch_limit"]]}
 ```
 `losses` su opsezi `[od, do)` sekvenci koje producer nije isporučio, sa razlogom (najviše 1024 opsega u poruci, šema Proxy Contract v2.0; razlog do 64 znaka; duža lista se odbija pre obrade, odeljak 16). DVR ih trajno čuva (tabela `proxy_losses`, najviše 128 opsega po generaciji; susedni opsezi istog razloga se spajaju, a preko granice se spajaju dva najbliža: u `coalesced` ako između njih leže sekvence koje niko nije prijavio kao izgubljene, inače u `mixed` kad se razlozi razlikuju) i koristi kao razlog `GAP`-a. Spojeni opseg sme da pokrije i sačuvanu sekvencu: razlog se primenjuje samo na sekvence koje stvarno nedostaju. Dodatna polja (`source`, `state`, `confirmed`, `dropped`) se prihvataju i čuvaju.
-Idempotentan: ponovljeno isto vraća isto stanje; drugačije posle `COMPLETED`/`FAILED` je `Conflict(generation_already_finished)`. `UNKNOWN` se može kasnije zameniti definitivnim statusom. `COMPLETED` traži `confirmed_end=true`. Nula je validna sekvenca.
+Idempotentan: ponovljeno isto vraća isto stanje; drugačije posle `COMPLETED`/`FAILED` je `Conflict(generation_already_finished)`. „Isto” obuhvata i `losses` (razlozi i pokriće, odeljak 17). `UNKNOWN` se može kasnije zameniti definitivnim statusom. `COMPLETED` traži `confirmed_end=true`. Nula je validna sekvenca.
 
 ## 4. Generacije
 
@@ -299,3 +299,20 @@ Polazni SHA `b9cb441`, osnova `22dabd8` (PR #13, #14, #17, #21). Grana je uskla�
 **Razlike prema izveštaju revizije.** (1) B3: izveštaj ostavlja izbor „ograničenje bajtova i broja pre obrade ili obrada u delovima”; izabrano je ograničenje broja (1024, ugovorno) pre obrade i ograničeno spajanje van transakcije, bez obrade u delovima, jer bi delimično primenjen završni status bio upravo nedoslednost koju nalaz opisuje. Ograničenje bajtova nije dodato: 1024 opsega × (dva cela broja + razlog ≤ 64 znaka) je ograničeno samim brojem, a veličinu poruke ograničava transport (Proxy: 64 KiB). (2) B1: pomoćna nit upisuje evidenciju i posle povratka iz `stop()`; razlog je stoga „odložen”, ne „izgubljen”, a `stop()` to ne predstavlja kao završetak. (3) `ledger_lost` (više generacija nego opsega) ostaje memorijski brojač, kao u izveštaju; nije menjan.
 
 **Šta nije urađeno.** Nije proveren pravi koordinator → DVR adapter (ne postoji). Zajednička Proxy/DVR proba je lokalna (CPU, loopback). Gateway nije menjan.
+
+## 17. Phase 2B.3.3 · identitet završnog izveštaja (B3)
+
+Nezavisna revizija 2B.3.2 je zatvorila B1 i B2; u B3 je ostao integritet: ponovljen `end` sa istim statusom ali drugim razlogom u `losses` je prolazio, jer je `finish_generation` poredio samo status i polja, a zatim opet pozivao `_store_losses`, koji spaja stare i nove razloge (reprodukcija: `rejected` → `mixed`, i posle ponovnog otvaranja baze).
+
+| Zahtev | Ishod |
+|---|---|
+| Isti `end` ostaje idempotentan | digest istog izveštaja se poklapa: vraća se postojeći red, **ništa se ne piše** (ni razlozi, ni zakup) |
+| Drugi razlog ili pokriće → `Conflict(generation_already_finished)` | izveden iz digesta, ne iz sažete evidencije |
+| Trajan identitet nezavisan od 128 opsega | kolona `proxy_generations.end_digest` (SHA-256 nad poljima završnog stanja i nad `losses` kako su poslati: sortirani, spojeni samo gde se preklapaju ili dodiruju sa istim razlogom, **nikad sažeti** na 128). Dodaje se `ALTER TABLE` pri otvaranju; preživljava ponovno otvaranje baze |
+| Kontradiktorna poruka ne menja ništa | provera i upis su u istoj `BEGIN IMMEDIATE` transakciji; Conflict vraća pre svakog upisa (stanje, zakup, `finished_us`, `proxy_losses` nepromenjeni) |
+| Konkurentni završni izveštaji | serijalizovani transakcijom: tačno jedan se prihvata, ostali koji se razlikuju dobijaju Conflict, identični su idempotentni |
+| Limiti, atomsko stanje+gubici, ENDLIST, Contract v2.0 | nepromenjeni (1024 pre obrade, ≤128 trajnih, jedna transakcija; šema i poruke bez izmene) |
+
+**Starije generacije bez digesta** (završene pre ove verzije): ponovljen `end` sa istim poljima i bez `losses` je idempotentan; sa `losses` je Conflict, jer se identitet ne može dokazati. `UNKNOWN` se i dalje može zameniti definitivnim izveštajem, koji tada dobija digest.
+
+Testovi: `dvr/tests/test_phase233.py` (8 testova; 7 pada na `4b6050a`). Dokazi: `docs/evidence/phase2b33/`.
