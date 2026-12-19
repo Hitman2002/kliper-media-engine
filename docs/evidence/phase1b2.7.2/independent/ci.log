@@ -1,0 +1,41 @@
+50029836334 154224434098 success
+2026-12-17T10:18:36.3440616Z HEAD is now at f2e25fc Merge a00fb70ef21d0fe44e67d467a174e8193e362a5a into ab09fc3a6e9c2ae08ab6112091992a49f382217c
+2026-12-17T10:19:49.2317684Z test_upgrade_003_keeps_audit (test_runtime.RuntimeTests.test_upgrade_003_keeps_audit) ... ok
+2026-12-17T10:20:00.4378087Z test_delayed_start_job_is_adopted_when_it_finishes (test_systemd.SlotTests.test_delayed_start_job_is_adopted_when_it_finishes) ... event=evidence_unavailable slot=1
+2026-12-17T10:20:54.8775358Z test_apply_refusals_and_rollback (test_upgrade.UpgradeTests.test_apply_refusals_and_rollback) ... ok
+2026-12-17T10:21:03.9799299Z Ran 165 tests in 136.377s
+2026-12-17T10:21:03.9800033Z OK
+2026-12-17T10:21:05.1046415Z Ran 79 tests in 0.891s
+2026-12-17T10:21:05.1046700Z OK
+50029836497 154224434492 success
+2026-12-17T10:18:20.4251667Z HEAD is now at f2e25fc Merge a00fb70ef21d0fe44e67d467a174e8193e362a5a into ab09fc3a6e9c2ae08ab6112091992a49f382217c
+2026-12-17T10:18:21.4780358Z Ran 79 tests in 0.848s
+2026-12-17T10:18:21.4780578Z OK
+2026-12-17T10:30:07.8305275Z test_stalled_writer_is_killed_and_reported (test_systemd_stop.SystemdStopTest.test_stalled_writer_is_killed_and_reported) ... skipped 'needs a running systemd, set KLIPER_TEST_SYSTEMD'
+2026-12-17T10:30:07.8306394Z test_stop_during_transfer (test_systemd_stop.SystemdStopTest.test_stop_during_transfer) ... skipped 'needs a running systemd, set KLIPER_TEST_SYSTEMD'
+2026-12-17T10:30:07.8307086Z test_stop_without_input (test_systemd_stop.SystemdStopTest.test_stop_without_input) ... skipped 'needs a running systemd, set KLIPER_TEST_SYSTEMD'
+2026-12-17T10:30:07.8307627Z test_unexpected_writer_exit_stays_an_error (test_systemd_stop.SystemdStopTest.test_unexpected_writer_exit_stays_an_error) ... skipped 'needs a running systemd, set KLIPER_TEST_SYSTEMD'
+2026-12-17T10:30:07.9414003Z Ran 68 tests in 689.142s
+2026-12-17T10:30:07.9414135Z OK (skipped=14)
+2026-12-17T10:30:07.9554253Z ##[group]Run KLIPER_TEST_SYSTEMD=sudo python3 -m unittest discover -s gateway/tests -p test_systemd_stop.py -v
+2026-12-17T10:30:07.9554665Z [36;1mKLIPER_TEST_SYSTEMD=sudo python3 -m unittest discover -s gateway/tests -p test_systemd_stop.py -v[0m
+2026-12-17T10:30:11.9599703Z test_stalled_writer_is_killed_and_reported (test_systemd_stop.SystemdStopTest.test_stalled_writer_is_killed_and_reported) ... ok
+2026-12-17T10:30:14.4698077Z test_stop_during_transfer (test_systemd_stop.SystemdStopTest.test_stop_during_transfer) ... ok
+2026-12-17T10:30:14.8768427Z test_stop_without_input (test_systemd_stop.SystemdStopTest.test_stop_without_input) ... ok
+2026-12-17T10:30:15.5571709Z test_unexpected_writer_exit_stays_an_error (test_systemd_stop.SystemdStopTest.test_unexpected_writer_exit_stays_an_error) ... ok
+2026-12-17T10:30:15.7020061Z Ran 4 tests in 7.710s
+2026-12-17T10:30:15.7020243Z OK
+2026-12-17T10:30:18.2393977Z OK
+2026-12-17T10:31:53.4168824Z Ran 8 tests in 95.128s
+2026-12-17T10:31:53.4168950Z OK
+2026-12-17T10:33:22.5001556Z Ran 8 tests in 89.034s
+2026-12-17T10:33:22.5001720Z OK
+2026-12-17T10:36:05.2823131Z Ran 8 tests in 95.214s
+2026-12-17T10:36:05.2823258Z OK
+2026-12-17T10:37:34.3837700Z Ran 8 tests in 89.052s
+2026-12-17T10:37:34.3837912Z OK
+2026-12-17T10:37:46.7145702Z OK
+2026-12-17T10:37:52.0425140Z OK
+2026-12-17T10:37:58.2295339Z OK
+2026-12-17T10:39:09.8415214Z Ran 11 tests in 71.572s
+2026-12-17T10:39:09.8415398Z OK

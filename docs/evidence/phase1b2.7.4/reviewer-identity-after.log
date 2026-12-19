@@ -1,0 +1,21 @@
+same e829d3f0-4ab5-47c2-b4a0-57a0052504f5 e829d3f0-4ab5-47c2-b4a0-57a0052504f5 e829d3f0-4ab5-47c2-b4a0-57a0052504f5 orphaned True 1 ['start'] 0
+Fevent=evidence_unavailable slot=1
+disagree 38d4d8de-2431-43d4-86c8-2e67bae2a3c7 12f5a214-9c44-4e6e-88f7-077b569f87af 38d4d8de-2431-43d4-86c8-2e67bae2a3c7 orphaned True 1 ['start'] 0
+replacement 1fe1927d-cf35-4599-aea0-4629d6356241 0eee46f7-e682-4c43-a28d-dd21568e4313 0eee46f7-e682-4c43-a28d-dd21568e4313 orphaned True 1 ['start'] 0
+wrongboot 3ebc971a-e720-4866-8191-b7e5763364dc 3ebc971a-e720-4866-8191-b7e5763364dc 3ebc971a-e720-4866-8191-b7e5763364dc orphaned True 1 ['start'] 0
+empty 07652261-5ee9-436d-b05f-fd7fd54d417c 07652261-5ee9-436d-b05f-fd7fd54d417c 07652261-5ee9-436d-b05f-fd7fd54d417c orphaned True 1 ['start'] 0
+noPID 1989e56b-4ef4-4f79-87df-9ab7a1440a06 1989e56b-4ef4-4f79-87df-9ab7a1440a06 1989e56b-4ef4-4f79-87df-9ab7a1440a06 orphaned True 1 ['start'] 0
+artifact 941fc8c8-73fd-4f24-9df4-ec22c7bcda4b 941fc8c8-73fd-4f24-9df4-ec22c7bcda4b 941fc8c8-73fd-4f24-9df4-ec22c7bcda4b orphaned True 1 ['start'] 0
+
+======================================================================
+FAIL: test_identity (repro_identity.Check.test_identity) (case='same')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "SCRATCH/pr13c/repro_identity.py", line 25, in test_identity
+    self.assertEqual(s['observed_state']=='listening',case=='same')
+AssertionError: False != True
+
+----------------------------------------------------------------------
+Ran 1 test in 5.980s
+
+FAILED (failures=1)

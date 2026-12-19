@@ -57,3 +57,11 @@ PR #8 je integrisan u 1076155. [1B.2.4](phase1b2.4-results.md) uvodi kod za sist
 ### Posle ispravki PR #10
 
 [Nezavisno ponavljanje](phase1b2.5-results.md#nezavisno-ponavljanje) → odluka o integraciji → posebno odobrena [instalacija i negativne OS probe](lab-installation.md) → odluke o gateway poreklu i GW-SRT-1 → zasebna saglasnost za Live slot 01. Shared-server pilot ostaje blokiran.
+
+## Phase 2C
+
+[Proxy Video](proxy-video.md) · [Python modul i testovi](../proxy/) · lokalno proverena CPU grana, DVR adapter i NVIDIA merenja ostaju otvoreni.
+
+## Phase 2C.2
+
+[Proxy 2.0](proxy-contract-v2.md) · Lokalno provereni odmotani PTS, restart, ograničeni ACK red i završni status. Sledi usaglašavanje sa DVR v2.

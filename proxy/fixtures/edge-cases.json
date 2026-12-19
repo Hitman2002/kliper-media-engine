@@ -1,0 +1,102 @@
+{
+  "duration_ticks": [
+    [
+      720000,
+      true
+    ],
+    [
+      720001,
+      false
+    ],
+    [
+      720720,
+      false
+    ],
+    [
+      750000,
+      false
+    ]
+  ],
+  "original_wrap": [
+    [
+      8589930992,
+      8589930992,
+      8589930992
+    ],
+    [
+      0,
+      8589930992,
+      8589934592
+    ],
+    [
+      3600,
+      8589934592,
+      8589938192
+    ]
+  ],
+  "final": [
+    {
+      "contract_version": "2.0",
+      "session": "match",
+      "source": "proxy",
+      "original_timeline_id": 0,
+      "proxy_generation": 0,
+      "discontinuity": 0,
+      "type": "end",
+      "status": "UNKNOWN",
+      "state": "UNKNOWN",
+      "failure": "worker_lost",
+      "last_sequence": null,
+      "exit_code": null,
+      "confirmed": 0,
+      "losses": [],
+      "dropped": 0,
+      "last_confirmed_range": null,
+      "confirmed_end": false
+    },
+    {
+      "contract_version": "2.0",
+      "session": "match",
+      "source": "proxy",
+      "original_timeline_id": 0,
+      "proxy_generation": 0,
+      "discontinuity": 0,
+      "type": "end",
+      "status": "FAILED",
+      "state": "FAILED",
+      "failure": "start_FileNotFoundError",
+      "last_sequence": null,
+      "exit_code": null,
+      "confirmed": 0,
+      "losses": [],
+      "dropped": 0,
+      "last_confirmed_range": null,
+      "confirmed_end": false
+    },
+    {
+      "contract_version": "2.0",
+      "session": "match",
+      "source": "proxy",
+      "original_timeline_id": 0,
+      "proxy_generation": 0,
+      "discontinuity": 0,
+      "type": "end",
+      "status": "COMPLETED",
+      "state": "COMPLETED",
+      "failure": null,
+      "last_sequence": 9,
+      "exit_code": 0,
+      "confirmed": 8,
+      "losses": [
+        [
+          8,
+          10,
+          "branch_limit"
+        ]
+      ],
+      "dropped": 2,
+      "last_confirmed_range": null,
+      "confirmed_end": true
+    }
+  ]
+}

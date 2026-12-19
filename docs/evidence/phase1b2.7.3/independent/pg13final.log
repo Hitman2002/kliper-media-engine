@@ -1,0 +1,161 @@
+postgres (PostgreSQL) 18.7 (Debian 18.7-1.pgdg13+5)
+test_job_ending_between_reads_is_read_again (test_systemd.SampleTests.test_job_ending_between_reads_is_read_again) ... ok
+test_lasting_disagreement_is_still_refused (test_systemd.SampleTests.test_lasting_disagreement_is_still_refused) ... ok
+test_settle_outlives_an_unsettled_sample (test_systemd.SampleTests.test_settle_outlives_an_unsettled_sample) ... ok
+test_slow_but_still_reads_are_accepted (test_systemd.SampleTests.test_slow_but_still_reads_are_accepted) ... ok
+test_slow_reads_stop_at_the_sample_budget (test_systemd.SampleTests.test_slow_reads_stop_at_the_sample_budget) ... ok
+test_unit_that_never_holds_still_is_temporary (test_systemd.SampleTests.test_unit_that_never_holds_still_is_temporary) ... ok
+test_wrong_identity_is_refused_without_a_second_read (test_systemd.SampleTests.test_wrong_identity_is_refused_without_a_second_read) ... ok
+test_activating_job_that_fails_is_not_repeated (test_systemd.SlotTests.test_activating_job_that_fails_is_not_repeated) ... event=evidence_unavailable slot=1
+event=backend_unavailable slot=1
+ok
+test_activating_past_its_deadline_is_quarantined_and_keeps_the_lease (test_systemd.SlotTests.test_activating_past_its_deadline_is_quarantined_and_keeps_the_lease) ... event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+event=backend_unavailable slot=1
+ok
+test_activating_start_is_adopted_when_it_settles (test_systemd.SlotTests.test_activating_start_is_adopted_when_it_settles) ... event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+ok
+test_activating_with_another_identity_is_quarantined (test_systemd.SlotTests.test_activating_with_another_identity_is_quarantined) ... event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+event=backend_unavailable slot=1
+event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+event=backend_unavailable slot=1
+event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+event=backend_unavailable slot=1
+ok
+test_activating_without_invocation_waits (test_systemd.SlotTests.test_activating_without_invocation_waits) ... event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+ok
+test_adopt_restart_disable (test_systemd.SlotTests.test_adopt_restart_disable) ... ok
+test_authority_only_exit (test_systemd.SlotTests.test_authority_only_exit) ... event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+ok
+test_authority_only_live (test_systemd.SlotTests.test_authority_only_live) ... event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+ok
+test_authority_only_wrong_invocation_keeps_lease (test_systemd.SlotTests.test_authority_only_wrong_invocation_keeps_lease) ... event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+ok
+test_boot_reconciliation (test_systemd.SlotTests.test_boot_reconciliation) ... event=backend_unavailable slot=1
+ok
+test_clean_exit_of_unloaded_unit_releases_lease (test_systemd.SlotTests.test_clean_exit_of_unloaded_unit_releases_lease) ... ok
+test_contract (test_systemd.SlotTests.test_contract) ... ok
+test_control_restart_keeps_the_deadline_and_the_identity (test_systemd.SlotTests.test_control_restart_keeps_the_deadline_and_the_identity) ... event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+ok
+test_control_service_restart_during_unsettled_start (test_systemd.SlotTests.test_control_service_restart_during_unsettled_start) ... event=evidence_unavailable slot=1
+ok
+test_delayed_start_job_is_adopted_when_it_finishes (test_systemd.SlotTests.test_delayed_start_job_is_adopted_when_it_finishes) ... event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+ok
+test_drain_does_not_free_port (test_systemd.SlotTests.test_drain_does_not_free_port) ... ok
+test_failed_start_job_recovers_through_stop (test_systemd.SlotTests.test_failed_start_job_recovers_through_stop) ... event=backend_unavailable slot=1
+ok
+test_fence (test_systemd.SlotTests.test_fence) ... ok
+test_fence_abort_allows_a_clean_retry (test_systemd.SlotTests.test_fence_abort_allows_a_clean_retry) ... event=evidence_unavailable slot=1
+ok
+test_identity_and_nonempty_exit (test_systemd.SlotTests.test_identity_and_nonempty_exit) ... ok
+test_independent_exit_and_replay (test_systemd.SlotTests.test_independent_exit_and_replay) ... ok
+test_job_change_at_fence (test_systemd.SlotTests.test_job_change_at_fence) ... event=evidence_unavailable slot=1
+ok
+test_late_mutating_answer_is_not_trusted (test_systemd.SlotTests.test_late_mutating_answer_is_not_trusted) ... event=evidence_unavailable slot=1
+ok
+test_ledger_reconnects_after_session_loss (test_systemd.SlotTests.test_ledger_reconnects_after_session_loss) ... ok
+test_lost_bind_confirmation_is_repeated_not_restarted (test_systemd.SlotTests.test_lost_bind_confirmation_is_repeated_not_restarted) ... event=evidence_unavailable slot=1
+ok
+test_lost_bind_then_exit (test_systemd.SlotTests.test_lost_bind_then_exit) ... event=evidence_unavailable slot=1
+ok
+test_lost_bind_then_reboot (test_systemd.SlotTests.test_lost_bind_then_reboot) ... event=evidence_unavailable slot=1
+ok
+test_lost_reply_then_exit (test_systemd.SlotTests.test_lost_reply_then_exit) ... event=evidence_unavailable slot=1
+ok
+test_pending_job_after_failed_start_keeps_reservation (test_systemd.SlotTests.test_pending_job_after_failed_start_keeps_reservation) ... event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+ok
+test_process_gone_without_a_job_is_quarantined (test_systemd.SlotTests.test_process_gone_without_a_job_is_quarantined) ... event=evidence_unavailable slot=1
+event=backend_unavailable slot=1
+ok
+test_proven_identity_mismatch_still_quarantines (test_systemd.SlotTests.test_proven_identity_mismatch_still_quarantines) ... event=identity_mismatch slot=1
+ok
+test_refused_confirmation_quarantines_until_stop_as_first_live (test_systemd.SlotTests.test_refused_confirmation_quarantines_until_stop_as_first_live) ... event=backend_unavailable slot=1
+ok
+test_restart_cannot_release_without_proof (test_systemd.SlotTests.test_restart_cannot_release_without_proof) ... ok
+test_stale_start_and_wire (test_systemd.SlotTests.test_stale_start_and_wire) ... ok
+test_stale_telemetry_is_unreliable_then_recovers (test_systemd.SlotTests.test_stale_telemetry_is_unreliable_then_recovers) ... event=evidence_unavailable slot=1
+ok
+test_start_rejected_before_it_ran (test_systemd.SlotTests.test_start_rejected_before_it_ran) ... event=request_failed type=RuntimeError
+event=evidence_unavailable slot=1
+event=backend_unavailable slot=1
+ok
+test_start_that_never_ran_recovers_through_stop (test_systemd.SlotTests.test_start_that_never_ran_recovers_through_stop) ... event=backend_unavailable slot=1
+ok
+test_stop_after_patch_and_loss_of_session (test_systemd.SlotTests.test_stop_after_patch_and_loss_of_session) ... ok
+test_stop_during_start (test_systemd.SlotTests.test_stop_during_start) ... ok
+test_stop_waits_for_an_activating_start (test_systemd.SlotTests.test_stop_waits_for_an_activating_start) ... event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+ok
+test_stopped_freshness (test_systemd.SlotTests.test_stopped_freshness) ... event=backend_unavailable slot=1
+ok
+test_transient_failures_do_not_quarantine (test_systemd.SlotTests.test_transient_failures_do_not_quarantine) ... event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+event=evidence_unavailable slot=1
+ok
+test_unrecorded_process_with_wrong_identity_is_not_adopted (test_systemd.SlotTests.test_unrecorded_process_with_wrong_identity_is_not_adopted) ... event=evidence_unavailable slot=1
+event=backend_unavailable slot=1
+ok
+test_unrecorded_start_is_adopted_not_repeated (test_systemd.SlotTests.test_unrecorded_start_is_adopted_not_repeated) ... event=evidence_unavailable slot=1
+ok
+test_unrecorded_start_then_stop (test_systemd.SlotTests.test_unrecorded_start_then_stop) ... event=evidence_unavailable slot=1
+ok
+test_unsettled_confirmation_is_adopted_not_quarantined (test_systemd.SlotTests.test_unsettled_confirmation_is_adopted_not_quarantined) ... event=evidence_unavailable slot=1
+ok
+test_unsettled_start_with_other_identity_keeps_lease (test_systemd.SlotTests.test_unsettled_start_with_other_identity_keeps_lease) ... event=evidence_unavailable slot=1
+event=backend_unavailable slot=1
+ok
+test_vacant_proof_is_bound_and_consumed_once (test_systemd.SlotTests.test_vacant_proof_is_bound_and_consumed_once) ... event=backend_unavailable slot=1
+ok
+test_vacant_proof_refused_with_process_job_or_bind (test_systemd.SlotTests.test_vacant_proof_refused_with_process_job_or_bind) ... event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+event=backend_unavailable slot=1
+ok
+test_fixed_bus_methods (test_systemd.WireTests.test_fixed_bus_methods) ... ok
+test_peer_and_duplicate (test_systemd.WireTests.test_peer_and_duplicate) ... ok
+test_poll_loop_survives_failures_and_rebuilds (test_systemd.WireTests.test_poll_loop_survives_failures_and_rebuilds) ... event=poll_failed type=RuntimeError
+event=poll_failed type=OperationalError
+ok
+test_publish (test_systemd.WireTests.test_publish) ... ok
+test_service_survives_any_handler_failure (test_systemd.WireTests.test_service_survives_any_handler_failure) ... event=request_failed type=QueryCanceled
+event=request_failed type=OperationalError
+event=request_failed type=RuntimeError
+event=request_failed type=GLibError
+ok
+test_timeout (test_systemd.WireTests.test_timeout) ... ok
+
+----------------------------------------------------------------------
+Ran 62 tests in 94.403s
+
+OK

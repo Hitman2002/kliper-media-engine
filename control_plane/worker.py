@@ -62,10 +62,15 @@ def validate_snapshot(settings, job, row):
 class Worker:
     """One polling session. Each pass executes at most one operation per slot."""
 
-    def __init__(self, settings, backend: Backend, *, evidence=None):
+    def __init__(
+        self, settings, backend: Backend, *, evidence=None, auto_recovery=True
+    ):
+        """auto_recovery=False is the isolated laboratory profile: no gateway exit may
+        schedule or run a second Start. Every other profile keeps the default."""
         self.settings = settings
         self.backend = backend
         self.evidence = evidence
+        self.auto_recovery = auto_recovery
         self.tokens = {}
         self.prepared = set()
         self.quarantine = set()
@@ -164,6 +169,13 @@ class Worker:
         if op not in self.tokens:
             self.tokens[op] = self._call("claim_operation", op)
         token = self.tokens[op]
+        if job["action"] == "recover" and not self.auto_recovery:
+            # Claimed only to be finished as failed. No evidence exchange, no snapshot read,
+            # no prepare_launch, no previous-generation teardown and no Start. The lease
+            # of the exited generation stays until an approved Stop releases it.
+            log.warning("event=recover_refused slot=%d", job["slot"])
+            self._call("finish_operation", op, token, False, False)
+            return
         if self.evidence:
             self.evidence.command(job, token)
         target = Target(
@@ -266,7 +278,7 @@ class Worker:
         if op not in self.tokens:
             self.tokens[op] = self._call("adopt_operation", op, target.generation)
         self._observe(op, self.tokens[op], state)
-        if state == "exited":
+        if state == "exited" and self.auto_recovery:
             self._call("begin_recovery", target.channel, target.generation, self.boot)
 
     def poll(self):

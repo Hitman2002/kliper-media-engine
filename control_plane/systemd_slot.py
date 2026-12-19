@@ -9,11 +9,28 @@ from uuid import UUID
 
 from .runtime_integrity import verify_runtime
 from .slot_authority import Observation, UNIT, require
-from .process_backend import BackendError
+from .process_backend import BackendError, Unavailable
+
+# One sample spans several D-Bus calls and cgroup reads, so a unit in transition can be read
+# torn. A torn or momentarily inconsistent sample is read again within this bound.
+SAMPLES = 5
+PAUSE = 0.01
+# No further sample starts once this much of the call is spent. The authority answers within
+# 100 ms in total, and that limit also covers the artifact check and the database.
+SAMPLE_BUDGET = 0.05
+CHANGING = (
+    "ActiveState",
+    "Job",
+    "InvocationID",
+    "MainPID",
+    "ControlGroup",
+    "ExecMainStatus",
+)
 
 BASE = "org.freedesktop.systemd1"
 MANAGER = "/org/freedesktop/systemd1"
 CGROUP = "/system.slice/" + UNIT
+CGROUPFS = "/sys/fs/cgroup"
 ROOT = Path("/opt/kliper-lab/alpine")
 BINARY = ROOT / "usr/local/bin/kliper-gateway"
 FRAGMENT = Path("/etc/systemd/system") / UNIT
@@ -119,11 +136,45 @@ class SystemdSlot:
         return int(path.rsplit("/", 1)[1])
 
     def inspect(self):
-        """Cross-check unit identity, pending jobs, cgroup and main PID, never PID alone."""
+        """Cross-check unit identity, pending jobs, cgroup and main PID, never PID alone.
+
+        Identity of the unit is checked on every read and never retried. The cross checks
+        must hold on one sample that did not change while it was taken. A disagreement that
+        stays for every sample is refused. A unit that never holds still, or reads too slow
+        to fit every sample in the budget, prove nothing and are reported as temporary, so
+        the lease stays and nothing is released or bound.
+        """
+        started = time.monotonic()
         ctx = self.glib.MainContext.default()
         while ctx.pending():
             ctx.iteration(False)
         (path,) = self._manager("LoadUnit", self.glib.Variant("(s)", (UNIT,)))
+        failure = None
+        for attempt in range(SAMPLES):
+            if attempt:
+                if time.monotonic() - started + PAUSE >= SAMPLE_BUDGET:
+                    raise Unavailable("sample budget spent")
+                time.sleep(PAUSE)
+            u, s = self._read_unit(path)
+            try:
+                observed, refused = self._cross_check(u, s), None
+            except (BackendError, OSError) as error:
+                observed, refused = None, error
+            after = self._read_unit(path)
+            if any(
+                before.get(key) != now.get(key)
+                for before, now in zip((u, s), after)
+                for key in CHANGING
+            ):
+                failure = Unavailable("unit changed while sampled")
+            elif refused:
+                failure = refused
+            else:
+                return observed
+        raise failure
+
+    def _read_unit(self, path):
+        """Read both property sets and refuse anything but the one reviewed unit."""
 
         def props(interface):
             return self._call(
@@ -144,9 +195,13 @@ class SystemdSlot:
             and s["User"] == "kl-gw01"
             and s["ControlGroup"] in ("", CGROUP)
         )
+        return u, s
+
+    def _cross_check(self, u, s):
+        """Compare one property read with the job list and the kernel."""
         jobs = [j[0] for j in self._manager("ListJobs", None)[0] if j[1] == UNIT]
         require(jobs == ([u["Job"][0]] if u["Job"][0] else []))
-        group = Path("/sys/fs/cgroup" + CGROUP)
+        group = Path(CGROUPFS + CGROUP)
         try:
             flags = dict(
                 line.split()
@@ -180,7 +235,10 @@ class SystemdSlot:
         """Observe JobRemoved when available, with a short window for a queued Stop."""
         deadline = time.monotonic() + 0.25
         while time.monotonic() < deadline:
-            state = self.inspect()
+            try:
+                state = self.inspect()
+            except Unavailable:
+                continue
             if job in self.removed:
                 require(self.removed[job] == "done")
                 return self.inspect()

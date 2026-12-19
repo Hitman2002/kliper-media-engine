@@ -1,0 +1,8 @@
+test_guest_guard_is_that_of_the_installers (__main__.PackageTests.test_guest_guard_is_that_of_the_installers) ... ok
+test_install_commands_match_the_installer (__main__.PackageTests.test_install_commands_match_the_installer) ... ok
+test_cycle_refusals_and_interruptions (__main__.UpgradeTests.test_cycle_refusals_and_interruptions) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 216.716s
+
+OK

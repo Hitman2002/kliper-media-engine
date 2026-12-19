@@ -1,0 +1,420 @@
+diff --git a/control_plane/tests/app-67536ff.modes b/control_plane/tests/app-67536ff.modes
+new file mode 100644
+index 0000000..6e62774
+--- /dev/null
++++ b/control_plane/tests/app-67536ff.modes
+@@ -0,0 +1,126 @@
++555 control_plane
++444 control_plane/app.py
++444 control_plane/bootstrap.sql
++444 control_plane/database.py
++444 control_plane/database_acl.sql
++444 control_plane/lab_gate.py
++444 control_plane/lab_service.py
++444 control_plane/manifest.py
++555 control_plane/migrations
++444 control_plane/migrations/001_channels.sql
++444 control_plane/migrations/002_lifecycle_and_acl.sql
++444 control_plane/migrations/003_operations.sql
++444 control_plane/migrations/004_runtime.sql
++444 control_plane/migrations/005_authority.sql
++444 control_plane/migrations/006_vacant_proof.sql
++444 control_plane/models.py
++444 control_plane/persistent_simulation.py
++444 control_plane/policy.py
++444 control_plane/process_backend.py
++444 control_plane/request_guard.py
++444 control_plane/requirements-runtime.lock
++444 control_plane/requirements-test.lock
++444 control_plane/requirements-test.txt
++444 control_plane/requirements.txt
++444 control_plane/runtime_integrity.py
++444 control_plane/secret_file.py
++444 control_plane/settings.py
++444 control_plane/simulation.py
++444 control_plane/slot_authority.py
++444 control_plane/systemd_backend.py
++444 control_plane/systemd_slot.py
++555 control_plane/tests
++444 control_plane/tests/credential_probe.py
++444 control_plane/tests/guard_probe.sh
++444 control_plane/tests/network_probe.py
++444 control_plane/tests/network_probe.sh
++444 control_plane/tests/sysusers_probe.sh
++444 control_plane/tests/test_api.py
++444 control_plane/tests/test_artifact_check.py
++444 control_plane/tests/test_installation.py
++444 control_plane/tests/test_lab_api.py
++444 control_plane/tests/test_lab_review.py
++444 control_plane/tests/test_lifecycle.py
++444 control_plane/tests/test_network_plan.py
++444 control_plane/tests/test_reader_unit.py
++444 control_plane/tests/test_request_guard.py
++444 control_plane/tests/test_runtime.py
++444 control_plane/tests/test_secret_file.py
++444 control_plane/tests/test_systemd.py
++444 control_plane/tests/test_worker.py
++444 control_plane/unit_broker.py
++444 control_plane/wait_ready.py
++444 control_plane/worker.py
++555 lab
++555 lab/install
++444 lab/install/application.sh
++444 lab/install/credentials.py
++444 lab/install/database.sh
++444 lab/install/guest.sh
++444 lab/install/packages.sh
++444 lab/install/runtime.sh
++555 lab/media
++444 lab/media/application.sh
++444 lab/media/check_tree.py
++444 lab/media/disc.sh
++444 lab/media/provenance.py
++444 lab/media/resolve.sh
++444 lab/media/runtime.py
++555 lab/review
++444 lab/review/10-kliper-lab.rules
++444 lab/review/README.md
++444 lab/review/artifact.json
++444 lab/review/artifact_check.py
++444 lab/review/broker.json
++555 lab/review/build_artifacts.sh
++444 lab/review/gateway-01.json
++444 lab/review/gateway.nft.in
++444 lab/review/inventory.csv
++444 lab/review/kliper-api.service
++444 lab/review/kliper-authority.service
++444 lab/review/kliper-broker.service
++444 lab/review/kliper-db.service
++444 lab/review/kliper-gw@.service
++444 lab/review/kliper-live.service
++444 lab/review/kliper-mtx.service
++444 lab/review/kliper-reader.service
++444 lab/review/kliper-source.service
++444 lab/review/kliper-supervisor.service
++444 lab/review/mediamtx.yml.in
++444 lab/review/mtx.nft
++444 lab/review/network-plan.sh
++444 lab/review/preflight.py
++444 lab/review/reader.nft
++444 lab/review/render.py
++444 lab/review/tmpfiles.conf
++555 lab/vm
++555 lab/vm/00-create-disk.sh
++555 lab/vm/10-install.sh
++555 lab/vm/20-freeze-base.sh
++555 lab/vm/30-run.sh
++555 lab/vm/40-rollback.sh
++444 lab/vm/autoinstall-user-data
++444 lab/vm/check_disk.py
++555 lab/vm/common.sh
++444 lab/vm/vm.env
++555 slot
++444 slot/10-kliper-lab.rules
++444 slot/gateway-01.json
++444 slot/gateway.nft
++444 slot/inventory.json
++444 slot/journal.jsonl
++444 slot/kliper-api.service
++444 slot/kliper-authority.service
++444 slot/kliper-broker.service
++444 slot/kliper-db.service
++444 slot/kliper-gw@01.service
++444 slot/kliper-live.service
++444 slot/kliper-mtx.service
++444 slot/kliper-reader.service
++444 slot/kliper-source.service
++444 slot/kliper-supervisor.service
++444 slot/kliper.conf
++444 slot/mediamtx.yml.in
++444 slot/mtx.nft
++444 slot/reader.nft
++444 slot/tmpfiles.conf
+diff --git a/control_plane/tests/test_systemd.py b/control_plane/tests/test_systemd.py
+index 3b4c29d..726f1a2 100644
+--- a/control_plane/tests/test_systemd.py
++++ b/control_plane/tests/test_systemd.py
+@@ -799,6 +799,107 @@ class SlotTests(DatabaseFixture):
+         self.assertIsNone(self.status()["runtime_generation"])
+         self.assertFalse(self.status()["quarantined"])
+ 
++    def bound_with_running_job(self):
++        """The PID appears while the same Start job is still running."""
++        self.activating()
++        self.system.obs = replace(self.live, pending=1)
++        for _ in range(2):
++            self.worker.poll()
++        self.assertFalse(self.status()["quarantined"])
++        self.assertNotEqual(self.status()["observed_state"], "listening")
++        self.assertEqual(len(list((self.root / "a").iterdir())), 1)
++
++    def expire(self):
++        late = time.monotonic() + START_WAIT + 1
++        return patch("control_plane.unit_broker.time.monotonic", return_value=late)
++
++    def test_deadline_holds_after_the_pid_appears(self):
++        self.bound_with_running_job()
++        with self.expire():
++            self.worker.poll()
++        state = self.status()
++        self.assertEqual(
++            (state["quarantined"], state["quarantine_reason"]), (True, "backend")
++        )
++        self.assertEqual(state["runtime_generation"], 1)
++        self.assertEqual(self.system.calls, ["start"])
++        # The job ending later confirms nothing. Only a claimed Stop releases.
++        self.system.obs = self.live
++        self.worker.poll()
++        self.assertTrue(self.status()["quarantined"])
++        self.assertEqual(self.status()["runtime_generation"], 1)
++        self.stop_and_settle()
++        self.assertEqual(self.system.calls, ["start", "stop"])
++        self.assertIsNone(self.status()["runtime_generation"])
++
++    def test_running_job_within_the_deadline_is_confirmed(self):
++        self.bound_with_running_job()
++        self.system.obs = self.live
++        self.worker.poll()
++        self.assertFalse(self.status()["quarantined"])
++        self.assertEqual(self.status()["observed_state"], "listening")
++        self.assertEqual(self.system.calls, ["start"])
++
++    def lose_job_identity(self, change):
++        """Dispatch, then fail the write that records which job was dispatched."""
++        self.op("start")
++        real = self.broker.records.write
++
++        def lost(name, value):
++            if "start_job" in value:
++                raise Unavailable("broker stopped before recording the job")
++            return real(name, value)
++
++        def settle(verb, job):
++            raise AssertionError("not reached")
++
++        with (
++            patch.object(self.broker.records, "write", side_effect=lost),
++            patch.object(self.system, "settle", side_effect=settle),
++        ):
++            self.worker.poll()
++        self.assertEqual(self.system.calls, ["start"])
++        self.assertNotIn("start_job", self.broker.records.read("fence"))
++        self.live = self.system.obs
++        self.system.obs = replace(self.live, **change)
++        # A new broker process reads the same fence.
++        self.broker = Broker(
++            self.system, self.authority.check, Records(self.root / "b")
++        )
++
++    def test_job_of_unrecorded_identity_is_not_accepted(self):
++        for change in (
++            dict(pending=1, pid=0),
++            dict(pending=99, pid=0),
++            dict(pending=99),
++            dict(pending=1, pid=0, empty=True, invocation=None),
++        ):
++            with self.subTest(change=change):
++                self.fresh()
++                self.lose_job_identity(change)
++                self.assert_quarantined()
++                # Finished or not, this Start is never reported as confirmed.
++                self.system.obs = self.live
++                self.worker.poll()
++                state = self.status()
++                self.assertTrue(state["quarantined"])
++                self.assertNotEqual(state["observed_state"], "listening")
++                self.assertEqual(state["runtime_generation"], 1)
++                self.stop_and_settle()
++                self.assertEqual(self.system.calls, ["start", "stop"])
++                self.assertIsNone(self.status()["runtime_generation"])
++
++    def test_unrecorded_job_that_already_ended_is_adopted(self):
++        # No job is left to identify. The independent authority confirms what runs.
++        self.lose_job_identity({})
++        self.assert_adopted()
++
++    def test_invocation_from_before_the_start_is_not_adopted(self):
++        self.lose_job_identity({})
++        fence = self.broker.records.read("fence")
++        self.broker.records.write("fence", fence | dict(prior=self.live.invocation))
++        self.assert_quarantined()
++
+     def test_clean_exit_of_unloaded_unit_releases_lease(self):
+         self.start()
+         # systemd collects a unit that ended with code 0: no invocation, status 0.
+diff --git a/control_plane/tests/upgrade_probe.sh b/control_plane/tests/upgrade_probe.sh
+index cf3c176..d8f56e4 100644
+--- a/control_plane/tests/upgrade_probe.sh
++++ b/control_plane/tests/upgrade_probe.sh
+@@ -8,11 +8,15 @@ mkdir -p $T/fail /real /etc/kliper-lab /etc/systemd/system /opt/kliper-lab/venv/
+ echo 'populated 1' > /sys/fs/cgroup/system.slice/cgroup.events
+ for c in cat ls; do cp /usr/bin/$c /real/; done
+ 
+-# The installation, with the installer's commands and the medium's 0444/0555 modes.
++# The installation, with the installer's commands and the modes recorded from the accepted
++# medium, path by path. A file the record does not name, or one it names that is missing,
++# stops the rehearsal.
+ umask 022
+ cp -r /medium /mnt/app
+-find /mnt/app -type f -exec chmod 444 {} +
+-find /mnt/app -type d -exec chmod 555 {} +
++(cd /mnt/app && find control_plane lab slot | LC_ALL=C sort) > $T/have
++cut -d' ' -f2 /tests/app-67536ff.modes | LC_ALL=C sort > $T/want
++cmp -s $T/have $T/want || { echo "FAIL medium content differs from the record"; diff $T/want $T/have; exit 1; }
++(cd /mnt/app && while read -r mode path; do chmod "$mode" "$path"; done) < /tests/app-67536ff.modes
+ app=/opt/kliper-lab
+ site=$app/venv/lib/python3.12/site-packages
+ mkdir -p $site
+@@ -157,6 +161,13 @@ for verb in check apply; do
+  : > /etc/kliper-lab/verified-artifact; refused "$verb marker" 'markers are present' $verb; /real/rm /etc/kliper-lab/verified-artifact
+ done
+ 
++# Another run holds the lock: refused, and no lock file is made anywhere.
++flock /root sleep 3 & holder=$!
++sleep 0.5
++refused 'parallel run' 'another upgrade is running' apply
++wait $holder
++expect 'no lock file' test ! -e /run/kliper-upgrade.lock
++
+ refused 'wrong target SHA' 'not built from TARGET_SHA' check 0000000000000000000000000000000000000000
+ refused 'wrong package digest' 'not the approved package' apply "$sha" "$(printf '%064d' 0)"
+ /real/cp -a /mnt/update $T/package
+diff --git a/control_plane/unit_broker.py b/control_plane/unit_broker.py
+index c0b93cc..b23c0eb 100644
+--- a/control_plane/unit_broker.py
++++ b/control_plane/unit_broker.py
+@@ -89,7 +89,7 @@ class Broker:
+         Nothing is recorded, bound or released. The fence keeps the deadline and the first
+         new invocation seen, so a restart of this service changes neither.
+         """
+-        require(obs.boot == boot and obs.pending == fence.get("start_job", obs.pending))
++        require(obs.boot == boot and obs.pending == fence.get("start_job"))
+         if obs.invocation and obs.invocation != fence.get("prior"):
+             require(fence.get("invocation", obs.invocation) == obs.invocation)
+             if "invocation" not in fence:
+@@ -116,6 +116,16 @@ class Broker:
+                     and obs.invocation != record["invocation"]
+                 ):
+                     raise IdentityMismatch("invocation differs from record")
++            if (
++                fence
++                and fence.get("phase") == "start"
++                and fence.get("operation") == key
++                and obs.boot == t[2]
++                and obs.pending
++                and obs.pending == fence.get("start_job")
++            ):
++                # One wait for the whole Start, also once a PID is there and it is bound.
++                require(time.monotonic() < fence.get("until", 0))
+             if verb == "inspect":
+                 record = self._reconcile(q, obs, fence, record)
+                 if record and record.get("bound") is False and obs.vacant():
+@@ -287,7 +297,10 @@ class Broker:
+             if unfinished(obs):
+                 self._await(obs, t[2], fence)
+             require(obs.active and obs.invocation and obs.boot == t[2])
+-            require(obs.pending in (0, fence.get("start_job", obs.pending)))
++            # A job is ours only if its number was recorded when it was dispatched. An
++            # interrupted write leaves nothing to compare with, so no running job is taken.
++            require(obs.pending in (0, fence.get("start_job")))
++            require(obs.invocation != fence.get("prior"))
+             require(obs.invocation == fence.get("invocation", obs.invocation))
+             artifact = self.system.artifact()
+             require(
+diff --git a/lab/upgrade/build.sh b/lab/upgrade/build.sh
+index 943760a..4e0965b 100755
+--- a/lab/upgrade/build.sh
++++ b/lab/upgrade/build.sh
+@@ -31,11 +31,15 @@ done <<<"$targets"
+ # Every other file the installer copied, so that the whole installed version is confirmed.
+ (cd "$work/old" && find control_plane lab slot -type f | LC_ALL=C sort) | while read -r file; do
+  sum=$(digest "$work/old/$file")
++ # The medium (genisoimage -r) gives 0555 to a file that is executable in git and 0444 to
++ # any other, and cp -r keeps that. install -m644 wrote the units in /etc.
++ mode=444
++ [[ ! -x $work/old/$file ]] || mode=555
+  case $file in
+- control_plane/*) set -- "444 $app/$file" "444 $site/$file" ;;
+- lab/*) set -- "444 $site/$file" ;;
+- slot/*.service) set -- "444 $app/$file" "644 $units/${file#slot/}" ;;
+- slot/*) set -- "444 $app/$file" ;;
++ control_plane/*) set -- "$mode $app/$file" "$mode $site/$file" ;;
++ lab/*) set -- "$mode $site/$file" ;;
++ slot/*.service) set -- "$mode $app/$file" "644 $units/${file#slot/}" ;;
++ slot/*) set -- "$mode $app/$file" ;;
+  esac
+  for entry; do
+   grep -qF -- " ${entry#* }" "$out/MANIFEST" || echo "$sum $entry"
+diff --git a/lab/upgrade/simulate/cycle-only.sh b/lab/upgrade/simulate/cycle-only.sh
+new file mode 100644
+index 0000000..acca4ca
+--- /dev/null
++++ b/lab/upgrade/simulate/cycle-only.sh
+@@ -0,0 +1,14 @@
++#!/bin/bash
++# usage: cycle-only.sh TARGET_SHA PACKAGE_SHA256
++# check, apply, rollback and apply on the installation with the medium's own modes.
++. /sim/campaign.sh
++. /sim/cycle.sh
++mkdir -p /tmp/sim
++echo "installed files executable on the medium: $(find /opt/kliper-lab/venv/lib/python3.12/site-packages/lab -type f -perm 555 | wc -l)"
++cycle originals
++expect 'services active' active
++expect 'API ready' health
++slot_status >/dev/null; sleep 16 # the first call creates the test channel
++expect 'slot stopped and reliable' grep -q ' stopped True False$' <(slot_status)
++echo "RESULT passed=$passed failed=$failed"
++((failed == 0))
+diff --git a/lab/upgrade/simulate/iso-modes.sh b/lab/upgrade/simulate/iso-modes.sh
+new file mode 100755
+index 0000000..c5b91da
+--- /dev/null
++++ b/lab/upgrade/simulate/iso-modes.sh
+@@ -0,0 +1,7 @@
++#!/bin/sh
++# usage: iso-modes.sh APP.iso  -> "mode path" for every entry of the medium, from Rock Ridge.
++isoinfo -R -l -i "$1" | awk '
++ /^Directory listing of/ { dir = substr($0, index($0, "/")); sub(/ *$/, "", dir); next }
++ /^[-d]/ { name = $NF; if (name == "." || name == "..") next
++  mode = 0; for (i = 2; i <= 10; i++) mode = mode * 2 + (substr($1, i, 1) != "-")
++  printf "%o %s%s\n", mode, substr(dir, 2), name }' | LC_ALL=C sort -k2
+diff --git a/lab/upgrade/simulate/run.sh b/lab/upgrade/simulate/run.sh
+index 41b52cc..82e74bc 100755
+--- a/lab/upgrade/simulate/run.sh
++++ b/lab/upgrade/simulate/run.sh
+@@ -28,10 +28,19 @@ sleep 5
+ $D cp "$out/app" "$name:/mnt/app"
+ $D cp "$out/package" "$name:/mnt/update"
+ $D cp "$repo/lab/upgrade/simulate" "$name:/sim"
+-# Rock Ridge ownership and modes of both media.
+-$D exec "$name" bash -c 'for m in /mnt/app /mnt/update; do chown -R 0:0 $m; find $m -type f -exec chmod 444 {} +; find $m -type d -exec chmod 555 {} +; done; chown -R 0:0 /sim'
++# The application medium keeps its own Rock Ridge modes, read from the ISO path by path. The
++# package files are all plain files, 0444 on a medium.
++"$repo/lab/upgrade/simulate/iso-modes.sh" "$app" > "$out/app.modes"
++$D cp "$out/app.modes" "$name:/sim/app.modes"
++$D exec "$name" bash -c 'chown -R 0:0 /mnt/app /mnt/update /sim
++ (cd /mnt/app && while read -r mode path; do chmod "$mode" "$path"; done) < /sim/app.modes
++ find /mnt/update -type f -exec chmod 444 {} +; chmod 555 /mnt/app /mnt/update'
+ $D exec "$name" bash /sim/guest-setup.sh
+ $D exec "$name" bash /sim/start-services.sh
++if [[ ${CYCLE_ONLY:-} ]]; then
++ $D exec "$name" bash /sim/cycle-only.sh "$target" "$sum" 2>&1 | tee "$out/scenarios.log"
++ exit
++fi
+ $D exec "$name" bash /sim/shims.sh
+ status=0
+ $D exec "$name" bash /sim/scenarios.sh "$target" "$sum" 2>&1 | tee "$out/scenarios.log" || status=$?
+diff --git a/lab/upgrade/upgrade.sh b/lab/upgrade/upgrade.sh
+index 41878f3..2fe55c3 100644
+--- a/lab/upgrade/upgrade.sh
++++ b/lab/upgrade/upgrade.sh
+@@ -72,7 +72,8 @@ digest() {
+ [[ $# = 3 && $1 =~ ^(check|apply|rollback)$ && $2 =~ ^[0-9a-f]{40}$ && $3 =~ ^[0-9a-f]{64}$ ]] ||
+  fail 'usage: upgrade.sh check|apply|rollback TARGET_SHA PACKAGE_SHA256'
+ verb=$1 target_sha=$2 approved=$3
+-exec 9>/run/kliper-upgrade.lock
++# Lock an existing root-only directory, opened for reading: a refused run writes nothing.
++exec 9</root
+ flock -n 9 || fail 'another upgrade is running'
+ cd -- "${guard%/*}"
+ save=$STORE/$target_sha

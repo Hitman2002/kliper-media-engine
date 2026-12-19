@@ -1,0 +1,134 @@
+{
+  "start": {
+    "contract_version": "2.0",
+    "session": "match",
+    "source": "proxy",
+    "original_timeline_id": 1,
+    "proxy_generation": 2,
+    "discontinuity": 2,
+    "backend": "cpu",
+    "utc_anchor_us": 1767225600000000,
+    "original_pts": 180000,
+    "elapsed_us": 20000000,
+    "start_original_pts": 180000,
+    "fps": "25/1",
+    "frame_step": 1,
+    "gop": 50
+  },
+  "delivery": {
+    "contract_version": "2.0",
+    "session": "match",
+    "source": "proxy",
+    "proxy_generation": 2,
+    "sequence": 0,
+    "ts_sha256": "06aa5539701d8e504909fcc2879bc6a8a0eab7464ae20170d3253849065c3aff",
+    "content_sha256": "a4e4c58cec7bde902dd6f2c6f27cfc4e27f6272e49bbb6ac48f97a074277e50e"
+  },
+  "offer": {
+    "contract_version": "2.0",
+    "required_capabilities": [
+      "unwrapped_pts",
+      "generation_identity",
+      "start_original_pts",
+      "explicit_backend",
+      "ack",
+      "end_status"
+    ]
+  },
+  "negotiated": {
+    "contract_version": "2.0",
+    "capabilities": [
+      "unwrapped_pts",
+      "generation_identity",
+      "start_original_pts",
+      "explicit_backend",
+      "ack",
+      "end_status"
+    ]
+  },
+  "opening": {
+    "contract_version": "2.0",
+    "type": "open",
+    "session": "match",
+    "original_timeline_id": 1,
+    "start_original_pts": 180000,
+    "fps": "25/1",
+    "backend": "cpu",
+    "owner": "coordinator-1"
+  },
+  "opened": {
+    "contract_version": "2.0",
+    "session": "match",
+    "original_timeline_id": 1,
+    "proxy_generation": 2,
+    "backend": "cpu",
+    "utc_anchor_us": 1767225600000000,
+    "original_pts": 180000,
+    "elapsed_us": 20000000,
+    "start_original_pts": 180000,
+    "fps": "25/1",
+    "type": "open",
+    "state": "STARTING",
+    "utc_anchor": "2026-01-01T00:00:00+00:00"
+  },
+  "running": {
+    "contract_version": "2.0",
+    "session": "match",
+    "source": "proxy",
+    "original_timeline_id": 1,
+    "proxy_generation": 2,
+    "discontinuity": 2,
+    "type": "running",
+    "active_backend": "cpu",
+    "device": "cpu",
+    "profile": {
+      "contract_version": "2.0",
+      "session": "match",
+      "source": "proxy",
+      "original_timeline_id": 1,
+      "proxy_generation": 2,
+      "discontinuity": 2,
+      "backend": "cpu",
+      "utc_anchor_us": 1767225600000000,
+      "original_pts": 180000,
+      "elapsed_us": 20000000,
+      "start_original_pts": 180000,
+      "fps": "25/1",
+      "frame_step": 1,
+      "gop": 50
+    }
+  },
+  "ack": {
+    "contract_version": "2.0",
+    "session": "match",
+    "source": "proxy",
+    "proxy_generation": 2,
+    "sequence": 0,
+    "ts_sha256": "06aa5539701d8e504909fcc2879bc6a8a0eab7464ae20170d3253849065c3aff",
+    "content_sha256": "a4e4c58cec7bde902dd6f2c6f27cfc4e27f6272e49bbb6ac48f97a074277e50e",
+    "type": "ack",
+    "status": "stored"
+  },
+  "final": {
+    "contract_version": "2.0",
+    "session": "match",
+    "source": "proxy",
+    "original_timeline_id": 1,
+    "proxy_generation": 2,
+    "discontinuity": 2,
+    "type": "end",
+    "status": "COMPLETED",
+    "state": "COMPLETED",
+    "failure": null,
+    "last_sequence": 0,
+    "exit_code": 0,
+    "confirmed": 1,
+    "losses": [],
+    "dropped": 0,
+    "last_confirmed_range": [
+      180000,
+      360000
+    ],
+    "confirmed_end": true
+  }
+}

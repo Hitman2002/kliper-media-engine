@@ -1,4 +1,64 @@
-# Sledeći zadatak · nezavisna revizija R-2 do R-4
+# Sledeći zadatak · Codex revizija 1B.2.9
+
+1. Nezavisna revizija zaštite od automatskog recovery-ja ([rezultati](docs/phase1b2.9-results.md)).
+2. Posle prihvatanja: izrada drugog ciljanog paketa (`FROM=3581146`), rollback kopija, medijum i primena uz posebno odobrenje, provere bez Start-a.
+3. Zasebna bezbednosna stavka (pre mrežnog povezivanja gosta). Tek zatim odluka o PR11-GW-1 i jednom Live Start-u. N-1 ostaje zasebno.
+
+## Istorija
+
+# Sledeći zadatak · ciljana potvrda 1B.2.7.4
+
+1. Nezavisna potvrda B-2 slučaja bez upisanog `start_job`, legitimnog oporavka i Stop-a ([rezultati](docs/phase1b2.7.4-results.md)).
+2. Codex ocenjuje predlog uslovnog prihvatanja [B2-LAB-1](docs/risk-b2-lab-1.md). Trajno rešenje je obavezno pre produkcije.
+3. Posle prihvatanja i posebnog odobrenja: [ciljana nadogradnja](docs/lab-upgrade.md), provere bez Start-a. Zatim PR11-GW-1 i eventualni Start. N-1 ostaje zasebno.
+
+## Istorija
+
+# Sledeći zadatak · kratka ciljana potvrda 1B.2.7.3
+
+1. Nezavisna potvrda samo za B-1, B-2 i U-3 u draft PR #13 ([rezultati](docs/phase1b2.7.3-results.md)).
+2. Posle prihvatanja i posebnog odobrenja: [ciljana nadogradnja](docs/lab-upgrade.md) postojećeg VM-a, provere bez Start-a i merenje celog authority poziva u gostu.
+3. Tek zatim odluka o PR11-GW-1 i jednom novom Start-u sa markerima. N-1 ostaje zasebno.
+
+## Istorija
+
+# Sledeći zadatak · ciljana potvrda 1B.2.7.2
+
+1. Nezavisna potvrda ispravki L-1 i U-1 do U-4 u draft PR #13.
+2. Posle prihvatanja i posebnog odobrenja: [ciljana nadogradnja](docs/lab-upgrade.md) postojećeg VM-a, provere bez Start-a i merenje celog authority poziva u gostu.
+3. Tek zatim odluka o PR11-GW-1 i jednom novom Start-u sa markerima. N-1 ostaje zasebno.
+
+## Istorija
+
+# Sledeći zadatak · revizija 1B.2.7.1, zatim ciljana nadogradnja
+
+1. Jedna objedinjena nezavisna revizija draft PR-a za L-1 i L-2.
+2. Posle prihvatanja i posebnog odobrenja: [ciljana nadogradnja](docs/lab-upgrade.md) postojećeg VM-a i provere bez Start-a.
+3. Tek zatim odluka o PR11-GW-1 i jednom novom Start-u sa markerima. N-1 ostaje zasebno.
+
+## Istorija
+
+# Sledeći zadatak · dijagnostika pre novog Start-a
+
+1. Izolovati prekid između systemd pokretanja i zapisa invokacije. Proveriti JobRemoved, Job, ListJobs, PID i cgroup sa dvojnicima.
+2. Odvojeno proveriti writer_failed i incomplete_closes pri gašenju obaveznog media izlaza bez izvora. Sačuvati garancije izlaznog dokaza, zakupa i karantina.
+3. N-1 ostaje zasebna provera PostgreSQL shutdown-a. [Rezultati i dokazi](docs/phase1b2.7-results.md).
+
+Ne praviti markere i ne ponavljati Start bez nove odluke vlasnika.
+
+## Istorija
+
+# Sledeći zadatak · odluka o prvom stvarnom Start-u
+
+1. Vlasnik pisano odlučuje o PR11-GW-1 i posebno odobrava (ili ne) jedan Start i markere.
+2. Ako odobri: izvršiti [proceduru prvog Live testa](docs/first-live-procedure.md) na sačuvanom overlay-u, jednom.
+3. Odvojeno odlučiti o N-1 (`KillMode=mixed` za `kliper-db`); traži izmenu unit-a, regresiju i novi APP ISO, pa nije preduslov za prvi test.
+
+Bez odobrenja: ne praviti markere, ne slati Start, ne pokretati gateway ni SRT izvor.
+
+# Prethodni zadaci
+
+## Nezavisna revizija R-2 do R-4 · završena
 
 Pregledati draft PR, posebno izmenu provere tajni (`secret_file.py`), i novi APP ISO. Zatim odluka o merge-u i ponovljena instalacija od čistog overlay-a bez korekcija. PR11-GW-1 zatvoriti ili dobiti pisanu odluku pre prvog Start-a. Prvi Start ostaje neodobren.
 

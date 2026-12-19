@@ -1,0 +1,22 @@
+package of 38e96d88a3323cf25503fbc1894c928c717ec60d for installed 67536ff8f518830d272284f6617ec47658101650
+PACKAGE_SHA256 53e185deeacd26468e5164115dd30b758918b713afc2b305146e8e8a459fe576
+TARGET_SHA 38e96d88a3323cf25503fbc1894c928c717ec60d
+PACKAGE_SHA256 53e185deeacd26468e5164115dd30b758918b713afc2b305146e8e8a459fe576
+installed files executable on the medium: 7
+PASS originals check
+PASS originals apply
+PASS originals six targets new
+PASS originals KillMode=mixed loaded
+PASS originals repeated apply: refused (rc=1), nothing changed
+PASS originals check after apply: refused (rc=1), nothing changed
+PASS originals rollback
+PASS originals six targets old
+PASS originals KillMode=control-group loaded
+PASS originals state rolled-back
+PASS originals repeated rollback is a no-op
+PASS originals second apply
+PASS originals six targets new again
+PASS services active
+PASS API ready
+PASS slot stopped and reliable
+RESULT passed=16 failed=0

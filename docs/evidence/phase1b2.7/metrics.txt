@@ -1,0 +1,20 @@
+samples 15 7
+1797497434.065762652 1797497464.518851668 30.453088998794556
+db 0.322 42.18
+api 0.455 48.71
+mtx 1.058 39.04
+authority 0.0 35.51
+broker 0.001 33.15
+supervisor 0.013 26.98
+gw@01 1.558 2.25
+busy 2.58635074253295
+[556, 559, 556, 554, 554, 556, 554]
+[0, 0, 0, 0, 0, 0, 0]
+[7000008, 7000012, 7000016, 7000020, 7000032, 7000036, 7000048]
+Listening 0 True 0 0 0 0
+Listening 0 True 0 0 0 0
+Listening 0 True 0 0 0 0
+Listening 0 True 0 0 0 0
+Listening 0 True 0 0 0 0
+Listening 0 True 0 0 0 0
+Listening 0 True 0 0 0 0

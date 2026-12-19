@@ -1,0 +1,54 @@
+0 444 /opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/systemd_slot.py
+0 444 /opt/kliper-lab/control_plane/systemd_slot.py
+0 444 /opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/unit_broker.py
+0 444 /opt/kliper-lab/control_plane/unit_broker.py
+0 644 /etc/systemd/system/kliper-gw@01.service
+0 444 /opt/kliper-lab/slot/kliper-gw@01.service
+== installed-check
+upgrade: owner, mode or type: /opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/systemd_slot.py
+package a00fb70ef21d0fe44e67d467a174e8193e362a5a, installed: 
+ready
+rc=0 down=0 reloads=0
+== installed-apply
+upgrade: owner, mode or type: /opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/systemd_slot.py
+rc=1 down=0 reloads=0
+== foreign-check
+upgrade: unknown content: /opt/kliper-lab/control_plane/unit_broker.py
+package a00fb70ef21d0fe44e67d467a174e8193e362a5a, installed: 
+ready
+rc=0 down=0 reloads=0
+== foreign-apply
+upgrade: unknown content: /opt/kliper-lab/control_plane/unit_broker.py
+rc=1 down=0 reloads=0
+== tamper
+unit_broker.py: FAILED
+sha256sum: WARNING: 1 computed checksum did NOT match
+upgrade: package differs from its checksums
+rc=1 down=0 reloads=0
+== failed-probes
+apply done: a00fb70ef21d0fe44e67d467a174e8193e362a5a
+rc=0 down=0 reloads=1
+== repeat
+upgrade: already applied
+rc=1 down=4 reloads=1
+== rollback
+rollback done: a00fb70ef21d0fe44e67d467a174e8193e362a5a
+rc=0 down=0 reloads=2
+== wrong-new-sha
+package 0000000000000000000000000000000000000000, installed: old
+ready
+rc=0 down=0 reloads=2
+== interrupted
+main: line 31:   609 Killed                  bash "$U" "$2"
+rc=137 down=4 reloads=2
+== recovery
+rollback done: a00fb70ef21d0fe44e67d467a174e8193e362a5a
+rc=0 down=0 reloads=3
+/opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/systemd_slot.py: OK
+/opt/kliper-lab/control_plane/systemd_slot.py: OK
+/opt/kliper-lab/venv/lib/python3.12/site-packages/control_plane/unit_broker.py: OK
+/opt/kliper-lab/control_plane/unit_broker.py: OK
+/etc/systemd/system/kliper-gw@01.service: OK
+/opt/kliper-lab/slot/kliper-gw@01.service: OK
+backup/APPLIED after rollback:
+a00fb70ef21d0fe44e67d467a174e8193e362a5a
