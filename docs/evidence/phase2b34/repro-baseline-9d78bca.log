@@ -1,0 +1,4 @@
+COMPLETED same db ACCEPTED (bug) [(0, 3, 'mixed')]
+COMPLETED reopened ACCEPTED (bug) [(0, 3, 'mixed')]
+FAILED same db ACCEPTED (bug) [(0, 3, 'mixed')]
+FAILED reopened ACCEPTED (bug) [(0, 3, 'mixed')]

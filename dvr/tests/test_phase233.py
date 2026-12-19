@@ -4,7 +4,13 @@ import threading
 import unittest
 
 from dvr.catalog import Catalog, Conflict
-from dvr.proxy_store import LOSS_RANGES, MAX_END_LOSSES, ProxyStore
+from dvr.proxy_store import (
+    LOSS_RANGES,
+    MAX_END_LOSSES,
+    ProxyStore,
+    end_digest,
+    reported_losses,
+)
 from dvr.tests import test_phase232
 
 
@@ -118,6 +124,73 @@ class EndIdempotencyTest(test_phase232.EndMessageTest):
         with self.assertRaisesRegex(Conflict, "generation_already_finished"):
             self.store.handle(self.end(2))
         self.assertEqual(self.store.losses(self.sid), [])
+
+    def overlap(self, status, second):
+        m = self.message(status)
+        m["losses"] = [[0, 2, "rejected"], [1, 3, second]]
+        return m
+
+    def check_overlap(self):
+        """The reviewer's case: both used to become [0, 3, mixed]."""
+        status = self.STATUS
+        if True:
+            if True:
+                original = self.overlap(status, "conflict")
+                self.finish(status, original)
+                before = self.snapshot()
+                self.assertEqual(before[1][0]["reason"], "mixed")
+                self.store.handle(dict(original))  # identical: idempotent
+                self.assertEqual(self.snapshot(), before)
+                reopened = Catalog(self.storage.catalog_path)
+                self.addCleanup(reopened.close)
+                store = ProxyStore(reopened, self.storage)
+                for stores in (self.store, store):  # also after reopening
+                    with self.assertRaisesRegex(
+                        Conflict, "generation_already_finished"
+                    ):
+                        stores.handle(self.overlap(status, "ack_timeout"))
+                    stores.handle(dict(original))
+                self.assertEqual(self.snapshot(), before)
+
+    STATUS = "COMPLETED"
+
+    def test_overlap_identity_completed(self):
+        self.STATUS = "COMPLETED"
+        self.check_overlap()
+
+    def test_overlap_identity_failed(self):
+        self.STATUS = "FAILED"
+        self.check_overlap()
+
+    def test_a_digest_written_by_the_previous_version_is_still_honoured(self):
+        original = self.overlap("COMPLETED", "conflict")
+        self.finish("COMPLETED", original)
+        row = self.store.generation(self.sid, self.g)
+        values = (
+            row["state"], row["last_sequence"], row["dropped"], row["last_range"],
+            row["exit_code"], row["failure"], row["confirmed_end"],
+        )  # fmt: skip
+        reported = reported_losses(
+            [(a, b, why, None, None) for a, b, why in original["losses"]]
+        )
+        old = end_digest(values, reported, version=1)
+        self.catalog.db.execute("UPDATE proxy_generations SET end_digest=?", (old,))
+        before = self.snapshot()
+        self.store.handle(dict(original))  # the same report: idempotent
+        # Not invented: a report that differs outside the lost detail conflicts.
+        with self.assertRaisesRegex(Conflict, "generation_already_finished"):
+            self.store.handle(dict(original, losses=[[0, 2, "rejected"]]))
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(
+            self.store.generation(self.sid, self.g)["end_digest"], old
+        )  # nothing rewritten
+
+    def test_the_digest_does_not_depend_on_order_or_duplicates(self):
+        a = reported_losses([(5, 6, "x", None, None), (0, 2, "y", None, None)])
+        b = reported_losses(
+            [(0, 2, "y", None, None), (5, 6, "x", None, None), (5, 6, "x", None, None)]
+        )
+        self.assertEqual(a, b)
 
     def test_an_unknown_generation_may_still_become_definite(self):
         self.start_generation()

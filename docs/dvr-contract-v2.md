@@ -308,7 +308,7 @@ Nezavisna revizija 2B.3.2 je zatvorila B1 i B2; u B3 je ostao integritet: ponovl
 |---|---|
 | Isti `end` ostaje idempotentan | digest istog izveštaja se poklapa: vraća se postojeći red, **ništa se ne piše** (ni razlozi, ni zakup) |
 | Drugi razlog ili pokriće → `Conflict(generation_already_finished)` | izveden iz digesta, ne iz sažete evidencije |
-| Trajan identitet nezavisan od 128 opsega | kolona `proxy_generations.end_digest` (SHA-256 nad poljima završnog stanja i nad `losses` kako su poslati: sortirani, spojeni samo gde se preklapaju ili dodiruju sa istim razlogom, **nikad sažeti** na 128). Dodaje se `ALTER TABLE` pri otvaranju; preživljava ponovno otvaranje baze |
+| Trajan identitet nezavisan od 128 opsega | kolona `proxy_generations.end_digest` (SHA-256 nad poljima završnog stanja i nad `losses` kako su poslati: sortirani, spojeni samo gde se preklapaju ili dodiruju sa istim razlogom, **nikad sažeti** na 128; **zamenjeno u odeljku 18**: spajanje je gubilo razlike u razlozima). Dodaje se `ALTER TABLE` pri otvaranju; preživljava ponovno otvaranje baze |
 | Kontradiktorna poruka ne menja ništa | provera i upis su u istoj `BEGIN IMMEDIATE` transakciji; Conflict vraća pre svakog upisa (stanje, zakup, `finished_us`, `proxy_losses` nepromenjeni) |
 | Konkurentni završni izveštaji | serijalizovani transakcijom: tačno jedan se prihvata, ostali koji se razlikuju dobijaju Conflict, identični su idempotentni |
 | Limiti, atomsko stanje+gubici, ENDLIST, Contract v2.0 | nepromenjeni (1024 pre obrade, ≤128 trajnih, jedna transakcija; šema i poruke bez izmene) |
@@ -316,3 +316,28 @@ Nezavisna revizija 2B.3.2 je zatvorila B1 i B2; u B3 je ostao integritet: ponovl
 **Starije generacije bez digesta** (završene pre ove verzije): ponovljen `end` sa istim poljima i bez `losses` je idempotentan; sa `losses` je Conflict, jer se identitet ne može dokazati. `UNKNOWN` se i dalje može zameniti definitivnim izveštajem, koji tada dobija digest.
 
 Testovi: `dvr/tests/test_phase233.py` (8 testova; 7 pada na `4b6050a`). Dokazi: `docs/evidence/phase2b33/`.
+
+## 18. Phase 2B.3.4 · digest bez gubitka (ispravka odeljka 17)
+
+**Nalaz.** Digest iz 2B.3.3 se računao nad rezultatom `normalize_losses`, koji spaja preklopljene opsege (`_join_ranges`). `[[0,2,"rejected"],[1,3,"conflict"]]` i `[[0,2,"rejected"],[1,3,"ack_timeout"]]` su oba postajala `[0,3,"mixed"]`, pa je kontradiktorni `end` prolazio.
+
+**Ispravka.** Identitet izveštaja i skladišna evidencija su razdvojeni:
+
+| Šta | Kako |
+|---|---|
+| Identitet (`end_digest`, prefiks `v2:`) | SHA-256 nad stanjem i nad **validiranim izvornim opsezima** kako su poslati (`reported_losses`): granice i razlozi netaknuti, bez spajanja i sažimanja; redosled `(od, do, razlog, nisko, visoko)`, tačni duplikati se broje jednom, pa redosled u poruci i duplikati ne menjaju identitet |
+| Skladišna evidencija | kao i pre: `normalize_losses` nad istim opsezima, ≤128 trajnih; ne učestvuje u identitetu |
+| Granice prijema | nepromenjene: ≤1024 opsega (`MAX_END_LOSSES`) pre bilo kakve obrade, razlog ≤64 znaka; `finish_generation` sada odbija i direktan poziv sa više od 1024 |
+| Kontradiktoran `end` | `Conflict(generation_already_finished)` pre svakog upisa; COMPLETED i FAILED, i posle ponovnog otvaranja baze |
+
+Posledica izbora: isto pokriće podeljeno drugačije (`[0,4]` naspram `[0,2],[2,4]`) je **drugi izveštaj**. Producer koji ponavlja `end` mora poslati bajt-za-bajt isti skup opsega (redosled je nebitan); Proxy ga šalje iz iste evidencije, pa je to u praksi tačno.
+
+**Kompatibilnost sa katalozima.**
+- Red sa `v2:` digestom: poredi se novi identitet.
+- Red sa digestom iz `9d78bca` (bez prefiksa, gubitni): poredi se istim, starim postupkom. Izgubljeni original se **ne rekonstruiše**; jedino što ostaje nezaštićeno je razlika koja je nestala u spajanju, u zapisima koji su tada već upisani.
+- Red bez digesta (stariji od 2B.3.3): prihvata samo ponovljen `end` sa istim poljima i bez `losses`.
+- Digest se pri prvom prihvatanju upisuje i nikad se ne prepisuje.
+
+**Razrešenje konflikta za adapter.** `Conflict(generation_already_finished)` na `end` znači da je DVR već prihvatio drugačiji završni izveštaj i da se on ne menja. Adapter ne sme ponavljati `end` sa izmenjenim `losses`; treba da pročita stanje generacije (poruka `state`, tabela `proxy_losses`) i to uzme kao konačno. Ponavljanje se radi isključivo sa istim izveštajem koji je poslat prvi put.
+
+Testovi: `dvr/tests/test_phase233.py` (12; dodato: preklopljeni razlozi za COMPLETED i FAILED sa ponovnim otvaranjem, digest iz prethodne verzije, redosled i duplikati). Dokazi: `docs/evidence/phase2b34/`.

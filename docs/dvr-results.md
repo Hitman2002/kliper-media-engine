@@ -135,6 +135,18 @@ Identitet završnog izveštaja: [dvr-contract-v2.md, odeljak 17](dvr-contract-v2
 
 Nije izvršeno: GPU, VM, ISO, staging, radni server, produkcioni adapter; PR #14 i #13 nisu menjani.
 
+## Phase 2B.3.4
+
+Digest bez gubitka: [dvr-contract-v2.md, odeljak 18](dvr-contract-v2.md#18-phase-2b34--digest-bez-gubitka-ispravka-odeljka-17).
+
+| Provera | Ishod |
+|---|---|
+| DVR skup | **175/175** (163 + 12 u `test_phase233.py`) ([log](evidence/phase2b34/dvr-tests.log)) |
+| Reprodukcija preklopljenih razloga (`repro.py`), COMPLETED i FAILED, ista i ponovo otvorena baza | `9d78bca`: prihvaćen, `mixed` ([log](evidence/phase2b34/repro-baseline-9d78bca.log)); sada `Conflict generation_already_finished`, evidencija nepromenjena ([log](evidence/phase2b34/repro-fixed.log)) |
+| `conflict.py` revizije, Proxy testovi (23/23, 1 preskočen), `proxy.dvr_loss_probe` | prolaze ([conflict](evidence/phase2b34/conflict.log), [proxy](evidence/phase2b34/proxy-tests.log)) |
+
+Nije izvršeno: GPU, VM, ISO, staging, radni server, produkcioni adapter; PR #14 i #13 nisu menjani.
+
 ## Šta nije dirano
 
 PR #13, lifecycle moduli, migracije, laboratorijski VM, staging, serveri i postojeći servisi. ISO nije pravljen. `PROJECT_STATUS.md` i `NEXT_TASK.md` nisu menjani, da se izbegne konflikt sa PR #13.

@@ -442,6 +442,44 @@ def _join_ranges(into, other):
     )
 
 
+def reported_losses(items):
+    """The loss ranges of one final message as validated and ordered, nothing
+    merged or compacted: this, not the stored summary, is the report's identity.
+    Sorted by (from, to, reason, low, high); exact duplicates count once."""
+    out = set()
+    for a, b, reason, low, high in items:
+        if not (
+            _integer(a)
+            and _integer(b)
+            and a < b
+            and isinstance(reason, str)
+            and 0 < len(reason) <= 64
+        ):
+            raise Rejected("invalid_status")
+        out.add((a, b, reason, low, high))
+    return sorted(out, key=lambda r: (r[0], r[1], r[2], str(r[3]), str(r[4])))
+
+
+DIGEST_V2 = "v2:"
+
+
+def end_digest(values, reported, version=2):
+    """Identity of an accepted final report. v2 hashes the ranges exactly as
+    sent; v1 (9d78bca, only for rows written then) hashed them after merging
+    overlapping ranges, which lost differing reasons."""
+    if version == 2:
+        body = [values, [list(r) for r in reported]]
+    else:
+        body = [
+            values,
+            normalize_losses(reported, limit=MAX_END_LOSSES, validate=False),
+        ]
+    digest = hashlib.sha256(
+        json.dumps(body, separators=(",", ":")).encode()
+    ).hexdigest()
+    return DIGEST_V2 + digest if version == 2 else digest
+
+
 def normalize_losses(items, limit=LOSS_RANGES, validate=True):
     """Loss ranges ``(from, to, reason, low, high)`` as at most ``limit``
     sorted, non-overlapping ranges that cover every reported sequence.
@@ -800,10 +838,12 @@ class ProxyStore:
         if status == "COMPLETED" and not confirmed_end:
             raise Rejected("completed_requires_confirmed_end")
         self._session(session_id)
-        # Before any lock is taken. ``reported`` is the message as sent (merged
-        # only where ranges overlap or touch with one reason, never compacted to
-        # LOSS_RANGES): its digest is the identity of the accepted report.
-        reported = normalize_losses(losses or [], limit=MAX_END_LOSSES)
+        # Before any lock is taken. ``reported`` is the message as sent
+        # (validated and ordered, nothing merged): its digest is the identity of
+        # the accepted report. ``prepared`` is the lossy summary for storage.
+        if len(losses or []) > MAX_END_LOSSES:
+            raise Rejected("invalid_status")
+        reported = reported_losses(losses or [])
         prepared = normalize_losses(reported, validate=False)
         values = (
             status,
@@ -814,9 +854,7 @@ class ProxyStore:
             failure,
             int(bool(confirmed_end)),
         )
-        digest = hashlib.sha256(
-            json.dumps([values, reported], separators=(",", ":")).encode()
-        ).hexdigest()
+        digest = end_digest(values, reported)
         with self.catalog.transaction():
             row = self.generation(session_id, generation)
             if not row:
@@ -843,6 +881,10 @@ class ProxyStore:
                 # generation finished before the digest existed has none: it
                 # accepts only a repeat that carries no losses.
                 stored = row["end_digest"]
+                if stored is not None and not stored.startswith(DIGEST_V2):
+                    # Written by 9d78bca (lossy identity): compared the way it
+                    # was made; the lost original is not reconstructed.
+                    digest = end_digest(values, reported, version=1)
                 if current != values or (
                     stored != digest if stored is not None else bool(reported)
                 ):
