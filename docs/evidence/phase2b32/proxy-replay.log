@@ -1,0 +1,23 @@
+{
+  "stored": [
+    "stored",
+    "stored",
+    "stored"
+  ],
+  "anchor_us": 1767225600000000,
+  "anchor_pts": 8589844592,
+  "checked": 150,
+  "ready": 150,
+  "max_utc_error_us": 0,
+  "delivery": {
+    "last_confirmed_range": [
+      8590204592,
+      8590384592
+    ],
+    "pending": 0,
+    "pending_bytes": 0,
+    "confirmed": 3,
+    "losses": [],
+    "dvr_missed": 0
+  }
+}

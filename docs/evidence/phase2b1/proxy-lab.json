@@ -1,0 +1,69 @@
+{
+ "during_recording": {
+  "original_state": "recording",
+  "proxy_segments_readable_while_recording": 14
+ },
+ "final_state": "completed",
+ "first_map_unchanged": true,
+ "first_map_sha256": "63246c0295af8bfb239b560bcaa629bb5bea63f6375a2f7dcbe8117f0244d123",
+ "original": {
+  "segments": 20,
+  "timelines": [
+   {
+    "session_id": "ec50b2f7-8c04-497d-93a1-535081050160",
+    "timeline": 0,
+    "anchor_utc_us": 1797529884308256,
+    "anchor_pts": 90126000,
+    "fps": "25/1"
+   },
+   {
+    "session_id": "ec50b2f7-8c04-497d-93a1-535081050160",
+    "timeline": 1,
+    "anchor_utc_us": 1797529915124167,
+    "anchor_pts": 90126000,
+    "fps": "25/1"
+   }
+  ],
+  "video_frames": 1000
+ },
+ "proxy": {
+  "epochs": [
+   {
+    "epoch": {
+     "session": "ec50b2f7-8c04-497d-93a1-535081050160",
+     "utc_anchor_us": 1797529884308256,
+     "discontinuity": 0,
+     "original_pts": 90126000,
+     "elapsed_us": 0,
+     "fps": "25/1"
+    },
+    "stored": 15,
+    "dvr_missed": 0,
+    "failure": null,
+    "backend": "cpu"
+   },
+   {
+    "epoch": {
+     "session": "ec50b2f7-8c04-497d-93a1-535081050160",
+     "utc_anchor_us": 1797529884308256,
+     "discontinuity": 1,
+     "original_pts": 90126000,
+     "elapsed_us": 30815911,
+     "fps": "25/1"
+    },
+    "stored": 5,
+    "dvr_missed": 0,
+    "failure": null,
+    "backend": "cpu"
+   }
+  ],
+  "segments": 20,
+  "mapped_frames": 1000,
+  "mapped_frames_absent_from_original_dvr": 0,
+  "original_coverage": {
+   "READY": 1000
+  },
+  "gaps": [],
+  "conflicts": 0
+ }
+}

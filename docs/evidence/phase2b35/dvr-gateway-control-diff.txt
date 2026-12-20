@@ -1,0 +1,2 @@
+control_plane/tests/test_upgrade_guard.py
+control_plane/tests/upgrade_probe.sh

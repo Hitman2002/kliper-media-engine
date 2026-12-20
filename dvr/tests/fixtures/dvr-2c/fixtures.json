@@ -1,0 +1,545 @@
+{
+  "archive": "Clipper-2C.zip",
+  "key_fields": [
+    "session",
+    "source",
+    "discontinuity",
+    "sequence"
+  ],
+  "time_base": "1/90000",
+  "segments": [
+    {
+      "key": [
+        "match",
+        "proxy",
+        0,
+        0
+      ],
+      "ts": "match/0/000000000.ts",
+      "ts_bytes": 2081348,
+      "ts_sha256": "da84e03e53ed117619f6052e75b27739f58f7c9a5a93a776423f1a02398e53a4",
+      "map_path": "match/0/000000000.json",
+      "map_file_sha256": "c7d482320bb2c49893dd1da48ec08c4b4b14dd54ff8c3fa24efa016f3707a065",
+      "frames": 100,
+      "first": [
+        0,
+        900000,
+        900000
+      ],
+      "last": [
+        99,
+        1256400,
+        1256400
+      ],
+      "original_ticks": [
+        900000,
+        1260000
+      ],
+      "proxy_ticks": [
+        900000,
+        1260000
+      ],
+      "program_date_time": "2026-01-01T00:00:00.000000+00:00",
+      "utc_end": "2026-01-01T00:00:04.000000+00:00"
+    },
+    {
+      "key": [
+        "match",
+        "proxy",
+        0,
+        1
+      ],
+      "ts": "match/0/000000001.ts",
+      "ts_bytes": 1017456,
+      "ts_sha256": "8c0c5d93b59952ca912126412ded2dc14850b0d6f12822f3e0c69fdf935ab9ef",
+      "map_path": "match/0/000000001.json",
+      "map_file_sha256": "c776a931d5361927bca3c902214509a54603b3a67010778db865fa0bc49e1d3c",
+      "frames": 50,
+      "first": [
+        100,
+        1260000,
+        1260000
+      ],
+      "last": [
+        149,
+        1436400,
+        1436400
+      ],
+      "original_ticks": [
+        1260000,
+        1440000
+      ],
+      "proxy_ticks": [
+        1260000,
+        1440000
+      ],
+      "program_date_time": "2026-01-01T00:00:04.000000+00:00",
+      "utc_end": "2026-01-01T00:00:06.000000+00:00"
+    },
+    {
+      "key": [
+        "match",
+        "proxy",
+        1,
+        0
+      ],
+      "ts": "match/1/000000000.ts",
+      "ts_bytes": 1075924,
+      "ts_sha256": "3b277bbe5b0dcbf70684e6907c04f61882a04495b48431fc7045d25b10437489",
+      "map_path": "match/1/000000000.json",
+      "map_file_sha256": "94234814f019c026df82ac3ad832c7656562147d9983be0990d9bd245d2638a5",
+      "frames": 60,
+      "first": [
+        0,
+        180000,
+        180000
+      ],
+      "last": [
+        59,
+        357000,
+        357000
+      ],
+      "original_ticks": [
+        180000,
+        360000
+      ],
+      "proxy_ticks": [
+        180000,
+        360000
+      ],
+      "program_date_time": "2026-01-01T00:00:08.000000+00:00",
+      "utc_end": "2026-01-01T00:00:10.000000+00:00"
+    },
+    {
+      "key": [
+        "match",
+        "proxy",
+        1,
+        1
+      ],
+      "ts": "match/1/000000001.ts",
+      "ts_bytes": 1028360,
+      "ts_sha256": "d61c32a2cd74cafc2909ba215131e50e57c236e9fdad3bf7c25ac5327f910f91",
+      "map_path": "match/1/000000001.json",
+      "map_file_sha256": "4538934a2b2e99a1065c3a0f054e1048a89f2a7a4ad6bde7fe613cb291ffe92e",
+      "frames": 60,
+      "first": [
+        60,
+        360000,
+        360000
+      ],
+      "last": [
+        119,
+        537000,
+        537000
+      ],
+      "original_ticks": [
+        360000,
+        540000
+      ],
+      "proxy_ticks": [
+        360000,
+        540000
+      ],
+      "program_date_time": "2026-01-01T00:00:10.000000+00:00",
+      "utc_end": "2026-01-01T00:00:12.000000+00:00"
+    },
+    {
+      "key": [
+        "match",
+        "proxy",
+        1,
+        2
+      ],
+      "ts": "match/1/000000002.ts",
+      "ts_bytes": 1001100,
+      "ts_sha256": "bb54f1ed830824e9f04976b52ffa4ff3bda7f959579dc80c50cb2d9204e23e35",
+      "map_path": "match/1/000000002.json",
+      "map_file_sha256": "077de3fd0f8b6f5f2aeba6d40593683b443363e8d3b585a565b5ea3baf88e3a9",
+      "frames": 60,
+      "first": [
+        120,
+        540000,
+        540000
+      ],
+      "last": [
+        179,
+        717000,
+        717000
+      ],
+      "original_ticks": [
+        540000,
+        720000
+      ],
+      "proxy_ticks": [
+        540000,
+        720000
+      ],
+      "program_date_time": "2026-01-01T00:00:12.000000+00:00",
+      "utc_end": "2026-01-01T00:00:14.000000+00:00"
+    },
+    {
+      "key": [
+        "match",
+        "proxy",
+        2,
+        0
+      ],
+      "ts": "match/2/000000000.ts",
+      "ts_bytes": 1071976,
+      "ts_sha256": "e9169c763bd5cd4a4980a805d6120d3ebc985d5d6842c3023ff6914db28afab5",
+      "map_path": "match/2/000000000.json",
+      "map_file_sha256": "de21bc9aa9c6f5c17fd754f21ada9eb41c7875ebd23bf1511a15008aa1a551f9",
+      "frames": 100,
+      "first": [
+        0,
+        1890000,
+        1890000
+      ],
+      "last": [
+        99,
+        2068200,
+        2068200
+      ],
+      "original_ticks": [
+        1890000,
+        2070000
+      ],
+      "proxy_ticks": [
+        1890000,
+        2070000
+      ],
+      "program_date_time": "2026-01-01T00:00:16.000000+00:00",
+      "utc_end": "2026-01-01T00:00:18.000000+00:00"
+    },
+    {
+      "key": [
+        "match",
+        "proxy",
+        2,
+        1
+      ],
+      "ts": "match/2/000000001.ts",
+      "ts_bytes": 1037572,
+      "ts_sha256": "599fe90f785545905f7b3e4d1084c682aab9934a8134255aebc5db93ac79784b",
+      "map_path": "match/2/000000001.json",
+      "map_file_sha256": "20b055f00b2ca4dbe8d157fe976afd80272ffaa687a2fb6b09d0b31c9493574d",
+      "frames": 100,
+      "first": [
+        100,
+        2070000,
+        2070000
+      ],
+      "last": [
+        199,
+        2248200,
+        2248200
+      ],
+      "original_ticks": [
+        2070000,
+        2250000
+      ],
+      "proxy_ticks": [
+        2070000,
+        2250000
+      ],
+      "program_date_time": "2026-01-01T00:00:18.000000+00:00",
+      "utc_end": "2026-01-01T00:00:20.000000+00:00"
+    },
+    {
+      "key": [
+        "match",
+        "proxy",
+        2,
+        2
+      ],
+      "ts": "match/2/000000002.ts",
+      "ts_bytes": 1019900,
+      "ts_sha256": "9fda21ba91f4cd3ab63ea69bb2096f9643e5d844a59949355dbf1d4646ab8e87",
+      "map_path": "match/2/000000002.json",
+      "map_file_sha256": "fbb769643e58c6188136e9b6f807551a515b73b4ef829d37745809d1b6631277",
+      "frames": 100,
+      "first": [
+        200,
+        2250000,
+        2250000
+      ],
+      "last": [
+        299,
+        2428200,
+        2428200
+      ],
+      "original_ticks": [
+        2250000,
+        2430000
+      ],
+      "proxy_ticks": [
+        2250000,
+        2430000
+      ],
+      "program_date_time": "2026-01-01T00:00:20.000000+00:00",
+      "utc_end": "2026-01-01T00:00:22.000000+00:00"
+    },
+    {
+      "key": [
+        "match",
+        "proxy",
+        3,
+        0
+      ],
+      "ts": "match/3/000000000.ts",
+      "ts_bytes": 1093032,
+      "ts_sha256": "dc553993cd7996093a7de0411363e0879c46c196bee28386b18da77708d8d9f4",
+      "map_path": "match/3/000000000.json",
+      "map_file_sha256": "eedfb3728da257f3e9515bc5c765b14353f186cf7e450eceae0d1bc501d837ac",
+      "frames": 120,
+      "first": [
+        0,
+        90000,
+        90000
+      ],
+      "last": [
+        119,
+        268679,
+        268679
+      ],
+      "original_ticks": [
+        90000,
+        270181
+      ],
+      "proxy_ticks": [
+        90000,
+        270181
+      ],
+      "program_date_time": "2026-01-01T00:00:24.000000+00:00",
+      "utc_end": "2026-01-01T00:00:26.002011+00:00"
+    },
+    {
+      "key": [
+        "match",
+        "proxy",
+        3,
+        1
+      ],
+      "ts": "match/3/000000001.ts",
+      "ts_bytes": 1031556,
+      "ts_sha256": "e351d2469adadd462e1696ae78a60b40b778ae55096d0e1a33d178a6ab14295d",
+      "map_path": "match/3/000000001.json",
+      "map_file_sha256": "98ddb2c25b7822361935a2309557c810dc7a7a8791227c77c4615d87a52c573b",
+      "frames": 120,
+      "first": [
+        120,
+        270180,
+        270180
+      ],
+      "last": [
+        239,
+        448859,
+        448859
+      ],
+      "original_ticks": [
+        270180,
+        450361
+      ],
+      "proxy_ticks": [
+        270180,
+        450361
+      ],
+      "program_date_time": "2026-01-01T00:00:26.002000+00:00",
+      "utc_end": "2026-01-01T00:00:28.004011+00:00"
+    },
+    {
+      "key": [
+        "match",
+        "proxy",
+        3,
+        2
+      ],
+      "ts": "match/3/000000002.ts",
+      "ts_bytes": 1017268,
+      "ts_sha256": "2a0a95fdb8e2f4a79e171af90a4329e9be19da20db853c772a79ac0d989e2996",
+      "map_path": "match/3/000000002.json",
+      "map_file_sha256": "f3c4459df865510284e92c60c07dcde6f4fd804d7d530ad09e3945d156e14bd8",
+      "frames": 120,
+      "first": [
+        240,
+        450360,
+        450360
+      ],
+      "last": [
+        359,
+        629039,
+        629039
+      ],
+      "original_ticks": [
+        450360,
+        630541
+      ],
+      "proxy_ticks": [
+        450360,
+        630541
+      ],
+      "program_date_time": "2026-01-01T00:00:28.004000+00:00",
+      "utc_end": "2026-01-01T00:00:30.006011+00:00"
+    },
+    {
+      "key": [
+        "match",
+        "proxy",
+        4,
+        0
+      ],
+      "ts": "match/4/000000000.ts",
+      "ts_bytes": 998092,
+      "ts_sha256": "75dc7e38820c95f9d5b4d3860d8f16bf1c0dd1c583798d072d4b64c73547a603",
+      "map_path": "match/4/000000000.json",
+      "map_file_sha256": "6c79a45ea5eb02a6a88637c35ac4b5db37ecc8d2f0eab18870078a4a486d5a4b",
+      "frames": 25,
+      "first": [
+        0,
+        270000,
+        270000
+      ],
+      "last": [
+        48,
+        442800,
+        442800
+      ],
+      "original_ticks": [
+        270000,
+        450000
+      ],
+      "proxy_ticks": [
+        270000,
+        450000
+      ],
+      "program_date_time": "2026-01-01T00:00:32.000000+00:00",
+      "utc_end": "2026-01-01T00:00:34.000000+00:00"
+    },
+    {
+      "key": [
+        "match",
+        "proxy",
+        4,
+        1
+      ],
+      "ts": "match/4/000000001.ts",
+      "ts_bytes": 1064080,
+      "ts_sha256": "48bd8575ee9c69f5dfb1eabd706ccb50aee9d0448be69b876d196acf1f22eee7",
+      "map_path": "match/4/000000001.json",
+      "map_file_sha256": "4bbcac2cb080a716be533dae1d3ee6aa84e8463a0392aa964cd7a6416181bec0",
+      "frames": 25,
+      "first": [
+        50,
+        450000,
+        450000
+      ],
+      "last": [
+        98,
+        622800,
+        622800
+      ],
+      "original_ticks": [
+        450000,
+        630000
+      ],
+      "proxy_ticks": [
+        450000,
+        630000
+      ],
+      "program_date_time": "2026-01-01T00:00:34.000000+00:00",
+      "utc_end": "2026-01-01T00:00:36.000000+00:00"
+    },
+    {
+      "key": [
+        "match",
+        "proxy",
+        4,
+        2
+      ],
+      "ts": "match/4/000000002.ts",
+      "ts_bytes": 1012944,
+      "ts_sha256": "4f75772cc62e4fecc97711a8b797a526222dfb548e78856ade856e5b367c3291",
+      "map_path": "match/4/000000002.json",
+      "map_file_sha256": "4d9cf395338d3e79b92c60116b7a8da5edaf42076e2457d1d3690dc60f65e060",
+      "frames": 25,
+      "first": [
+        100,
+        630000,
+        630000
+      ],
+      "last": [
+        148,
+        802800,
+        802800
+      ],
+      "original_ticks": [
+        630000,
+        810000
+      ],
+      "proxy_ticks": [
+        630000,
+        810000
+      ],
+      "program_date_time": "2026-01-01T00:00:36.000000+00:00",
+      "utc_end": "2026-01-01T00:00:38.000000+00:00"
+    }
+  ],
+  "lookup_tests": [
+    {
+      "key": [
+        "match",
+        "proxy",
+        0,
+        0
+      ],
+      "proxy_pts": 1008000,
+      "expected_original_pts": 1008000,
+      "expected_input_frame": 30
+    },
+    {
+      "key": [
+        "match",
+        "proxy",
+        0,
+        1
+      ],
+      "proxy_pts": 1332000,
+      "expected_original_pts": 1332000,
+      "expected_input_frame": 120
+    },
+    {
+      "key": [
+        "match",
+        "proxy",
+        1,
+        0
+      ],
+      "proxy_pts": 180000,
+      "expected_original_pts": 180000,
+      "expected_input_frame": 0
+    },
+    {
+      "key": [
+        "match",
+        "proxy",
+        3,
+        1
+      ],
+      "proxy_pts": 270180,
+      "expected_original_pts": 270180,
+      "expected_input_frame": 120
+    },
+    {
+      "key": [
+        "match",
+        "proxy",
+        4,
+        0
+      ],
+      "proxy_pts": 356400,
+      "expected_original_pts": 356400,
+      "expected_input_frame": 24
+    }
+  ]
+}

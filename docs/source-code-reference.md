@@ -160,6 +160,9 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 
 `control_plane/tests/test_network_plan.py`: ceo mrežni plan slota 01 sa stvarnim `ip` i `nft` u privatnom namespace-u (`KLIPER_TEST_NETNS`). `test_reader_unit.py`: stvarna komanda reader unit-a uz preusmerenje.
 
+## Phase 2B · DVR
+
+Putanje, odgovornosti, javni interfejsi i testovi svih novih i izmenjenih fajlova su u [dvr-architecture.md](dvr-architecture.md#novi-i-izmenjeni-fajlovi). Zavisnosti: `gateway/dvr_sink.c` koristi `queue_lock.h`; `dvr/api.py` koristi FastAPI i `control_plane/secret_file.py`; ostatak `dvr/` samo standardnu biblioteku.
 ## Phase 2A · Administratorski panel
 
 Putanje, javni interfejsi i testovi po modulu su u [dokumentaciji panela](admin-frontend.md#struktura-i-komponente). Phase 2D.1 dodaje `frontend/src/api/monitoring.ts`, `http-monitoring.ts`, `playback.ts`, `mock/monitoring.ts`, `mock/playback.ts`, `mock/signing.ts` i prepisan `components/Player.tsx`; ugovor je u [admin-frontend-api-contract.md](admin-frontend-api-contract.md).

@@ -1,0 +1,15 @@
+{
+  "root": "/var/lib/kliper-dvr",
+  "channels": {"11111111-1111-4111-8111-111111111111": {"name": "ch01"}},
+  "quota_bytes": 107374182400,
+  "min_free_bytes": 10737418240,
+  "segment_seconds": 2.0,
+  "max_segment_seconds": 10.0,
+  "idle_close_seconds": 5.0,
+  "retention_days": 30,
+  "archive_root": "/var/lib/kliper-dvr-archive",
+  "public_base_url": "http://127.0.0.1:18880",
+  "credentials": [
+    {"actor": "operator", "role": "manage", "digest": "0000000000000000000000000000000000000000000000000000000000000000"}
+  ]
+}

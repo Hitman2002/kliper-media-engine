@@ -1,0 +1,21 @@
+ .github/workflows/proxy-ci.yml             |   2 +-
+ NEXT_TASK.md                               |   8 +
+ PROJECT_STATUS.md                          |   9 +-
+ control_plane/tests/test_upgrade_guard.py  | 334 +++++++++++++++++++++++
+ control_plane/tests/upgrade_probe.sh       |  14 +-
+ docs/lab-upgrade.md                        |   2 +-
+ docs/phase1b2.10-recovery-guard-upgrade.md |  60 +++++
+ docs/proxy-benchmark.md                    |  41 +++
+ docs/proxy-integration.md                  |  49 ++++
+ docs/repository-index.md                   |   4 +
+ docs/source-code-reference.md              |  11 +
+ lab/upgrade/recovery-guard/build.sh        |  79 ++++++
+ lab/upgrade/recovery-guard/upgrade.sh      | 415 +++++++++++++++++++++++++++++
+ proxy/bench.py                             | 304 +++++++++++++++++++++
+ proxy/prep/interfaces.pyi                  |  32 +++
+ proxy/prep/monitor.json                    |  15 ++
+ proxy/prep/monitor.schema.json             | 243 +++++++++++++++++
+ proxy/prep/observer.json                   |  19 ++
+ proxy/prep/result.schema.json              | 351 ++++++++++++++++++++++++
+ proxy/test_bench.py                        |  80 ++++++
+ 20 files changed, 2065 insertions(+), 7 deletions(-)

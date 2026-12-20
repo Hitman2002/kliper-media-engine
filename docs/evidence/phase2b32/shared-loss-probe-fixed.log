@@ -1,0 +1,6 @@
+test_fragmented_losses (proxy.dvr_loss_probe.EndContract.test_fragmented_losses) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.254s
+
+OK

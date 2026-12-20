@@ -23,6 +23,7 @@
 #include <unistd.h>
 #include <sys/prctl.h>
 
+#include "dvr_sink.h"
 #include "media_sink.h"
 #include "queue_lock.h"
 
@@ -49,6 +50,8 @@ typedef struct {
     uint64_t max_output_bytes, min_free_bytes;
     Cidr cidrs[32];
     MediaSinkConfig media;
+    int dvr_sink_enabled;
+    DvrSinkConfig dvr;
 } Config;
 static Config cfg;
 static volatile sig_atomic_t stopping;
@@ -94,6 +97,8 @@ static int64_t last_output_log_ms;
 static int64_t last_media_log_ms;
 static MediaSink *media_sink;
 static MediaSinkStats media_final_stats;
+static DvrSink *dvr_sink;
+static DvrSinkStats dvr_final_stats;
 static uint64_t source_connection_index;
 static SRT_TRACEBSTATS last_srt_stats;
 static int last_srt_valid, last_srt_complete = 1;
@@ -384,6 +389,24 @@ static void health_write(SRTSOCKET sock) {
             "unconfirmed_packets", (json_int_t)media.unconfirmed_packets);
         if (publish) json_object_set_new(media_json, "transport", publish);
     }
+    /* Reported only; a DVR problem never changes readiness or the exit code. */
+    if (cfg.dvr_sink_enabled && sinks) {
+        DvrSinkStats dvr = dvr_final_stats;
+        if (dvr_sink) dvr_sink_snapshot(dvr_sink, &dvr);
+        json_t *dvr_json = json_pack("{s:s,s:b,s:b,s:I,s:I,s:I,s:I,s:I,s:I,s:I,s:I,s:I}",
+            "health", !dvr.process_alive ? "Error" :
+                      !dvr.connected || dvr.dropped_bytes ? "Degraded" : "Healthy",
+            "process_alive", dvr.process_alive, "connected", dvr.connected,
+            "offered_bytes", (json_int_t)dvr.offered_bytes,
+            "sent_bytes", (json_int_t)dvr.sent_bytes,
+            "dropped_bytes", (json_int_t)dvr.dropped_bytes,
+            "dropped_messages", (json_int_t)dvr.dropped_messages,
+            "connections", (json_int_t)dvr.connections, "errors", (json_int_t)dvr.errors,
+            "queue_capacity_bytes", (json_int_t)dvr.capacity_bytes,
+            "queue_occupancy_bytes", (json_int_t)dvr.occupancy_bytes,
+            "queue_high_water_bytes", (json_int_t)dvr.high_water_bytes);
+        if (dvr_json) json_object_set_new(sinks, "dvr", dvr_json);
+    }
     if (file && media_json && sinks) {
         json_object_set_new(sinks, "file", file);
         json_object_set_new(sinks, "media", media_json);
@@ -515,6 +538,22 @@ static int load_config(const char *path) {
             copy(cfg.media.password_file, sizeof cfg.media.password_file,
                  safe_string(media, "password_file"))) bad = 1;
     }
+    json_t *dvr = json_object_get(root, "dvr_sink");
+    if (dvr) {
+        const char *dvr_key; json_t *dvr_value;
+        if (!json_is_object(dvr)) bad = 1;
+        else json_object_foreach(dvr, dvr_key, dvr_value)
+            if (strcmp(dvr_key, "enabled") && strcmp(dvr_key, "socket_path") &&
+                strcmp(dvr_key, "queue_bytes")) bad = 1;
+        cfg.dvr_sink_enabled = boolean(dvr, "enabled", 0);
+        cfg.dvr.queue_bytes = integer(dvr, "queue_bytes", 8388608);
+        if (!json_is_boolean(json_object_get(dvr, "enabled"))) bad = 1;
+        if (cfg.dvr_sink_enabled &&
+            (copy(cfg.dvr.socket_path, sizeof cfg.dvr.socket_path, safe_string(dvr, "socket_path")) ||
+             cfg.dvr.socket_path[0] != '/' ||
+             (cfg.dvr.queue_bytes != 1048576 && cfg.dvr.queue_bytes != 4194304 &&
+              cfg.dvr.queue_bytes != 8388608 && cfg.dvr.queue_bytes != 33554432))) bad = 1;
+    }
     json_t *cidrs = json_object_get(root, "allowed_cidrs");
     if (!json_is_array(cidrs) || json_array_size(cidrs) > 32) bad = 1;
     else for (size_t i = 0; i < json_array_size(cidrs); ++i) {
@@ -603,7 +642,7 @@ static int load_config(const char *path) {
         "passphrase_file", "allowed_cidrs", "allow_public_cidr", "reconnect_policy",
         "configuration_revision", "test_output_path", "max_output_bytes", "health_path",
         "output_queue_bytes", "test_output_delay_ms", "test_write_chunk_bytes",
-        "file_sink_enabled", "file_sink_required", "media_sink", "min_free_bytes"
+        "file_sink_enabled", "file_sink_required", "media_sink", "min_free_bytes", "dvr_sink"
     };
     const char *key; json_t *value;
     json_object_foreach(root, key, value) {
@@ -863,6 +902,7 @@ static const char *output_check(void) {
 static const char *active_output_check(void) {
     const char *file_error = cfg.file_sink_enabled ? output_check() : NULL;
     if (media_sink && media_sink_check(media_sink)) log_event("media_sink_failed", "writer_exited");
+    if (dvr_sink && dvr_sink_check(dvr_sink)) log_event("dvr_sink_failed", "writer_exited");
     if (!file_error) return NULL;
     log_event("file_sink_stopped", file_error);
     int capacity = !strcmp(file_error, "output_limit") || !strcmp(file_error, "output_no_space") ||
@@ -910,6 +950,7 @@ static int receive_stream(SRTSOCKET sock) {
     char buf[1456];
     output_dropping = 0;
     if (media_sink) media_sink_source_boundary(media_sink);
+    dvr_sink_source_boundary(dvr_sink);
     source_connection_index++;
     memset(&last_srt_stats, 0, sizeof last_srt_stats);
     last_srt_valid = 0;
@@ -941,6 +982,7 @@ static int receive_stream(SRTSOCKET sock) {
                 last_media_log_ms = mono_ms();
             }
         }
+        if (dvr_sink) dvr_sink_enqueue(dvr_sink, (const unsigned char *)buf, (size_t)n);
         health_write(sock);
     }
     SRT_TRACEBSTATS final_stats = {0};
@@ -1065,6 +1107,8 @@ int main(int argc, char **argv) {
         if (cfg.file_sink_enabled) output_stop();
         return 3;
     }
+    if (cfg.dvr_sink_enabled && dvr_sink_start(&dvr_sink, &cfg.dvr, &lock_budget))
+        fputs("gateway DVR output unavailable\n", stderr); /* Ingest continues. */
     if (srt_startup()) return 3;
     srt_setloglevel(LOG_CRIT);
     int rc = !strcmp(cfg.mode, "listener") ? run_listener() : run_caller();
@@ -1074,6 +1118,10 @@ int main(int argc, char **argv) {
     if (media_sink) {
         if (media_sink_stop(media_sink, &media_final_stats) && cfg.media_sink_required) rc = -1;
         media_sink = NULL;
+    }
+    if (dvr_sink) {
+        dvr_sink_stop(dvr_sink, &dvr_final_stats);
+        dvr_sink = NULL;
     }
     if (output_stop() && cfg.file_sink_required) rc = -1;
     return rc ? 3 : 0;

@@ -1,0 +1,585 @@
+"""Turn one channel's received stream into the segments of one session.
+
+A timeline (the proxy contract's epoch) is a run of media with continuous
+timestamps. Its UTC anchor is the gateway receive time of its first keyframe,
+paired with that frame's PTS, and is stored when that frame arrives, not when
+the segment closes. Any loss, source change, timestamp jump or restart ends the
+timeline, so a gap is always visible as a new timeline and an
+EXT-X-DISCONTINUITY. Timeline numbers are never reused.
+
+An optional observer (the future proxy branch) sees the same packets in the same
+time domain: ``epoch(dict)``, then ``data(bytes)`` chunks, then ``end(number)``.
+It must not block; if it raises, it is dropped and recording continues.
+"""
+
+from fractions import Fraction
+import hashlib
+import logging
+import math
+import os
+import sqlite3
+
+from . import mpegts
+from .catalog import now_us
+from .storage import publish, write_atomic
+from .playlist import render
+
+log = logging.getLogger("kliper.dvr")
+
+CLOCK = 90000
+WRAP = 1 << 33
+MAX_FORWARD_JUMP = 10 * CLOCK
+MAX_BACKWARD_JUMP = CLOCK
+RETRY_AFTER_ERROR_US = 1_000_000
+SPACE_CHECK_BYTES = 1 << 20
+TAP_CHUNK_BYTES = 188 * 174  # whole packets, half of the proxy's chunk limit
+FPS_SAMPLES = 8
+# Before the frame rate is known nothing can be handed to the observer. The
+# buffer for it is bounded; past the bound the observer is isolated, not the
+# recording.
+PRE_ANNOUNCE_BYTES = 4 << 20
+PRE_ANNOUNCE_US = 20_000_000
+FEED_EVENTS_PER_SESSION = 256
+STANDARD_RATES = [
+    Fraction(value)
+    for value in (
+        "24000/1001",
+        "24",
+        "25",
+        "30000/1001",
+        "30",
+        "50",
+        "60000/1001",
+        "60",
+    )
+]
+
+
+def frame_rate(steps: list) -> str:
+    """Rate from a few DTS steps of 90 kHz, snapped to a broadcast rate."""
+    if steps:
+        rate = Fraction(CLOCK * len(steps), sum(steps))
+    else:
+        rate = Fraction(25)
+    nearest = min(STANDARD_RATES, key=lambda standard: abs(standard - rate))
+    rate = nearest if abs(nearest - rate) <= nearest / 2000 else rate
+    rate = rate.limit_denominator(1001)
+    return f"{rate.numerator}/{rate.denominator}"
+
+
+def unwrap(previous: int, raw: int) -> int:
+    """Continue an unwrapped 90 kHz time with the next 33-bit value."""
+    delta = (raw - previous) % WRAP
+    return previous + (delta - WRAP if delta >= WRAP // 2 else delta)
+
+
+class Segment:
+    def __init__(self, seq, path, partial, pts, dts, utc_us, ingest_us, independent):
+        self.seq, self.path, self.partial = seq, path, partial
+        self.pts, self.dts = pts, dts
+        self.utc_us, self.ingest_us = utc_us, ingest_us
+        self.independent = independent
+        self.handle = open(partial, "xb", buffering=1 << 16)
+        self.digest = hashlib.sha256()
+        self.bytes = 0
+
+    def write(self, data: bytes):
+        self.handle.write(data)
+        self.digest.update(data)
+        self.bytes += len(data)
+
+
+class SessionWriter:
+    """Writes one session. Its directory and catalog rows belong to it alone."""
+
+    def __init__(self, catalog, storage, settings, session: dict, observer=None):
+        self.catalog, self.storage, self.settings = catalog, storage, settings
+        self.observer = observer
+        self.tapping = observer is not None  # packets are collected for it
+        self.attach_pending = False  # observer joins at the next keyframe
+        self.unit = (0, False)  # (unwrapped PTS, keyframe) of the last video unit
+        self.tap = bytearray()
+        self.tap_from = None  # PTS of the first unit not yet handed over
+        self.tap_since = 0
+        self.handover = None  # (observer,) waiting for a frame boundary
+        self.steps = []  # first DTS steps of the current timeline
+        self.fps = None  # set when the current epoch has been announced
+        self.id = session["id"]
+        self.directory = storage.session_directory(self.id)
+        self.directory.mkdir(exist_ok=True, mode=0o700)
+        self.target = session["target_duration"]
+        self.health = session["health"]
+        previous = catalog.segments(self.id)
+        self.next_seq = previous[-1]["seq"] + 1 if previous else 0
+        self.used = 0  # all sessions, refreshed at every segment start
+        self.end_us = (
+            previous[-1]["utc_us"] + int(previous[-1]["duration"] * 1e6)
+            if previous
+            else 0
+        )
+        timelines = catalog.timelines(self.id)
+        self.timeline = timelines[-1]["timeline"] if timelines else -1
+        self.anchor = None  # (utc_us, unwrapped pts) of the current timeline
+        self.segment = None
+        self.pending_breaks = set()  # why the next segment does not follow
+        self.last_dts = None
+        self.max_dts = None
+        self.frame = CLOCK // 25
+        self.retry_after_us = 0
+        self.unchecked = 0
+        self.discarded_bytes = 0
+        self._set_aside_leftovers()
+        if previous:
+            self.break_timeline("recorder_restart")
+
+    def _set_aside_leftovers(self):
+        """Files without a catalog row are unfinished. Keep them, never reuse them."""
+        known = {segment["name"] for segment in self.catalog.segments(self.id)}
+        for path in sorted(self.directory.iterdir()):
+            unfinished = path.name.endswith(".partial") or (
+                path.name.startswith("seg_")
+                and path.suffix == ".ts"
+                and path.name not in known
+            )
+            if unfinished:
+                number = 0
+                while (self.directory / f"orphan{number}_{path.name}").exists():
+                    number += 1
+                os.rename(path, self.directory / f"orphan{number}_{path.name}")
+
+    def set_health(self, health: str):
+        if health != self.health:
+            self.health = health
+            self.catalog.db.execute(
+                "UPDATE sessions SET health=? WHERE id=?", (health, self.id)
+            )
+
+    def break_timeline(self, reason: str):
+        """Publish what is complete and remember why the next segment does not follow."""
+        self.close_segment()
+        self._end_epoch()
+        self.anchor = None
+        self.last_dts = self.max_dts = None
+        if self.next_seq and reason not in self.pending_breaks:
+            self.pending_breaks.add(reason)
+            self.catalog.db.execute(
+                "INSERT INTO events (session_id,next_seq,reason,at_us) VALUES (?,?,?,?)",
+                (self.id, self.next_seq, reason, now_us()),
+            )
+
+    def _fail(self, health: str):
+        """Storage refused media. The unfinished file is kept aside for inspection."""
+        segment, self.segment = self.segment, None
+        if segment:
+            try:
+                segment.handle.close()
+            except OSError:
+                pass
+        self.retry_after_us = now_us() + RETRY_AFTER_ERROR_US
+        log.warning("session %s: %s", self.id, health)
+        try:
+            self.set_health(health)
+            self.break_timeline(health)
+            self._set_aside_leftovers()
+        except (OSError, sqlite3.Error):
+            log.warning("session %s: failure not fully recorded", self.id)
+
+    def packet(self, packet: bytes, program, received_us: int):
+        """Add one packet; segments begin on video keyframes."""
+        video = mpegts.pid_of(packet) == program.video_pid
+        if video and mpegts.payload_start(packet):
+            if self.handover:  # the frame boundary: whole access units are behind
+                self._handover()
+            self._video_unit(packet, program, received_us)
+            if self.attach_pending:
+                self._try_attach(program)
+        if not self.segment:
+            self.discarded_bytes += len(packet)
+            return
+        if program.is_table(mpegts.pid_of(packet)):
+            packet = program.renumber(packet)
+        try:
+            self.segment.write(packet)
+            if self.tapping:
+                self._tap(packet)
+            self.unchecked += len(packet)
+            if self.unchecked >= SPACE_CHECK_BYTES:
+                self.unchecked = 0
+                refusal = self.storage.refusal(self.used + self.segment.bytes)
+                if refusal:
+                    self._fail(refusal)
+        except OSError:
+            self._fail("write_error")
+
+    def _video_unit(self, packet, program, received_us):
+        times = mpegts.pes_times(packet)
+        if not times:
+            return
+        raw_pts, raw_dts = times
+        if self.last_dts is None:
+            dts = raw_dts
+        else:
+            dts = unwrap(self.last_dts, raw_dts)
+            step = dts - self.last_dts
+            if step < -MAX_BACKWARD_JUMP or step > MAX_FORWARD_JUMP:
+                self.break_timeline("timestamp_jump")
+                dts = raw_dts
+            elif 0 < step < CLOCK:
+                self.frame = step
+                if self.anchor and not self.fps:
+                    self.steps.append(step)
+                    if len(self.steps) >= FPS_SAMPLES:
+                        self._announce()
+        pts = unwrap(dts, raw_pts)
+        self.last_dts = dts
+        self.max_dts = dts if self.max_dts is None else max(self.max_dts, dts)
+        keyframe = mpegts.is_keyframe(packet, program.video_codec)
+        self.unit = (pts, keyframe)
+        if self.segment:
+            elapsed = (dts - self.segment.dts) / CLOCK
+            # EXTINF rounded to an integer must never exceed TARGETDURATION.
+            limit = (
+                self.target + 0.45 if self.target else self.settings.max_segment_seconds
+            )
+            forced = elapsed + self.frame / CLOCK > limit
+            if not forced and not (
+                keyframe and elapsed >= self.settings.segment_seconds - 0.05
+            ):
+                return
+            self.close_segment(next_dts=dts)
+            if now_us() >= self.retry_after_us:
+                self._open(program, pts, dts, received_us, keyframe)
+        elif keyframe and now_us() >= self.retry_after_us:
+            self._open(program, pts, dts, received_us, True)
+
+    def _open(self, program, pts, dts, received_us, independent):
+        self.used = self.catalog.used_bytes()
+        refusal = self.storage.refusal(self.used)
+        if refusal:
+            self._fail(refusal)
+            return
+        if self.anchor is None:
+            # Never earlier than what the session already covers.
+            anchor = (max(received_us, self.end_us), pts)
+            try:
+                self.catalog.db.execute(
+                    "INSERT INTO timelines VALUES (?,?,?,?,'')",
+                    (self.id, self.timeline + 1, *anchor),
+                )
+            except sqlite3.Error:
+                self._fail("catalog_error")
+                return
+            self.timeline += 1
+            self.anchor, self.steps = anchor, []
+            if self.attach_pending:  # a new timeline: the normal start applies
+                self.attach_pending, self.tapping = False, True
+        utc_us = self.anchor[0] + (pts - self.anchor[1]) * 1_000_000 // CLOCK
+        name = f"seg_{self.next_seq:08d}.ts"
+        try:
+            self.segment = Segment(
+                self.next_seq,
+                self.directory / name,
+                self.directory / f".{name}.partial",
+                pts,
+                dts,
+                utc_us,
+                received_us,
+                independent,
+            )
+            tables = program.tables()
+            self.segment.write(tables)
+            if self.tapping:
+                self._tap(tables)
+        except OSError:
+            self._fail("write_error")
+
+    def _announce(self):
+        """The epoch is known: store its frame rate and give it to the observer."""
+        self.fps = frame_rate(self.steps)
+        try:
+            self.catalog.db.execute(
+                "UPDATE timelines SET fps=? WHERE session_id=? AND timeline=?",
+                (self.fps, self.id, self.timeline),
+            )
+        except sqlite3.Error:
+            log.warning("session %s: frame rate not stored", self.id)
+        if self.observer and not self.attach_pending:
+            self._epoch_message(self.anchor[1])
+            self.flush_tap()
+
+    def _epoch_message(self, start_pts: int):
+        """The reference every proxy generation of this timeline is built on.
+
+        ``original_pts``, ``elapsed_us`` and ``utc_anchor_us`` are the timeline's
+        unchanged anchor pair, ``start_original_pts`` the unwrapped PTS of the
+        first keyframe handed over. All PTS are the recorder's unwrapped values.
+        """
+        first = self.catalog.timelines(self.id)[0]["anchor_utc_us"]
+        self._observe(
+            "epoch",
+            {
+                "contract_version": "2.0",
+                "session": self.id,
+                "utc_anchor_us": first,
+                "discontinuity": self.timeline,
+                "original_timeline_id": self.timeline,
+                "original_pts": self.anchor[1],
+                "elapsed_us": self.anchor[0] - first,
+                "start_original_pts": start_pts,
+                "fps": self.fps,
+            },
+        )
+
+    def attach_observer(self, observer):
+        """Replace the observer while recording; the new one joins at a keyframe.
+
+        Call it on the recorder thread. The original recording is not touched:
+        no segment is closed and no timeline is started. The outgoing observer
+        gets everything accepted so far: at the next frame boundary the buffered
+        packets are handed over while it is still attached, then it is told the
+        epoch ended. Nothing here waits for the consumer. The new observer gets
+        an ``epoch`` message with the keyframe's ``start_original_pts``, then
+        PAT/PMT and the stream from that keyframe on.
+        """
+        if self.handover:  # a second request before the boundary: the latest wins
+            self.handover = (observer,)
+            return
+        if self.observer and self.tapping and self.fps and self.segment:
+            self.handover = (observer,)  # executed at the next video access unit
+            return
+        if self.observer and self.tap:
+            self._feed_event("unconfirmed", "detached_before_announce")
+        self._switch(observer)
+
+    def _handover(self):
+        """The outgoing observer is complete up to here; replace it."""
+        (observer,) = self.handover
+        self.handover = None
+        old = self.observer
+        if old and self.tapping and self.fps:
+            self.flush_tap()  # still attached; refused blocks are recorded
+            if self.observer is old:
+                self._observe("end", self.timeline)
+        elif old and self.tap:
+            self._feed_event("unconfirmed", "detached_before_announce")
+        self._switch(observer)
+
+    def _switch(self, observer):
+        self.observer = observer
+        self.tap.clear()
+        self.tap_from = None
+        if observer is None:
+            self.tapping = self.attach_pending = False
+        elif self.anchor is None:
+            self.tapping, self.attach_pending = True, False  # normal start follows
+        else:
+            self.tapping, self.attach_pending = False, True
+
+    def _try_attach(self, program):
+        pts, keyframe = self.unit
+        if not (self.segment and self.fps and keyframe and self.observer):
+            return
+        self.attach_pending, self.tapping = False, True
+        self.tap.clear()
+        self.tap_from = pts
+        self.tap += program.tables(advance=False)
+        self._epoch_message(pts)
+        self.flush_tap()
+
+    def _tap(self, data: bytes):
+        """Collect packets for the observer within a hard bound."""
+        if not self.tap:
+            self.tap_from = self.unit[0]
+            self.tap_since = now_us()
+        self.tap += data
+        if self.fps:
+            if len(self.tap) >= TAP_CHUNK_BYTES:
+                self.flush_tap()
+        elif (
+            len(self.tap) > PRE_ANNOUNCE_BYTES
+            or now_us() - self.tap_since > PRE_ANNOUNCE_US
+        ):
+            # No frame rate yet, so nothing can be sent: isolate the observer
+            # (a later attach starts a new generation) and keep recording.
+            self._feed_event("unconfirmed", "announce_timeout")
+            self.observer = None
+            self.tapping = self.attach_pending = False
+            self.tap = bytearray()
+            self.tap_from = None
+
+    def _observe(self, method, value):
+        """Call the observer. An exception isolates it without a flush; a False
+        from ``data`` means the block was not accepted and is recorded."""
+        if not self.observer:
+            return None
+        try:
+            accepted = getattr(self.observer, method)(value)
+        except Exception:
+            log.exception("session %s: observer failed and was removed", self.id)
+            self._feed_event("unconfirmed", "observer_failed")
+            self.observer = None
+            self.tapping = self.attach_pending = False
+            self.tap.clear()
+            self.tap_from = None
+            return False
+        if method == "data" and accepted is False:
+            self._feed_event("unconfirmed", "offer_refused", merge=True)
+        return accepted
+
+    def flush_tap(self):
+        """Hand over buffered packets; nothing is sent before the epoch."""
+        if self.observer and self.fps and self.tap:
+            data, self.tap = bytes(self.tap), bytearray()
+            self.tap_from = None
+            for offset in range(0, len(data), TAP_CHUNK_BYTES):
+                if not self.observer:  # failed on an earlier chunk: no more
+                    break
+                self._observe("data", data[offset : offset + TAP_CHUNK_BYTES])
+
+    def _feed_event(self, kind, reason, merge=False):
+        """What the proxy branch did not get, as a bounded, durable record."""
+        low = self.tap_from if self.tap_from is not None else self.unit[0]
+        high = self.unit[0]
+        try:
+            with self.catalog.transaction():
+                last = self.catalog.one(
+                    "SELECT * FROM proxy_feed_events WHERE session_id=? "
+                    "ORDER BY id DESC LIMIT 1",
+                    self.id,
+                )
+                if (
+                    merge
+                    and last
+                    and (last["kind"], last["reason"], last["timeline"])
+                    == (kind, reason, self.timeline)
+                ):
+                    self.catalog.db.execute(
+                        "UPDATE proxy_feed_events SET to_pts=MAX(to_pts,?) WHERE id=?",
+                        (high, last["id"]),
+                    )
+                    return
+                count = self.catalog.db.execute(
+                    "SELECT COUNT(*) FROM proxy_feed_events WHERE session_id=?",
+                    (self.id,),
+                ).fetchone()[0]
+                if count >= FEED_EVENTS_PER_SESSION and last:
+                    # Bounded: the newest event absorbs the range.
+                    self.catalog.db.execute(
+                        "UPDATE proxy_feed_events SET to_pts=MAX(to_pts,?) WHERE id=?",
+                        (high, last["id"]),
+                    )
+                    return
+                self.catalog.db.execute(
+                    "INSERT INTO proxy_feed_events (session_id,timeline,kind,reason,"
+                    "from_pts,to_pts,at_us) VALUES (?,?,?,?,?,?,?)",
+                    (self.id, self.timeline, kind, reason, low, high, now_us()),
+                )
+        except sqlite3.Error:
+            log.warning("session %s: feed event not stored", self.id)
+
+    def _end_epoch(self):
+        if self.handover:  # the stream ends: the boundary is now
+            self._handover()
+        if self.anchor is None:
+            return
+        if self.attach_pending:  # the observer never saw this epoch
+            self.fps = None
+            self.tap.clear()
+            return
+        if not self.fps:
+            self._announce()
+        self.flush_tap()
+        self._observe("end", self.timeline)
+        self.tap.clear()
+        self.fps = None
+
+    def close_segment(self, next_dts=None):
+        """Make the current segment durable, then list it."""
+        segment, self.segment = self.segment, None
+        if not segment:
+            return
+        end = next_dts if next_dts is not None else self.max_dts + self.frame
+        duration = round(max(end - segment.dts, self.frame) / CLOCK, 3)
+        try:
+            segment.handle.flush()
+            os.fsync(segment.handle.fileno())
+            segment.handle.close()
+            publish(segment.partial, segment.path)
+        except OSError:
+            self.segment = segment
+            self._fail("write_error")
+            return
+        discontinuity = bool(self.pending_breaks)
+        target = self.target or max(
+            math.floor(duration + 0.5), math.floor(self.settings.segment_seconds + 0.5)
+        )
+        if not self.fps:
+            self._announce()
+        try:
+            with self.catalog.transaction():
+                self.catalog.db.execute(
+                    "INSERT INTO segments VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        self.id,
+                        segment.seq,
+                        self.timeline,
+                        segment.path.name,
+                        segment.bytes,
+                        segment.digest.hexdigest(),
+                        duration,
+                        segment.pts,
+                        segment.dts,
+                        segment.utc_us,
+                        segment.ingest_us,
+                        discontinuity,
+                        segment.independent,
+                    ),
+                )
+                self.catalog.db.execute(
+                    "UPDATE sessions SET bytes=bytes+?, target_duration=?, "
+                    "started_us=COALESCE(started_us,?), "
+                    "state=CASE state WHEN 'waiting_signal' THEN 'recording' ELSE state END "
+                    "WHERE id=?",
+                    (segment.bytes, target, segment.utc_us, self.id),
+                )
+        except sqlite3.Error:
+            self._fail("catalog_error")
+            return
+        self.target = target
+        self.pending_breaks.clear()
+        self.next_seq += 1
+        self.end_us = segment.utc_us + int(duration * 1e6)
+        self.set_health("ok")
+        self.write_playlist()
+
+    def write_playlist(self):
+        """Keep a copy next to the segments, for archive and offline use."""
+        session = self.catalog.session(self.id)
+        if not session["target_duration"]:
+            return
+        try:
+            write_atomic(
+                self.directory / "index.m3u8",
+                render(session, self.catalog.segments(self.id)),
+            )
+        except OSError:
+            log.warning("session %s: playlist copy not written", self.id)
+
+    def finalize(self):
+        """Publish the last segment and end the session."""
+        self.close_segment()
+        self._end_epoch()
+        state = "completed" if self.next_seq else "failed"
+        with self.catalog.transaction():
+            self.catalog.db.execute(
+                "UPDATE sessions SET state=?, ended_us=?, error=? WHERE id=?",
+                (
+                    state,
+                    now_us(),
+                    None if self.next_seq else "no_media_recorded",
+                    self.id,
+                ),
+            )
+            self.catalog.finish_operations(self.id, "start")
+            self.catalog.finish_operations(self.id, "stop")
+        self.write_playlist()

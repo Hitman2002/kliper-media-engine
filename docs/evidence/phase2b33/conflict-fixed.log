@@ -1,0 +1,10 @@
+producer {'contract_version': '2.0', 'session': 'match', 'source': 'proxy', 'original_timeline_id': 0, 'proxy_generation': 0, 'discontinuity': 0, 'type': 'end', 'status': 'COMPLETED', 'state': 'COMPLETED', 'failure': None, 'last_sequence': 0, 'exit_code': 0, 'confirmed': 0, 'losses': [[0, 1, 'rejected']], 'dropped': 1, 'last_confirmed_range': None, 'confirmed_end': True}
+response COMPLETED
+durable [(0, 1, 'rejected')]
+response COMPLETED
+durable [(0, 1, 'rejected')]
+Conflict generation_already_finished
+durable [(0, 1, 'rejected')]
+response COMPLETED
+durable [(0, 1, 'rejected')]
+reopen [{'session_id': 'match', 'generation': 0, 'seq_from': 0, 'seq_to': 1, 'original_start': None, 'original_end': None, 'reason': 'rejected', 'at_us': 1797711143422738}]

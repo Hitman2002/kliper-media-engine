@@ -1,0 +1,96 @@
+ .github/workflows/frontend-ci.yml                  |   31 +
+ docs/admin-frontend-api-contract.md                |  179 ++
+ docs/admin-frontend.md                             |  166 ++
+ .../admin-frontend/screenshots/01-connect.png      |  Bin 0 -> 31116 bytes
+ .../screenshots/02-dashboard-10-dark.png           |  Bin 0 -> 326597 bytes
+ .../screenshots/03-dashboard-10-light.png          |  Bin 0 -> 326599 bytes
+ .../admin-frontend/screenshots/04-dashboard-1.png  |  Bin 0 -> 206012 bytes
+ .../admin-frontend/screenshots/04-dashboard-4.png  |  Bin 0 -> 340283 bytes
+ .../admin-frontend/screenshots/05-channels.png     |  Bin 0 -> 134977 bytes
+ .../screenshots/06-channel-detail.png              |  Bin 0 -> 257585 bytes
+ .../screenshots/07-lifecycle-accepted.png          |  Bin 0 -> 201349 bytes
+ .../evidence/admin-frontend/screenshots/08-dvr.png |  Bin 0 -> 267524 bytes
+ .../evidence/admin-frontend/screenshots/09-cpu.png |  Bin 0 -> 59339 bytes
+ .../evidence/admin-frontend/screenshots/10-ram.png |  Bin 0 -> 56592 bytes
+ .../evidence/admin-frontend/screenshots/11-gpu.png |  Bin 0 -> 64971 bytes
+ .../admin-frontend/screenshots/12-disk.png         |  Bin 0 -> 69290 bytes
+ .../admin-frontend/screenshots/13-network.png      |  Bin 0 -> 69139 bytes
+ .../evidence/admin-frontend/screenshots/14-srt.png |  Bin 0 -> 112576 bytes
+ .../admin-frontend/screenshots/15-sessions.png     |  Bin 0 -> 116394 bytes
+ .../admin-frontend/screenshots/16-alerts.png       |  Bin 0 -> 93076 bytes
+ .../admin-frontend/screenshots/17-health.png       |  Bin 0 -> 62282 bytes
+ .../admin-frontend/screenshots/18-audit.png        |  Bin 0 -> 59495 bytes
+ .../admin-frontend/screenshots/19-mobile.png       |  Bin 0 -> 57055 bytes
+ .../screenshots/20-api-channel-queued.png          |  Bin 0 -> 160980 bytes
+ .../screenshots/21-api-dashboard.png               |  Bin 0 -> 282856 bytes
+ .../admin-frontend/screenshots/22-api-health.png   |  Bin 0 -> 52256 bytes
+ .../screenshots/23-api-unavailable.png             |  Bin 0 -> 47576 bytes
+ .../screenshots/24-api-channel-new.png             |  Bin 0 -> 75701 bytes
+ .../screenshots/25-player-reconnecting.png         |  Bin 0 -> 130014 bytes
+ .../admin-frontend/screenshots/26-player-error.png |  Bin 0 -> 133160 bytes
+ .../screenshots/27-api-service-unreachable.png     |  Bin 0 -> 332781 bytes
+ .../screenshots/28-api-health-down.png             |  Bin 0 -> 54073 bytes
+ .../screenshots/29-api-srt-unavailable.png         |  Bin 0 -> 88542 bytes
+ docs/repository-index.md                           |    1 +
+ docs/source-code-reference.md                      |    9 +
+ frontend/.gitignore                                |   10 +
+ frontend/README.md                                 |    3 +
+ frontend/e2e/api.spec.ts                           |  163 ++
+ frontend/e2e/demo.spec.ts                          |  241 +++
+ frontend/index.html                                |   12 +
+ frontend/package-lock.json                         | 1926 ++++++++++++++++++++
+ frontend/package.json                              |   37 +
+ frontend/playwright.config.ts                      |   15 +
+ frontend/scripts/dev-api.py                        |   96 +
+ frontend/scripts/dev-api.sh                        |   40 +
+ frontend/scripts/e2e.sh                            |    8 +
+ frontend/scripts/make-synthetic-hls.sh             |   15 +
+ frontend/scripts/synthetic-live.ts                 |   77 +
+ frontend/src/App.tsx                               |   51 +
+ frontend/src/api/errors.ts                         |   38 +
+ frontend/src/api/extras.ts                         |   58 +
+ frontend/src/api/http-monitoring.ts                |   57 +
+ frontend/src/api/http.ts                           |  116 ++
+ frontend/src/api/mock/control.ts                   |  235 +++
+ frontend/src/api/mock/extras.ts                    |  125 ++
+ frontend/src/api/mock/monitoring.ts                |   76 +
+ frontend/src/api/mock/playback.ts                  |   38 +
+ frontend/src/api/mock/signing.ts                   |   13 +
+ frontend/src/api/monitoring.ts                     |  119 ++
+ frontend/src/api/playback.ts                       |   45 +
+ frontend/src/api/types.ts                          |   98 +
+ frontend/src/components/ChannelTile.tsx            |   93 +
+ frontend/src/components/ConfigForm.tsx             |  236 +++
+ frontend/src/components/ExtrasForm.tsx             |  112 ++
+ frontend/src/components/Layout.tsx                 |   82 +
+ frontend/src/components/LifecycleControls.tsx      |   56 +
+ frontend/src/components/Player.tsx                 |  281 +++
+ frontend/src/components/Preview.tsx                |   35 +
+ frontend/src/components/TrendChart.tsx             |   72 +
+ frontend/src/components/hlsEngine.ts               |   65 +
+ frontend/src/components/ui.tsx                     |   83 +
+ frontend/src/domain/channelStatus.ts               |   58 +
+ frontend/src/domain/configForm.ts                  |  122 ++
+ frontend/src/domain/format.ts                      |   22 +
+ frontend/src/domain/lifecycle.ts                   |   86 +
+ frontend/src/hls-light.d.ts                        |    5 +
+ frontend/src/main.tsx                              |   10 +
+ frontend/src/pages/ChannelDetail.tsx               |   79 +
+ frontend/src/pages/Channels.tsx                    |   73 +
+ frontend/src/pages/Connect.tsx                     |   66 +
+ frontend/src/pages/Dashboard.tsx                   |   85 +
+ frontend/src/pages/Dvr.tsx                         |  151 ++
+ frontend/src/pages/Monitoring.tsx                  |  368 ++++
+ frontend/src/state/engine.tsx                      |  232 +++
+ frontend/src/state/session.ts                      |   19 +
+ frontend/src/state/usePoll.ts                      |   58 +
+ frontend/src/styles/app.css                        |  152 ++
+ frontend/tests/contract.test.ts                    |   55 +
+ frontend/tests/domain.test.ts                      |  138 ++
+ frontend/tests/http.test.ts                        |   81 +
+ frontend/tests/monitoring.test.ts                  |   62 +
+ frontend/tests/player.test.tsx                     |  263 +++
+ frontend/tests/ui.test.tsx                         |  288 +++
+ frontend/tsconfig.json                             |   20 +
+ frontend/vite.config.ts                            |   16 +
+ 95 files changed, 7722 insertions(+)

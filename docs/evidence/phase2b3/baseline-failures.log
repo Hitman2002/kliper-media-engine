@@ -1,0 +1,35 @@
+ERROR: test_a_crashing_observer_is_not_flushed_and_the_range_is_recorded [FeedTest]
+ERROR: test_a_refused_block_is_recorded_and_the_original_is_untouched [FeedTest]
+ERROR: test_the_tap_before_the_frame_rate_is_known_is_bounded [FeedTest]
+ERROR: test_a_timely_renewal_extends_the_lease [LeaseTest]
+ERROR: test_an_expired_lease_is_not_renewed_retroactively [LeaseTest]
+ERROR: test_concurrent_expiry_and_renewal_never_leave_a_revived_generation [LeaseTest]
+ERROR: test_leases_survive_a_restart_of_the_dvr_process [LeaseTest]
+ERROR: test_a_start_failure_is_empty_but_a_kill_is_unknown [LossTest]
+ERROR: test_a_stalled_store_with_many_queues_keeps_the_original_recording [QueueTest]
+ERROR: test_loss_history_is_bounded_and_keeps_every_range [QueueTest]
+ERROR: test_one_budget_for_all_queues [QueueTest]
+FAIL: test_each_domain_is_limited_independently [DurationTest] [original one tick over]
+FAIL: test_each_domain_is_limited_independently [DurationTest] [original 8.008 s]
+FAIL: test_each_domain_is_limited_independently [DurationTest] [original 8.333 s, valid proxy]
+FAIL: test_the_same_mux_offset_at_both_ends [DurationTest]
+FAIL: test_ticks_outside_int64_are_refused [DurationTest]
+FAIL: test_replacing_the_observer_loses_none_of_the_accepted_packets [FeedTest]
+FAIL: test_the_original_recording_is_the_same_whatever_the_observer_does [FeedTest] [Capture] (replaced=True)
+FAIL: test_a_different_pair_after_a_crash_is_a_conflict_and_the_first_survives [IntegrityTest]
+FAIL: test_a_missing_or_damaged_pair_is_neither_ready_nor_complete [IntegrityTest] (status='MEDIA_MISSING')
+FAIL: test_a_missing_or_damaged_pair_is_neither_ready_nor_complete [IntegrityTest] (status='MEDIA_CORRUPT')
+FAIL: test_a_missing_or_damaged_pair_is_neither_ready_nor_complete [IntegrityTest] (status='MAP_MISSING')
+FAIL: test_a_missing_or_damaged_pair_is_neither_ready_nor_complete [IntegrityTest] (status='MAP_CORRUPT')
+FAIL: test_the_same_delivery_restores_it_and_a_different_one_is_a_conflict [IntegrityTest]
+FAIL: test_an_older_generation_cannot_come_back_after_a_new_one_starts [LeaseTest]
+FAIL: test_failed_and_completed_stay_closed [LeaseTest]
+FAIL: test_nothing_revives_a_closed_generation_or_the_playlist_end [LeaseTest]
+FAIL: test_producer_losses_and_proven_empty_generations [LossTest]
+FAIL: test_the_open_reply_matches_the_proxy_utc_format [LossTest]
+FAIL: test_submit_never_waits_for_a_failing_write [QueueTest]
+FAIL: test_the_real_size_is_charged_and_oversized_pairs_are_refused [QueueTest]
+FAIL: test_damaged_or_truncated_original_is_not_ready [StaleReadyTest]
+FAIL: test_removed_original_is_not_ready_in_the_same_process [StaleReadyTest]
+Ran 36 tests in 23.198s
+FAILED (failures=22, errors=11)
