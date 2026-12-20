@@ -18,6 +18,53 @@ TEMPLATE = Path("/opt/kliper-lab/gateway-01.json")
 CALLER_TEMPLATE = Path("/opt/kliper-lab/gateway-01-caller.json")
 PERIOD = 5
 CALLER_PEER_PORT = 12021
+# The one approved Caller installation profile. lab/review/caller/gateway-01-caller.json must equal
+# this plus the variable keys (a test compares them), and the guest template must equal it too.
+CALLER_VARIABLE = frozenset({"channel_id", "configuration_revision", "latency_ms"})
+CALLER_PROFILE = {
+    "enabled": True,
+    "mode": "caller",
+    "bind_host": "127.0.0.1",
+    "bind_port": 12020,
+    "remote_host": "127.0.0.1",
+    "remote_port": CALLER_PEER_PORT,
+    "stream_id_policy": "disabled",
+    "expected_stream_id": None,
+    "outgoing_stream_id": None,
+    "encryption": False,
+    "passphrase_file": None,
+    "allowed_cidrs": [],
+    "allow_public_cidr": False,
+    "reconnect_policy": {"initial_ms": 200, "max_ms": 1000, "max_attempts": 1},
+    "test_output_path": "/output/unused.ts",
+    "max_output_bytes": 1048576,
+    "min_free_bytes": 10485760,
+    "output_queue_bytes": 4194304,
+    "file_sink_enabled": False,
+    "file_sink_required": False,
+    "media_sink": {
+        "enabled": True,
+        "required": True,
+        "host": "10.63.1.1",
+        "port": 8890,
+        "path": "ch01",
+        "user": "publish01",
+        "password_file": "/config/publish",
+        "queue_bytes": 4194304,
+    },
+    "health_path": "/output/health.json",
+}
+
+
+def same(a, b):
+    """Equality that also compares types, so True never matches 1 and 1.0 never matches 1."""
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(same(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        return len(a) == len(b) and all(same(x, y) for x, y in zip(a, b))
+    return a == b
 
 
 def publish(config, directory=INPUT, gid=24201):
@@ -108,19 +155,15 @@ class SystemdBackend:
         ):
             raise ValueError("slot 01 requires lab caller")
         template = json.loads(self.caller_template.read_text())
-        # The one-attempt bound is a template property, so a snapshot can never lift it.
-        policy = template.get("reconnect_policy")
+        # Every field of the installed template is pinned except the three the snapshot supplies.
+        # An unknown key, a missing key or any changed value, in type as well as value, is refused.
         if (
-            template.get("mode") != "caller"
-            or template.get("bind_host") != "127.0.0.1"
-            or template.get("bind_port") != 12020
-            or template.get("remote_host") != "127.0.0.1"
-            or template.get("remote_port") != CALLER_PEER_PORT
-            or template.get("allowed_cidrs") != []
-            or template.get("encryption") is not False
-            or not isinstance(policy, dict)
-            or type(policy.get("max_attempts")) is not int
-            or policy["max_attempts"] != 1
+            not isinstance(template, dict)
+            or set(template) != set(CALLER_PROFILE) | CALLER_VARIABLE
+            or not same(
+                {k: v for k, v in template.items() if k not in CALLER_VARIABLE},
+                CALLER_PROFILE,
+            )
         ):
             raise ValueError("slot 01 caller template is not the reviewed profile")
         self.config = template | dict(

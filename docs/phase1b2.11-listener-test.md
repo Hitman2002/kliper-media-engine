@@ -28,7 +28,7 @@ PR11-GW-1 prihvaćen samo za ovaj jedan izolovan pokušaj, nalaz ostaje otvoren.
 
 ## Otvorene opservacije (osnov za ovu fazu)
 
-1. **9 događaja `evidence_unavailable`** u boot-u: 1 pri pokretanju, 1 oko 20 s posle Stop-a, 6 tokom mog velikog izvoza serijskog loga. Nijedan u preflight-u, u prozoru Start→Stop ni u 60 s posle Stop-a. Uzrok **nije dokazan**. [Plan dijagnostike](evidence-unavailable-diagnostics-plan.md).
+1. **`evidence_unavailable`**: izvezeni žurnal ima **8** događaja (00:16:58 pri pokretanju, 00:53:39 oko **STOP+20 s**, i šest od 00:59:34 do 01:00:09 dok sam izvozio veliki serijski log), a završni brojač kaže **9** (poslednji 01:00:29, nije u izvozu). Nijedan u preflight-u ni u prozoru Start→Stop. Uzorkovanje 60 s koje je izvršeno počelo je od uklanjanja markera, dakle je to MARKERS_REMOVED+60 (bez događaja), a STOP+60 nije uzorkovan. Uzrok **nije dokazan**, serijsko opterećenje je samo hipoteza. [Plan dijagnostike](evidence-unavailable-diagnostics-plan.md).
 2. Posle Stop-a jedinica `kliper-source` ostaje `failed` (255), što je očekivano za FFmpeg na SIGTERM.
 3. Nedostaci procedure (parsiranje liste, semantika `?session=`, uzorkovanje posle Stop-a, rad posle `chvt`) ispravljeni u [proceduri](first-live-procedure.md).
 4. Vremenski kod izvora se ponavlja zbog `-stream_loop`.

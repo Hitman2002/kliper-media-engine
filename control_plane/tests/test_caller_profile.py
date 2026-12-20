@@ -171,30 +171,87 @@ class CallerTests(DatabaseFixture):
                 self.row() | dict(secret=b"x")
             )
 
-    def test_template_must_carry_exactly_one_attempt(self):
+    def test_repo_template_is_the_pinned_profile(self):
+        from control_plane.systemd_backend import CALLER_PROFILE, CALLER_VARIABLE, same
+
         template = json.loads(CALLER.read_text())
-        variants = {
-            "missing": lambda t: t["reconnect_policy"].pop("max_attempts"),
-            "two": lambda t: t["reconnect_policy"].update(max_attempts=2),
-            "zero": lambda t: t["reconnect_policy"].update(max_attempts=0),
-            "boolean": lambda t: t["reconnect_policy"].update(max_attempts=True),
-            "no policy": lambda t: t.pop("reconnect_policy"),
-            "listener mode": lambda t: t.update(mode="listener"),
-            "other peer": lambda t: t.update(remote_port=12022),
-            "other host": lambda t: t.update(remote_host="127.0.0.2"),
-            "other bind": lambda t: t.update(bind_port=12021),
-            "acl": lambda t: t.update(allowed_cidrs=["127.0.0.1/32"]),
-            "encryption": lambda t: t.update(encryption=True),
-        }
+        self.assertEqual(set(template), set(CALLER_PROFILE) | CALLER_VARIABLE)
+        self.assertTrue(
+            same(
+                {k: v for k, v in template.items() if k not in CALLER_VARIABLE},
+                CALLER_PROFILE,
+            )
+        )
+
+    def test_template_refuses_every_single_unapproved_change(self):
+        """B-1: one changed, added or removed field of the installed template is always refused."""
+        template = json.loads(CALLER.read_text())
+
+        def paths(node, prefix=()):
+            if isinstance(node, dict):
+                for key, value in node.items():
+                    yield prefix + (key,)
+                    yield from paths(value, prefix + (key,))
+
+        def change(value):
+            if isinstance(value, bool):
+                return not value
+            if isinstance(value, int):
+                return value + 1
+            if isinstance(value, str):
+                return value + "x"
+            if value is None:
+                return "TEST"
+            return {"x": 1} if not isinstance(value, dict) else value | {"x": 1}
+
+        cases = {}
+        for path in paths(template):
+            if path in {("channel_id",), ("configuration_revision",), ("latency_ms",)}:
+                continue  # supplied by the snapshot and replaced at start
+            cases["change " + ".".join(path)] = (path, "change")
+            cases["remove " + ".".join(path)] = (path, "remove")
+        cases["extra top-level key"] = (("surprise",), "add")
+        cases["extra nested key"] = (("media_sink", "surprise"), "add")
+        cases["outgoing_stream_id TEST"] = (("outgoing_stream_id",), "set:TEST")
+        cases["expected_stream_id TEST"] = (("expected_stream_id",), "set:TEST")
+        cases["secret file"] = (("passphrase_file",), "set:/config/secret")
+        cases["max_attempts true"] = (("reconnect_policy", "max_attempts"), "set:True")
+        cases["max_attempts float"] = (("reconnect_policy", "max_attempts"), "set:1.0")
+        cases["file sink on"] = (("file_sink_enabled",), "set:True")
+        cases["media sink off"] = (("media_sink", "enabled"), "set:False")
         with tempfile.TemporaryDirectory() as tmp:
-            for label, mutate in variants.items():
+            for label, (path, how) in cases.items():
                 with self.subTest(label):
                     changed = json.loads(json.dumps(template))
-                    mutate(changed)
-                    path = Path(tmp) / f"{label}.json"
-                    path.write_text(json.dumps(changed))
+                    node = changed
+                    for key in path[:-1]:
+                        node = node[key]
+                    if how == "change":
+                        node[path[-1]] = change(node[path[-1]])
+                    elif how == "remove":
+                        del node[path[-1]]
+                    elif how == "add":
+                        node[path[-1]] = 1
+                    else:
+                        raw = how.split(":", 1)[1]
+                        node[path[-1]] = {"True": True, "False": False, "1.0": 1.0}.get(
+                            raw, raw
+                        )
+                    file = Path(tmp) / "t.json"
+                    file.write_text(json.dumps(changed))
                     with self.assertRaises(ValueError):
-                        SystemdBackend(None, None, LISTENER, path).validate(self.row())
+                        SystemdBackend(None, None, LISTENER, file).validate(self.row())
+
+    def test_snapshot_stream_ids_and_secret_are_refused_with_a_valid_template(self):
+        for changes in (
+            dict(outgoing_stream_id="TEST"),
+            dict(expected_stream_id="TEST"),
+            dict(stream_id_policy="required"),
+        ):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                SystemdBackend(None, None, LISTENER, CALLER).validate(
+                    self.row(**changes)
+                )
 
     def test_listener_profile_is_unchanged(self):
         row = self.row(

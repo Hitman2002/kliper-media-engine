@@ -59,7 +59,7 @@ static SRTSOCKET owner_socket = SRT_INVALID_SOCK;
 static int64_t reserved_at_ms;
 static unsigned rejected;
 static const char *last_reject = "none";
-static uint64_t received_bytes, reconnect_attempts, connect_attempts;
+static uint64_t received_bytes, reconnect_attempts, connect_attempts, bind_failures, dial_passes;
 static time_t connected_at, last_packet;
 static char state[24] = "Starting";
 typedef struct {
@@ -302,6 +302,7 @@ static void health_write(SRTSOCKET sock) {
         (!cfg.media_sink_required || (media.process_alive && media.connected && !media_stalled));
     json_object_set_new(h, "connect_attempts", json_integer((json_int_t)connect_attempts));
     json_object_set_new(h, "connect_attempt_limit", json_integer(cfg.retry_attempts));
+    json_object_set_new(h, "bind_failures", json_integer((json_int_t)bind_failures));
     json_object_set_new(h, "process_alive", json_boolean(process_alive));
     json_object_set_new(h, "writer_alive", json_boolean(writer_alive));
     json_object_set_new(h, "sink_health", json_string(file_health));
@@ -1030,7 +1031,14 @@ static int hold_exhausted(void) {
         }
         freeaddrinfo(bind_addr);
     }
-    set_state("Exhausted", idle == SRT_INVALID_SOCK ? "attempt_limit_unbound" : "attempt_limit");
+    if (idle == SRT_INVALID_SOCK && !stopping) {
+        /* The port could not be held again within the 5 s window: say so, never present it as Exhausted. */
+        bind_failures++;
+        set_state("BindFailed", "bind_failed");
+        health_write(SRT_INVALID_SOCK);
+        return -1;
+    }
+    set_state("Exhausted", "attempt_limit");
     health_write(SRT_INVALID_SOCK);
     while (!stopping) {
         lock_budget.deadline_us = 0;
@@ -1054,15 +1062,28 @@ static int run_caller(void) {
                             address(cfg.bind_host, cfg.bind_port, 1, &bind_addr);
         if (!resolve_error && srt_bind(sock, bind_addr->ai_addr, (int)bind_addr->ai_addrlen)) resolve_error = 1;
         if (bind_addr) freeaddrinfo(bind_addr);
-        set_state(reconnect_attempts ? "Reconnecting" : "Connecting", "dial"); health_write(SRT_INVALID_SOCK);
-        connect_attempts++;
-        int result = resolve_error ? -1 : srt_connect(sock, remote->ai_addr, (int)remote->ai_addrlen);
-        if (remote) freeaddrinfo(remote);
-        if (!result) { delay = cfg.retry_initial; if (receive_stream(sock)) { srt_close(sock); break; } }
-        else log_event("disconnected", "connect_failed");
-        srt_close(sock);
+        dial_passes++;
+        int result = -1;
+        if (resolve_error) {
+            /* No srt_connect() is made, so this is not a connection attempt. */
+            bind_failures++;
+            if (remote) freeaddrinfo(remote);
+            srt_close(sock);
+            set_state("BindFailed", "bind_failed");
+            health_write(SRT_INVALID_SOCK);
+            /* A bounded profile must never look like a successful dial: stop here, exit nonzero. */
+            if (cfg.retry_attempts && dial_passes >= (uint64_t)cfg.retry_attempts) return -1;
+        } else {
+            set_state(reconnect_attempts ? "Reconnecting" : "Connecting", "dial"); health_write(SRT_INVALID_SOCK);
+            connect_attempts++;
+            result = srt_connect(sock, remote->ai_addr, (int)remote->ai_addrlen);
+            freeaddrinfo(remote);
+            if (!result) { delay = cfg.retry_initial; if (receive_stream(sock)) { srt_close(sock); break; } }
+            else log_event("disconnected", "connect_failed");
+            srt_close(sock);
+        }
         if (stopping) break;
-        if (cfg.retry_attempts && connect_attempts >= (uint64_t)cfg.retry_attempts) return hold_exhausted();
+        if (cfg.retry_attempts && dial_passes >= (uint64_t)cfg.retry_attempts) return hold_exhausted();
         reconnect_attempts++;
         set_state("Reconnecting", "retry_wait"); health_write(SRT_INVALID_SOCK);
         for (int elapsed = 0; elapsed < delay && !stopping; elapsed += 100) {

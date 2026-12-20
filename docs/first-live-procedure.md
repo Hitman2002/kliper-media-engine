@@ -137,9 +137,12 @@ ffprobe -v error -count_frames -show_entries stream=codec_type,codec_name,width,
 ffmpeg -v info -i $T/segment.ts -af volumedetect -f null - 2>&1 | grep -E 'frame=|max_volume|[Ee]rror'
 sleep 6; h "$U/$MEDIA" | grep -v -e '^#' -e '^$' | tail -1
 
+# Negativne probe: URL bez ikakvog ?session= parametra (taj parametar je capability i prolazi bez kredencijala).
+SEGBARE=${SEG%%\?*}
+case "$SEGBARE" in *session*) echo "URL i dalje nosi session, stati" >&2; exit 1;; esac
 for auth in "" "-u preview:wrong"; do
   ip netns exec kl-reader curl -s -L --max-redirs 3 -m10 -c /dev/null -b /dev/null $auth -o /dev/null -w '%{http_code}\n' $U/index.m3u8
-  ip netns exec kl-reader curl -s -L --max-redirs 3 -m10 -c /dev/null -b /dev/null $auth -o /dev/null -w '%{http_code}\n' "$U/$SEG"
+  ip netns exec kl-reader curl -s -L --max-redirs 3 -m10 -c /dev/null -b /dev/null $auth -o /dev/null -w '%{http_code}\n' "$U/$SEGBARE"
 done
 ~~~
 

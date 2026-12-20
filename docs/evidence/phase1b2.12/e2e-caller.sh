@@ -28,13 +28,13 @@ echo "udp before: [$(udp)]"
 [ -n "${NOSRC:-}" ] || docker run -d --name $P-src --network container:$P-ns -v "$OUT:/o:ro" --entrypoint ffmpeg $MEDIA -nostdin -loglevel info -re -i /o/source.ts -c copy -f mpegts "srt://127.0.0.1:12021?mode=listener&latency=120000&listen_timeout=-1" >/dev/null
 sleep 1; echo "udp source listening: [$(udp)]"
 docker run -d --name $P-gw --network container:$P-ns --read-only --cap-drop ALL -v "$OUT:/output" -v "$OUT/config.json:/config/channel.json:ro" $GW --config /config/channel.json >/dev/null
-for i in $(seq 1 12); do sleep 1; echo "t+${i}s udp: [$(udp)] state=$(python3 -c "import json;h=json.load(open('$OUT/health.json'));print(h['state'],h['connect_attempts'],h['reconnect_attempts'],h['received_bytes'])" 2>/dev/null)"; done
+for i in $(seq 1 12); do sleep 1; echo "t+${i}s udp: [$(udp)] state=$(python3 -c "import json;h=json.load(open('$OUT/health.json'));print(h['state'],h['connect_attempts'],h['reconnect_attempts'],h['received_bytes'],h['bind_failures'])" 2>/dev/null)"; done
 echo "--- gateway events"; docker logs $P-gw 2>&1 | head -20
 echo "--- source log"; docker logs $P-src 2>&1 | grep -ci 'accept\|Input #0' | sed 's/^/source input opened count: /'
 python3 - "$OUT" <<'PY'
 import json,sys
 h=json.load(open(sys.argv[1]+"/health.json"))
-print("FINAL", {k:h[k] for k in("state","connect_attempts","connect_attempt_limit","reconnect_attempts","received_bytes","rejected","process_alive")})
+print("FINAL", {k:h[k] for k in("state","connect_attempts","connect_attempt_limit","bind_failures","reconnect_attempts","received_bytes","rejected","process_alive")})
 PY
 docker stop -t 5 $P-gw >/dev/null; echo "gateway exit code after SIGTERM: $(docker inspect -f '{{.State.ExitCode}}' $P-gw)"
 echo "udp after stop: [$(udp)]"

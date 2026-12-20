@@ -31,12 +31,12 @@ class CallerAttemptLimit(unittest.TestCase):
             remote_port=self.port, allowed_cidrs=[], allow_public_cidr=False,
             reconnect_policy={"initial_ms": 200, "max_ms": 1000, **policy})
 
-    def launch(self):
+    def launch(self, netns=None):
         """Start without waiting for a Listening state, which a Caller never reports."""
         (self.path / "config.json").write_text(json.dumps(self.config))
+        net = ["--network", netns or self.network] + ([] if netns else ["--network-alias", "gateway"])
         self.proc = subprocess.Popen([
-            "docker", "run", "--rm", "--name", self.container_name, "--network", self.network,
-            "--network-alias", "gateway", "--no-healthcheck", "--read-only", "--cap-drop", "ALL",
+            "docker", "run", "--rm", "--name", self.container_name, *net, "--no-healthcheck", "--read-only", "--cap-drop", "ALL",
             "--memory", "256m", "--memory-swap", "256m", "--cpus", "0.5", "-v", f"{self.path}:/output",
             "-v", f"{self.path / 'config.json'}:/config/channel.json:ro",
             IMAGE, "--config", "/config/channel.json"],
@@ -89,6 +89,7 @@ class CallerAttemptLimit(unittest.TestCase):
         self.launch()
         health = self.wait_state(("Exhausted",))
         self.assertEqual(health["connect_attempts"], 1)
+        self.assertEqual(health["bind_failures"], 0)
         self.assertEqual(health["connect_attempt_limit"], 1)
         self.assertEqual(health["reconnect_attempts"], 0)
         time.sleep(5)
@@ -132,6 +133,34 @@ class CallerAttemptLimit(unittest.TestCase):
             if first.poll() is None:
                 run(["docker", "rm", "-f", f"{self.container_name}-peer1"])
                 first.communicate(timeout=10)
+
+    def test_busy_local_port_is_a_bind_failure_not_an_attempt(self):
+        """B-2: no srt_connect() is made, so it must not be reported or accepted as a dial."""
+        holder = f"{self.container_name}-holder"
+        self.addCleanup(run, ["docker", "rm", "-f", holder])
+        # FFmpeg's UDP output binds without SO_REUSEADDR, so the port is really exclusive.
+        started = run(["docker", "run", "-d", "--name", holder, "--network", self.network,
+                       "--entrypoint", "ffmpeg", MEDIA_IMAGE, "-nostdin", "-loglevel", "error",
+                       "-re", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=5", "-t", "120",
+                       "-f", "mpegts", f"udp://127.0.0.1:9?localport={self.port}"])
+        self.assertEqual(started.returncode, 0, started.stderr)
+        time.sleep(2)
+        table = run(["docker", "exec", holder, "cat", "/proc/net/udp"]).stdout
+        self.assertIn(f":{self.port:04X}", table, "the occupying socket must really hold the port")
+        self.caller("127.0.0.1", max_attempts=1)
+        self.config.update(bind_host="127.0.0.1", bind_port=self.port, remote_port=self.port + 1)
+        self.launch(netns=f"container:{holder}")
+        out, err = self.proc.communicate(timeout=20)
+        self.assertEqual(self.proc.returncode, 3, out + err)
+        self.proc = None
+        self.assertIn('"state":"BindFailed","event":"state","reason":"bind_failed"', out)
+        self.assertNotIn('"reason":"dial"', out)
+        self.assertNotIn("Exhausted", out)
+        health = self.health()
+        self.assertEqual(health["connect_attempts"], 0)
+        self.assertEqual(health["bind_failures"], 1)
+        self.assertEqual(health["state"], "Error")
+        self.assertEqual(health["received_bytes"], 0)
 
     def test_exhausted_gateway_stops_cleanly_on_sigterm(self):
         self.caller("127.0.0.1", max_attempts=1)

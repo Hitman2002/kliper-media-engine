@@ -9,9 +9,12 @@ Status: **plan, ništa nije izvršeno.** Nema boot-a VM-a, nema izvoza, nema izm
 | Činjenica | Izvor |
 |---|---|
 | Događaj `evidence_unavailable` je upozorenje supervisor-a kad broker ili Authority ne odgovore u budžetu (`Unavailable`). Posledica je nepouzdano stanje do sledećeg prolaza, bez karantina i bez gubitka zakupa. | `control_plane/worker.py` |
-| U jednom boot-u 20.12. bilo je 9 događaja: 1 pri pokretanju (00:16:58), 1 oko 20 s posle Stop-a (00:53:39), 6 između 00:59:34 i 01:00:29. | žurnal gosta |
-| Nijedan događaj nije bio u preflight-u od 60 s, u prozoru Start→Stop ni u 60 s posle Stop-a. | `01-`, `07-`, monitor |
-| Šest događaja se poklapa sa mojim izvozom serijskog loga (oko 1,1 MB) i žurnala. | vremena u žurnalu |
+| Izvezeni žurnal gosta sadrži **8** događaja (UTC, 20.12.): 00:16:58 (pri pokretanju), 00:53:39, 00:59:34, 00:59:44, 00:59:54, 00:59:59, 01:00:04, 01:00:09. | `guest-journal-kliper.txt` |
+| Završni brojač u `09-final-state` kaže **9** događaja, poslednji u 01:00:29. Deveti događaj nije u izvezenom žurnalu i njegovo pojedinačno vreme osim „poslednji u 01:00:29“ nije poznato. Ne popunjavati ga. | `09-final-state.txt` |
+| Događaj u 00:53:39 je oko **STOP+20 s** (REST Stop poslat 00:53:16, uspeo oko 00:53:20). To je unutar prvih 60 s posle Stop-a. | `06-rest-stop.txt`, žurnal |
+| Nijedan događaj nije bio u preflight-u od 60 s ni u prozoru Start→Stop (00:34:24 do 00:50:45 izvor, Stop 00:53:16). | `01-`, monitor |
+| Uzorkovanje „posle“ iz `07-post-stop-60s` počinje tek od uklanjanja markera (00:58:05), dakle je to **MARKERS_REMOVED+60**, a ne STOP+60. Poseban STOP+60 uzorak nije uzet, pa događaj STOP+20 s nije bio pokriven brojem uzoraka. U tom prozoru MARKERS_REMOVED+60 nije bilo događaja. | `07-`, procedura |
+| Šest događaja (00:59:34 do 01:00:09) se vremenski poklapa sa mojim izvozom serijskog loga (oko 1,1 MB) i žurnala. Vremenska podudarnost nije uzrok. | vremena u žurnalu |
 | 19.12. bilo je 15 događaja, takođe uz veliki izvoz. | ranija evidencija |
 | Pri pokretanju prvi prolaz supervisor-a se desio dok se Authority i Broker još dizu. | vreme 00:16:58 |
 
@@ -20,7 +23,7 @@ Status: **plan, ništa nije izvršeno.** Nema boot-a VM-a, nema izvoza, nema izm
 - H1: veliki izlaz na serijski port (ttyS1) troši CPU gosta ili blokira (QMP/serial ulaz-izlaz) i guši budžet od 80/100 ms.
 - H2: `journalctl` izvoz sam (CPU, čitanje žurnala) gasi budžet, nezavisno od serijskog porta.
 - H3: događaj pri pokretanju je trka pri podizanju servisa (supervisor pre Authority/Brokera).
-- H4: događaj 20 s posle Stop-a ima drugi uzrok (rad Authority-ja ili PostgreSQL-a posle oslobađanja zakupa, npr. autovacuum/analyze).
+- H4: događaj oko STOP+20 s ima drugi uzrok (rad Authority-ja ili PostgreSQL-a posle oslobađanja zakupa, npr. autovacuum/analyze).
 - H5: nedostatak sample-a: `SAMPLE_BUDGET` od 50 ms za D-Bus očitavanje stanja jedinice.
 
 Nijedan od ovih uzroka nije izmeren. Trenutni log kaže samo `event=evidence_unavailable`, ne i **koji sloj** je istekao (D-Bus sample, SQL 80 ms, `in_time` 100 ms ili soket). Bez toga se H1–H5 ne mogu razdvojiti.
