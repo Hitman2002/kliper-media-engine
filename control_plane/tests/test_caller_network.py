@@ -1,0 +1,129 @@
+"""The Caller profile rules, applied by the real nft in a throwaway namespace.
+
+Only the exact loopback port pair of the Caller profile may carry UDP: the gateway binds 12020 and
+dials the synthetic source on 12021, and replies travel the reverse pair. The Listener rule file is
+covered by test_network_plan and is not touched here.
+"""
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+TESTS = Path(__file__).resolve().parent
+LAB = TESTS.parents[1] / "lab" / "review"
+MODE = os.environ.get("KLIPER_TEST_NETNS")
+UNSHARE = {
+    "user": ["unshare", "--map-root-user", "--mount", "--net"],
+    "sudo": ["sudo", "-n", "unshare", "--mount", "--net"],
+}
+
+PROBE = r"""
+import socket, subprocess, sys
+subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
+subprocess.run(["nft", "-f", sys.argv[1]], check=True)
+
+def sent(src, dst, bind="127.0.0.1", to="127.0.0.1"):
+    rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    rx.bind((to, dst))
+    rx.settimeout(0.4)
+    tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    tx.bind((bind, src))
+    try:
+        # An output drop reports EPERM to the sender, an input drop shows as silence.
+        tx.sendto(b"x", (to, dst))
+        return rx.recv(8) == b"x"
+    except (socket.timeout, PermissionError):
+        return False
+    finally:
+        rx.close(); tx.close()
+
+allowed = [(12020, 12021), (12021, 12020)]
+refused = [(12022, 12021), (12020, 12022), (12021, 12023), (12023, 12020), (12029, 12028), (40000, 12021)]
+bad = [p for p in allowed if not sent(*p)] + [p for p in refused if sent(*p)]
+print("unexpected:", bad)
+sys.exit(1 if bad else 0)
+"""
+
+
+class CallerRuleFileTests(unittest.TestCase):
+    def test_rendered_rules_have_no_open_port_or_variable(self):
+        with TemporaryDirectory() as temp:
+            subprocess.run(
+                [sys.executable, str(LAB / "render.py"), "scratch", "caller"],
+                cwd=temp,
+                check=True,
+            )
+            out = Path(temp) / "scratch"
+            self.assertEqual(
+                sorted(p.name for p in out.iterdir()),
+                [
+                    "gateway-01-caller.json",
+                    "gateway-caller.nft",
+                    "inventory.json",
+                    "kliper-source-listener.service",
+                ],
+            )
+            rules = (out / "gateway-caller.nft").read_text()
+            self.assertNotIn("${", rules)
+            self.assertIn("policy drop", rules)
+            lines = [r.strip() for r in rules.splitlines() if " accept" in r]
+            self.assertEqual(len(lines), 7)
+            for line in lines:
+                if "uplink" in line:
+                    self.assertIn("ip daddr 10.63.1.1 udp dport 8890", line)
+                elif "ct state" not in line:
+                    self.assertIn("127.0.0.1", line)
+                    self.assertIn("udp sport", line)
+            unit = (out / "kliper-source-listener.service").read_text()
+            self.assertIn("mode=listener", unit)
+            self.assertIn("127.0.0.1:12021", unit)
+            self.assertIn("Restart=no", unit)
+            self.assertNotIn("-stream_loop", unit)
+            self.assertNotIn("[Install]", unit)
+
+    def test_listener_package_is_not_changed_by_the_caller_files(self):
+        with TemporaryDirectory() as temp:
+            subprocess.run(
+                [sys.executable, str(LAB / "render.py"), "scratch"],
+                cwd=temp,
+                check=True,
+            )
+            names = {p.name for p in (Path(temp) / "scratch").iterdir()}
+            self.assertFalse({n for n in names if "caller" in n or "listener" in n})
+            self.assertIn("kliper-source.service", names)
+
+
+@unittest.skipUnless(
+    MODE in UNSHARE and shutil.which("nft"), "needs nft and KLIPER_TEST_NETNS"
+)
+class CallerRuleEnforcementTests(unittest.TestCase):
+    def test_only_the_exact_port_pair_passes(self):
+        with TemporaryDirectory() as temp:
+            subprocess.run(
+                [sys.executable, str(LAB / "render.py"), "scratch", "caller"],
+                cwd=temp,
+                check=True,
+            )
+            probe = Path(temp) / "probe.py"
+            probe.write_text(PROBE)
+            done = subprocess.run(
+                [
+                    *UNSHARE[MODE],
+                    sys.executable,
+                    "-I",
+                    str(probe),
+                    str(Path(temp) / "scratch" / "gateway-caller.nft"),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

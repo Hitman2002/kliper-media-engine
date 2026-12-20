@@ -54,3 +54,4 @@ jobs:
           KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:asan-ubsan-test python3 -m unittest discover -s gateway/tests -p test_gateway.py -k r5_active_transport_stats -v
           KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:asan-ubsan-test python3 -m unittest discover -s gateway/tests -p test_gateway.py -k shutdown_accounts_for_stalled_writer -v
           KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:asan-ubsan-test python3 -m unittest discover -s gateway/tests -p test_acceptance.py -v
+          KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:asan-ubsan-test python3 -m unittest discover -s gateway/tests -p test_caller_attempt_limit.py -v

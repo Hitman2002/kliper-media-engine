@@ -1,0 +1,25 @@
+{"mode": "caller", "bind_host": "127.0.0.1", "bind_port": 12020, "remote_host": "127.0.0.1", "remote_port": 12021, "allowed_cidrs": [], "reconnect_policy": {"initial_ms": 200, "max_ms": 1000, "max_attempts": 1}}
+udp before: []
+udp source listening: [0100007F:2EF5 0;]
+t+1s udp: [0100007F:2EF4 20051;0100007F:2EF5 0;] state=Connected 1 0 52640
+t+2s udp: [0100007F:2EF4 20051;0100007F:2EF5 0;] state=Connected 1 0 99452
+t+3s udp: [0100007F:2EF4 20051;] state=Exhausted 1 0 138368
+t+4s udp: [0100007F:2EF4 20051;] state=Exhausted 1 0 138368
+t+5s udp: [0100007F:2EF4 20051;] state=Exhausted 1 0 138368
+t+6s udp: [0100007F:2EF4 20051;] state=Exhausted 1 0 138368
+t+7s udp: [0100007F:2EF4 20051;] state=Exhausted 1 0 138368
+t+8s udp: [0100007F:2EF4 20051;] state=Exhausted 1 0 138368
+t+9s udp: [0100007F:2EF4 20051;] state=Exhausted 1 0 138368
+t+10s udp: [0100007F:2EF4 20051;] state=Exhausted 1 0 138368
+t+11s udp: [0100007F:2EF4 20051;] state=Exhausted 1 0 138368
+t+12s udp: [0100007F:2EF4 20051;] state=Exhausted 1 0 138368
+--- gateway events
+{"channel":"ci-caller","state":"Connecting","event":"state","reason":"dial"}
+{"channel":"ci-caller","state":"Connected","event":"state","reason":"accepted"}
+{"channel":"ci-caller","state":"Connected","event":"disconnected","reason":"source_lost"}
+{"channel":"ci-caller","state":"Exhausted","event":"state","reason":"attempt_limit"}
+--- source log
+source input opened count: 1
+FINAL {'state': 'Exhausted', 'connect_attempts': 1, 'connect_attempt_limit': 1, 'reconnect_attempts': 0, 'received_bytes': 138368, 'rejected': 0, 'process_alive': True}
+gateway exit code after SIGTERM: 0
+udp after stop: []

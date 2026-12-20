@@ -1,0 +1,18 @@
+# Caller lab profile. The gateway binds ${LOCAL_UDP} and dials the synthetic source on ${PEER_UDP}.
+# Both ports are loopback only and each direction is pinned to the exact port pair.
+table inet kliper_slot {
+ chain input {
+  type filter hook input priority 0; policy drop;
+  ct state established,related accept
+  iifname "lo" ip saddr 127.0.0.1 ip daddr 127.0.0.1 udp sport ${PEER_UDP} udp dport ${LOCAL_UDP} accept
+  iifname "lo" ip saddr 127.0.0.1 ip daddr 127.0.0.1 udp sport ${LOCAL_UDP} udp dport ${PEER_UDP} accept
+ }
+ chain forward { type filter hook forward priority 0; policy drop; }
+ chain output {
+  type filter hook output priority 0; policy drop;
+  ct state established,related accept
+  oifname "lo" ip saddr 127.0.0.1 ip daddr 127.0.0.1 udp sport ${LOCAL_UDP} udp dport ${PEER_UDP} accept
+  oifname "lo" ip saddr 127.0.0.1 ip daddr 127.0.0.1 udp sport ${PEER_UDP} udp dport ${LOCAL_UDP} accept
+  oifname "uplink" ip saddr ${SLOT_IP} ip daddr 10.63.1.1 udp dport 8890 accept
+ }
+}

@@ -199,6 +199,21 @@ Putanje, javni interfejsi i testovi po modulu su u [dokumentaciji panela](admin-
 
 - [P1 · watchdog](proxy-contract-v2.md) · proxy/coordinator.py koristi _read_final u watch_worker za ograničeno neblokirajuće čitanje POSIX cevi. proxy/test_v2.py WatchdogTests proverava delimično zaglavlje i telo, izlaz radnika i zakašnjenje.
 
+## Phase 1B.2.12 · Caller lab profil
+
+| Putanja | Pozivalac, interfejs i rezultat | Zavisnosti, greške i test |
+|---|---|---|
+| gateway/gateway.c `reconnect_policy.max_attempts`, `hold_exhausted` | Caller režim → najviše N poziva `srt_connect`, zatim stanje `Exhausted` (UDP vezan, heartbeat, čeka SIGTERM). Bez ključa ponašanje nepromenjeno | libsrt, jansson. Ključ odbijen za 0, negativne, >1000, nećelobrojne i Listener. test_caller_attempt_limit, test_gateway |
+| gateway/tests/test_caller_attempt_limit.py | unittest → limit, nema drugog poziva, SIGTERM, nevažeći limiti | Docker, peer slika. Izvršeno lokalno |
+| control_plane/systemd_backend.py `_validate_caller`, `CALLER_TEMPLATE` | supervisor → prihvata samo Caller 127.0.0.1:12020 → 127.0.0.1:12021, bez ACL-a, ID-a i tajne; šablon sa tačno `max_attempts=1` | Listener putanja nepromenjena. ValueError pri svakom odstupanju. test_caller_profile |
+| control_plane/migrations/007_caller_profile.sql | migrate → `authority_state.eligible` za Listener ili tačno taj Caller | 005, 006. test_caller_profile, test_systemd |
+| lab/review/caller/ | šablon `gateway-01-caller.json`, `gateway.nft.in` (par portova po smeru), `kliper-source-listener.service` (FFmpeg Listener, jedan prolaz) | Nije instalirano. test_caller_network |
+| lab/review/render.py `render_caller` | `render.py NAME caller` → zaseban paket Caller datoteka sa inventarom; podrazumevani paket nepromenjen | test_caller_network |
+| control_plane/tests/test_caller_profile.py, test_caller_network.py | unittest → backend, SQL, pravila sa pravim nft | PostgreSQL, KLIPER_TEST_NETNS |
+| docs/evidence/phase1b2.12/ | E2E skripta i izlazi (izolovani Docker, `--network none`) | Izvršeno lokalno |
+
+[Opis i plan primene](phase1b2.12-caller-lab-profile.md) · [plan dijagnostike](evidence-unavailable-diagnostics-plan.md).
+
 ## Phase 1B.2.11 · authority sesija bez JIT-a
 
 | Putanja | Pozivalac, interfejs i rezultat | Zavisnosti, greške i test |

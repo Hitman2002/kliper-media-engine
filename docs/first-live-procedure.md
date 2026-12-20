@@ -39,6 +39,12 @@ ip netns exec kl-gw01 ss -H -lun 'sport = :12020'
 
 Zahtevati `ready`, pouzdan `stopped`, `MainPID=0`, bez poslova i slobodan port. Proveriti i `amixer -c0 sget Master` (instalirano stanje: 73 %, uključen).
 
+**Preflight 60 s (obavezno pre markera).** Uzimati uzorak statusa na svakih 5 s tokom 60 s (13 uzoraka). Svaki uzorak mora imati pouzdano `stopped`, `MainPID=0`, bez poslova i slobodan UDP 12020. Pojava `evidence_unavailable` ili nepouzdanog stanja prekida pripremu **pre** pravljenja markera. Uzorci idu u jedan fajl u gostu, a u evidenciju samo sažetak, ne ceo izvoz.
+
+**Serijska konzola nije kanal za velike izlaze.** Ne izvoziti dugačke logove ni žurnal kroz serijski port dok servisi rade. Procena je da to troši budžet od 80/100 ms (nije dokazano, vidi [plan dijagnostike](evidence-unavailable-diagnostics-plan.md)). Izvoz tek posle STOP+60 i MARKERS_REMOVED+60, uvek istog opsega i istog načina.
+
+**Dugačke komande i SQL.** Ne kucati duge komande preko QMP-a (oko 80 s) i ne nizati navodnike kroz više slojeva (`\x27` i `$"..."` ne rade). Pripremiti skriptu na hostu, preneti je sa proverom SHA-256 i pokrenuti. Za SQL koristiti `psql -f` ili dolar-navodnike (`$$ ... $$`), ne jednostruke navodnike u komandnoj liniji.
+
 ## 2. Markeri
 
 Referentne vrednosti su izvedene **van gosta**: `elf_sha256`, `runtime_rootfs` i `squashfs_sha256` iz prihvaćenog APP ISO-a, a `unit_sha256` iz jedinice u paketu za nadogradnju. Ne zamenjivati ih vrednostima izračunatim u gostu. Ako provera odbije, stati.
@@ -121,13 +127,15 @@ T=$(mktemp -d /root/hls.XXXXXXXX)
 U=http://10.63.2.1:8888/ch01
 h() { ip netns exec kl-reader curl -fsS -L --max-redirs 3 -m10 -c $T/jar -b $T/jar --netrc-file $K/reader.netrc "$@"; }
 h $U/index.m3u8 > $T/master.m3u8 && head -1 $T/master.m3u8 | grep -x '#EXTM3U'
-MEDIA=$(grep -v '^#' $T/master.m3u8 | head -1)
+# Prazne redove izbaciti, inače se uzme prazan red i vrati HTML plejera umesto liste.
+MEDIA=$(grep -v -e '^#' -e '^$' $T/master.m3u8 | head -1)
 h "$U/$MEDIA" > $T/media.m3u8 && head -1 $T/media.m3u8 | grep -x '#EXTM3U'
-SEG=$(grep -v '^#' $T/media.m3u8 | tail -1)
+SEG=$(grep -v -e '^#' -e '^$' $T/media.m3u8 | tail -1)
+test -n "$MEDIA" && test -n "$SEG"   # prazna promenljiva = sesija je istekla ili je procedura pogrešna
 h "$U/$SEG" > $T/segment.ts && test -s $T/segment.ts
 ffprobe -v error -count_frames -show_entries stream=codec_type,codec_name,width,height,nb_read_frames -of compact $T/segment.ts
 ffmpeg -v info -i $T/segment.ts -af volumedetect -f null - 2>&1 | grep -E 'frame=|max_volume|[Ee]rror'
-sleep 6; h "$U/$MEDIA" | grep -v '^#' | tail -1
+sleep 6; h "$U/$MEDIA" | grep -v -e '^#' -e '^$' | tail -1
 
 for auth in "" "-u preview:wrong"; do
   ip netns exec kl-reader curl -s -L --max-redirs 3 -m10 -c /dev/null -b /dev/null $auth -o /dev/null -w '%{http_code}\n' $U/index.m3u8
@@ -137,6 +145,14 @@ done
 
 Zahtevati: `Result=success`, obe liste, neprazan segment, dekodirane video i audio okvire, ton iznad tišine, novi segment posle čekanja i sva četiri odgovora 401.
 
+**Pravila za HLS proveru (iz nezavisne revizije Listener testa).**
+
+- Ceo korak 6 izvršiti u jednom prolazu. HLS sesija ističe, pa kasnije ponavljanje daje prazan `SEG`.
+- Odbijanja (401) proveravati samo na **golim putanjama** bez `?session=`. Adresa sa `?session=` koju je server izdao važi kao sposobnost (capability) i MediaMTX je prihvata bez kredencijala (200). To nije greška, ali takav URL je tajna.
+- URL-ove sa `?session=` ne upisivati u izveštaje, evidenciju, commit poruke ni PR opise. Pre čuvanja izlaza ukloniti vrednost: `sed -E 's/(session=)[^&" ]+/\1REDACTED/g'`.
+- Besmislena (`?session=bogus`) i pogrešna kredencijalna adresa moraju dati 401. Navesti sva tri ishoda (gola, pogrešna lozinka, izmišljena sesija).
+- Vremenski kod u izvoru se ponavlja jer se datoteka vrti (`-stream_loop`). Napredovanje proveravati po MEDIA-SEQUENCE, ne po vremenskom kodu.
+
 ## 7. MPV: slika i zvuk
 
 Za audio dokaz pre pokretanja, preko postojećeg lokalnog QMP socket-a na hostu, snimati samo zvuk gosta (`wavcapture <fajl> snd0`, kasnije `stopcapture 0`).
@@ -145,6 +161,8 @@ Za audio dokaz pre pokretanja, preko postojećeg lokalnog QMP socket-a na hostu,
 systemctl start kliper-live
 chvt 7
 ~~~
+
+Posle `chvt 7` tastatura ide u MPV konzolu, ne u shell. Pre svake komande u shellu vratiti se sa Ctrl+Alt+F1 (`guest.py key ctrl alt f1`). Komanda otkucana na tty7 se ne izvršava.
 
 Potvrditi: dva snimka ekrana sa razmakom od 10 s pokazuju da vremenski kod napreduje, snimak zvuka sadrži neprekidan ton od 880 Hz, `systemctl show kliper-live -p ActiveState -p MemoryPeak -p CPUUsageNSec` i `free -m` bez pritiska (bez swap-a, bez OOM-a). Posmatrati najmanje 5 minuta.
 
@@ -164,11 +182,15 @@ ip netns exec kl-gw01 ss -H -lun 'sport = :12020'
 runuser -u postgres -- /usr/lib/postgresql/18/bin/psql -X -h /run/kl-pg -p 55432 kliper -c 'table lifecycle.audit' -c 'select runtime_generation, runtime_op from lifecycle.runtime'
 ~~~
 
-Zahtevati `succeeded`, pouzdan `stopped` sa `exit_confirmed`, `MainPID=0`, slobodan port i prazan zakup. Tek tada ukloniti markere:
+Zahtevati `succeeded`, pouzdan `stopped` sa `exit_confirmed`, `MainPID=0`, slobodan port i prazan zakup. Posle `systemctl stop kliper-source` jedinica ostaje `failed` sa `ExecMainStatus=255` (FFmpeg izlazi tako na SIGTERM). To je očekivano, ne čistiti ručno i ne tumačiti kao grešku gateway-a.
+
+**STOP+60.** Posle potvrđenog Stop-a uzimati uzorak statusa na 5 s tokom 60 s (13 uzoraka): `stopped`, pouzdano, `MainPID=0`, slobodan port, bez `evidence_unavailable`. Tek tada ukloniti markere:
 
 ~~~bash
 rm /etc/kliper-lab/guest.json /etc/kliper-lab/verified-artifact
 ~~~
+
+**MARKERS_REMOVED+60.** Odmah posle uklanjanja markera ponoviti isti nadzor 60 s (13 uzoraka). Zabeležiti trenutak uklanjanja (UTC) i `LabGate` (`False`). Svaki `evidence_unavailable` sa tačnim vremenom ide u izveštaj odvojeno po fazama: pokretanje, preflight, Start→Stop, STOP+60, MARKERS_REMOVED+60. Tek posle ova dva prozora gasiti VM.
 
 ## 9. Prekid
 

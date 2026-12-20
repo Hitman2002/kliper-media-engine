@@ -15,7 +15,9 @@ BACKOFF = 30
 
 INPUT = Path("/run/kliper-lab/ch01/input")
 TEMPLATE = Path("/opt/kliper-lab/gateway-01.json")
+CALLER_TEMPLATE = Path("/opt/kliper-lab/gateway-01-caller.json")
 PERIOD = 5
+CALLER_PEER_PORT = 12021
 
 
 def publish(config, directory=INPUT, gid=24201):
@@ -53,10 +55,17 @@ def publish(config, directory=INPUT, gid=24201):
 class SystemdBackend:
     """The supervisor can request specific transitions, never name executable resources."""
 
-    def __init__(self, exchange, publisher=publish, template=TEMPLATE):
+    def __init__(
+        self,
+        exchange,
+        publisher=publish,
+        template=TEMPLATE,
+        caller_template=CALLER_TEMPLATE,
+    ):
         self.exchange = exchange
         self.publisher = publisher
         self.template = template
+        self.caller_template = caller_template
         self.claim = None
         self.config = None
 
@@ -64,8 +73,14 @@ class SystemdBackend:
         return slot == 1
 
     def validate(self, row):
-        """Reject unsupported snapshots before tearing down an earlier generation."""
+        """Reject unsupported snapshots before tearing down an earlier generation.
+
+        Two fixed lab profiles exist. The Listener path is the accepted one and is unchanged.
+        The Caller path dials one fixed loopback source exactly once and never retries.
+        """
         cfg = row["config"]
+        if row["secret"] is None and cfg["mode"] == "caller":
+            return self._validate_caller(row, cfg)
         if (
             row["secret"] is not None
             or cfg["mode"] != "listener"
@@ -76,6 +91,39 @@ class SystemdBackend:
         ):
             raise ValueError("slot 01 requires lab listener")
         self.config = json.loads(self.template.read_text()) | dict(
+            configuration_revision=row["revision"], latency_ms=cfg["latency_ms"]
+        )
+
+    def _validate_caller(self, row, cfg):
+        """The snapshot and the installed template must both be the one reviewed Caller profile."""
+        if (
+            cfg["bind_port"] != 12020
+            or cfg["bind_host"] != "127.0.0.1"
+            or cfg["remote_host"] != "127.0.0.1"
+            or cfg["remote_port"] != CALLER_PEER_PORT
+            or cfg["allowed_cidrs"] != []
+            or cfg["stream_id_policy"] != "disabled"
+            or cfg.get("expected_stream_id") is not None
+            or cfg.get("outgoing_stream_id") is not None
+        ):
+            raise ValueError("slot 01 requires lab caller")
+        template = json.loads(self.caller_template.read_text())
+        # The one-attempt bound is a template property, so a snapshot can never lift it.
+        policy = template.get("reconnect_policy")
+        if (
+            template.get("mode") != "caller"
+            or template.get("bind_host") != "127.0.0.1"
+            or template.get("bind_port") != 12020
+            or template.get("remote_host") != "127.0.0.1"
+            or template.get("remote_port") != CALLER_PEER_PORT
+            or template.get("allowed_cidrs") != []
+            or template.get("encryption") is not False
+            or not isinstance(policy, dict)
+            or type(policy.get("max_attempts")) is not int
+            or policy["max_attempts"] != 1
+        ):
+            raise ValueError("slot 01 caller template is not the reviewed profile")
+        self.config = template | dict(
             configuration_revision=row["revision"], latency_ms=cfg["latency_ms"]
         )
 
@@ -116,8 +164,9 @@ class SystemdBackend:
     def start(self, target, port, mode):
         require(
             port == 12020
-            and mode == "listener"
+            and mode in ("listener", "caller")
             and self.config
+            and self.config["mode"] == mode
             and self.config["configuration_revision"] == target.revision
         )
         require(self.inspect(target) == "vacant")
