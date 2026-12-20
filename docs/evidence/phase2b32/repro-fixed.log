@@ -1,0 +1,7 @@
+B2 max_pairs=8: 1 active + offers 2..12 accepted=7 (waiting=7, writing=True) -> unconfirmed=8
+B1 stop(30 ms) with the database locked for 450 ms: returned False after 31 ms; budget in use 90609 B
+B1 after the lock and the write ended: stop(5)=True, budget=0 B, acks=1
+B1 reasons stored for the waiting pairs: 11 sequences covered
+B3 end with 1024 ranges: COMPLETED in 31.7 ms, peak alloc 482697 B; generation COMPLETED; observer saw COMPLETED with 0 reasons 0 times; another writer: available
+B3 end with 4096 ranges: refused (invalid_status) in 0.1 ms, peak alloc 3968 B; generation STARTING; observer saw COMPLETED with 0 reasons 0 times; another writer: available
+B3 end with 16384 ranges: refused (invalid_status) in 0.1 ms, peak alloc 5648 B; generation STARTING; observer saw COMPLETED with 0 reasons 0 times; another writer: available

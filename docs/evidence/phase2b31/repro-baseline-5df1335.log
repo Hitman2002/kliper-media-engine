@@ -1,0 +1,13 @@
+D3 target=8s ticks=720000: stored, files on disk=True
+D3 target=8s ticks=720001: rejected segment_exceeds_target_duration
+D3 target=9s ticks=720001: stored, files on disk=True
+D3 validate(limit=9 s, 720001 ticks): accepted
+D4a stop(0.3) returned None after 0.31 s
+D4a budget while the write is still running: 0 B (pair 0 = 90609 B)
+D4a after the write ended: acks=['stored'], budget=0 B, worker crashed=['IndexError: pop from an empty deque']
+D4a durable losses: [(0, 2, 'stopped')]
+D4b 256 even sequences 2..512, then 0: ranges=128, sequence 0 has a record=False, all 257 covered=False
+D5 cpu generation, renew active_backend=nvenc 1 us before expiry: ACCEPTED; lease moved=True, state=RUNNING
+END 1024 loss ranges in the final message: FAILED; generation is FAILED; stored ranges=128
+END 1026 loss ranges in the final message: refused (invalid_status); generation is RUNNING; stored ranges=0
+END 5000 loss ranges in the final message: refused (invalid_status); generation is RUNNING; stored ranges=0

@@ -1,0 +1,9 @@
+test_absent_recorder_does_not_affect_ingest (test_dvr_sink.DvrSinkTest.test_absent_recorder_does_not_affect_ingest) ... ok
+test_invalid_dvr_configuration_is_rejected (test_dvr_sink.DvrSinkTest.test_invalid_dvr_configuration_is_rejected) ... ok
+test_original_bytes_reach_the_recorder (test_dvr_sink.DvrSinkTest.test_original_bytes_reach_the_recorder) ... ok
+test_stalled_recorder_drops_only_its_own_branch (test_dvr_sink.DvrSinkTest.test_stalled_recorder_drops_only_its_own_branch) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 25.263s
+
+OK

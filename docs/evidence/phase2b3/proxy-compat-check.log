@@ -1,0 +1,8 @@
+wrap gen 0 frames 50 orig 8589844592 8590020992 state COMPLETED coverage NOT_AVAILABLE outside_original_range
+restart gen 1 frames 50 orig 8590114592 8590290992 state COMPLETED coverage NOT_AVAILABLE outside_original_range
+reconnect gen 2 frames 50 orig 180000 356400 state COMPLETED coverage PENDING original_not_recorded_yet
+DIFFERENCES: []
+edge final UNKNOWN -> UNKNOWN None False
+edge final FAILED -> FAILED None False
+edge final COMPLETED -> COMPLETED 9 True
+gaps [{'discontinuity': 0, 'from_sequence': 0, 'to_sequence': None, 'status': 'UNKNOWN', 'reason': 'worker_lost'}, {'discontinuity': 2, 'from_sequence': 0, 'to_sequence': 8, 'status': 'GAP', 'reason': 'not_received'}, {'discontinuity': 2, 'from_sequence': 8, 'to_sequence': 10, 'status': 'GAP', 'reason': 'branch_limit'}]

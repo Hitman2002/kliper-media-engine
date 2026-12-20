@@ -5,3 +5,4 @@ __pycache__/
 *.ts
 *.mp4
 recordings/
+!dvr/tests/fixtures/dvr-2c1/**/*.ts

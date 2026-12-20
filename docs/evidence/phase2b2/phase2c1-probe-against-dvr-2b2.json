@@ -1,0 +1,594 @@
+[
+  {
+    "name": "wrap",
+    "first_raw": 8589844592,
+    "last_raw": 446400,
+    "reference": 8589844592,
+    "expected_first": 8589844592,
+    "failure": null,
+    "missed": 0,
+    "last_sequence": 2,
+    "segments": [
+      {
+        "seq": 0,
+        "frames": 50,
+        "first": [
+          0,
+          -90000,
+          7200
+        ],
+        "last": [
+          49,
+          86400,
+          183600
+        ],
+        "delta_ticks": [
+          -8589934592
+        ],
+        "duration": 2.0,
+        "pdt": "2025-12-30T21:29:16.282311+00:00",
+        "mux_offset": 97200,
+        "validate": "ok"
+      },
+      {
+        "seq": 1,
+        "frames": 50,
+        "first": [
+          50,
+          90000,
+          187200
+        ],
+        "last": [
+          99,
+          266400,
+          363600
+        ],
+        "delta_ticks": [
+          -8589934592
+        ],
+        "duration": 2.0,
+        "pdt": "2025-12-30T21:29:18.282311+00:00",
+        "mux_offset": 97200,
+        "validate": "ok"
+      },
+      {
+        "seq": 2,
+        "frames": 50,
+        "first": [
+          100,
+          270000,
+          367200
+        ],
+        "last": [
+          149,
+          446400,
+          543600
+        ],
+        "delta_ticks": [
+          -8589934592
+        ],
+        "duration": 2.0,
+        "pdt": "2025-12-30T21:29:20.282311+00:00",
+        "mux_offset": 97200,
+        "validate": "ok"
+      }
+    ],
+    "queue_sequences": [
+      0,
+      1,
+      2
+    ],
+    "offline_lift_checked": 150,
+    "wrap_validator_control": "video_does_not_match_map",
+    "recorder_probe": {
+      "stored": [
+        "stored",
+        "stored",
+        "stored"
+      ],
+      "anchor_us": 1767225600000000,
+      "anchor_pts": 8589844592,
+      "resolved": {
+        "input_frame": 0,
+        "original_pts": -90000,
+        "utc": "2025-12-30T21:29:16.282Z",
+        "utc_us": 1767130156282311,
+        "contract_version": "1.0",
+        "proxy_generation": 0,
+        "original_timeline_id": null,
+        "original": {
+          "status": "NOT_AVAILABLE",
+          "discontinuity": 0,
+          "sequence": null,
+          "reason": "outside_original_range",
+          "verification": null
+        }
+      },
+      "utc_error_us": -95443717689,
+      "missing_epoch_recorded": false
+    }
+  },
+  {
+    "name": "restart_after_wrap",
+    "first_raw": 90000,
+    "last_raw": 626400,
+    "reference": 8589844592,
+    "expected_first": 8590024592,
+    "failure": null,
+    "missed": 0,
+    "last_sequence": 2,
+    "segments": [
+      {
+        "seq": 0,
+        "frames": 50,
+        "first": [
+          0,
+          90000,
+          90000
+        ],
+        "last": [
+          49,
+          266400,
+          266400
+        ],
+        "delta_ticks": [
+          -8589934592
+        ],
+        "duration": 2.0,
+        "pdt": "2025-12-30T21:29:18.282311+00:00",
+        "mux_offset": 0,
+        "validate": "ok"
+      },
+      {
+        "seq": 1,
+        "frames": 50,
+        "first": [
+          50,
+          270000,
+          270000
+        ],
+        "last": [
+          99,
+          446400,
+          446400
+        ],
+        "delta_ticks": [
+          -8589934592
+        ],
+        "duration": 2.0,
+        "pdt": "2025-12-30T21:29:20.282311+00:00",
+        "mux_offset": 0,
+        "validate": "ok"
+      },
+      {
+        "seq": 2,
+        "frames": 50,
+        "first": [
+          100,
+          450000,
+          450000
+        ],
+        "last": [
+          149,
+          626400,
+          626400
+        ],
+        "delta_ticks": [
+          -8589934592
+        ],
+        "duration": 2.0,
+        "pdt": "2025-12-30T21:29:22.282311+00:00",
+        "mux_offset": 0,
+        "validate": "ok"
+      }
+    ],
+    "queue_sequences": [
+      0,
+      1,
+      2
+    ],
+    "offline_lift_checked": 150
+  },
+  {
+    "name": "restart",
+    "first_raw": 990000,
+    "last_raw": 1526400,
+    "reference": 900000,
+    "expected_first": 990000,
+    "failure": null,
+    "missed": 0,
+    "last_sequence": 2,
+    "segments": [
+      {
+        "seq": 0,
+        "frames": 50,
+        "first": [
+          0,
+          990000,
+          990000
+        ],
+        "last": [
+          49,
+          1166400,
+          1166400
+        ],
+        "delta_ticks": [
+          0
+        ],
+        "duration": 2.0,
+        "pdt": "2026-01-01T00:00:01.000000+00:00",
+        "mux_offset": 0,
+        "validate": "ok"
+      },
+      {
+        "seq": 1,
+        "frames": 50,
+        "first": [
+          50,
+          1170000,
+          1170000
+        ],
+        "last": [
+          99,
+          1346400,
+          1346400
+        ],
+        "delta_ticks": [
+          0
+        ],
+        "duration": 2.0,
+        "pdt": "2026-01-01T00:00:03.000000+00:00",
+        "mux_offset": 0,
+        "validate": "ok"
+      },
+      {
+        "seq": 2,
+        "frames": 50,
+        "first": [
+          100,
+          1350000,
+          1350000
+        ],
+        "last": [
+          149,
+          1526400,
+          1526400
+        ],
+        "delta_ticks": [
+          0
+        ],
+        "duration": 2.0,
+        "pdt": "2026-01-01T00:00:05.000000+00:00",
+        "mux_offset": 0,
+        "validate": "ok"
+      }
+    ],
+    "queue_sequences": [
+      0,
+      1,
+      2
+    ],
+    "offline_lift_checked": 150
+  },
+  {
+    "name": "half100",
+    "first_raw": 900000,
+    "last_raw": 1886250,
+    "reference": 900000,
+    "expected_first": 900000,
+    "failure": null,
+    "missed": 0,
+    "last_sequence": 1,
+    "segments": [
+      {
+        "seq": 0,
+        "frames": 100,
+        "first": [
+          0,
+          900000,
+          900000
+        ],
+        "last": [
+          198,
+          1642500,
+          1642500
+        ],
+        "delta_ticks": [
+          0
+        ],
+        "duration": 8.333333333333334,
+        "pdt": "2026-01-01T00:00:00.000000+00:00",
+        "mux_offset": 0,
+        "validate": "segment_exceeds_target_duration"
+      },
+      {
+        "seq": 1,
+        "frames": 32,
+        "first": [
+          200,
+          1650000,
+          1650000
+        ],
+        "last": [
+          262,
+          1882500,
+          1882500
+        ],
+        "delta_ticks": [
+          0
+        ],
+        "duration": 2.6666666666666665,
+        "pdt": "2026-01-01T00:00:08.333333+00:00",
+        "mux_offset": 0,
+        "validate": "ok"
+      }
+    ],
+    "queue_sequences": [
+      0,
+      1
+    ],
+    "offline_lift_checked": 132,
+    "recorder_probe": {
+      "stored": [
+        "segment_exceeds_target_duration",
+        "stored"
+      ],
+      "anchor_us": 1767225600000000
+    }
+  },
+  {
+    "name": "half96",
+    "first_raw": 900000,
+    "last_raw": 1886250,
+    "reference": 900000,
+    "expected_first": 900000,
+    "failure": null,
+    "missed": 0,
+    "last_sequence": 1,
+    "segments": [
+      {
+        "seq": 0,
+        "frames": 96,
+        "first": [
+          0,
+          900000,
+          900000
+        ],
+        "last": [
+          190,
+          1612500,
+          1612500
+        ],
+        "delta_ticks": [
+          0
+        ],
+        "duration": 8.0,
+        "pdt": "2026-01-01T00:00:00.000000+00:00",
+        "mux_offset": 0,
+        "validate": "ok"
+      },
+      {
+        "seq": 1,
+        "frames": 36,
+        "first": [
+          192,
+          1620000,
+          1620000
+        ],
+        "last": [
+          262,
+          1882500,
+          1882500
+        ],
+        "delta_ticks": [
+          0
+        ],
+        "duration": 3.0,
+        "pdt": "2026-01-01T00:00:08.000000+00:00",
+        "mux_offset": 0,
+        "validate": "ok"
+      }
+    ],
+    "queue_sequences": [
+      0,
+      1
+    ],
+    "offline_lift_checked": 132
+  },
+  {
+    "name": "half90",
+    "first_raw": 900000,
+    "last_raw": 1886250,
+    "reference": 900000,
+    "expected_first": 900000,
+    "failure": null,
+    "missed": 0,
+    "last_sequence": 1,
+    "segments": [
+      {
+        "seq": 0,
+        "frames": 90,
+        "first": [
+          0,
+          900000,
+          900000
+        ],
+        "last": [
+          178,
+          1567500,
+          1567500
+        ],
+        "delta_ticks": [
+          0
+        ],
+        "duration": 7.5,
+        "pdt": "2026-01-01T00:00:00.000000+00:00",
+        "mux_offset": 0,
+        "validate": "ok"
+      },
+      {
+        "seq": 1,
+        "frames": 42,
+        "first": [
+          180,
+          1575000,
+          1575000
+        ],
+        "last": [
+          262,
+          1882500,
+          1882500
+        ],
+        "delta_ticks": [
+          0
+        ],
+        "duration": 3.5,
+        "pdt": "2026-01-01T00:00:07.500000+00:00",
+        "mux_offset": 0,
+        "validate": "ok"
+      }
+    ],
+    "queue_sequences": [
+      0,
+      1
+    ],
+    "offline_lift_checked": 132
+  },
+  {
+    "name": "undrained",
+    "first_raw": 900000,
+    "last_raw": 1976400,
+    "reference": 900000,
+    "expected_first": 900000,
+    "failure": null,
+    "missed": 3,
+    "last_sequence": 5,
+    "segments": [
+      {
+        "seq": 1,
+        "frames": 50,
+        "first": [
+          50,
+          1080000,
+          1080000
+        ],
+        "last": [
+          99,
+          1256400,
+          1256400
+        ],
+        "delta_ticks": [
+          0
+        ],
+        "duration": 2.0,
+        "pdt": "2026-01-01T00:00:02.000000+00:00",
+        "mux_offset": 0,
+        "validate": "ok"
+      },
+      {
+        "seq": 2,
+        "frames": 50,
+        "first": [
+          100,
+          1260000,
+          1260000
+        ],
+        "last": [
+          149,
+          1436400,
+          1436400
+        ],
+        "delta_ticks": [
+          0
+        ],
+        "duration": 2.0,
+        "pdt": "2026-01-01T00:00:04.000000+00:00",
+        "mux_offset": 0,
+        "validate": "ok"
+      },
+      {
+        "seq": 3,
+        "frames": 50,
+        "first": [
+          150,
+          1440000,
+          1440000
+        ],
+        "last": [
+          199,
+          1616400,
+          1616400
+        ],
+        "delta_ticks": [
+          0
+        ],
+        "duration": 2.0,
+        "pdt": "2026-01-01T00:00:06.000000+00:00",
+        "mux_offset": 0,
+        "validate": "ok"
+      },
+      {
+        "seq": 4,
+        "frames": 50,
+        "first": [
+          200,
+          1620000,
+          1620000
+        ],
+        "last": [
+          249,
+          1796400,
+          1796400
+        ],
+        "delta_ticks": [
+          0
+        ],
+        "duration": 2.0,
+        "pdt": "2026-01-01T00:00:08.000000+00:00",
+        "mux_offset": 0,
+        "validate": "ok"
+      },
+      {
+        "seq": 5,
+        "frames": 50,
+        "first": [
+          250,
+          1800000,
+          1800000
+        ],
+        "last": [
+          299,
+          1976400,
+          1976400
+        ],
+        "delta_ticks": [
+          0
+        ],
+        "duration": 2.0,
+        "pdt": "2026-01-01T00:00:10.000000+00:00",
+        "mux_offset": 0,
+        "validate": "ok"
+      }
+    ],
+    "queue_sequences": [
+      0,
+      1,
+      2
+    ],
+    "offline_lift_checked": 250
+  },
+  {
+    "killed": {
+      "backend": "cpu",
+      "exit": -9,
+      "failure": "encoder_exit",
+      "depth": 0,
+      "dvr_missed": 0,
+      "sequence": null,
+      "done": true
+    }
+  },
+  {
+    "constructor": "FileExistsError"
+  }
+]

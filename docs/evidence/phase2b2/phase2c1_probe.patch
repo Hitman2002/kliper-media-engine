@@ -1,0 +1,11 @@
+136c136,139
+<         saved.append(store.ingest(m,ts))
+---
+>         try:
+>             saved.append(store.ingest(m,ts))
+>         except Exception as exc:  # 2.0: refused instead of stored
+>             saved.append(getattr(exc, "code", repr(exc)))
+139a143,145
+>     if row is None:
+>         catalog.close()
+>         return dict(stored=saved, anchor_us=r['utc_anchor_us'])

@@ -1,0 +1,4 @@
+COMPLETED same db Conflict generation_already_finished [(0, 3, 'mixed')]
+COMPLETED reopened Conflict generation_already_finished [(0, 3, 'mixed')]
+FAILED same db Conflict generation_already_finished [(0, 3, 'mixed')]
+FAILED reopened Conflict generation_already_finished [(0, 3, 'mixed')]
