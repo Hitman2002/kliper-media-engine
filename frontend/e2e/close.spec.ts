@@ -114,20 +114,72 @@ test('player closed while reconnecting', async ({ page }) => {
   await settled(page, seen, 'close while reconnecting');
 });
 
-test('player closed during a slow ticket renewal', async ({ page }) => {
+interface Rec {
+  id: number;
+  startedAt: number;
+  abortedOnArrival: boolean;
+  inactiveOnArrival: boolean;
+  abortedAt?: number;
+  endedAt?: number;
+  outcome?: string;
+}
+type Hook = { faults: { delayMs?: number }; pending: number; issued: number; log: Rec[] };
+const hook = <T,>(page: Page, read: (h: Hook) => T) =>
+  page.evaluate(`(${read.toString()})(window.__fixturePlayback)`) as Promise<T>;
+
+/**
+ * A renewal request that started before the player was disposed is legitimate: it must be told
+ * to stop (abort) at dispose time and end promptly. A request that starts after dispose, or one
+ * that outlives it and still yields a ticket, is a leak. Times are on the page clock.
+ */
+test('close during a slow ticket renewal: the request in flight is aborted, none starts afterwards', async ({ page }) => {
   test.setTimeout(120_000);
   const seen = observe(page);
-  await open(page, '?fixture-ttl=12&fixture-delay=0');
+  await open(page, '?fixture-ttl=12');
   await page.getByRole('link', { name: 'Kanali', exact: true }).click();
   await page.getByRole('link', { name: 'Otvori' }).first().click();
   await expect.poll(() => phase(page), { timeout: 30_000 }).toBe('playing');
-  await page.evaluate(() => void ((window as unknown as { __fixturePlayback: { faults: { delayMs: number } } }).__fixturePlayback.faults.delayMs = 5_000));
-  await page.waitForTimeout(9_500); // the renewal request (12 s ticket, due at ~9 s) is now in flight
+  await hook(page, (h) => void (h.faults.delayMs = 5_000));
+  // Close exactly while a renewal is being answered, not by guessing a delay.
+  await expect.poll(() => hook(page, (h) => h.pending), { timeout: 30_000, intervals: [50] }).toBe(1);
+  await page.evaluate(() => {
+    const w = window as unknown as { __removedAt?: number };
+    new MutationObserver((_, observer) => {
+      if (!document.querySelector('video')) {
+        w.__removedAt = performance.now();
+        observer.disconnect();
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  const issuedBefore = await hook(page, (h) => h.issued);
   await watchVideo(page);
   await page.getByRole('link', { name: 'System health' }).click();
   await expect(page.locator('video')).toHaveCount(0);
   seen.closed();
-  const issuedAtClose = await page.evaluate(() => (window as unknown as { __fixturePlayback: { issued: number } }).__fixturePlayback.issued);
-  await settled(page, seen, 'close during renewal');
-  expect(await page.evaluate(() => (window as unknown as { __fixturePlayback: { issued: number } }).__fixturePlayback.issued)).toBe(issuedAtClose);
+  await page.waitForTimeout(7_000); // longer than the 5 s the renewal would have taken
+  const removedAt = await page.evaluate(() => (window as unknown as { __removedAt?: number }).__removedAt);
+  const log = await hook(page, (h) => h.log);
+  const pending = await hook(page, (h) => h.pending);
+  const issuedAfter = await hook(page, (h) => h.issued);
+  expect(removedAt).toBeDefined();
+  const fromRemoval = removedAt as number;
+
+  const startedBefore = log.filter((r) => r.startedAt <= fromRemoval);
+  const startedAfter = log.filter((r) => r.startedAt > fromRemoval || r.abortedOnArrival || r.inactiveOnArrival);
+  const inFlight = startedBefore.filter((r) => r.endedAt === undefined || r.endedAt > fromRemoval - 1_000);
+  const last = inFlight[inFlight.length - 1]!;
+  test.info().annotations.push({
+    type: 'renewal in flight at close (page clock, ms): started / aborted / ended / DOM removed / outcome',
+    description: [last.startedAt, last.abortedAt, last.endedAt, fromRemoval].map((n) => (n === undefined ? '-' : Math.round(n))).join(' / ') + ` / ${last.outcome}`,
+  });
+  test.info().annotations.push({ type: 'requests started after dispose', description: String(startedAfter.length) });
+
+  expect(startedAfter).toEqual([]); // nothing begins after dispose
+  expect(last.abortedAt).toBeDefined(); // the one in flight was told to stop
+  expect(last.outcome).toBe('aborted'); // and did not turn into a ticket
+  expect((last.endedAt as number) - (last.abortedAt as number)).toBeLessThan(500); // promptly
+  expect(pending).toBe(0);
+  expect(issuedAfter).toBe(issuedBefore);
+  expect(seen.errors).toEqual([]);
+  expect(seen.mediaRequestsAfterClose).toEqual([]);
 });

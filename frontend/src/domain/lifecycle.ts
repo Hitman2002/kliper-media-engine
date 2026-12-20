@@ -2,9 +2,8 @@
  * Tracking of asynchronous Start/Stop. HTTP 202 only means "queued"; an unanswered request has an
  * unknown outcome and is never resent without an explicit operator action.
  */
-import { ApiError, errorMessage } from '../api/errors';
+import { ApiError, errorMessage, isControlled } from '../api/errors';
 import { leaks } from '../api/redact';
-import { safeText } from '../api/sanitize';
 import type { ControlApi, LifecycleAction } from '../api/types';
 
 export type Phase = 'submitting' | 'accepted' | 'finished' | 'rejected' | 'unknown';
@@ -48,7 +47,8 @@ export function sanitizeTracked(raw: unknown): Tracked | undefined {
   const id = safeOperationId(r.operationId);
   if (id) tracked.operationId = id;
   if (r.operationState !== undefined) tracked.operationState = safeState(r.operationState);
-  if (typeof r.message === 'string' && r.message) tracked.message = safeText(r.message, 300);
+  // Free text from storage is never trusted: only a message this build could have produced stays.
+  if (isControlled(r.message)) tracked.message = r.message;
   // An accepted operation without a usable id can never be followed: its outcome is unknown.
   if (tracked.phase === 'accepted' && !tracked.operationId) {
     return { ...tracked, phase: 'unknown', message: 'Identifikator operacije nije prepoznat. Proverite opaženo stanje.' };
@@ -92,7 +92,7 @@ export async function submit(
       key,
       revision,
       phase: unknown ? 'unknown' : 'rejected',
-      message: safeText(errorMessage(error), 300),
+      message: errorMessage(error),
     };
   }
 }
@@ -111,7 +111,7 @@ export async function poll(api: ControlApi, input: Tracked): Promise<Tracked> {
       message: undefined,
     };
   } catch (error) {
-    return { ...tracked, message: safeText(`Status operacije nije dostupan: ${errorMessage(error)}`, 300) };
+    return { ...tracked, message: `Status operacije nije dostupan: ${errorMessage(error)}` };
   }
 }
 

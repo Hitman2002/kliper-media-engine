@@ -56,4 +56,52 @@ describe('fixture fault injection', () => {
     expect(window).toHaveProperty('__fixturePlayback');
     await expect(captured!.issue({ kind: 'proxy-live', slot: 1 })).rejects.toBeDefined();
   });
+
+  it('leaving demo mode removes the hook, disarms the faults and switches the adapter off', async () => {
+    const hooks = window as unknown as { __fixturePlayback?: { faults: object; log: unknown[] } };
+    window.history.pushState({}, '', '/?fixture-fail-after=0&fixture-delay=50');
+    const view = mount('demo');
+    await act(async () => {});
+    const demoAdapter = captured as unknown as { faults: Record<string, unknown>; deactivate: () => void };
+    expect(hooks.__fixturePlayback).toBeDefined();
+    expect(demoAdapter.faults).toMatchObject({ failAfter: 0, delayMs: 50 });
+    view.unmount(); // sign-out
+    expect(hooks.__fixturePlayback).toBeUndefined();
+    expect(demoAdapter.faults).toEqual({});
+    await expect(captured!.issue({ kind: 'proxy-live', slot: 1 })).rejects.toBeDefined(); // no longer served
+  });
+
+  it('demo -> sign-out -> API without a reload leaves nothing of the fixture active', async () => {
+    window.history.pushState({}, '', FAULTS);
+    const view = mount('demo');
+    await act(async () => {});
+    const demoAdapter = captured;
+    view.unmount();
+    mount('api'); // same page, same address bar: the parameters are still there
+    await act(async () => {});
+    expect(window).not.toHaveProperty('__fixturePlayback');
+    expect(captured).not.toBe(demoAdapter);
+    const ticket = await captured!.issue({ kind: 'proxy-dvr', sessionId: 'dvr-0001' });
+    expect(Date.parse(ticket.expires_at) - Date.now()).toBeGreaterThan(30_000);
+  });
+
+  it('a request that began before the adapter was switched off is told apart from one after it', async () => {
+    window.history.pushState({}, '', '/?fixture-delay=30');
+    const view = mount('demo');
+    await act(async () => {});
+    const adapter = captured as unknown as {
+      log: { abortedOnArrival: boolean; inactiveOnArrival: boolean; outcome?: string; abortedAt?: number }[];
+    } & PlaybackApi;
+    const controller = new AbortController();
+    const early = adapter.issue({ kind: 'proxy-live', slot: 1 }, controller.signal).catch(() => undefined);
+    controller.abort();
+    await early;
+    expect(adapter.log[0]).toMatchObject({ abortedOnArrival: false, inactiveOnArrival: false, outcome: 'aborted' });
+    expect(adapter.log[0]!.abortedAt).toBeDefined();
+    view.unmount();
+    await adapter.issue({ kind: 'proxy-live', slot: 1 }).catch(() => undefined);
+    expect(adapter.log[1]).toMatchObject({ inactiveOnArrival: true, outcome: 'inactive' });
+    await adapter.issue({ kind: 'proxy-live', slot: 1 }, controller.signal).catch(() => undefined);
+    expect(adapter.log[2]).toMatchObject({ abortedOnArrival: true });
+  });
 });

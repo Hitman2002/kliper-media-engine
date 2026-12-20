@@ -129,10 +129,20 @@ export function EngineProvider({
     // parameters and exposes no test hook, so a real session can never be made to fail by a link.
     if (!demo) return new MockPlaybackApi();
     const { ttl, faults } = fixtureOptions();
-    const mockApi = new MockPlaybackApi(ttl, Date.now, faults);
-    (window as unknown as { __fixturePlayback?: MockPlaybackApi }).__fixturePlayback = mockApi;
-    return mockApi;
+    return new MockPlaybackApi(ttl, Date.now, faults);
   });
+  // The test hook and the armed faults live exactly as long as the demo session: leaving demo
+  // mode (sign-out, switching to a real API) removes the global and switches the adapter off.
+  useEffect(() => {
+    if (!demo || !(fixtures instanceof MockPlaybackApi)) return;
+    const hooks = window as unknown as { __fixturePlayback?: MockPlaybackApi };
+    fixtures.activate();
+    hooks.__fixturePlayback = fixtures;
+    return () => {
+      fixtures.deactivate();
+      if (hooks.__fixturePlayback === fixtures) delete hooks.__fixturePlayback;
+    };
+  }, [demo, fixtures]);
   const [playback] = useState<PlaybackApi>(
     () => injectedPlayback ?? (demo ? fixtures : new UnavailablePlaybackApi()),
   );

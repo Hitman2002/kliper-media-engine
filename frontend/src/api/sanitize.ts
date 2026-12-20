@@ -1,92 +1,125 @@
 /**
- * Central handling of anything a server says before it reaches a component or storage.
- * A server error body is untrusted text: it may echo a token, a session value or a submitted
- * field. Nothing is shown "as is"; structured JSON is walked by key, not only searched by regex.
+ * Fail-closed handling of anything a server says. A server error body is untrusted text: it may
+ * echo a token, a passphrase, a session URL or a submitted field, in any encoding. Instead of
+ * trying to recognise every secret, nothing is shown unless it is on a closed list:
+ *
+ *   - a known server message (exact match) is shown as its own, fixed translation;
+ *   - a validation entry is shown as `<known field>: <known category>`;
+ *   - everything else (unknown text, unparsable or malformed bodies, free-form values) is dropped
+ *     and the caller falls back to the generic message of the HTTP status.
+ *
+ * Both the screen and `sessionStorage` use only strings produced here or in `errors.ts`.
  */
-import { redact } from './redact';
 
-export const REDACTED = '[uklonjeno]';
-const MAX_TEXT = 160;
-const MAX_ITEMS = 5;
+/** Every `detail` string the control plane sends today (control_plane/app.py), and its text. */
+const SERVER_MESSAGES: Record<string, string> = {
+  'Authentication required': 'Potrebna je autentifikacija.',
+  'Management permission required': 'Potrebna je uloga manage.',
+  'Invalid request configuration': 'Neispravna konfiguracija zahteva.',
+  'Runtime reservation or lifecycle conflict': 'Konflikt rezervacije ili životnog ciklusa.',
+  'Channel slot or enabled UDP binding already reserved': 'Slot kanala ili UDP port je već rezervisan.',
+  'Database operation unavailable': 'Operacija nad bazom nije dostupna.',
+  'Database transaction contention': 'Konflikt transakcija u bazi.',
+  'Stored configuration unavailable': 'Sačuvana konfiguracija nije dostupna.',
+  'Invalid merged configuration or destination policy violation': 'Spojena konfiguracija nije ispravna ili odredište krši politiku.',
+  'Local mode requires a loopback bind and UDP 12020–12029': 'Lokalni režim traži loopback adresu i UDP 12020–12029.',
+  'Configuration revision no longer current': 'Revizija konfiguracije više nije aktuelna.',
+  'Channel not found': 'Kanal nije pronađen.',
+  'If-Match required': 'Nedostaje If-Match.',
+  'Provide at least one configuration field': 'Navedite bar jedno polje konfiguracije.',
+  'Process control is scheduled for Phase 1B.2': 'Upravljanje procesima nije dostupno u ovoj fazi.',
+  'Lab lifecycle is limited to slot 01': 'Laboratorijski životni ciklus je ograničen na slot 01.',
+  'Idempotency-Key required': 'Nedostaje Idempotency-Key.',
+  'Stale revision': 'Revizija je zastarela.',
+  'Operation not found': 'Operacija nije pronađena.',
+};
 
-/** Key names whose value is never shown, whatever it looks like. */
-const SECRET_KEY =
-  /(^|[_-])(url|uri|href|src|session|sid|token|auth|authorization|cookie|password|passphrase|secret|signature|sig|credentials?|key|jwt|input|ctx|context|body|value)($|[_-])/i;
+/** Configuration fields a validation entry may name. Any other path element is not shown. */
+export const FIELDS = [
+  'name', 'enabled', 'mode', 'bind_host', 'bind_port', 'remote_host', 'remote_port',
+  'stream_id_policy', 'expected_stream_id', 'outgoing_stream_id', 'latency_ms',
+  'allowed_cidrs', 'allow_public_cidr', 'passphrase', 'slot',
+] as const;
+const FIELD_SET = new Set<string>(FIELDS);
 
-/** Plain text that is safe to show: no control characters, no URL or secret, bounded length. */
-export function safeText(value: unknown, max = MAX_TEXT): string {
-  const text = String(value ?? '')
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
-    .trim();
-  const clean = redact(text);
-  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+/** Validation categories, keyed by pydantic error `type` (and its prefixes). */
+export const CATEGORIES = {
+  missing: 'obavezno polje',
+  type: 'pogrešan tip vrednosti',
+  range: 'vrednost van dozvoljenog opsega',
+  choice: 'nedozvoljena vrednost',
+  extra: 'nepoznato polje',
+  invalid: 'neispravna vrednost',
+} as const;
+
+function category(type: unknown): string {
+  if (typeof type !== 'string') return CATEGORIES.invalid;
+  if (type === 'missing') return CATEGORIES.missing;
+  if (type === 'extra_forbidden') return CATEGORIES.extra;
+  if (type === 'literal_error' || type === 'enum') return CATEGORIES.choice;
+  if (/^(greater_than|less_than|too_short|too_long|string_too_short|string_too_long)/.test(type)) return CATEGORIES.range;
+  if (/(_type|_parsing)$/.test(type)) return CATEGORIES.type;
+  return CATEGORIES.invalid;
 }
 
-/** A JSON value with secret-keyed fields replaced and every string redacted. Bounded in size. */
-export function sanitizeJson(value: unknown, depth = 0): unknown {
-  if (typeof value === 'string') return safeText(value);
-  if (typeof value === 'number' || typeof value === 'boolean' || value === null) return value;
-  if (depth >= 4) return '…';
-  if (Array.isArray(value)) return value.slice(0, 20).map((v) => sanitizeJson(v, depth + 1));
-  if (typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value as Record<string, unknown>).slice(0, 20)) {
-      out[safeText(k, 40)] = SECRET_KEY.test(k) ? REDACTED : sanitizeJson(v, depth + 1);
-    }
-    return out;
+/** The last path element that is a known field. Index numbers and unknown names never count. */
+function field(loc: unknown): string | undefined {
+  if (!Array.isArray(loc)) return undefined;
+  for (let i = loc.length - 1; i >= 0; i -= 1) {
+    const part: unknown = loc[i];
+    if (typeof part === 'string' && FIELD_SET.has(part)) return part;
   }
   return undefined;
 }
 
-const location = (loc: unknown): string =>
-  Array.isArray(loc)
-    ? loc
-        .filter((p): p is string | number => typeof p === 'string' || typeof p === 'number')
-        .filter((p) => p !== 'body' && p !== 'query')
-        .map((p) => safeText(p, 40))
-        .join('.')
-    : '';
+const MAX_ITEMS = 5;
+const MAX_DEPTH = 6;
 
 /**
- * The operator-readable part of an error `detail`, or nothing. A FastAPI validation list keeps
- * only field path and message (the echoed `input` is dropped); text that is really JSON is
- * parsed and handled as structure; anything else is redacted text.
+ * The operator-readable part of an error `detail`, built only from the closed lists above, or
+ * `undefined`. Text that is really JSON (also serialised several times) is parsed and handled as
+ * structure; anything that does not parse, or is not on a list, yields nothing.
  */
 export function safeDetail(detail: unknown, depth = 0): string | undefined {
-  if (detail === null || detail === undefined || depth > 2) return undefined;
+  if (detail === null || detail === undefined || depth > MAX_DEPTH) return undefined;
   if (typeof detail === 'string') {
-    const trimmed = detail.trim();
-    if (/^[[{]/.test(trimmed)) {
+    const text = detail.trim();
+    if (Object.hasOwn(SERVER_MESSAGES, text)) return SERVER_MESSAGES[text];
+    if (/^[[{"]/.test(text)) {
       try {
-        return safeDetail(JSON.parse(trimmed), depth + 1);
+        return safeDetail(JSON.parse(text), depth + 1);
       } catch {
-        // Looks like JSON but is not: fall through and treat it as text.
+        return undefined; // malformed
       }
     }
-    return safeText(detail) || undefined;
+    return undefined;
   }
   if (Array.isArray(detail)) {
-    const parts = detail
-      .slice(0, MAX_ITEMS)
-      .map((item) => {
-        if (typeof item === 'string') return safeText(item);
-        if (typeof item === 'object' && item !== null) {
-          const entry = item as Record<string, unknown>;
-          const msg = typeof entry.msg === 'string' ? safeText(entry.msg, 100) : '';
-          const where = location(entry.loc);
-          return [where, msg].filter(Boolean).join(': ');
-        }
-        return '';
-      })
-      .filter(Boolean);
-    return parts.length > 0 ? parts.join('; ') : undefined;
+    const items = new Set<string>();
+    for (const entry of detail.slice(0, MAX_ITEMS)) {
+      if (typeof entry === 'string') {
+        const known = safeDetail(entry, depth + 1);
+        if (known) items.add(known);
+      } else if (typeof entry === 'object' && entry !== null) {
+        const e = entry as Record<string, unknown>;
+        const name = field(e.loc);
+        items.add(name ? `${name}: ${category(e.type)}` : category(e.type));
+      }
+    }
+    return items.size > 0 ? [...items].join('; ') : undefined;
   }
   if (typeof detail === 'object') {
     const entry = detail as Record<string, unknown>;
-    for (const key of ['msg', 'message', 'detail', 'error']) {
-      if (typeof entry[key] === 'string') return safeText(entry[key]) || undefined;
+    for (const key of ['detail', 'error', 'message', 'msg']) {
+      const found = safeDetail(entry[key], depth + 1);
+      if (found) return found;
     }
   }
   return undefined;
 }
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const any = (items: readonly string[]) => items.map(escape).join('|');
+const ITEM = `(?:(?:${any(FIELDS)}): )?(?:${any(Object.values(CATEGORIES))})`;
+/** `(…)` suffix a controlled message may carry: known server texts or validation entries. */
+export const DETAIL = `(?:${any(Object.values(SERVER_MESSAGES))}|${ITEM}(?:; ${ITEM}){0,4})`;

@@ -226,3 +226,6 @@ Phase 2D.2.1 dodaje `frontend/src/api/sanitize.ts` (`safeText`, `safeDetail`, `s
 
 [Rezultati i plan primene](phase1b2.10-recovery-guard-upgrade.md).
 
+
+
+Phase 2D.2.2: `api/sanitize.ts` je fail-closed (zatvorene liste poruka, polja i kategorija), `api/errors.ts` izvozi `isControlled`, `api/mock/playback.ts` ima `log` (vremena `issue()` i abort-a) i `deactivate()/activate()`, `state/engine.tsx` uklanja `window.__fixturePlayback` pri napuštanju demo režima. Testovi: `tests/hardening-failclosed.test.tsx`, `tests/fixture-isolation.test.tsx` (dopunjen), `e2e/isolation.spec.ts` (Demo → Odjava → API → DVR), `e2e/close.spec.ts` (merenje `issue()`/dispose).
