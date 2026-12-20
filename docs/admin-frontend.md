@@ -155,3 +155,12 @@ Grana je spojena sa integracionom osnovom `39c73a1` običnim merge-om (bez force
 | Bez tokena u playeru | `demo.spec.ts` i `api.spec.ts`: nijedan medijski zahtev nema `authorization` ni `cookie`; `hlsEngine.ts` nema `xhrSetup` |
 
 Poznata ograničenja: Proxy i DVR playback postoje samo kao fixture; stvarni endpoint ne postoji. Gateway, supervisor i stvarni kanali nisu pokretani.
+
+### Obavezni uslovi pre stvarnog PlaybackApi-ja (nalazi revizije)
+
+Ova dva nalaza nezavisne revizije (0ad78f6) ne blokiraju sadašnji frontend merge, jer put kojim bi se pojavili ne postoji u stvarnom režimu: stvarni playback nije integrisan, a fixture tiket traje najmanje 5 s. Oba su **obavezna pre nego što se uključi stvarni `PlaybackApi`**, svaki sa testom.
+
+| Oznaka | Nalaz | Zahtev |
+|---|---|---|
+| **UI-1** | `renewDelay` u `Player.tsx` vraća 0 kada je do isteka tiketa manje od 3 s (`MIN_MARGIN_MS`). Tiket sa vrlo kratkim rokom bi izazvao petlju zahteva `playback.issue()` i ponovnog HLS attach-a. | Uvesti minimalni razmak između dve obnove (npr. 1 s) i ograničiti broj obnova u kratkom prozoru. Ako backend izda tiket kraći od praga, prikazati „nedostupno" sa razlogom umesto obnove u petlji. Test: tiket sa rokom ≤ 3 s ne sme izazvati više od jednog `issue()` i jednog attach-a po intervalu. |
+| **UI-2** | Ako `issue()` padne tokom tihe obnove, `fail()` poziva `release()` i uništava HLS instancu koja još pušta važeći URL. | Tokom tihe obnove zadržati postojeću instancu do isteka tiketa. Samo uspešno dobijen novi tiket je menja. Neuspeh tihe obnove se ponavlja sa back-off-om, a stanje „Ponovno povezivanje" ide tek kad stari tiket stvarno istekne ili ga HLS prijavi kao grešku. Test: neuspeh `issue()` pri obnovi ne poziva `destroy()` dok je tiket važeći. |
