@@ -147,6 +147,23 @@ Digest bez gubitka: [dvr-contract-v2.md, odeljak 18](dvr-contract-v2.md#18-phase
 
 Nije izvršeno: GPU, VM, ISO, staging, radni server, produkcioni adapter; PR #14 i #13 nisu menjani.
 
+## Phase 2B.3.6 — ACCEPTED
+
+Formalna nezavisna revizija je prihvaćena; vlasnik je odobrio merge.
+
+| Stavka | Vrednost |
+|---|---|
+| Prihvaćeni SHA PR #16 | `33c84fd67ce6594a4bcc2b940e2b39d7ce6a58f1` |
+| Osnova pri merge-u | `0bdcd64e7c2f13eec10a4ab8451135d6020a76f6` |
+| Merge SHA (obični merge commit, bez force push-a) | `b5fb75cb2431ca5a80f8a4d3757e78ea02238777` |
+| CI pre merge-a | 4/4 uspešno (DVR ×2, Channel Manager, Native gateway isolated); `MERGEABLE`/`CLEAN` |
+| Razvojna grana | `feature/dvr-recording-engine` sačuvana |
+| Zatvoreni nalazi | B1, B2, B3 (v2 digest); PTS model i ranije prihvaćeni nalazi nisu otvarani |
+
+**Neblokirajući dokumentacioni nalaz.** Revizija je uočila manji nedostatak popisa tri putanje u dokumentaciji (popis nije potpun). Ne utiče na ponašanje koda i ne blokira merge; evidentiran je ovde i ispravlja se dopunom dokumentacije. *Beleška:* tekst nalaza nije priložen uz zadatak, pa se tri putanje ovde ne navode; treba ih preuzeti iz izveštaja revizije pri ispravci.
+
+Nije izvršeno ni započeto: produkcioni adapter (ostaje NO-GO), ADAPTER-1 implementacija (čeka GO za korigovani dizajn, grana `design/adapter1-nonblocking-feed`), VM, ISO, staging, GPU, radni server.
+
 ## Šta nije dirano
 
 PR #13, lifecycle moduli, migracije, laboratorijski VM, staging, serveri i postojeći servisi. ISO nije pravljen. `PROJECT_STATUS.md` i `NEXT_TASK.md` nisu menjani, da se izbegne konflikt sa PR #13.
