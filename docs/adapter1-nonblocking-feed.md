@@ -40,6 +40,9 @@ Posmatrač odbija blok od trećeg nadalje; u trenutku prvog odbijanja drugi proc
 
 ## 3. Predložena arhitektura
 
+> **ZAMENJENO:** odeljci 3–4, 11 i 20 (pomoćna nit koja piše u `original.sqlite3`) odbijeni su nezavisnom revizijom; važi [adapter1-corrected-design.md](adapter1-corrected-design.md).
+
+
 **Recorder nit nikad ne dodiruje bazu zbog Proxy grane.** `_feed_event` postaje `FeedLedger.note(...)`:
 
 | Deo | Odluka |
@@ -53,6 +56,9 @@ Posmatrač odbija blok od trećeg nadalje; u trenutku prvog odbijanja drugi proc
 | Restart / pad procesa | registar u memoriji je izgubljen. Zato svaka sesija pri otvaranju dobija trajnu oznaku `feed_ledger = open`, a pri čistom zatvaranju sa potvrđenim pražnjenjem `closed`. Pri oporavku sesija sa `open` dobija `feed_unverified: restart` |
 
 ## 4. Zašto ne nastaje tiha lažna kompletnost
+
+> **ZAMENJENO:** odeljci 3–4, 11 i 20 (pomoćna nit koja piše u `original.sqlite3`) odbijeni su nezavisnom revizijom; važi [adapter1-corrected-design.md](adapter1-corrected-design.md).
+
 
 Tvrdnja „Proxy grana je primila sve“ sme da postoji samo kao **pozitivna** potvrda, nikad kao odsustvo zapisa:
 
@@ -123,6 +129,9 @@ Pravila: (1) **niko ne piše u tuđ fajl**; (2) čitanje tuđeg fajla samo preko
 - `ATTACH` se koristi **jedino** u alatima za migraciju i reconciliation (offline, jedan proces, nikad na recorder niti).
 
 ## 11. Feed ledger (ADAPTER-1) u razdvojenom rasporedu
+
+> **ZAMENJENO:** odeljci 3–4, 11 i 20 (pomoćna nit koja piše u `original.sqlite3`) odbijeni su nezavisnom revizijom; važi [adapter1-corrected-design.md](adapter1-corrected-design.md).
+
 
 Kao odeljci 3–4, uz izmene: flusher upisuje u `original.sqlite3` sopstvenom konekcijom, `busy_timeout` 50 ms, transakcije do 256 redova, ponavljanje sa rastućom pauzom; ne drži zaključavanje duže od jednog commit-a, pa recorderov upis segmenta čeka najviše jedan njegov commit (merenje ~5–10 ms). Stanja i oznake (`feed_ledger = open|closed`, `feed_unverified` sa razlogom `overflow`, `persist_failed`, `shutdown_timeout`, `restart`) ostaju. **Nedostupnost Proxy baze više ne utiče na ledger ni na original**; nedostupnost *originalne* baze je poseban slučaj: ledger ostaje u memoriji do limita, zatim `overflow` → `unverified`.
 
@@ -249,6 +258,9 @@ Retencija je nova funkcija (odeljak 17). Svaki korak je u **jednom** fajlu i ide
 Zaštite: **aktivno snimanje** (`state ∉ ENDED`) nikad ne ulazi u R1; **aktivni eksport** koristi novi zakup: Clipper/API pri izdavanju segmenata upisuje `export_leases(session_id, expires_us)` (kratak rok, obnovljiv); R1 ga poštuje, a istekao zakup ne štiti. Konkretni rokovi (`retention_days`, novi `proxy_retention_days`, `export_lease_seconds`) su konfiguracija; kod ne nosi ugrađene rokove.
 
 ## 20. Feed ledger i Original recorder
+
+> **ZAMENJENO:** odeljci 3–4, 11 i 20 (pomoćna nit koja piše u `original.sqlite3`) odbijeni su nezavisnom revizijom; važi [adapter1-corrected-design.md](adapter1-corrected-design.md).
+
 
 Flusher piše u `original.sqlite3` sa: `busy_timeout` 50 ms; transakcija najviše 256 redova; nakon svakog commit-a pauza ≥ 10 ms (ne drži ključ u nizu); ponavljanje sa rastućom pauzom pri `database is locked`. **Kriterijum izgladnjivanja** (test): uz stalni rad flushera, p99 commit-a segmenta recordera ne raste više od 20 ms u odnosu na kontrolu bez flushera, i nijedan upis segmenta ne čeka duže od jednog flusherovog commit-a. Nepotpuna potvrda (`overflow`, `persist_failed`, `shutdown_timeout`, `restart`) ostaje `unverified`.
 
