@@ -1,0 +1,9 @@
+N-24 reproduction (real nft, private user+net namespace, no global conntrack flush).
+Steps: Listener flow 40111 <-> 12020 (both directions) -> close sockets -> switch to Caller -> reopen same ports.
+
+b4c23d2 rules (ct state established,related accept, all interfaces):
+unexpected: ['5: 40111 -> 12020 passed on a stale flow', '5: 12020 -> 40111 passed on a stale flow', '5: stale flow answered in both directions']
+
+Corrected rules (state trusted on uplink only; loopback has only the exact 12020 <-> 12021 pair):
+test_established_listener_flow_does_not_survive_into_the_caller ... ok
+(steps 5 refused both directions, 6 approved pair works, 7 Listener behavior restored)

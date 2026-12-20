@@ -135,7 +135,9 @@ test -n "$MEDIA" && test -n "$SEG"   # prazna promenljiva = sesija je istekla il
 h "$U/$SEG" > $T/segment.ts && test -s $T/segment.ts
 ffprobe -v error -count_frames -show_entries stream=codec_type,codec_name,width,height,nb_read_frames -of compact $T/segment.ts
 ffmpeg -v info -i $T/segment.ts -af volumedetect -f null - 2>&1 | grep -E 'frame=|max_volume|[Ee]rror'
-sleep 6; h "$U/$MEDIA" | grep -v -e '^#' -e '^$' | tail -1
+grep -m1 '^#EXT-X-MEDIA-SEQUENCE' $T/media.m3u8
+# Napredak se dokazuje brojem MEDIA-SEQUENCE. Ne ispisivati i ne čuvati URI segmenta: nosi ?session=.
+sleep 6; h "$U/$MEDIA" | grep -m1 '^#EXT-X-MEDIA-SEQUENCE'
 
 # Negativne probe: URL bez ikakvog ?session= parametra (taj parametar je capability i prolazi bez kredencijala).
 SEGBARE=${SEG%%\?*}
@@ -144,9 +146,10 @@ for auth in "" "-u preview:wrong"; do
   ip netns exec kl-reader curl -s -L --max-redirs 3 -m10 -c /dev/null -b /dev/null $auth -o /dev/null -w '%{http_code}\n' $U/index.m3u8
   ip netns exec kl-reader curl -s -L --max-redirs 3 -m10 -c /dev/null -b /dev/null $auth -o /dev/null -w '%{http_code}\n' "$U/$SEGBARE"
 done
+rm -rf "$T"   # liste i segment sadrže ?session= URI-je, ne ostavljati ih
 ~~~
 
-Zahtevati: `Result=success`, obe liste, neprazan segment, dekodirane video i audio okvire, ton iznad tišine, novi segment posle čekanja i sva četiri odgovora 401.
+Zahtevati: `Result=success`, obe liste, neprazan segment, dekodirane video i audio okvire, ton iznad tišine, veći MEDIA-SEQUENCE posle čekanja i sva četiri odgovora 401.
 
 **Pravila za HLS proveru (iz nezavisne revizije Listener testa).**
 

@@ -70,6 +70,63 @@ sys.exit(1 if bad else 0)
 """
 
 
+PROBE_CONNTRACK = r"""
+# N-24: a UDP flow established under the Listener profile must not survive into the Caller profile.
+import socket, subprocess, sys
+listener_plan, caller_switch, listener_restore = sys.argv[1:4]
+subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
+HOST = "127.0.0.1"
+
+def sent(src, dst):
+    rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); rx.bind((HOST, dst)); rx.settimeout(0.4)
+    tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); tx.bind((HOST, src))
+    try:
+        tx.sendto(b"x", (HOST, dst))
+        return rx.recv(8) == b"x"
+    except (socket.timeout, PermissionError):
+        return False
+    finally:
+        rx.close(); tx.close()
+
+def two_way(a, b):
+    # a sends first, b answers: the flow becomes established in both directions.
+    ra = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); ra.bind((HOST, a)); ra.settimeout(0.4)
+    rb = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); rb.bind((HOST, b)); rb.settimeout(0.4)
+    try:
+        ra.sendto(b"q", (HOST, b)); rb.recv(8)
+        rb.sendto(b"r", (HOST, a)); return ra.recv(8) == b"r"
+    except (socket.timeout, PermissionError):
+        return False
+    finally:
+        ra.close(); rb.close()
+
+def tracked():
+    try:
+        return "sport=40111" in open("/proc/net/nf_conntrack").read()
+    except OSError:
+        return None
+
+bad = []
+subprocess.run(["nft", "-f", listener_plan], check=True)
+if not two_way(40111, 12020): bad.append("1: listener flow 40111 <-> 12020 did not work")
+# 2: both sockets are closed now. The kernel still remembers the flow (this is the whole point).
+if tracked() is False: bad.append("2: no conntrack entry, the test would prove nothing")
+subprocess.run(["nft", "-f", caller_switch], check=True)  # 3
+# 4+5: same port pair, new sockets, each direction on its own: both must be refused.
+if sent(40111, 12020): bad.append("5: 40111 -> 12020 passed on a stale flow")
+if sent(12020, 40111): bad.append("5: 12020 -> 40111 passed on a stale flow")
+if two_way(40111, 12020): bad.append("5: stale flow answered in both directions")
+# 6: the approved Caller pair works.
+if not sent(12020, 12021): bad.append("6: 12020 -> 12021 refused")
+if not sent(12021, 12020): bad.append("6: 12021 -> 12020 refused")
+subprocess.run(["nft", "-f", listener_restore], check=True)  # 7
+if not two_way(40111, 12020): bad.append("7: accepted Listener behavior is gone")
+if sent(12026, 12021): bad.append("7: Listener passes 12021")
+print("unexpected:", bad)
+sys.exit(1 if bad else 0)
+"""
+
+
 class CallerRuleFileTests(unittest.TestCase):
     def test_rendered_rules_have_no_open_port_or_variable(self):
         with TemporaryDirectory() as temp:
@@ -93,14 +150,22 @@ class CallerRuleFileTests(unittest.TestCase):
             rules = (out / "gateway-caller.nft").read_text()
             self.assertNotIn("${", rules)
             self.assertIn("policy drop", rules)
-            lines = [r.strip() for r in rules.splitlines() if " accept" in r]
+            lines = [
+                r.strip()
+                for r in rules.splitlines()
+                if r.strip().endswith(" accept") and not r.strip().startswith("#")
+            ]
             self.assertEqual(len(lines), 7)
             for line in lines:
-                if "uplink" in line:
+                if "ct state" in line:
+                    # State is trusted on the uplink only, never on loopback (N-24).
+                    self.assertRegex(line, r'^(iifname|oifname) "uplink" ct state')
+                elif "uplink" in line:
                     self.assertIn("ip daddr 10.63.1.1 udp dport 8890", line)
-                elif "ct state" not in line:
+                else:
                     self.assertIn("127.0.0.1", line)
                     self.assertIn("udp sport", line)
+            self.assertNotRegex(rules, r"(?m)^\s*ct state")
             unit = (out / "kliper-source-listener.service").read_text()
             self.assertIn("mode=listener", unit)
             self.assertIn("127.0.0.1:12021", unit)
@@ -167,6 +232,32 @@ class CallerRuleEnforcementTests(unittest.TestCase):
             )
             probe = Path(temp) / "probe.py"
             probe.write_text(PROBE)
+            done = subprocess.run(
+                [
+                    *UNSHARE[MODE],
+                    sys.executable,
+                    "-I",
+                    str(probe),
+                    str(Path(temp) / "listener" / "gateway.nft"),
+                    str(Path(temp) / "scratch" / "gateway-caller-switch.nft"),
+                    str(Path(temp) / "scratch" / "gateway-listener-restore.nft"),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_established_listener_flow_does_not_survive_into_the_caller(self):
+        with TemporaryDirectory() as temp:
+            for name, extra in (("scratch", ["caller"]), ("listener", [])):
+                subprocess.run(
+                    [sys.executable, str(LAB / "render.py"), name, *extra],
+                    cwd=temp,
+                    check=True,
+                )
+            probe = Path(temp) / "probe.py"
+            probe.write_text(PROBE_CONNTRACK)
             done = subprocess.run(
                 [
                     *UNSHARE[MODE],

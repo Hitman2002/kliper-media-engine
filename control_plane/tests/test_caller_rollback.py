@@ -6,6 +6,8 @@ the 005 function body and removes the 007 registry row, only when the slot is qu
 """
 
 from pathlib import Path
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -62,6 +64,13 @@ class Rollback007(DatabaseFixture):
 
     def restore(self):
         migrate(self.kl_migrator)
+        # The guard stays dormant after a roll-forward. Remove it here so that other test
+        # classes (restore ACL comparison) see a pristine schema.
+        with psycopg.connect(self.admin.dsn, autocommit=True) as db:
+            db.execute(
+                "DROP TRIGGER IF EXISTS caller_profile_guard ON lifecycle.snapshots"
+            )
+            db.execute("DROP FUNCTION IF EXISTS lifecycle.caller_profile_guard()")
 
     def test_not_ready_problem_is_reproduced_and_rollback_fixes_it(self):
         self.addCleanup(self.restore)
@@ -135,6 +144,191 @@ class Rollback007(DatabaseFixture):
         self.sql(DOWN)
         with self.assertRaisesRegex(psycopg.Error, "not installed"):
             self.sql(DOWN)
+
+
+class Concurrency007(DatabaseFixture):
+    """R-24: rollback, migrate and lifecycle writers share one lock order (1 then 2)."""
+
+    sql = Rollback007.sql
+    versions = Rollback007.versions
+    prosrc = Rollback007.prosrc
+    restore = Rollback007.restore
+    LOCK_WAIT = (
+        "SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND NOT granted "
+        "AND classid=1263292240 AND objid=%s"
+    )
+
+    def waiting(self, lock):
+        with psycopg.connect(self.admin.dsn) as db:
+            return db.execute(self.LOCK_WAIT, (lock,)).fetchone()[0]
+
+    def wait_blocked(self, lock):
+        for _ in range(100):
+            if self.waiting(lock):
+                return
+            time.sleep(0.05)
+        self.fail(f"nobody is waiting for lock {lock}")
+
+    def run_in_thread(self, call):
+        box = {}
+
+        def target():
+            try:
+                call()
+            except Exception as error:  # noqa: BLE001 - the test inspects it
+                box["error"] = error
+
+        thread = threading.Thread(target=target)
+        thread.start()
+        return thread, box
+
+    def register_host(self):
+        worker = Worker(
+            self.kl_supervisor, SimulatedBackend()
+        )  # registers the host row
+        self.addCleanup(worker.close)
+
+    def create_channel(self, **changes):
+        return UUID(self.create(enabled=True, **changes).json()["id"])
+
+    def caller_channel(self):
+        return self.create_channel(
+            mode="caller",
+            bind_host="127.0.0.1",
+            bind_port=12020,
+            remote_host="127.0.0.1",
+            remote_port=12021,
+            allowed_cidrs=[],
+        )
+
+    def enqueue(self, channel, action="start", conn=None):
+        db = conn or connect(self.settings)
+        self.addCleanup(db.close)
+        db.execute(
+            "SELECT lifecycle.enqueue_operation(%s,%s,'test',gen_random_uuid(),1)",
+            (channel, action),
+        )
+        return db
+
+    def hold_rollback_open(self):
+        """Run the whole script except its COMMIT: both locks stay held."""
+        head = DOWN[: DOWN.rindex("COMMIT;")]
+        db = psycopg.connect(self.admin.dsn, autocommit=True)
+        self.addCleanup(db.close)
+        db.execute(head)
+        return db
+
+    def test_rollback_waits_for_an_inflight_enqueue_and_then_sees_it(self):
+        self.addCleanup(self.restore)
+        self.register_host()
+        channel = self.create_channel(allowed_cidrs=["127.0.0.1/32"])
+        pending = connect(self.settings)
+        pending.autocommit = False
+        self.enqueue(channel, conn=pending)  # holds lock 2 until commit
+        thread, box = self.run_in_thread(lambda: self.sql(DOWN))
+        self.wait_blocked(2)
+        self.assertEqual(len(self.versions()), 7)  # nothing happened while it waits
+        pending.commit()
+        pending.close()
+        thread.join(10)
+        self.assertIn("operation is not finished", str(box["error"]))
+        self.assertEqual(len(self.versions()), 7)
+
+    def test_waiting_caller_start_is_refused_after_the_rollback(self):
+        self.addCleanup(self.restore)
+        self.register_host()
+        channel = self.caller_channel()
+        held = self.hold_rollback_open()
+        thread, box = self.run_in_thread(lambda: self.enqueue(channel))
+        self.wait_blocked(2)
+        held.execute("COMMIT")
+        thread.join(10)
+        self.assertIn("caller profile is not installed", str(box["error"]))
+        self.assertEqual(len(self.versions()), 6)
+        with psycopg.connect(self.admin.dsn) as db:
+            self.assertEqual(
+                db.execute(
+                    "SELECT count(*) FROM lifecycle.snapshots WHERE configuration->>'mode'='caller'"
+                ).fetchone()[0],
+                0,
+            )
+            self.assertEqual(
+                db.execute("SELECT count(*) FROM lifecycle.operations").fetchone()[0], 0
+            )
+        migrate(self.kl_migrator)  # roll forward: the same request is valid again
+        self.enqueue(channel).commit()
+
+    def test_waiting_ordinary_start_proceeds_on_006(self):
+        self.addCleanup(self.restore)
+        self.register_host()
+        channel = self.create_channel(allowed_cidrs=["127.0.0.1/32"])
+        held = self.hold_rollback_open()
+        thread, box = self.run_in_thread(lambda: self.enqueue(channel).commit())
+        self.wait_blocked(2)
+        held.execute("COMMIT")
+        thread.join(10)
+        self.assertNotIn("error", box)
+        self.assertEqual(len(self.versions()), 6)
+        with psycopg.connect(self.admin.dsn) as db:
+            self.assertEqual(
+                db.execute("SELECT count(*) FROM lifecycle.operations").fetchone()[0], 1
+            )
+
+    def test_migrate_waits_for_rollback_then_reapplies(self):
+        self.addCleanup(self.restore)
+        held = self.hold_rollback_open()
+        thread, box = self.run_in_thread(lambda: migrate(self.kl_migrator))
+        self.wait_blocked(1)
+        held.execute("COMMIT")
+        thread.join(10)
+        self.assertNotIn("error", box)
+        self.assertEqual(len(self.versions()), 7)
+
+    def test_migrate_waits_for_an_inflight_lifecycle_write(self):
+        self.addCleanup(self.restore)
+        self.register_host()
+        channel = self.create_channel(allowed_cidrs=["127.0.0.1/32"])
+        pending = connect(self.settings)
+        pending.autocommit = False
+        self.enqueue(channel, conn=pending)
+        thread, box = self.run_in_thread(lambda: migrate(self.kl_migrator))
+        self.wait_blocked(2)
+        self.assertTrue(thread.is_alive())
+        pending.commit()
+        pending.close()
+        thread.join(10)
+        self.assertNotIn("error", box)
+
+    def test_no_deadlock_under_mixed_concurrent_use(self):
+        self.addCleanup(self.restore)
+        self.register_host()
+        channel = self.create_channel(allowed_cidrs=["127.0.0.1/32"])
+        errors = []
+
+        def attempt(call):
+            try:
+                call()
+            except psycopg.Error as error:
+                errors.append(error)
+
+        for _ in range(6):
+            calls = [
+                lambda: self.enqueue(channel).commit(),
+                lambda: migrate(self.kl_migrator),
+                lambda: self.sql(DOWN),
+                lambda: migrate(self.kl_migrator),
+            ]
+            threads = [threading.Thread(target=attempt, args=(c,)) for c in calls]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(30)
+                self.assertFalse(t.is_alive(), "a worker is stuck")
+        self.assertEqual(
+            [e for e in errors if getattr(e, "sqlstate", None) == "40P01"], []
+        )
+        migrate(self.kl_migrator)
+        check_readiness(self.settings)
 
 
 if __name__ == "__main__":

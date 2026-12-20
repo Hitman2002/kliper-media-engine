@@ -42,6 +42,7 @@ Oba fajla definišu istu tabelu `inet kliper_slot`. Učitavanje drugog običnog 
 
 - Sveže podizanje namespace-a učitava tačno jedan fajl: Listener `gateway.nft` (nepromenjen, `sha256` pinovan u testu) ili Caller `gateway-caller.nft`. Podrazumevano ostaje Listener.
 - Prelazak na živom namespace-u (samo dok je slot `stopped`) koristi `gateway-caller-switch.nft`, a povratak `gateway-listener-restore.nft`. Oba počinju sa `table inet kliper_slot` i `delete table inet kliper_slot`, pa jedna nft transakcija atomski menja tabelu. Pre prelaska `nft -c -f`.
+- **N-24:** stanje konekcije (`ct state established,related`) se u Caller profilu prihvata samo na `uplink`. Na `lo` ga nema, jer bi tok zapamćen iz Listener profila (npr. 40111 ↔ 12020) posle zatvaranja soketa i zamene tabele i dalje bio „established“ i zaobišao par portova. Zamena tabele ne briše conntrack i to se ne koristi kao dokaz. Regresija ([izlaz](evidence/phase1b2.12/n24-conntrack.txt)): dvosmerni tok 40111↔12020 u Listener-u, zatvaranje, prelazak na Caller, isti par portova ponovo odbijen u oba smera, odobreni par 12020↔12021 radi, povratak Listener-a radi. Stara pravila padaju na koraku 5. Bez globalnog brisanja conntrack-a.
 - Dokaz (test u privatnom namespace-u, pravi `nft`): Listener plan → ispis pravila → prelazak na Caller (samo par 12020↔12021 prolazi, Listener pravilo ne važi) → povratak → ispis pravila je **identičan** prvom. Listener `gateway.nft.in` je bajt-identičan prihvaćenom.
 
 ## 3. Izmenjeno
@@ -53,7 +54,9 @@ Oba fajla definišu istu tabelu `inet kliper_slot`. Učitavanje drugog običnog 
 | `control_plane/migrations/007_caller_profile.sql` | `authority_state` sa dva fiksna profila |
 | `lab/review/caller/` | šablon, nft, jedinica izvora |
 | `lab/review/render.py` | `render.py NAME caller` (zaseban paket sa `gateway-caller.nft`, `-switch.nft`, `-listener-restore.nft`; Listener paket nepromenjen) |
-| `lab/upgrade/caller/rollback-007.sql` | koordinisan povratak baze sa 007 na 006 (nije migracija) |
+| `lab/upgrade/caller/rollback-007.sql` | koordinisan povratak baze sa 007 na 006 (nije migracija), brave 1→2, okidač `caller_profile_guard` |
+| `control_plane/database.py` `migrate` | uzima i lifecycle bravu 2 posle brave 1 |
+| `lab/review/caller/gateway.nft.in` | stanje konekcije se prihvata samo na `uplink`, ne na `lo` (N-24) |
 | `docs/first-live-procedure.md` | ispravke procedure iz revizije Listener testa |
 
 ## 4. Testovi
@@ -65,7 +68,7 @@ Oba fajla definišu istu tabelu `inet kliper_slot`. Učitavanje drugog običnog 
 | `gateway/tests/test_caller_attempt_limit.py` (6): bez limita ostaje beskonačan retry, jedan poziv bez peer-a (nedostupan izvor) → `Exhausted`, jedan poziv pa prekid aktivnog izvora, **drugi peer se nikad ne zove**, **zauzet UDP port → `BindFailed`, `connect_attempts=0`, izlaz 3**, SIGTERM izlaz 0, nevažeći limiti odbijeni | 6/6 OK, takođe pod ASan/UBSan |
 | Postojeći `test_gateway.py` (Listener i raniji Caller) sa novom slikom | 26 testova OK, 4 testa sa peer alatom pala samo na zastareloj lokalnoj peer slici, OK posle ponovne gradnje iz repoa |
 | `control_plane/tests/test_caller_profile.py` (13): jedan Start sa pregledanom konfiguracijom, `eligible` samo za Caller, SQL odbija druge portove/hostove i kad se backend zaobiđe, backend odbija sve druge snapshot-e, **svaku pojedinačnu izmenu, dodati ili uklonjeni ključ šablona (uključujući `outgoing_stream_id="TEST"`)**, Listener nepromenjen, nedostajući šablon zatvara | OK |
-| `control_plane/tests/test_caller_rollback.py` (5), ukupno control_plane 242 testa OK (2 preskočena): NOT READY za 006 kod na 007 bazi reprodukovan, rollback daje 006/006 READY i roll-forward radi, odbijanja (Caller snimak bez tačnog ack, nezavršena operacija, 007 nije instalirana) | OK |
+| `control_plane/tests/test_caller_rollback.py` (5), ukupno control_plane 249 testova OK (2 preskočena): NOT READY za 006 kod na 007 bazi reprodukovan, rollback daje 006/006 READY i roll-forward radi, odbijanja (Caller snimak bez tačnog ack, nezavršena operacija, 007 nije instalirana) | OK |
 | `test_systemd.py` (osnovni, 68 testova sa migracijom 007) | OK |
 | `test_caller_network.py` sa pravim `nft` u privatnom namespace-u: Listener plan → atomski prelazak na Caller (prolazi samo 12020↔12021) → povratak: ispis pravila identičan početnom; `gateway.nft.in` bajt-identičan | OK |
 | `test_network_plan.py` (Listener plan) | OK |
@@ -96,18 +99,37 @@ Svaki korak traži odobrenje vlasnika posle prethodne revizije. Ništa od ovoga 
 
 ## 7. Rollback paketa 3: koordinisan povratak na 006/006 READY
 
-**Nezavisno reprodukovan problem:** kod 006 sa bazom 007 daje NOT READY (`check_readiness` traži tačno migracije koje kod poznaje). Obrnuto, kod 007 na bazi 006 takođe nije spreman dok se ne primeni 007. Zato se baza i kod nikada ne vraćaju odvojeno, i samo uz mirovanje slota. Test `test_caller_rollback` reprodukuje oba smera.
+**Nezavisno reprodukovan problem:** kod 006 sa bazom 007 daje NOT READY (`check_readiness` traži tačno migracije koje kod poznaje). Obrnuto, kod 007 na bazi 006 takođe nije spreman dok se ne primeni 007. Zato se baza i kod nikada ne vraćaju odvojeno, i samo uz mirovanje slota. `test_caller_rollback` reprodukuje oba smera.
 
-Šta rollback obuhvata, redom:
+### 7.1 Protokol zaključavanja (R-24)
 
-1. **Preduslov (slot miran):** REST Stop potvrđen, zakup 0, `MainPID=0`, UDP 12020 slobodan, markeri uklonjeni, nijedna operacija u stanju queued/claimed/running. `kliper-source-listener` zaustavljen.
-2. **Mrežni profil:** `nft -c -f gateway-listener-restore.nft`, zatim isti fajl bez `-c`. Proveriti da je ispis pravila isti kao pre paketa 3 (sačuvan pre primene).
-3. **Aplikacija i venv:** ciljani `rollback` paketa 3 (po obrascu paketa 1 i 2: `upgrade.sh rollback TARGET_SHA PACKAGE_SHA256`) vraća `systemd_backend.py`, `systemd_slot`, runtime artefakt (ELF, rootfs, `verified-artifact` pin), Caller datoteke i jedinice na stanje paketa 2. Heševi svih ciljeva se porede sa `MANIFEST`.
-4. **Baza (jedan korak, posle koraka 3):** `lab/upgrade/caller/rollback-007.sql` kao vlasnik baze. U jednoj transakciji vraća telo funkcije `lifecycle.authority_state` na 005 i briše red `007_caller_profile.sql` iz `schema_migrations`. 007 nije menjala nijednu tabelu, pa se podaci ne brišu i ne prepisuju.
-5. **Provera:** `check_readiness` sa kodom 006 = READY, `schema_versions` = 001–006, `AUTO_RECOVERY=False`, `jit=off` i 80 ms, šest servisa active bez restarta, slot `stopped`/pouzdan, heševi ciljeva = paket 2.
+Jedan redosled svuda: **migraciona brava `(1263292240,1)`, pa lifecycle brava `(1263292240,2)`, nikada obrnuto.**
 
-**Zabrana destruktivnog vraćanja:** skript odbija (ne menja ništa) ako postoji zakup, nezavršena operacija, novija migracija od 007, ili **bilo koji Caller snimak**. Za snimke postoji samo eksplicitan postupak: operater postavlja `SET kliper.rollback_007_ack = '<tačan broj>'`. Tek tada se snimci zadržavaju kao istorija (nikad se ne brišu), a kod 006 ih ne pokreće. Pogrešan, nulti ili nepostojeći broj odbija. Brisanje podataka ili restore baze iz kopije nije deo ovog postupka; ako je potreban, to je posebna odluka i posebno odobrenje.
+- Svi lifecycle pisci (`save_config`, `enqueue_operation`, `register_worker`, `claim_operation`, `certify_exit`, `confirm_empty`, `certify_vacant`) već uzimaju bravu 2 i drže je do commit-a. Niko ne uzima bravu 1 dok drži bravu 2, pa ciklus (deadlock) nije moguć.
+- `migrate()` (izmenjen) i `rollback-007.sql` uzimaju 1 pa 2 i drže obe do commit-a. Zahtev koji je već u toku završava pre njih i **vidi ga provera mirovanja**. Novi zahtev ne može da počne dok baza ne bude na 006.
+- Provera mirovanja (zakup, nezavršena operacija, Caller snimci) radi se posle obe brave, i ponovo neposredno pre brisanja reda 007 i `COMMIT`-a, još uvek pod obe brave.
+- **Posle oslobađanja brave** čekajući pisac radi na 006. Obična operacija je tamo važeća i prolazi. Start Caller kanala bi ostavio Caller snimak u 006 bazi, pa to sprečava okidač `caller_profile_guard` (instalira ga rollback): dok 007 nije u registru, upis snimka sa `mode=caller` baca `caller profile is not installed`. Posle roll-forward-a (`migrate`) isti zahtev je opet važeći.
+- Dokaz: determinističke konkurentne regresije sa stvarnim ulogama i PostgreSQL transakcijama (`Concurrency007`): rollback čeka operaciju u toku pa je vidi i odbija, Caller Start koji čeka je odbijen posle rollback-a bez snimka i bez operacije, obična operacija prolazi, `migrate` čeka rollback pa ponovo primenjuje 007, `migrate` čeka pisca u toku, mešovito konkurentno korišćenje bez `40P01`. Stara verzija skripta (b4c23d2) pada na 3 od tih testova ([izlaz](evidence/phase1b2.12/r24-old-script-fails.txt)).
 
-**Roll-forward posle povratka:** `migrate` ponovo primenjuje 007 (test to proverava). Kod i baza se ponovo primenjuju zajedno.
+### 7.2 Redosled rollback-a
 
-Rollback VM-a ceo (rollback kopija overlay-a, kao pre paketa 2) ostaje krajnja zaštita i pravi se **pre** primene paketa 3.
+1. **SQL preduslovi pre ikakvog vraćanja fajlova (samo čitanje, bez menjanja):** REST Stop potvrđen, zakup 0 (`lifecycle.runtime.runtime_generation IS NULL`), nijedna operacija queued/claimed/running, `MainPID=0`, UDP 12020 slobodan, markeri uklonjeni, broj Caller snimaka zabeležen. Ako nešto ne važi: STOP rollback-a, ništa nije menjano.
+2. **Kontrolisano zaustavljanje i blokiranje pisaca:** zaustaviti `kliper-source-listener`, zatim `kliper-supervisor` i `kliper-api` (to su jedini pisci; broker i authority ostaju za proveru). Bez pisaca nema zahteva u toku, a brava iz 7.1 pokriva svaki preostali.
+3. **Baza (jedan korak):** `lab/upgrade/caller/rollback-007.sql` kao vlasnik baze, sa `SET kliper.rollback_007_ack='<broj>'` samo ako Caller snimci postoje. Ako **odbije** (greška), ništa nije promenjeno: ostati u stanju 007/007, ne nastavljati sa fajlovima, ispraviti uzrok (npr. dovršiti operaciju) i ponoviti korak 3. Na uspeh baza je 006 i `check_readiness` sa 006 kodom je READY.
+4. **Aplikacija i venv** (ciljani `rollback` paketa 3 po obrascu paketa 1 i 2, heševi sa `MANIFEST`): `systemd_backend.py`, `database.py`, `systemd_slot`, venv kopije, Caller datoteke i jedinice. Ako ovaj korak ne uspe posle koraka 3: baza je 006, kod je 007, što je NOT READY i bezbedno (supervisor i API su zaustavljeni, Start nije moguć). Ponoviti `rollback` paketa; ako ne ide, vratiti rollback kopiju overlay-a napravljenu pre primene paketa 3.
+5. **Runtime artefakt** (ELF, rootfs, `verified-artifact` pin i jedinica): vraća se sa paketom (korak 4), pa se proverava `artifact_check` i heš ELF-a iz paketa 2 pre bilo kog pokretanja.
+6. **Mrežni profil:** `nft -c -f gateway-listener-restore.nft`, zatim isti fajl bez `-c` (atomska zamena tabele). Ispis pravila mora biti identičan onome sačuvanom pre primene paketa 3. Caller pravila u loopback-u ne koriste stanje konekcije (N-24), pa zaostali tokovi ne prelaze u Listener profil.
+7. **Pokretanje samo posle provere:** `kliper-api`, `kliper-supervisor`. Slot ostaje `stopped`.
+
+### 7.3 Oporavak od prekida
+
+- Prekid pre koraka 3: ništa nije menjano, ponoviti od 1.
+- Prekid u koraku 3: transakcija je atomska (sve ili ništa). Proveriti `schema_migrations`: 7 redova = nije primenjeno, 6 redova = primenjeno. Postupiti po tome.
+- Prekid između koraka 3 i 4 ili 4 i 6: baza 006 + kod 007 ili mrežni profil Caller. Stanje je NOT READY i bez pisaca, što je bezbedno. Nastaviti od prvog nedovršenog koraka. Roll-forward (`migrate` + kod 007) je isto dozvoljen ako se odlučuje da se ostane u 007.
+- Nikada ne vraćati bazu iz kopije kao deo ovog postupka, i nikada brisati snimke.
+
+### 7.4 Dokaz konzistentnog READY
+
+`check_readiness` sa kodom 006 = READY, `schema_versions` = 001–006, funkcija `authority_state` jednaka 005 telu (test poredi `prosrc`), `AUTO_RECOVERY=False`, `jit=off` i 80 ms, šest servisa active bez restarta, slot `stopped`/pouzdan, heševi ciljeva = `MANIFEST` paketa 2, ispis nft pravila = onaj pre paketa 3, UDP 12020 slobodan, markeri odsutni.
+
+**Zabrana destruktivnog vraćanja:** skript odbija ako postoji zakup, nezavršena operacija, novija migracija od 007 ili bilo koji Caller snimak bez tačnog `kliper.rollback_007_ack`. Snimci se zadržavaju kao istorija i nikada se ne brišu. Rollback kopija celog overlay-a (kao pre paketa 2) pravi se **pre** primene paketa 3 i ostaje krajnja zaštita.

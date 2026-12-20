@@ -1,0 +1,10 @@
+R-24 reproduction (local, own PostgreSQL 18.7 container, real roles).
+Old rollback-007.sql (b4c23d2: migration lock 1 only) against the new concurrency tests:
+
+FAIL: test_rollback_waits_for_an_inflight_enqueue_and_then_sees_it
+FAIL: test_waiting_caller_start_is_refused_after_the_rollback
+FAIL: test_waiting_ordinary_start_proceeds_on_006
+Ran 6 tests, FAILED (failures=3)
+
+New script (locks 1 then 2, checks repeated before COMMIT, caller_profile_guard):
+Ran 11 tests in test_caller_rollback.py, OK
