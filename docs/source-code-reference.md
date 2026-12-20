@@ -163,6 +163,15 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 ## Phase 2B · DVR
 
 Putanje, odgovornosti, javni interfejsi i testovi svih novih i izmenjenih fajlova su u [dvr-architecture.md](dvr-architecture.md#novi-i-izmenjeni-fajlovi). Zavisnosti: `gateway/dvr_sink.c` koristi `queue_lock.h`; `dvr/api.py` koristi FastAPI i `control_plane/secret_file.py`; ostatak `dvr/` samo standardnu biblioteku.
+## Phase 2A · Administratorski panel
+
+Putanje, javni interfejsi i testovi po modulu su u [dokumentaciji panela](admin-frontend.md#struktura-i-komponente). Phase 2D.1 dodaje `frontend/src/api/monitoring.ts`, `http-monitoring.ts`, `playback.ts`, `mock/monitoring.ts`, `mock/playback.ts`, `mock/signing.ts` i prepisan `components/Player.tsx`; ugovor je u [admin-frontend-api-contract.md](admin-frontend-api-contract.md).
+
+| Putanja | Odgovornost | Zavisnosti i provera |
+|---|---|---|
+| [frontend/src/](../frontend/src/) | React panel: API klijent i mock provideri, domenska pravila, stanje, komponente i stranice | React, React Router, hls.js. Vitest u `frontend/tests/`, Playwright u `frontend/e2e/`. |
+| [frontend/scripts/](../frontend/scripts/) | Sintetički HLS, razvojni API sa privremenom bazom i Playwright kontejner | ffmpeg, Docker, `control_plane` (samo čitanje). |
+| [frontend-ci.yml](../.github/workflows/frontend-ci.yml) | Testovi, build i demo e2e panela | Pinovana Playwright slika. |
 
 ## Phase 1B.2.9 · laboratorijski profil bez automatskog recovery-ja
 
