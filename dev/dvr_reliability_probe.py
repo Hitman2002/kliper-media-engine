@@ -94,7 +94,8 @@ def tap_probe(case):
         case.player.sequence += 1
         sent += len(null) * 7
         biggest = max(biggest, len(writer.tap))
-    events = case.catalog.all("SELECT reason FROM proxy_feed_events")
+    writer.release_feed()  # make the journal durable and readable
+    events = case.store.feed_events(case.sid)
     return {
         "stream_bytes": sent,
         "largest_tap_bytes": biggest,

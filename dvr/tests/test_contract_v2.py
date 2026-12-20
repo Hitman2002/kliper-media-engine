@@ -55,6 +55,7 @@ class Player:
         self.clock_us = now_us()
 
     def play(self, data, *, until=None):
+        self.channel.feed_wait()  # the feed gate (S5-S7) is open before media flows
         position = 0
         while position < len(data):
             self.channel.record(
