@@ -95,6 +95,44 @@ else:
             return original(fd)
 
         feed._sync = stalled
+    if mode == "rogue_before_fence":
+        # A caller outside the recorder thread notes an event after E4 and before
+        # the final fence (the E5 transaction): E5 must not confirm.
+        import threading as _t
+
+        from dvr import failpoint as _fp
+
+        _hit = _fp.hit
+
+        def _inject(name):
+            if name == "e5.before_commit":
+                th = _t.Thread(
+                    target=lambda: feed.note(1, "unconfirmed", "offer_refused", 5, 6)
+                )
+                th.start()
+                th.join()
+            _hit(name)
+
+        _fp.hit = _inject
+    if mode == "inflight_stuck":
+        # A producer entered before E1 and is delayed past the deadline while the
+        # disk is blocked; the fence must not close around it.
+        import threading as _t
+
+        channel.writer.feed_close_seconds = 0.3
+        assert feed.enter()
+        original = feed._sync
+
+        def stalled(fd):
+            if feed.close_requested:
+                time.sleep(1.0)
+            return original(fd)
+
+        feed._sync = stalled
+        _t.Timer(
+            1.5,
+            lambda: (feed.note(1, "unconfirmed", "offer_refused", 5, 6), feed.leave()),
+        ).start()
     if mode == "overflow":
         original = feed._sync
 

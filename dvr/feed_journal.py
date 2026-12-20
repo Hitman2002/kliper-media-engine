@@ -71,8 +71,6 @@ MAX_TIMELINES = 256  # envelopes: one per timeline, never merged across timeline
 BATCH_DELAY_S = 0.05  # coalesces records into one write + fdatasync
 TAIL_HOLD_S = 1.0  # a still-growing range is written at most once a second
 GROUP_RECORDS = QUEUE_RECORDS + 8  # the group also carries the control records
-LINGER_S = 30.0  # the writer waits this long for E5 to be decided, then leaves
-RELEASE_WAIT_S = 2.0
 
 
 def session_hash(session_id: str) -> bytes:
@@ -136,9 +134,9 @@ class JournalWriter:
         self.closed_at = (
             None  # monotonic: when the writer SAW the fdatasync of CLOSED return
         )
-        self.released = False  # E5 is decided: the writer may leave
-        self._late_seen = 0  # events rejected after CLOSED that the writer took up
-        self._late_flushed = 0  # ... and made durable as an UNVERIFIED flag
+        self.inflight = 0  # producers between ``enter`` and ``leave``
+        self.sealed = False  # the final fence: ``confirm`` succeeded (see there)
+        self.stale_after_seal = 0  # calls after the fence: not events of this session
         self.final_crc = None
         self.records = 0
         self.size = 0
@@ -172,10 +170,13 @@ class JournalWriter:
         """Record a range the observer did not get. O(1), memory only."""
         k, r = KINDS.get(kind, OTHER), REASONS.get(reason, OTHER)
         with self.cv:
+            if self.sealed:
+                # Behind the final fence: every producer was quiesced before it, so
+                # this is no event of the session (it is counted, never confirmed).
+                self.stale_after_seal += 1
+                return False
             if self.intake_closed:
-                # After E1 nothing may be offered. The counter forbids CLOSED (if it
-                # is not written yet) or, if CLOSED is already durable, makes the
-                # writer append an UNVERIFIED flag behind it (see ``_linger``).
+                # After E1 nothing may be offered: the counter forbids CLOSED.
                 self.rejected_after_close += 1
                 self.cv.notify_all()
                 return False
@@ -296,35 +297,35 @@ class JournalWriter:
             and self.closed_at <= self.deadline
         )
 
-    def confirm(self):
-        """The input of E5: CLOSED is durable and on time, nothing was refused
-        after E1, nothing was abandoned. Pure memory, safe to call under any
-        lock, and meant to be called again right before the E5 UPDATE."""
+    def confirm(self, seal: bool = False):
+        """The input of E5 and the final fence of intake. In ONE step under the
+        lock it checks that CLOSED is durable and on time, that nothing was
+        refused after E1, that no producer is in flight and nothing was abandoned,
+        and seals: from then on no call can change the verdict, so the E5 commit
+        never depends on a later corrective write. Pure memory; called again
+        inside the E5 transaction (after the write lock was obtained)."""
         with self.cv:
             ok = self._on_time() and not self.abandoned
             ok = ok and self.rejected_after_close == 0 and not self.broken
+            ok = ok and self.inflight == 0
+            if ok and seal:
+                self.sealed = True  # the fence: one atomic step with the checks
             return (True, self.final_crc) if ok else (False, None)
 
-    def release(self, wait: float = RELEASE_WAIT_S) -> bool:
-        """The final boundary of intake. Called once E5 is committed or abandoned.
-
-        Between CLOSED becoming durable and this call, an event that still arrives
-        is not lost silently: the writer (which stays until released) appends an
-        UNVERIFIED flag behind CLOSED, so a reader sees trailing data and answers
-        ``late_write`` whatever the catalog says. Returns False if such an event
-        could not be made durable in ``wait`` seconds; the caller must then
-        withdraw the E5 confirmation."""
-        end = time.monotonic() + wait
+    def enter(self) -> bool:
+        """A producer (observer callback chain) starts. While one is inside, the
+        fence cannot close: E1 waits for it, within the deadline. False when intake
+        is already closed. Memory only, never blocks."""
         with self.cv:
-            self.released = True
+            if self.intake_closed or self.sealed:
+                return False
+            self.inflight += 1
+            return True
+
+    def leave(self):
+        with self.cv:
+            self.inflight -= 1
             self.cv.notify_all()
-            while (
-                self.rejected_after_close != self._late_flushed
-                and not self.finished
-                and time.monotonic() < end
-            ):
-                self.cv.wait(max(end - time.monotonic(), 0.001))
-            return self.rejected_after_close == self._late_flushed
 
     def memory_bytes(self) -> int:
         """The buffers this object owns (the dominant, preallocated part)."""
@@ -416,6 +417,8 @@ class JournalWriter:
                 if not (self.close_requested or self.abandoned):
                     self.cv.wait(BATCH_DELAY_S)  # also the coalescing delay
                 closing = self.close_requested or self.abandoned
+                while closing and self.inflight and not self.abandoned:
+                    self.cv.wait(BATCH_DELAY_S)  # the fence waits for producers
                 taken = self._take(closing)
                 flag_bits = self.flags & ~self._flags_written
             count = self._seal_group(taken, flag_bits)
@@ -517,6 +520,7 @@ class JournalWriter:
                 and not self.flags
                 and not order
                 and self.rejected_after_close == 0
+                and not self.inflight
                 and not self.broken
             )
             if abandoned:
@@ -559,34 +563,6 @@ class JournalWriter:
                 self.closed_durable = True
                 self.final_crc = self._crc
             self.cv.notify_all()
-        if clean:
-            self._linger()
-
-    def _linger(self):
-        """Stay until E5 is decided (``release``). An event rejected in this window
-        is made durable as an UNVERIFIED flag behind CLOSED."""
-        end = time.monotonic() + LINGER_S
-        while True:
-            with self.cv:
-                while (
-                    not self.released
-                    and self.rejected_after_close == self._late_seen
-                    and time.monotonic() < end
-                ):
-                    self.cv.wait(max(min(0.05, end - time.monotonic()), 0.001))
-                seen = self.rejected_after_close
-                pending = seen != self._late_seen
-                self._late_seen = seen
-                stop = (self.released or time.monotonic() >= end) and not pending
-            if pending:
-                self._put(0, T_FLAG, aux=FLAG_UNVERIFIED)
-                self._write_all(self._fd, self._gv[:RECORD_SIZE])
-                self._sync(self._fd)
-                with self.cv:
-                    self._late_flushed = seen
-                    self.cv.notify_all()
-            if stop:
-                return
 
 
 # -- reader ---------------------------------------------------------------

@@ -1,11 +1,11 @@
 {
  "records": 160,
- "record_p50_ms": 0.162,
- "record_p99_ms": 22.141,
- "record_max_ms": 24.591,
+ "record_p50_ms": 0.187,
+ "record_p99_ms": 23.078,
+ "record_max_ms": 23.676,
  "feed_journal_py_bytes": 2876,
  "journal_bytes": 208,
  "journal_syncs": 3,
- "journal_batches": 3,
+ "journal_batches": 7,
  "process_wchar_delta": 307124
 }

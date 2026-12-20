@@ -153,7 +153,7 @@ Cilj: zatvoriti nalaze revizije PR #26 na `3962b45`. Ovo **nije** potpuno zatvar
 | Nalaz | Ispravka | Dokaz |
 |---|---|---|
 | B-1 zakasnela potvrda | `closed_at` je monotoni trenutak kada je **pisac** video da se `fdatasync` CLOSED-a vratio; `close()` i `confirm()` traže `closed_at <= deadline`. Trenutak buđenja recordera više ne utiče. | `DeadlineTest` (D=50 ms, pauza 10 ms, sync 104 ms, nastavak 190 ms): `feed_closed=0`, posle ponovnog otvaranja baze i dnevnika `unverified/close_unconfirmed` |
-| B-2 trka confirm/E5 | `finalize()` ponovo poziva `confirm()` **unutar** E5 transakcije (posle dobijene brave), pa `feed.release()` posle commit-a. Pisac ostaje do `release()`; događaj odbijen u tom prozoru postaje trajan FLAG_UNVERIFIED iza CLOSED-a (čitalac: `late_write`). Ako ni to ne uspe, potvrda se povlači (`feed_closed=0`). Mutex recordera se ne drži tokom I/O. Preostalo: pad procesa tačno između commit-a i trajnog flag-a uz zaglavljen disk i proizvođača koji krši ugovor (proizvođači su razdužen pre E1: `feed_phase="closed"`). | `FinalBoundaryTest` (obe tačke, stvaran `finalize`, ponovno čitanje) |
+| B-2 trka confirm/E5 | **Korektivni upis je uklonjen** (nema `release`/`linger`/povlačenja). Konačna odluka je ograda bez kasnijeg upisa, vidi §10. | `FinalBoundaryTest`, `test_B2_crash_right_after_e5_with_a_late_event` (SIGKILL na `e5.committed`) |
 | B-3 memorija | zapisi se pečate **na mestu** u grupnom baferu i pišu iz `memoryview`; nema `out`, `bytes(out)`, `spilled` liste ni isečaka; višak ide u envelope u `_take`. Limit 131 072 B nepromenjen. | od konstrukcije do kraja pisca (blokiran upis, 100 000 događaja, 300 timeline-ova): **123 426 B** (pre: 252 666 B) — `memory_f11.txt`, `MemoryTest` |
 | B-4 / C1 | **C1 je povučen.** S6 ponovo ide u transakciju zatvaranja segmenta (`close_segment`); kapija S7 se otvara tek posle tog commit-a. `feed_advance(wait>0)` (sopstveni commit) postoji samo za start-up i testove. Feed počinje na prvom ključnom kadru posle prvog zatvorenog segmenta (po dizajnu, odeljak 10). | `MarkInSegmentTransactionTest`: razlika `record()` prema kontroli < 20 ms pod bravom 350 ms i 3 s; kapija zatvorena do commit-a |
 | 1 nepoznati bitovi | svaki nepoznat FLAG bit → `unverified` (`unknown_flag`) | `FlagTest` (0x10, 0x80, poznati) |
@@ -162,3 +162,17 @@ Cilj: zatvoriti nalaze revizije PR #26 na `3962b45`. Ovo **nije** potpuno zatvar
 | 4 Clipper | i dalje **neproverena** tolerancija na nova polja | — |
 
 Napomena o ponašanju: posledica B-4 je da feed i Proxy epoha počinju najkasnije na prvom ključnom kadru posle prvog segmenta (2–10 s), a ne odmah. Testovi koji traže feed od prvog kadra koriste `feed_wait()` (start-up put).
+
+
+## 10. B-2: konačna ograda prijema (dopuna dizajna za odobrenje)
+
+Verzija F1.1 iz §9 imala je korektivni upis (flag iza CLOSED-a) i zato prozor pada procesa. Ta mogućnost je **uklonjena**. Nova garancija: potvrda `feed_closed=1` nastaje samo ako su, **u jednom atomskom koraku pod `cv` bravom** (čista memorija, bez I/O, bez recorder mutex-a), istovremeno tačni uslovi: CLOSED trajan i pre roka, `rejected_after_close==0`, `inflight==0`, nije napušten ni pokvaren. Taj korak (`confirm(seal=True)`) se izvršava **unutar E5 transakcije**, posle dobijene SQLite brave i neposredno pre COMMIT-a, i postavlja `sealed`.
+
+Ograđivanje redom:
+1. **Producenti u letu.** Lanac `observer callback -> note` na recorder niti ulazi sa `enter()` i izlazi sa `leave()` (`SessionWriter._observe`). E1 zatvara prijem; pisac ne piše CLOSED dok je `inflight>0`, a rok E4 važi i za to čekanje. Ako je producent zaglavljen duže od roka, `abandoned`: bez CLOSED, bez E5.
+2. **Događaj posle E1, pre pečata:** `rejected_after_close>0` -> CLOSED se ne piše, ili `confirm` odbija -> E5 se ne izvršava (`close_unconfirmed`).
+3. **Poziv posle pečata:** nijedan proizvođač više ne postoji (zaustavljeni su u 1.), pa to nije događaj sesije; broji se kao `stale_after_seal`, ne menja evidenciju, i ništa ga ne može naknadno „ispraviti“. Poredak je ograda -> COMMIT, nikad obrnuto.
+
+Ostaje samo ono što je logički neizbežno: događaj koji nije proizvod ove sesije, a stigne posle odluke, ne može se razlikovati od događaja posle kraja sesije. Proizvođači događaja su isključivo nit recordera (isti poziv koji izvršava `finalize`), pa redosled je programski.
+
+Ovo je pojašnjenje A2 koraka E5 (dodata je klasifikacija poziva posle pečata i praćenje producenata u letu), pa tražim odobrenje dopune pre nego što se F1.1 prihvati.

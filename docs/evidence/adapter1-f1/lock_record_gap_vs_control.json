@@ -1,36 +1,36 @@
 [
  {
   "lock_s": 0,
-  "control_record_max_ms": 44.0,
-  "refusing_record_max_ms": 39.3,
-  "difference_ms": -4.7,
+  "control_record_max_ms": 46.2,
+  "refusing_record_max_ms": 41.7,
+  "difference_ms": -4.5,
   "control_segments": 3,
   "refusing_segments": 3,
   "refusing_ranges_in_journal": 1
  },
  {
   "lock_s": 0.35,
-  "control_record_max_ms": 469.5,
-  "refusing_record_max_ms": 466.8,
-  "difference_ms": -2.7,
+  "control_record_max_ms": 466.0,
+  "refusing_record_max_ms": 465.9,
+  "difference_ms": -0.1,
   "control_segments": 3,
   "refusing_segments": 3,
   "refusing_ranges_in_journal": 1
  },
  {
   "lock_s": 3.0,
-  "control_record_max_ms": 3066.4,
-  "refusing_record_max_ms": 3066.2,
-  "difference_ms": -0.2,
+  "control_record_max_ms": 3071.7,
+  "refusing_record_max_ms": 3066.8,
+  "difference_ms": -4.9,
   "control_segments": 3,
   "refusing_segments": 3,
   "refusing_ranges_in_journal": 1
  },
  {
   "lock_s": 7.0,
-  "control_record_max_ms": 7091.5,
-  "refusing_record_max_ms": 7104.7,
-  "difference_ms": 13.2,
+  "control_record_max_ms": 7069.3,
+  "refusing_record_max_ms": 7067.1,
+  "difference_ms": -2.2,
   "control_segments": 2,
   "refusing_segments": 2,
   "refusing_ranges_in_journal": 2

@@ -1,0 +1,121 @@
+integration	Run gateway integration tests on ephemeral runner	﻿2026-12-20T17:16:03.6835840Z ##[group]Run python3 -m unittest discover -s gateway/tests -v
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:16:03.6836247Z [36;1mpython3 -m unittest discover -s gateway/tests -v[0m
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:16:03.6859300Z shell: /usr/bin/bash -e {0}
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:16:03.6859579Z ##[endgroup]
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:16:07.7680806Z test_capacity_configuration_bounds (test_acceptance.AcceptanceTest.test_capacity_configuration_bounds) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:16:14.8666958Z test_clean_stream_is_confirmed_and_drains_on_shutdown (test_acceptance.AcceptanceTest.test_clean_stream_is_confirmed_and_drains_on_shutdown) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:16:22.1464092Z test_file_limit_keeps_ingest_and_media (test_acceptance.AcceptanceTest.test_file_limit_keeps_ingest_and_media) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:16:26.1985629Z test_file_sink_writes_past_two_gib (test_acceptance.AcceptanceTest.test_file_sink_writes_past_two_gib) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:16:28.6045892Z test_media_writer_killed_while_connected (test_acceptance.AcceptanceTest.test_media_writer_killed_while_connected) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:16:33.1745033Z test_media_writer_killed_while_listening (test_acceptance.AcceptanceTest.test_media_writer_killed_while_listening) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:16:40.4444918Z test_missing_free_space_keeps_ingest_and_media (test_acceptance.AcceptanceTest.test_missing_free_space_keeps_ingest_and_media) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:16:52.7306748Z test_paused_media_server_reports_sender_drops (test_acceptance.AcceptanceTest.test_paused_media_server_reports_sender_drops) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:16:55.1914585Z test_release_image_has_no_fault_injection (test_acceptance.AcceptanceTest.test_release_image_has_no_fault_injection) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:17:16.5877225Z test_stall_persists_after_source_is_lost (test_acceptance.AcceptanceTest.test_stall_persists_after_source_is_lost) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:17:17.9886122Z test_writers_do_not_outlive_a_killed_parent (test_acceptance.AcceptanceTest.test_writers_do_not_outlive_a_killed_parent) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:18:19.7591333Z test_720p50_eight_mbps_sixty_seconds (test_broadcast.BroadcastRegression.test_720p50_eight_mbps_sixty_seconds) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:18:27.0586287Z test_absent_recorder_does_not_affect_ingest (test_dvr_sink.DvrSinkTest.test_absent_recorder_does_not_affect_ingest) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:18:27.6063693Z test_invalid_dvr_configuration_is_rejected (test_dvr_sink.DvrSinkTest.test_invalid_dvr_configuration_is_rejected) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:18:34.7947360Z test_original_bytes_reach_the_recorder (test_dvr_sink.DvrSinkTest.test_original_bytes_reach_the_recorder) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:18:43.9504330Z test_stalled_recorder_drops_only_its_own_branch (test_dvr_sink.DvrSinkTest.test_stalled_recorder_drops_only_its_own_branch) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:19:14.6257678Z test_100_synchronized_handshakes_no_payload_mixing (test_gateway.GatewayTest.test_100_synchronized_handshakes_no_payload_mixing) ... ERROR
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:19:23.1590296Z test_200ms_writer_pause_preserves_stream (test_gateway.GatewayTest.test_200ms_writer_pause_preserves_stream) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:19:31.9751223Z test_aborted_and_rapid_disconnect_recovery (test_gateway.GatewayTest.test_aborted_and_rapid_disconnect_recovery) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:19:33.4075902Z test_bridge_peer_address_matches_allowlist (test_gateway.GatewayTest.test_bridge_peer_address_matches_allowlist) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:21:35.3396037Z test_caller_heartbeat_during_sixty_second_backoff (test_gateway.GatewayTest.test_caller_heartbeat_during_sixty_second_backoff) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:21:46.1483460Z test_caller_with_and_without_id (test_gateway.GatewayTest.test_caller_with_and_without_id) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:21:46.7751610Z test_cidr_denial (test_gateway.GatewayTest.test_cidr_denial) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:21:47.9728963Z test_file_sink_can_be_disabled_without_disabling_ingest (test_gateway.GatewayTest.test_file_sink_can_be_disabled_without_disabling_ingest) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:21:50.4662177Z test_full_disk_stops_only_file_sink (test_gateway.GatewayTest.test_full_disk_stops_only_file_sink) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:21:53.1621374Z test_invalid_config (test_gateway.GatewayTest.test_invalid_config) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:22:09.3451579Z test_listener_id_matrix (test_gateway.GatewayTest.test_listener_id_matrix) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:22:09.8667654Z test_output_directory_unavailable (test_gateway.GatewayTest.test_output_directory_unavailable) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:22:12.3301030Z test_output_limit_survives_restart (test_gateway.GatewayTest.test_output_limit_survives_restart) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:22:12.3301927Z test_partial_disk_writes_preserve_media (test_gateway.GatewayTest.test_partial_disk_writes_preserve_media) ... skipped 'requires test-only image'
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:22:24.4697459Z test_r4_stalled_required_writer_fails_health (test_gateway.GatewayTest.test_r4_stalled_required_writer_fails_health) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:22:29.5607626Z test_r5_active_transport_stats_separate_from_sink_drop (test_gateway.GatewayTest.test_r5_active_transport_stats_separate_from_sink_drop) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:22:34.0130653Z test_race_rejects_hostname_and_reports_failed_connect (test_gateway.GatewayTest.test_race_rejects_hostname_and_reports_failed_connect) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:22:37.0459465Z test_reconnect_port_and_shutdown (test_gateway.GatewayTest.test_reconnect_port_and_shutdown) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:22:42.1655705Z test_second_caller_rejected (test_gateway.GatewayTest.test_second_caller_rejected) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:22:48.1829456Z test_shutdown_accounts_for_stalled_writer (test_gateway.GatewayTest.test_shutdown_accounts_for_stalled_writer) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:22:56.2435718Z test_slow_disk_has_bounded_queue (test_gateway.GatewayTest.test_slow_disk_has_bounded_queue) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:23:00.7157248Z test_stale_health_rejected (test_gateway.GatewayTest.test_stale_health_rejected) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:23:01.7318834Z test_writer_crash_during_signal (test_gateway.GatewayTest.test_writer_crash_during_signal) ... /usr/lib/python3.12/unittest/case.py:589: ResourceWarning: unclosed file <_io.TextIOWrapper name=4 encoding='UTF-8'>
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:23:01.7319941Z   if method() is not None:
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:23:01.7320430Z ResourceWarning: Enable tracemalloc to get the object allocation traceback
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:23:01.7321293Z /usr/lib/python3.12/unittest/case.py:589: ResourceWarning: unclosed file <_io.TextIOWrapper name=7 encoding='UTF-8'>
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:23:01.7321937Z   if method() is not None:
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:23:01.7322425Z ResourceWarning: Enable tracemalloc to get the object allocation traceback
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:23:01.7917060Z ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:23:02.2674607Z test_writer_crash_while_listening (test_gateway.GatewayTest.test_writer_crash_while_listening) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:23:05.7239662Z test_wrong_passphrase_and_secret_redaction (test_gateway.GatewayTest.test_wrong_passphrase_and_secret_redaction) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:23:05.7242164Z test_inspect_identity_and_address (test_gateway.RaceAddressTest.test_inspect_identity_and_address) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:23:16.3915152Z test_pilot_operations_preserve_staging_fixture (test_pilot_isolation.PilotIsolation.test_pilot_operations_preserve_staging_fixture) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:23:16.4980896Z test_block_in_flight_at_a_kill_is_unknown_not_dropped (test_remediation.AccountingTest.test_block_in_flight_at_a_kill_is_unknown_not_dropped) ... skipped 'requires test-only image'
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:23:29.7551250Z test_killed_file_writer_backlog_is_accounted_while_running (test_remediation.AccountingTest.test_killed_file_writer_backlog_is_accounted_while_running) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:23:42.9898823Z test_killed_media_writer_backlog_is_accounted_while_running (test_remediation.AccountingTest.test_killed_media_writer_backlog_is_accounted_while_running) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:23:53.4204226Z test_output_limit_is_accounted_while_running (test_remediation.AccountingTest.test_output_limit_is_accounted_while_running) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:24:06.8167583Z test_publisher_outage_is_accounted_while_running (test_remediation.AccountingTest.test_publisher_outage_is_accounted_while_running) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:24:14.0629728Z test_reserve_holds_from_the_first_write (test_remediation.DiskReserveTest.test_reserve_holds_from_the_first_write) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:24:23.2891986Z test_reserve_holds_when_free_space_shrinks (test_remediation.DiskReserveTest.test_reserve_holds_when_free_space_shrinks) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:24:31.9291435Z test_two_writers_sharing_a_filesystem_keep_the_reserve (test_remediation.DiskReserveTest.test_two_writers_sharing_a_filesystem_keep_the_reserve) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:24:47.8053304Z test_down_with_an_active_auto_remove_sender_then_again (test_safe_stop.SafeStopEngineTest.test_down_with_an_active_auto_remove_sender_then_again) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:24:48.2481309Z test_empty_network_of_another_checkout_is_left (test_safe_stop.SafeStopEngineTest.test_empty_network_of_another_checkout_is_left) ... Left untouched: network kliper-safestop-fixture-b7591f269d_dev (4e7801823a79) has no ownership label of this checkout; see docs/local-media-pipeline.md.
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:24:48.3809621Z ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:24:48.9969535Z test_foreign_container_on_the_network_stops_everything (test_safe_stop.SafeStopEngineTest.test_foreign_container_on_the_network_stops_everything) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:24:56.4103685Z test_network_without_identity_is_left_but_own_containers_go (test_safe_stop.SafeStopEngineTest.test_network_without_identity_is_left_but_own_containers_go) ... Left untouched: network kliper-safestop-fixture-3286650498_dev (c484ccaa8846) has no ownership label of this checkout; see docs/local-media-pipeline.md.
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:24:56.5244974Z ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:24:57.7214841Z test_one_foreign_container_leaves_everything_running (test_safe_stop.SafeStopEngineTest.test_one_foreign_container_leaves_everything_running) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:24:58.3393439Z test_own_empty_network_is_removed (test_safe_stop.SafeStopEngineTest.test_own_empty_network_is_removed) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:14.4783167Z test_real_docker_error_stays_visible (test_safe_stop.SafeStopEngineTest.test_real_docker_error_stays_visible) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:29.7792518Z test_sender_disappears_between_inspection_and_removal (test_safe_stop.SafeStopEngineTest.test_sender_disappears_between_inspection_and_removal) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.5926180Z test_stop_keeps_standard_containers_then_down (test_safe_stop.SafeStopEngineTest.test_stop_keeps_standard_containers_then_down) ... ok
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.6941139Z test_stalled_writer_is_killed_and_reported (test_systemd_stop.SystemdStopTest.test_stalled_writer_is_killed_and_reported) ... skipped 'needs a running systemd, set KLIPER_TEST_SYSTEMD'
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.6942240Z test_stop_during_transfer (test_systemd_stop.SystemdStopTest.test_stop_during_transfer) ... skipped 'needs a running systemd, set KLIPER_TEST_SYSTEMD'
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.6943012Z test_stop_without_input (test_systemd_stop.SystemdStopTest.test_stop_without_input) ... skipped 'needs a running systemd, set KLIPER_TEST_SYSTEMD'
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.6943789Z test_unexpected_writer_exit_stays_an_error (test_systemd_stop.SystemdStopTest.test_unexpected_writer_exit_stays_an_error) ... skipped 'needs a running systemd, set KLIPER_TEST_SYSTEMD'
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7947935Z test_both_writers_stopped_holding_lock (test_writer_lock.WriterLockTest.test_both_writers_stopped_holding_lock) ... skipped 'requires test-only image'
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7950437Z test_file_writer_stopped_holding_lock (test_writer_lock.WriterLockTest.test_file_writer_stopped_holding_lock) ... skipped 'requires test-only image'
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7952419Z test_media_writer_killed_holding_lock (test_writer_lock.WriterLockTest.test_media_writer_killed_holding_lock) ... skipped 'requires test-only image'
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7954183Z test_media_writer_stopped_holding_lock (test_writer_lock.WriterLockTest.test_media_writer_stopped_holding_lock) ... skipped 'requires test-only image'
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7955956Z test_optional_file_writer_killed_holding_lock (test_writer_lock.WriterLockTest.test_optional_file_writer_killed_holding_lock) ... skipped 'requires test-only image'
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7958069Z test_required_file_writer_killed_holding_lock_stops_gateway (test_writer_lock.WriterLockTest.test_required_file_writer_killed_holding_lock_stops_gateway) ... skipped 'requires test-only image'
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7959619Z test_shutdown_while_both_queues_are_locked (test_writer_lock.WriterLockTest.test_shutdown_while_both_queues_are_locked) ... skipped 'requires test-only image'
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7960798Z test_source_reconnects_while_both_queues_are_locked (test_writer_lock.WriterLockTest.test_source_reconnects_while_both_queues_are_locked) ... skipped 'requires test-only image'
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7961376Z 
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7961514Z ======================================================================
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7962119Z ERROR: test_100_synchronized_handshakes_no_payload_mixing (test_gateway.GatewayTest.test_100_synchronized_handshakes_no_payload_mixing)
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7962773Z ----------------------------------------------------------------------
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7963164Z Traceback (most recent call last):
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7963799Z   File "/home/runner/work/kliper-media-engine/kliper-media-engine/gateway/tests/test_gateway.py", line 704, in test_100_synchronized_handshakes_no_payload_mixing
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7964455Z     data = self.read_output()[previous_size:]
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7964951Z            ^^^^^^^^^^^^^^^^^^
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7965512Z   File "/home/runner/work/kliper-media-engine/kliper-media-engine/gateway/tests/test_gateway.py", line 201, in read_output
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7966152Z     result = subprocess.run(["docker", "run", "--rm", "-v", f"{self.path}:/probe:ro",
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7966578Z              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7967022Z   File "/usr/lib/python3.12/subprocess.py", line 550, in run
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7967432Z     stdout, stderr = process.communicate(input, timeout=timeout)
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7967852Z                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7968458Z   File "/usr/lib/python3.12/subprocess.py", line 1209, in communicate
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7968908Z     stdout, stderr = self._communicate(input, endtime, timeout)
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7969326Z                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7969730Z   File "/usr/lib/python3.12/subprocess.py", line 2116, in _communicate
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7970183Z     self._check_timeout(endtime, orig_timeout, stdout, stderr)
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7970660Z   File "/usr/lib/python3.12/subprocess.py", line 1253, in _check_timeout
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7971018Z     raise TimeoutExpired(
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7971899Z subprocess.TimeoutExpired: Command '['docker', 'run', '--rm', '-v', '/tmp/tmpjp8ae2xn:/probe:ro', '--entrypoint', 'cat', 'alpine:3.20.3@sha256:1e42bbe2508154c9126d48c2b8a75420c3544343bf86fd041fb7527e017a4b4a', '/probe/pilot.ts']' timed out after 10 seconds
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7972894Z 
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7973049Z ----------------------------------------------------------------------
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7973431Z Ran 72 tests in 582.035s
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7973912Z ISOLATION_EVIDENCE: 8 pilot operations preserved staging fixture IDs, StartedAt, RestartCount, persistent data
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7974948Z Removed: kliper-safestop-fixture-e97c2080c7-gateway-1, kliper-safestop-fixture-e97c2080c7-mediamtx-1, kliper-safestop-fixture-e97c2080c7-sender-run-b9c995672158, kliper-safestop-fixture-e97c2080c7_dev
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7975819Z Nothing of the development stack to stop.
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7976152Z Nothing of the development stack to stop.
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7976497Z Removed: kliper-safestop-fixture-3286650498-gateway-1
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7976850Z Removed: kliper-safestop-fixture-0413106848_dev
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7977685Z Removed: kliper-safestop-fixture-34b4b2bab6-gateway-1, kliper-safestop-fixture-34b4b2bab6-mediamtx-1, kliper-safestop-fixture-34b4b2bab6-sender-run-44a82a1185c8, kliper-safestop-fixture-34b4b2bab6_dev
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7979145Z Stopped: kliper-safestop-fixture-0471da575f-gateway-1, kliper-safestop-fixture-0471da575f-mediamtx-1, kliper-safestop-fixture-0471da575f-sender-run-83f9e6ebd5df
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7980427Z Removed: kliper-safestop-fixture-0471da575f-gateway-1, kliper-safestop-fixture-0471da575f-mediamtx-1, kliper-safestop-fixture-0471da575f_dev
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7980974Z 
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.7981142Z FAILED (errors=1, skipped=14)
+integration	Run gateway integration tests on ephemeral runner	2026-12-20T17:25:45.8118237Z ##[error]Process completed with exit code 1.

@@ -1099,6 +1099,16 @@ class A2CrashTest(CrashCase):
         after = self.run_child("e5.committed")
         self.expect(after, "complete")  # atomic: one or the other, both safe
 
+    def test_B2_crash_right_after_e5_with_a_late_event(self):
+        # F1.1: no corrective write exists to be lost. Rogue event before the fence:
+        got = self.run_child("e5.committed", mode="rogue_before_fence")
+        self.assertNotEqual(got["evidence"]["reliability"], "complete", got)
+        self.assertEqual(got["row"]["feed_closed"], 0)
+        # A producer still in flight at E1, delayed beyond the deadline, disk blocked:
+        got = self.run_child("e5.committed", mode="inflight_stuck")
+        self.assertNotEqual(got["evidence"]["reliability"], "complete", got)
+        self.assertEqual(got["row"]["feed_closed"], 0)
+
     @scenario("A2.5")
     def test_A2_5_done(self):
         got = self.run_child()

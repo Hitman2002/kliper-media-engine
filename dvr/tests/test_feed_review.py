@@ -86,8 +86,8 @@ class FinalBoundaryTest(_Case):
             confirm = w.confirm
             calls = []
 
-            def late():
-                result = confirm()
+            def late(**kw):
+                result = confirm(**kw)
                 calls.append(1)
                 if len(calls) < 2:  # the first call is E4's; the second is E5's
                     return result
@@ -112,17 +112,28 @@ class FinalBoundaryTest(_Case):
         self.assertEqual(w.rejected_after_close, 1)
         self.assertNotEqual(j.evidence(row, w.directory)["reliability"], "complete")
 
-    def test_event_between_confirmation_and_commit_is_made_durable(self):
-        """The reproduced B-2: rejected_after_close=1 + feed_closed=1 must read as
-        unverified after reopening the database and the journal."""
+    def test_a_call_behind_the_final_fence_is_stale_not_a_session_event(self):
+        """The fence is the sealing confirm inside the E5 transaction; what comes
+        after it is counted as stale and nothing ever corrects the verdict later."""
         w = self._stop_with_event_after("in_transaction")
         row = self.reopen()
-        self.assertEqual(w.rejected_after_close, 1)
-        found = j.evidence(row, w.directory)
-        self.assertEqual(found["reliability"], "unverified", row)
-        self.assertTrue({"late_write"} & set(found["reasons"]))
-        read = j.read_journal(w.path)
-        self.assertTrue(read.trailing and read.flags & j.FLAG_UNVERIFIED)
+        self.assertEqual(w.stale_after_seal, 1)
+        self.assertEqual(w.rejected_after_close, 0)
+        self.assertEqual(j.evidence(row, w.directory)["reliability"], "complete")
+        self.assertFalse(j.read_journal(w.path).trailing)  # no corrective write
+
+    def test_a_producer_in_flight_blocks_the_fence(self):
+        self.player.play(v2.original("restart"))
+        s = self.channel.writer
+        w = s.feed
+        s.feed_close_seconds = 0.3
+        self.assertTrue(w.enter())  # the callback chain has started ...
+        self.stop()  # ... and is still running at E1 and at the deadline
+        w.leave()
+        row = self.reopen()
+        self.assertEqual(row["feed_closed"], 0)
+        self.assertFalse(w.closed_durable)
+        self.assertNotEqual(j.evidence(row, w.directory)["reliability"], "complete")
 
 
 class MemoryTest(unittest.TestCase):
@@ -163,7 +174,6 @@ class MemoryTest(unittest.TestCase):
                     )
                 gate.set()
                 w.close(5)
-                w.release()
                 w.thread.join()
                 peak = tracemalloc.get_traced_memory()[1]
             finally:
@@ -206,7 +216,6 @@ class FlagTest(unittest.TestCase):
                 for i in range(1100):
                     w.note(1, "unconfirmed", "offer_refused", i, i + 1)
             w.close(5)
-            w.release()
             w.thread.join()
             read = j.read_journal(w.path)
             self.assertTrue(read.envelopes)
