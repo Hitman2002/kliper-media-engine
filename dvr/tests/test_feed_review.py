@@ -75,7 +75,9 @@ class FinalBoundaryTest(_Case):
 
             def inject(name):
                 if name == "e5.before_commit":
-                    t = threading.Thread(target=lambda: w.note(1, "unconfirmed", "offer_refused", 5, 6))
+                    t = threading.Thread(
+                        target=lambda: w.note(1, "unconfirmed", "offer_refused", 5, 6)
+                    )
                     t.start()
                     t.join()
 
@@ -89,7 +91,9 @@ class FinalBoundaryTest(_Case):
                 calls.append(1)
                 if len(calls) < 2:  # the first call is E4's; the second is E5's
                     return result
-                t = threading.Thread(target=lambda: w.note(1, "unconfirmed", "offer_refused", 5, 6))
+                t = threading.Thread(
+                    target=lambda: w.note(1, "unconfirmed", "offer_refused", 5, 6)
+                )
                 t.start()
                 t.join()
                 return result
@@ -141,10 +145,22 @@ class MemoryTest(unittest.TestCase):
                 self.assertTrue(w.wait_open(3))
                 with w.cv:
                     for i in range(1024):
-                        w.note(i % 300, "unconfirmed", "offer_refused", 9 * 10**9 + i, 9 * 10**9 + i + 10)
+                        w.note(
+                            i % 300,
+                            "unconfirmed",
+                            "offer_refused",
+                            9 * 10**9 + i,
+                            9 * 10**9 + i + 10,
+                        )
                 self.assertTrue(inside.wait(3))
                 for i in range(1024, 100000):
-                    w.note(i % 300, "unconfirmed", "offer_refused", 9 * 10**9 + i, 9 * 10**9 + i + 10)
+                    w.note(
+                        i % 300,
+                        "unconfirmed",
+                        "offer_refused",
+                        9 * 10**9 + i,
+                        9 * 10**9 + i + 10,
+                    )
                 gate.set()
                 w.close(5)
                 w.release()
@@ -169,8 +185,15 @@ class FlagTest(unittest.TestCase):
                     header += sealed
                 p = Path(root) / "x.journal"
                 p.write_bytes(header)
-                s = dict(id="edge", feed_token=b"t" * 16, feed_expected=1, feed_closed=1,
-                         feed_final_crc=crc, feed_journal=p.name, state="completed")
+                s = dict(
+                    id="edge",
+                    feed_token=b"t" * 16,
+                    feed_expected=1,
+                    feed_closed=1,
+                    feed_final_crc=crc,
+                    feed_journal=p.name,
+                    state="completed",
+                )
                 found = j.evidence(s, root)
                 self.assertEqual(found["reliability"], "unverified", flag)
 
@@ -198,7 +221,9 @@ class MarkInSegmentTransactionTest(_Case):
 
         def run(observer, delay):
             self.stop()
-            self.channel = Channel(CHANNEL_A, self.catalog, self.storage, self.settings, None)
+            self.channel = Channel(
+                CHANNEL_A, self.catalog, self.storage, self.settings, None
+            )
             self.sid = self.start()
             s = self.channel.writer
             cap = Capture()
@@ -209,13 +234,23 @@ class MarkInSegmentTransactionTest(_Case):
                     if observer:
                         self.channel.attach_observer(cap)
                         self.assertTrue(s.feed.wait_open(3))
-                    db = sqlite3.connect(self.storage.catalog_path, isolation_level=None,
-                                         check_same_thread=False)
+                    db = sqlite3.connect(
+                        self.storage.catalog_path,
+                        isolation_level=None,
+                        check_same_thread=False,
+                    )
                     db.execute("BEGIN IMMEDIATE")
                     timer = threading.Timer(delay, lambda: db.execute("COMMIT"))
                     timer.start()
                     t0 = time.monotonic()
-                self.channel.record(Record(0, i, 1700000000000000 + i * 3000, data[i * 1316 : (i + 1) * 1316]))
+                self.channel.record(
+                    Record(
+                        0,
+                        i,
+                        1700000000000000 + i * 3000,
+                        data[i * 1316 : (i + 1) * 1316],
+                    )
+                )
                 if i == n // 6:
                     lag = time.monotonic() - t0
                     timer.join()

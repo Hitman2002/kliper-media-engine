@@ -53,7 +53,9 @@ FLAG_OVERFLOW = 1
 FLAG_SHUTDOWN_TIMEOUT = 2
 FLAG_PERSIST_FAILED = 4
 FLAG_UNVERIFIED = 8
-KNOWN_FLAGS = FLAG_OVERFLOW | FLAG_SHUTDOWN_TIMEOUT | FLAG_PERSIST_FAILED | FLAG_UNVERIFIED
+KNOWN_FLAGS = (
+    FLAG_OVERFLOW | FLAG_SHUTDOWN_TIMEOUT | FLAG_PERSIST_FAILED | FLAG_UNVERIFIED
+)
 FLAG_NAMES = {
     FLAG_OVERFLOW: "overflow",
     FLAG_SHUTDOWN_TIMEOUT: "shutdown_timeout",
@@ -131,7 +133,9 @@ class JournalWriter:
         self.intake_closed = self.close_requested = self.abandoned = False
         self.closed_durable = self.finished = self.broken = False
         self.deadline = None  # monotonic: the end of E4, fixed at E1
-        self.closed_at = None  # monotonic: when the writer SAW the fdatasync of CLOSED return
+        self.closed_at = (
+            None  # monotonic: when the writer SAW the fdatasync of CLOSED return
+        )
         self.released = False  # E5 is decided: the writer may leave
         self._late_seen = 0  # events rejected after CLOSED that the writer took up
         self._late_flushed = 0  # ... and made durable as an UNVERIFIED flag
@@ -451,7 +455,9 @@ class JournalWriter:
         self._gv[: fit * RECORD_SIZE] = self._qv[: fit * RECORD_SIZE]
         rest = self._count - n  # 0 or 1: only the held tail stays
         if rest:
-            self._queue[:RECORD_SIZE] = self._queue[n * RECORD_SIZE : (n + 1) * RECORD_SIZE]
+            self._queue[:RECORD_SIZE] = self._queue[
+                n * RECORD_SIZE : (n + 1) * RECORD_SIZE
+            ]
         self._count = rest
         if not rest:
             self._tail = None
