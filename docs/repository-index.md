@@ -57,6 +57,10 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 
 [Ugovor DVR / Proxy / Clipper](dvr-proxy-contract.md) · [Proxy skladište](../dvr/proxy_store.py) · [Prijemni testovi](../dvr/tests/test_proxy_store.py) · [Proxy lab](../dev/dvr_proxy_lab.py) · [PTS proba](../dev/dvr_pts_probe.py) · [Dokazi](evidence/phase2b1)
 
+### ADAPTER-1 · F1
+
+[Trajni dnevnik feed događaja](adapter1-f1.md) · [Dnevnik](../dvr/feed_journal.py) · [Testovi](../dvr/tests/test_feed_journal.py) · [Brave i opterećenje](../dvr/tests/test_feed_locks.py) · [Dokazi](evidence/adapter1-f1/) · dizajn: SHA `dcbdd78835ba586badf10eb14c3aab677bb8f953`
+
 ### Phase 2B.2
 
 [Contract v2.0](dvr-contract-v2.md) · [Vremenska osnova](../dvr/timebase.py) · [Proxy skladište i generacije](../dvr/proxy_store.py) · [Red za upis](../dvr/proxy_ingest.py) · [Prijemni testovi](../dvr/tests/test_contract_v2.py) · [Zajednički fixtures](../dvr/tests/fixtures/dvr-2c1/fixtures.json) · [Generator](../dev/dvr_v2_fixtures.py) · [Dokazi](evidence/phase2b2)

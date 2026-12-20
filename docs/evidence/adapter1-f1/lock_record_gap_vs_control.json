@@ -1,0 +1,38 @@
+[
+ {
+  "lock_s": 0,
+  "control_record_max_ms": 39.4,
+  "refusing_record_max_ms": 40.9,
+  "difference_ms": 1.5,
+  "control_segments": 3,
+  "refusing_segments": 3,
+  "refusing_ranges_in_journal": 1
+ },
+ {
+  "lock_s": 0.35,
+  "control_record_max_ms": 466.1,
+  "refusing_record_max_ms": 467.9,
+  "difference_ms": 1.8,
+  "control_segments": 3,
+  "refusing_segments": 3,
+  "refusing_ranges_in_journal": 1
+ },
+ {
+  "lock_s": 3.0,
+  "control_record_max_ms": 3074.9,
+  "refusing_record_max_ms": 3070.6,
+  "difference_ms": -4.3,
+  "control_segments": 3,
+  "refusing_segments": 3,
+  "refusing_ranges_in_journal": 1
+ },
+ {
+  "lock_s": 7.0,
+  "control_record_max_ms": 7094.0,
+  "refusing_record_max_ms": 7101.1,
+  "difference_ms": 7.1,
+  "control_segments": 2,
+  "refusing_segments": 2,
+  "refusing_ranges_in_journal": 2
+ }
+]

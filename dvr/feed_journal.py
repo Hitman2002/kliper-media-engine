@@ -12,6 +12,7 @@ a tail. "Complete" is never read from the journal alone: it needs the commit in
 the original catalog (``sessions.feed_closed``), see ``evidence``.
 """
 
+from array import array
 import fcntl
 import hashlib
 import logging
@@ -104,7 +105,13 @@ class JournalWriter:
         self._group = bytearray(QUEUE_RECORDS * RECORD_SIZE)  # the writer's group
         self._count = 0
         self._tail = None  # [timeline, kind, reason, low, high, events, since]
-        self.envelopes = {}  # timeline -> [low, high, events]
+        # Envelopes: preallocated arrays, one slot per timeline (a dict of lists
+        # would cost four times as much and break the 128 KiB bound).
+        self._env_n = 0
+        self._env_timeline = array("i", bytes(4 * MAX_TIMELINES))
+        self._env_low = array("q", bytes(8 * MAX_TIMELINES))
+        self._env_high = array("q", bytes(8 * MAX_TIMELINES))
+        self._env_events = array("Q", bytes(8 * MAX_TIMELINES))
         self.flags = 0
         self._flags_written = 0
         self.rejected_after_close = 0
@@ -124,6 +131,7 @@ class JournalWriter:
 
     def start(self):
         """Begin steps S2-S4 on the writer thread; returns at once."""
+        failpoint.hit("s1.token")
         self.thread = threading.Thread(
             target=self._run, name=f"feed-journal-{self.session_id[:8]}", daemon=True
         )
@@ -185,19 +193,30 @@ class JournalWriter:
         different timelines are never merged. Called with the lock held."""
         self.stats["records_dropped_to_envelope"] += 1
         self.flags |= FLAG_OVERFLOW
-        env = self.envelopes.get(timeline)
-        if env is None:
-            if len(self.envelopes) >= MAX_TIMELINES:
+        try:
+            i = self._env_timeline.index(timeline, 0, self._env_n)
+        except ValueError:
+            if self._env_n >= MAX_TIMELINES:
                 self.flags |= FLAG_UNVERIFIED
                 self.unrecorded += events
                 return
-            self.envelopes[timeline] = [low, high, events]
-        else:
-            env[0], env[1], env[2] = (
-                min(env[0], low),
-                max(env[1], high),
-                env[2] + events,
+            i, self._env_n = self._env_n, self._env_n + 1
+            self._env_timeline[i] = timeline
+            self._env_low[i], self._env_high[i], self._env_events[i] = low, high, 0
+        self._env_low[i] = min(self._env_low[i], low)
+        self._env_high[i] = max(self._env_high[i], high)
+        self._env_events[i] += events
+
+    @property
+    def envelopes(self):
+        """(timeline, (low, high, events)) pairs, ordered by timeline."""
+        return sorted(
+            (
+                self._env_timeline[i],
+                (self._env_low[i], self._env_high[i], self._env_events[i]),
             )
+            for i in range(self._env_n)
+        )
 
     def close(self, timeout: float):
         """E1-E4. Closes intake, then waits for the writer up to ``timeout``.
@@ -231,7 +250,7 @@ class JournalWriter:
 
     def memory_bytes(self) -> int:
         """Preallocated buffers plus the envelope table (upper bound)."""
-        return 2 * QUEUE_RECORDS * RECORD_SIZE + MAX_TIMELINES * RECORD_SIZE + 1024
+        return 2 * QUEUE_RECORDS * RECORD_SIZE + MAX_TIMELINES * 28 + 1024
 
     # -- writer thread ---------------------------------------------------
 
@@ -273,7 +292,9 @@ class JournalWriter:
     def _run(self):
         try:
             self._create()
-        except OSError:
+        except (
+            Exception
+        ):  # any failure: the evidence turns unverified, never the recorder
             log.warning("session %s: feed journal not created", self.session_id)
             with self.cv:
                 self.open_failed = self.broken = self.finished = True
@@ -284,7 +305,9 @@ class JournalWriter:
             self.cv.notify_all()
         try:
             self._loop()
-        except OSError:
+        except (
+            Exception
+        ):  # any failure: the evidence turns unverified, never the recorder
             log.warning("session %s: feed journal write failed", self.session_id)
             with self.cv:
                 self.broken = True
@@ -376,7 +399,7 @@ class JournalWriter:
         """Envelopes, then CLOSED - or, after a timeout, only the timeout flag."""
         with self.cv:
             abandoned = self.abandoned
-            envelopes = sorted(self.envelopes.items())
+            envelopes = self.envelopes
             clean = (
                 not abandoned
                 and not self.flags
@@ -404,7 +427,12 @@ class JournalWriter:
         if not out:
             return
         failpoint.hit("e3.before_closed_write")
-        self._write_all(self._fd, bytes(out))
+        if clean:  # a real torn tail for the crash tests: half of CLOSED, then death
+            self._write_all(self._fd, bytes(out[: -RECORD_SIZE // 2]))
+            failpoint.hit("e3.closed_half")
+            self._write_all(self._fd, bytes(out[-RECORD_SIZE // 2 :]))
+        else:
+            self._write_all(self._fd, bytes(out))
         failpoint.hit("e3.closed_written")
         self._sync(self._fd)
         failpoint.hit("e3.closed_durable")
@@ -448,11 +476,13 @@ def read_journal(path) -> JournalRead:
         (stored,) = struct.unpack("<I", raw[RECORD_SIZE - 4 :])
         expected = zlib.crc32(raw[: RECORD_SIZE - 4], previous)
         if stored != expected:
-            result.torn = True
+            if result.closed:
+                result.trailing = True  # anything after CLOSED is a late write
+            else:
+                result.torn = True
             return result
         if result.closed:
-            result.trailing = True
-            return result
+            result.trailing = True  # keep reading: flags after CLOSED still count
         type_, kind, reason, aux, timeline, low, high, extra, at, _ = _RECORD.unpack(
             raw
         )
@@ -471,7 +501,8 @@ def read_journal(path) -> JournalRead:
         elif type_ == T_FLAG:
             result.flags |= aux
         elif type_ == T_CLOSED:
-            result.closed, result.closed_crc = True, expected
+            if not result.closed:
+                result.closed, result.closed_crc = True, expected
         else:
             result.torn = True
             return result

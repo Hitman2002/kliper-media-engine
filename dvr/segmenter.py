@@ -283,7 +283,8 @@ class SessionWriter:
                 return
             self.timeline += 1
             self.anchor, self.steps = anchor, []
-            if self.attach_pending:  # a new timeline: the normal start applies
+            if self.attach_pending and self.feed_phase == "active":
+                # a new timeline: the normal start applies (never before the gate)
                 self.attach_pending, self.tapping = False, True
         utc_us = self.anchor[0] + (pts - self.anchor[1]) * 1_000_000 // CLOCK
         name = f"seg_{self.next_seq:08d}.ts"

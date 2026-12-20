@@ -1,0 +1,7 @@
+{
+ "bytes_peak_with_full_ring_and_256_envelopes": 111936,
+ "limit_bytes": 131072,
+ "upper_bound_reported_by_writer": 106496,
+ "queue_records": 1024,
+ "record_bytes": 48
+}

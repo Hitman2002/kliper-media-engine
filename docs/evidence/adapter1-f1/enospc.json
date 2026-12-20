@@ -1,0 +1,16 @@
+{
+ "session": "1e98b3f5-ff79-464f-82b7-6d57b94eb2d4",
+ "broken": true,
+ "flags": 4,
+ "notes": 1281,
+ "state": "failed",
+ "evidence": {
+  "reliability": "unverified",
+  "reasons": [
+   "torn_tail",
+   "restart"
+  ],
+  "ranges": 1277
+ },
+ "segments": 0
+}

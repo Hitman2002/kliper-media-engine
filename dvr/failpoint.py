@@ -1,15 +1,17 @@
 """Crash points for tests: ``KLIPER_FAILPOINT=<name>`` kills the process there.
 
-Only the test suite sets the variable. In normal operation ``hit`` is one
-comparison with ``None``. The kill is ``os._exit(137)``: no handler, no flush,
-no ``finally`` runs, which is what a SIGKILL or a power cut leaves behind.
+The process receives a real SIGKILL (no handlers, no atexit, no flushing of
+anything the OS has not yet been given), so a test sees exactly what a power-less
+crash leaves behind. Without the variable ``hit`` is one comparison and nothing
+else; production never sets it.
 """
 
 import os
+import signal
 
 _NAME = os.environ.get("KLIPER_FAILPOINT") or None
 
 
 def hit(name: str) -> None:
     if _NAME is not None and name == _NAME:
-        os._exit(137)
+        os.kill(os.getpid(), signal.SIGKILL)

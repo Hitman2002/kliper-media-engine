@@ -1,0 +1,121 @@
+# ADAPTER-1 · faza F1 — trajni dnevnik feed događaja
+
+Implementacija prihvaćenog dizajna `docs/adapter1-corrected-design.md` (SHA `dcbdd78835ba586badf10eb14c3aab677bb8f953`, grana `design/adapter1-nonblocking-feed`, odeljci 10–16 su normativni). Ovaj dokument kaže **šta je u F1 urađeno, šta je merenjem dokazano, gde se implementacija razlikuje od teksta dizajna i šta F1 ne zatvara**.
+
+**F1 nije potpuno zatvaranje ADAPTER-1.** Uklanja blokiranje recordera evidencijom feed događaja. Deljena SQLite brava Original kataloga i dalje zaustavlja recorderove **sopstvene** upise (zatvaranje segmenta, stanje sesije) dok F2 ne razdvoji kataloge. Produkcioni adapter, F2 i F3 **nisu** odobreni i nisu započeti.
+
+## 1. Šta je isporučeno
+
+| Deo | Fajl | Sadržaj |
+|---|---|---|
+| Dnevnik | [`dvr/feed_journal.py`](../dvr/feed_journal.py) | `JournalWriter` (jedna nit pisca, `flock`, `O_APPEND`, bez SQLite-a), čitalac `read_journal`, čista funkcija `evidence()` |
+| Protokol | [`dvr/segmenter.py`](../dvr/segmenter.py) | start A1 (S1–S7, kapija), kraj A2 (E1–E5), `feed_finish`, `release_feed`; `_feed_event` je sada `note()` u memoriju |
+| Katalog | [`dvr/catalog.py`](../dvr/catalog.py) | kolone `feed_expected`, `feed_token`, `feed_journal`, `feed_closed`, `feed_final_crc` (migracija bez backfill-a; `NULL` = stara sesija) |
+| API | [`dvr/api.py`](../dvr/api.py) | tri nezavisna dodata polja: `original_media`, `proxy_media`, `proxy_loss_evidence` |
+| Recorder | [`dvr/recorder.py`](../dvr/recorder.py) | oslobađanje dnevnika pri zameni pisca i gašenju (bez E5); `feed_wait()` za testove i pokretanje |
+| Podešavanje | [`dvr/settings.py`](../dvr/settings.py) | `feed_close_seconds` (jedan rok `D`, podrazumevano 2 s) |
+| Test oprema | [`dvr/failpoint.py`](../dvr/failpoint.py) | `KLIPER_FAILPOINT=<ime>` šalje procesu pravi `SIGKILL` na trajnom koraku |
+
+Stara tabela `proxy_feed_events` se **više ne piše**. Čita se samo za sesije pre F1 (arhiva i `generations` pogled spajaju stare redove i dnevnik).
+
+### Format
+
+64 B zaglavlje (magija, verzija, heš `session_id`, token 16 B, `created_us`, CRC) i zapisi od 48 B povezani CRC-32 lancem: `OPEN`, `RANGE`, `ENVELOPE`, `FLAG`, `CLOSED`. Polja `RANGE`: timeline, kind, reason, `from_pts`, `to_pts`, broj događaja, `at_us`. Ograničenja: red 1024 zapisa, aktivna grupa pisca 1024, tabela envelope-a 256 timeline-ova, fajl ≤ 256 KiB (240 KiB podaci + 16 KiB rezerva za kontrolne zapise).
+
+## 2. Protokol (kratko)
+
+- **Start (A1):** S1 token i ime `feed-<token>.journal`; S2–S4 pisac niti: `O_EXCL` kreiranje, zaglavlje + `OPEN`, `fdatasync`, `fsync` direktorijuma; S5 `open_durable`; S6 recorder u malom commit-u upisuje `feed_expected=1, feed_token, feed_journal`; S7 kapija se otvara tek tada, posmatrač se vezuje na sledećem keyframe-u. Dok kapija nije otvorena posmatraču se **ništa** ne nudi (ni epoha ni blokovi), a Original se snima normalno.
+- **Kraj (A2):** `flush_tap()` i kontrolisano odvajanje posmatrača (`_end_epoch`) pre E1; E1 zatvaranje prijema (`rejected_after_close`); E2 pisac upisuje preostalo van mutex-a; E3 `CLOSED` + `fdatasync` samo ako nema bitova, envelope-a ni odbijenih; E4 čekanje najviše do roka `D` na uslovnoj promenljivoj; E5 `feed_closed=1, feed_final_crc` u transakciji završetka sesije, **samo** ako je `CLOSED` trajan i nije istekao rok. Istek roka je konačan: pisac posle toga ne piše `CLOSED`, a ako ga je već počeo, kasniji `closed_durable` ne pokreće E5.
+- **Čitalac** (`evidence()`), korak po korak: oznaka i token; CRC lanac (`torn_tail`); bilo koji bit ili envelope (`shutdown_timeout`, `overflow`, `persist_failed`, …); nema `CLOSED` (`restart`); `CLOSED` bez `feed_closed` (`close_unconfirmed`); neslaganje CRC-a ili bajtovi posle `CLOSED` (`late_write`); inače `complete`. Čitalac ništa ne piše. Moguć je lažno negativan ishod, lažno pozitivan nije.
+
+## 3. Odstupanja od teksta dizajna (i zašto)
+
+| # | Dizajn | F1 | Posledica |
+|---|---|---|---|
+| C1 | S6 u transakciji zatvaranja segmenta | S6 je **mali sopstveni commit** recordera čim je `open_durable` (uslovno `UPDATE … WHERE feed_expected=0`) | feed ne kasni do kraja segmenta (do 2–10 s); to je **jedan** upis po sesiji na recorder niti, pod istom deljenom bravom kao svaki drugi upis recordera (F2 ga ne menja, ali ga ne pogoršava). Nikad ne čeka na disk dnevnika |
+| C2 | A2.9: `feed_closed=1` + bit | pri bitu, envelope-u ili odbijenom događaju `CLOSED` se **ne piše** | strože, isti ishod čitaoca (`unverified: overflow`); ne postoji put do `complete` |
+| C3 | — | pisac drži najnoviji, još rastući opseg do 1 s u memoriji (spajanje) | pad procesa gubi najviše ~1 s nezapisanih događaja; čitalac tada daje `restart`, dakle `unverified` |
+| C4 | — | sesija sa već upisanom oznakom (`feed_expected=1`) ne dobija novi feed posle restarta recordera | evidencija ostaje `unverified`; stare sesije (`NULL`) nikad ne dobijaju feed |
+| C5 | — | `Channel.shutdown()` i zamena pisca zatvaraju dnevnik **bez** E5 | čitalac daje `close_unconfirmed`; samo `finalize()` sme da potvrdi |
+| C6 | — | `JournalWriter` greška bilo koje vrste (ne samo `OSError`) → `PERSIST_FAILED` | niti jedna greška ne izlazi na recorder nit |
+| C7 | tabela envelope-a 12 KiB | 7 KiB u `array` nizovima (28 B po timeline-u) | ukupno 109,3 KiB izmereno (granica 128 KiB) |
+
+## 4. Kriterijumi iz odeljka 8 usklađeni sa odeljcima 10/11
+
+| # | Kriterijum | Ishod | Dokaz |
+|---|---|---|---|
+| 1 | bez pisca u Originalu | **delimično, po dizajnu F1:** nit dnevnika nema SQLite (modul ne sadrži `sqlite`), `proxy_feed_events` se ne piše (autorizator ne vidi `INSERT`). Odvojen `original.sqlite3` je F2 | `NoSqliteInTheFeedPathTest` |
+| 2 | izolacija pod bravom 0 / 350 ms / 3 s / 7 s | razlika `record()` naspram kontrole bez odbijanja ≤ **7,1 ms** (po apsolutnoj vrednosti) (granica 20 ms; test koristi 50 ms zbog 8 niti na jednom GIL-u); isti broj segmenata; nijedan opseg ne nestaje | [`lock_record_gap_vs_control.json`](evidence/adapter1-f1/lock_record_gap_vs_control.json) |
+| 3 | brava nije garancija (30 s > `busy_timeout`) | put događaja 0,054 ms maks. pod bravom od 30 s; stara sinhrona verzija 5005 ms (istek `busy_timeout`) i gubi događaj | [`lock_feed_event_path.json`](evidence/adapter1-f1/lock_feed_event_path.json) |
+| 4 | memorija i opseg | ≤ **111 936 B** po sesiji (granica 131 072); 202 048 događaja kroz pun red, punu aktivnu grupu i envelope-e → 2047 tačnih zapisa + 7 envelope-a (jedan po timeline-u), dnevnik 98 752 B; nijedan opseg nije spojen preko timeline-a | `memory.json`, `maximum_load.json` |
+| 5 | trajno `OPEN` pre događaja | pad pre S6 → `not_applicable`, ništa nuđeno; pad posle S6 → `unverified: restart` | A1.1–A1.7 |
+| 6 | `CLOSED` posle poslednjeg `fdatasync` | `e3.closed_half` daje stvaran krnji rep (`torn_tail`) | A2.2 |
+| 7 | monotonija | svih 64 permutacija `RANGE/FLAG/ENVELOPE/CLOSED` (do 4 elementa) i 24 redosleda sa lošim potvrdama: `complete` samo kad je `CLOSED` poslednji i nema bita | `MonotonyTest` |
+| 8 | shutdown | `close(0.4)` vraća za 0,35–1,0 s, `abandoned`, nikad potvrda | `WriterNeverBlocksTest`, A2.6, A2.7 |
+| 9 | greške diska | stvaran `ENOSPC` (`unshare -Urm` + `tmpfs`): `broken`, `PERSIST_FAILED`, `unverified [torn_tail, restart]`, bez izuzetka | A2.10, `enospc.json` |
+| 10 | nezavisna API polja | original bez dokaza i dokaz bez originala | `IndependentFactsTest` |
+| 11 | Contract v2.0, vreme, bajtovi | segmenti bajt-za-bajt isti sa 4 vrste feed-a (nema, zdrav, odbija, blokiran disk dnevnika); `proxy.dvr_loss_probe` OK; postojeća polja API-ja isti skup imena i vrednosti (dodata tačno 3) | `OriginalIsUntouchedTest`, `test_existing_api_fields_keep_name_type_and_value` |
+| 12 | A1/A2 i I1–I8 | svih 20 scenarija i svih 8 invarijanti | odeljak 5, `InvariantsTest` |
+| 13 | rezerva i memorija | fajl 245 824 B pri 336 KB zapisa (granica 262 144), rezerva očuvana | `journal_size.json` |
+
+## 5. Scenariji pada procesa (stvaran `SIGKILL` u podprocesu)
+
+`KLIPER_FAILPOINT` ubija dete signalom 9 na navedenom koraku; roditelj čita katalog i dnevnik. Svaki red je test u `A1CrashTest` / `A2CrashTest` ([`test_feed_journal.py`](../dvr/tests/test_feed_journal.py)).
+
+| Scenarij | Tačka | Izmereno stanje čitaoca |
+|---|---|---|
+| A1.1 | `s1.token` | `not_applicable`, bez fajla, 0 ponuđenih poziva |
+| A1.2 | `s2.created`, `s2.header_written` | `not_applicable`; fajl postoji, **nije usvojen** |
+| A1.3 | `s3.file_synced` | `not_applicable` |
+| A1.4 | `s4.dir_synced` | `not_applicable`; valjan dnevnik bez oznake se ne prihvata |
+| A1.5 | `s6.before_mark` / `s6.mark_committed` | `not_applicable` / `unverified: restart`; 0 ponuđenih |
+| A1.6 | `s6.mark_committed` (kapija zatvorena) | `unverified: restart`, 0 ponuđenih |
+| A1.7 | `w.batch_durable` (sredina feed-a) | `unverified: restart`, ponuđeno > 0, trajni opsezi vidljivi |
+| A1.8 | dnevnik obrisan | `unverified: journal_missing` |
+| A1.9 | dnevnik druge sesije pod našim imenom | `unverified: token_mismatch` |
+| A1.10 | `feed_expected=NULL` | `unverified: legacy` |
+| A2.1 | `e1.intake_closed`, `e3.before_closed_write` | `unverified: restart` |
+| A2.2 | `e3.closed_half` | `unverified: torn_tail` |
+| A2.3 | `e3.closed_written`, `e3.closed_durable` | `unverified: close_unconfirmed`, `feed_closed=0` |
+| A2.4 | `e5.before_commit` / `e5.committed` | `close_unconfirmed` / **`complete`** |
+| A2.5 | bez pada | **`complete`**, `feed_closed=1` |
+| A2.6 | rok istekao, kasniji `CLOSED` trajan, pad | `unverified: close_unconfirmed`, `feed_closed=0` |
+| A2.7 | rok istekao sa nezapisanim opsezima | `unverified: shutdown_timeout`, bez `CLOSED` |
+| A2.8 | bajtovi posle `CLOSED` | `unverified: late_write` |
+| A2.9 | `OVERFLOW` pa uredno zatvaranje | `unverified: overflow` |
+| A2.10 | stvaran `ENOSPC` | `unverified: torn_tail, restart`, `PERSIST_FAILED` u memoriji |
+
+Skup scenarija: [`evidence/adapter1-f1/crash_scenarios.json`](evidence/adapter1-f1/crash_scenarios.json).
+
+## 6. Merenja
+
+Izvršena na razvojnoj mašini (ext4, Python 3.12), ne na radnom serveru. Brojevi su iz [`evidence/adapter1-f1/`](evidence/adapter1-f1/).
+
+| Veličina | Vrednost |
+|---|---|
+| Memorija dnevnika po sesiji, pun red + 256 envelope-a (`tracemalloc`) | 111 936 B (limit 131 072) |
+| Isto, 202 048 događaja kroz pun red i punu aktivnu grupu | vrh 54 754 B u `feed_journal.py` |
+| `note()` pri punom redu | 10,1 µs po pozivu |
+| `note()` dok je `fdatasync` blokiran | maks. 0,18 ms u 20 000 poziva; mutex slobodan (pri ranijim pokretanjima do 3 ms, raspoređivanje niti) |
+| `_feed_event`, brava 0,35 / 3 / 7 / 30 s | maks. 0,056 / 0,053 / 0,073 / 0,054 ms (stara sinhrona verzija: 434 / 3047 / 5005 / 5005 ms) |
+| `record()` maks., bez brave, odbijanje vs kontrola | 40,9 vs 39,4 ms (+1,5 ms; zatvaranje segmenta sa `fsync` Originala) |
+| `record()` maks., brava 0,35 s | 467,9 vs 466,1 ms (+1,8 ms) |
+| `record()` maks., brava 3 s | 3070,6 vs 3074,9 ms (−4,3 ms) |
+| `record()` maks., brava 7 s | 7101,1 vs 7094,0 ms (+7,1 ms); **oba** gube po jedan segment (2 umesto 3; deljena brava, F2) |
+| `record()` p50 / p99 / maks. sa odbijanjem, bez brave | 0,19 / 23,1 / 23,8 ms (p99 je zatvaranje segmenta, ne dnevnik) |
+| Disk dnevnika, 6 s odbijanja | 208 B, 3 `fdatasync` u 3 grupe |
+
+Dve stvari su namerno **odvojene**: (a) put feed događaja je od brave nezavisan (µs); (b) kad drugi pisac drži bravu preko zatvaranja segmenta, recorder čeka na **sopstveni** commit, jednako sa zdravim posmatračem i sa posmatračem koji odbija. Prilikom 7 s (preko `busy_timeout` 5 s) Original gubi segment i bez ikakvog feed događaja; to je ostatak ADAPTER-1 za F2 i **nije** posledica dnevnika.
+
+## 7. Testovi
+
+DVR skup: **247 testova** (175 ranije + 72 novih u `test_feed_journal.py` i `test_feed_locks.py`), svi prolaze ([log](evidence/adapter1-f1/dvr-tests.log)). Tri ranija testa u `test_reliability.py` čitaju evidenciju iz dnevnika umesto iz tabele; `Player.play` čeka kapiju (`feed_wait`) da bi testovi bili determinističke, produkcija ne čeka nikad.
+
+Nije izvršeno lokalno: `gateway/tests/test_dvr_sink.py` (traži Docker sliku gejtveja; ne gradi se na zajedničkom serveru, izvršava je CI), GPU, VM, ISO, staging, radni server, produkcioni adapter.
+
+## 8. Šta F1 ne zatvara
+
+- Deljeni SQLite pisac (F2): `ProxyStore` i Original dele fajl; brava zaustavlja recorderove sopstvene upise.
+- Kvota i `used_bytes()` (F2), retencija i zakup eksporta (F3).
+- **Tolerancija potrošača na nova API polja nije potvrđena.** U ovoj grani odgovori sesije nemaju `response_model` (OpenAPI se ne menja); jedini potrošači u repozitorijumu su DVR testovi i `dev/dvr_lab.py`. Clipper, Channel Manager i administratorski frontend nisu u ovoj grani; njihovu toleranciju treba potvrditi pre uključivanja.
+- Produkcioni adapter: uslovi (usklađivanje `end_digest` za stare redove, deljeni budžet memorije, završni Proxy ugovor) ostaju.

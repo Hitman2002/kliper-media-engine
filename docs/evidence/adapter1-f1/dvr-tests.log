@@ -1,0 +1,923 @@
+test_a_database_from_before_2_0_is_migrated_without_touching_maps (dvr.tests.test_contract_v2.ArchiveAndLegacyTest.test_a_database_from_before_2_0_is_migrated_without_touching_maps) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrolixbfkc/root/sessions/94563da9-f7f8-4790-8e9c-1c1ac6810f15/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_archive_keeps_v2_pairs_generations_and_unchanged_maps (dvr.tests.test_contract_v2.ArchiveAndLegacyTest.test_archive_keeps_v2_pairs_generations_and_unchanged_maps) ... ok
+test_old_finish_epoch_without_any_pair_is_recorded (dvr.tests.test_contract_v2.ArchiveAndLegacyTest.test_old_finish_epoch_without_any_pair_is_recorded) ... ok
+test_crash_during_the_durable_write_gives_no_ack_and_recovers (dvr.tests.test_contract_v2.DurabilityTest.test_crash_during_the_durable_write_gives_no_ack_and_recovers) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr9mtiyzuj/root/sessions/e9cf88df-78ee-45a4-a89b-c37bb97fb488/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_no_ack_when_the_disk_refuses (dvr.tests.test_contract_v2.DurabilityTest.test_no_ack_when_the_disk_refuses) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrlnay756m/root/sessions/98e8c97e-3661-467e-b03c-cf3a867963de/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_redelivery_is_idempotent_and_a_change_is_a_conflict (dvr.tests.test_contract_v2.DurabilityTest.test_redelivery_is_idempotent_and_a_change_is_a_conflict) ... ok
+/usr/lib/python3.12/unittest/suite.py:84: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrea8glvzz/root/sessions/5cd710b6-36a3-410b-af3c-a78f60aaa755/.seg_00000002.ts.partial'>
+  return self.run(*args, **kwds)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_one_tick_over_and_rounding_are_both_refused (dvr.tests.test_contract_v2.DurationTest.test_one_tick_over_and_rounding_are_both_refused) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrtc09mak7/root/sessions/17bfe64d-2f30-40dc-af1b-cf51ad77d38c/.seg_00000005.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_strictly_at_most_eight_seconds (dvr.tests.test_contract_v2.DurationTest.test_strictly_at_most_eight_seconds) ... ok
+/usr/lib/python3.12/unittest/suite.py:84: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr5kp5xyt3/root/sessions/222cace7-9df8-4edd-8bf5-eaf450464202/.seg_00000005.ts.partial'>
+  return self.run(*args, **kwds)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_fixtures_are_the_pinned_bytes (dvr.tests.test_contract_v2.FixtureTest.test_fixtures_are_the_pinned_bytes) ... ok
+test_completed_with_a_missing_sequence_is_a_gap (dvr.tests.test_contract_v2.GenerationTest.test_completed_with_a_missing_sequence_is_a_gap) ... ok
+test_generation_that_produced_no_segment (dvr.tests.test_contract_v2.GenerationTest.test_generation_that_produced_no_segment) ... ok
+test_lifecycle_messages (dvr.tests.test_contract_v2.GenerationTest.test_lifecycle_messages) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvruzrg5818/root/sessions/b2eb365f-7426-4567-8bbd-14a1bc251f45/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_mixing_versions_in_one_generation_is_refused (dvr.tests.test_contract_v2.GenerationTest.test_mixing_versions_in_one_generation_is_refused) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr52hv5tvb/root/sessions/ae301eb7-a4fa-4429-84b2-fa35866d2b36/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_proxy_that_stops_early_is_not_complete (dvr.tests.test_contract_v2.GenerationTest.test_proxy_that_stops_early_is_not_complete) ... ok
+test_registered_before_the_encoder_and_durable (dvr.tests.test_contract_v2.GenerationTest.test_registered_before_the_encoder_and_durable) ... ok
+/usr/lib/python3.12/unittest/suite.py:84: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrw8llnfdm/root/sessions/faec69fa-d795-41c5-855f-3f7d09517209/.seg_00000002.ts.partial'>
+  return self.run(*args, **kwds)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_previous_sessions_are_preserved (dvr.tests.test_contract_v2.IsolationTest.test_previous_sessions_are_preserved) ... ok
+/usr/lib/python3.12/unittest/suite.py:84: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrb2d5fzxi/root/sessions/2ebae40d-2e5d-423a-a228-57187a990984/.seg_00000002.ts.partial'>
+  return self.run(*args, **kwds)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_a_restart_on_the_wrong_cycle_is_refused (dvr.tests.test_contract_v2.RestartTest.test_a_restart_on_the_wrong_cycle_is_refused) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrilkrx_0a/root/sessions/8f569b1e-06e8-4f5b-8126-49b87151a95b/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_original_reconnect_starts_a_new_timeline_and_generation (dvr.tests.test_contract_v2.RestartTest.test_original_reconnect_starts_a_new_timeline_and_generation) ... ok
+test_proxy_only_restart_keeps_the_original_timeline (dvr.tests.test_contract_v2.RestartTest.test_proxy_only_restart_keeps_the_original_timeline) ... ok
+test_restart_after_the_wrap_selects_the_right_cycle (dvr.tests.test_contract_v2.RestartTest.test_restart_after_the_wrap_selects_the_right_cycle) ... ok
+test_a_stalled_proxy_store_never_blocks_the_original (dvr.tests.test_contract_v2.StalledStorageTest.test_a_stalled_proxy_store_never_blocks_the_original) ... ok
+/usr/lib/python3.12/unittest/suite.py:84: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr849dq26j/root/sessions/726caa9d-6366-4b6e-bbad-14917156b463/.seg_00000005.ts.partial'>
+  return self.run(*args, **kwds)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_b_frames_across_the_wrap_and_several_cycles (dvr.tests.test_contract_v2.TimebaseTest.test_b_frames_across_the_wrap_and_several_cycles) ... ok
+test_lift_follows_the_reference_across_cycles (dvr.tests.test_contract_v2.TimebaseTest.test_lift_follows_the_reference_across_cycles) ... ok
+test_a_correct_legacy_map_is_ready_only_by_presence (dvr.tests.test_contract_v2.WrapTest.test_a_correct_legacy_map_is_ready_only_by_presence) ... ok
+test_a_legacy_map_with_wrapped_values_is_not_ready (dvr.tests.test_contract_v2.WrapTest.test_a_legacy_map_with_wrapped_values_is_not_ready) ... ok
+test_an_unconfirmed_frame_is_never_ready (dvr.tests.test_contract_v2.WrapTest.test_an_unconfirmed_frame_is_never_ready) ... ok
+test_pts_wrap_gives_exact_utc_and_ready (dvr.tests.test_contract_v2.WrapTest.test_pts_wrap_gives_exact_utc_and_ready) ... ok
+test_wrong_pts_domain_is_rejected (dvr.tests.test_contract_v2.WrapTest.test_wrong_pts_domain_is_rejected) ... ok
+/usr/lib/python3.12/unittest/suite.py:84: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrpn_hd864/root/sessions/c56ac554-4bdb-4c16-94df-fd2f6c340d5d/.seg_00000002.ts.partial'>
+  return self.run(*args, **kwds)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_archive_copies_verifies_and_keeps_the_source (dvr.tests.test_dvr.ApiTest.test_archive_copies_verifies_and_keeps_the_source) ... ok
+test_clipper_reads_only_the_completed_segments_it_needs (dvr.tests.test_dvr.ApiTest.test_clipper_reads_only_the_completed_segments_it_needs) ... /usr/lib/python3.12/unittest/case.py:589: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/tmpn1jdx7_a/dvr/sessions/14d0ba3e-6509-430b-a29b-8056d76bc95d/.seg_00000003.ts.partial'>
+  if method() is not None:
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_idempotency_conflicts_and_authorization (dvr.tests.test_dvr.ApiTest.test_idempotency_conflicts_and_authorization) ... ok
+test_active_playlist_grows_and_ends_only_after_stop (dvr.tests.test_dvr.RecordingTest.test_active_playlist_grows_and_ends_only_after_stop) ... ok
+test_long_gop_never_breaks_target_duration (dvr.tests.test_dvr.RecordingTest.test_long_gop_never_breaks_target_duration) ... ok
+test_loss_reconnect_and_timestamp_jump_stay_in_one_session (dvr.tests.test_dvr.RecordingTest.test_loss_reconnect_and_timestamp_jump_stay_in_one_session) ... ok
+test_low_disk_space_is_reported_and_recording_resumes (dvr.tests.test_dvr.RecordingTest.test_low_disk_space_is_reported_and_recording_resumes) ... session 6a04a968-007e-4d75-bbf2-442fab2fb270: low_disk_space
+ok
+test_media_packets_are_original_and_both_audio_tracks_kept (dvr.tests.test_dvr.RecordingTest.test_media_packets_are_original_and_both_audio_tracks_kept) ... ok
+test_missing_segment_is_visible_and_keeps_its_place (dvr.tests.test_dvr.RecordingTest.test_missing_segment_is_visible_and_keeps_its_place) ... ok
+test_new_session_leaves_the_previous_one_unchanged (dvr.tests.test_dvr.RecordingTest.test_new_session_leaves_the_previous_one_unchanged) ... ok
+test_really_full_disk_keeps_the_session_and_recovers (dvr.tests.test_dvr.RecordingTest.test_really_full_disk_keeps_the_session_and_recovers) ... session a14f4351-72cc-44f3-b208-81df8f3d93f3: catalog_error
+ok
+test_recorder_restart_resumes_the_session_without_overwriting (dvr.tests.test_dvr.RecordingTest.test_recorder_restart_resumes_the_session_without_overwriting) ... /usr/lib/python3.12/unittest/case.py:589: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/tmpmq96fam8/dvr/sessions/20a3743a-69ce-4b47-95b6-3fb1e4d9f87c/.seg_00000003.ts.partial'>
+  if method() is not None:
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_signal_loss_publishes_the_open_segment (dvr.tests.test_dvr.RecordingTest.test_signal_loss_publishes_the_open_segment) ... ok
+test_two_channels_are_independent (dvr.tests.test_dvr.RecordingTest.test_two_channels_are_independent) ... ok
+test_write_error_does_not_stop_the_recorder (dvr.tests.test_dvr.RecordingTest.test_write_error_does_not_stop_the_recorder) ... session 2268f736-b439-47ed-b6da-74a4d98724ec: write_error
+ok
+test_fragmented_and_corrupt_input (dvr.tests.test_dvr.WireTest.test_fragmented_and_corrupt_input) ... ok
+test_A1_10_legacy (dvr.tests.test_feed_journal.A1CrashTest.test_A1_10_legacy) ... ok
+test_A1_1_s1 (dvr.tests.test_feed_journal.A1CrashTest.test_A1_1_s1) ... ok
+test_A1_2_s2 (dvr.tests.test_feed_journal.A1CrashTest.test_A1_2_s2) ... ok
+test_A1_3_s3 (dvr.tests.test_feed_journal.A1CrashTest.test_A1_3_s3) ... ok
+test_A1_4_s4 (dvr.tests.test_feed_journal.A1CrashTest.test_A1_4_s4) ... ok
+test_A1_5_s6 (dvr.tests.test_feed_journal.A1CrashTest.test_A1_5_s6) ... ok
+test_A1_6_s7 (dvr.tests.test_feed_journal.A1CrashTest.test_A1_6_s7) ... ok
+test_A1_7_mid_feed (dvr.tests.test_feed_journal.A1CrashTest.test_A1_7_mid_feed) ... ok
+test_A1_8_deleted (dvr.tests.test_feed_journal.A1CrashTest.test_A1_8_deleted) ... ok
+test_A1_9_foreign (dvr.tests.test_feed_journal.A1CrashTest.test_A1_9_foreign) ... ok
+test_A2_10_enospc (dvr.tests.test_feed_journal.A2CrashTest.test_A2_10_enospc) ... ok
+test_A2_1_e1 (dvr.tests.test_feed_journal.A2CrashTest.test_A2_1_e1) ... ok
+test_A2_2_torn (dvr.tests.test_feed_journal.A2CrashTest.test_A2_2_torn) ... ok
+test_A2_3_e3 (dvr.tests.test_feed_journal.A2CrashTest.test_A2_3_e3) ... ok
+test_A2_4_e5 (dvr.tests.test_feed_journal.A2CrashTest.test_A2_4_e5) ... ok
+test_A2_5_done (dvr.tests.test_feed_journal.A2CrashTest.test_A2_5_done) ... ok
+test_A2_6_timeout_then_late_closed_then_crash (dvr.tests.test_feed_journal.A2CrashTest.test_A2_6_timeout_then_late_closed_then_crash) ... ok
+test_A2_7_timeout_bit (dvr.tests.test_feed_journal.A2CrashTest.test_A2_7_timeout_bit) ... ok
+test_A2_8_late_write (dvr.tests.test_feed_journal.A2CrashTest.test_A2_8_late_write) ... ok
+test_A2_9_overflow (dvr.tests.test_feed_journal.A2CrashTest.test_A2_9_overflow) ... ok
+test_a_healthy_session_ends_complete_with_feed_closed_E1_to_E5 (dvr.tests.test_feed_journal.EndProtocolTest.test_a_healthy_session_ends_complete_with_feed_closed_E1_to_E5) ... ok
+test_a_refused_range_is_in_the_journal_and_the_api (dvr.tests.test_feed_journal.EndProtocolTest.test_a_refused_range_is_in_the_journal_and_the_api) ... ok
+test_a_timeout_is_final_and_a_late_closed_never_triggers_E5 (dvr.tests.test_feed_journal.EndProtocolTest.test_a_timeout_is_final_and_a_late_closed_never_triggers_E5)
+A2.6: the deadline passes while CLOSED is being written; the writer ... ok
+test_a_timeout_with_unwritten_data_leaves_the_timeout_bit_A2_7 (dvr.tests.test_feed_journal.EndProtocolTest.test_a_timeout_with_unwritten_data_leaves_the_timeout_bit_A2_7) ... ok
+test_all_events_between_E3_and_E5_are_either_recorded_or_counted (dvr.tests.test_feed_journal.EndProtocolTest.test_all_events_between_E3_and_E5_are_either_recorded_or_counted)
+Nothing legitimate can arrive after E1: the observer is gone. A caller ... ok
+test_existing_api_fields_keep_name_type_and_value (dvr.tests.test_feed_journal.EndProtocolTest.test_existing_api_fields_keep_name_type_and_value) ... ok
+test_stopping_the_recorder_without_stopping_the_session_is_close_unconfirmed (dvr.tests.test_feed_journal.EndProtocolTest.test_stopping_the_recorder_without_stopping_the_session_is_close_unconfirmed) ... ok
+test_the_observer_is_detached_and_flushed_before_intake_closes_E1 (dvr.tests.test_feed_journal.EndProtocolTest.test_the_observer_is_detached_and_flushed_before_intake_closes_E1) ... ok
+test_a_clean_close_gives_complete_only_with_the_catalog_confirmation (dvr.tests.test_feed_journal.FormatAndBoundsTest.test_a_clean_close_gives_complete_only_with_the_catalog_confirmation) ... ok
+test_a_writer_that_cannot_create_the_file_never_blocks_or_raises (dvr.tests.test_feed_journal.FormatAndBoundsTest.test_a_writer_that_cannot_create_the_file_never_blocks_or_raises) ... session c726d0b5-3764-4481-ac92-1e771c44dce2: feed journal not created
+ok
+test_events_after_close_are_counted_and_never_make_a_complete_journal (dvr.tests.test_feed_journal.FormatAndBoundsTest.test_events_after_close_are_counted_and_never_make_a_complete_journal) ... ok
+test_memory_per_session_stays_under_128_KiB (dvr.tests.test_feed_journal.FormatAndBoundsTest.test_memory_per_session_stays_under_128_KiB) ... ok
+test_more_than_256_timelines_make_the_evidence_unverified (dvr.tests.test_feed_journal.FormatAndBoundsTest.test_more_than_256_timelines_make_the_evidence_unverified) ... ok
+test_overflow_goes_into_per_timeline_envelopes_and_a_sticky_bit (dvr.tests.test_feed_journal.FormatAndBoundsTest.test_overflow_goes_into_per_timeline_envelopes_and_a_sticky_bit) ... ok
+test_ranges_merge_only_inside_one_timeline_kind_and_reason (dvr.tests.test_feed_journal.FormatAndBoundsTest.test_ranges_merge_only_inside_one_timeline_kind_and_reason) ... ok
+test_the_file_never_passes_256_KiB_and_keeps_16_KiB_for_control_records (dvr.tests.test_feed_journal.FormatAndBoundsTest.test_the_file_never_passes_256_KiB_and_keeps_16_KiB_for_control_records) ... ok
+test_the_header_and_open_record_are_durable_before_open_is_reported (dvr.tests.test_feed_journal.FormatAndBoundsTest.test_the_header_and_open_record_are_durable_before_open_is_reported) ... ok
+test_original_without_evidence_and_evidence_without_original (dvr.tests.test_feed_journal.IndependentFactsTest.test_original_without_evidence_and_evidence_without_original) ... ok
+test_I1_nothing_offered_before_journal_and_mark_are_durable (dvr.tests.test_feed_journal.InvariantsTest.test_I1_nothing_offered_before_journal_and_mark_are_durable) ... ok
+test_I2_a_journal_is_found_only_through_the_mark (dvr.tests.test_feed_journal.InvariantsTest.test_I2_a_journal_is_found_only_through_the_mark) ... ok
+test_I3_complete_needs_every_condition (dvr.tests.test_feed_journal.InvariantsTest.test_I3_complete_needs_every_condition) ... ok
+test_I4_feed_closed_is_written_once_and_only_by_the_stop_path (dvr.tests.test_feed_journal.InvariantsTest.test_I4_feed_closed_is_written_once_and_only_by_the_stop_path) ... ok
+test_I4_the_shutdown_path_never_writes_feed_closed (dvr.tests.test_feed_journal.InvariantsTest.test_I4_the_shutdown_path_never_writes_feed_closed) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrlmpbaqkq/root/sessions/c4f4e650-5e96-4db1-9d44-38c818035673/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_I5_flag_bits_only_accumulate (dvr.tests.test_feed_journal.InvariantsTest.test_I5_flag_bits_only_accumulate) ... ok
+test_I6_errors_crashes_and_timeouts_give_only_unverified (dvr.tests.test_feed_journal.InvariantsTest.test_I6_errors_crashes_and_timeouts_give_only_unverified) ... session 5828b941-87d3-4b67-981b-3c153c7030f0: feed journal not created
+ok
+test_I7_the_lock_is_free_while_the_writer_does_io (dvr.tests.test_feed_journal.InvariantsTest.test_I7_the_lock_is_free_while_the_writer_does_io) ... ok
+test_I8_a_single_appender_never_rewrites (dvr.tests.test_feed_journal.InvariantsTest.test_I8_a_single_appender_never_rewrites) ... ok
+test_an_unconfirmed_or_mismatched_catalog_never_completes_any_order (dvr.tests.test_feed_journal.MonotonyTest.test_an_unconfirmed_or_mismatched_catalog_never_completes_any_order) ... ok
+test_complete_only_when_nothing_but_ranges_precede_the_last_closed (dvr.tests.test_feed_journal.MonotonyTest.test_complete_only_when_nothing_but_ranges_precede_the_last_closed) ... ok
+test_the_journal_module_has_no_sqlite_and_the_old_table_is_not_written (dvr.tests.test_feed_journal.NoSqliteInTheFeedPathTest.test_the_journal_module_has_no_sqlite_and_the_old_table_is_not_written) ... ok
+test_segments_are_byte_identical_with_every_kind_of_feed (dvr.tests.test_feed_journal.OriginalIsUntouchedTest.test_segments_are_byte_identical_with_every_kind_of_feed) ... ok
+test_a_flipped_byte_ends_the_chain (dvr.tests.test_feed_journal.ReaderTest.test_a_flipped_byte_ends_the_chain) ... ok
+test_a_missing_journal_a_foreign_token_and_a_foreign_session (dvr.tests.test_feed_journal.ReaderTest.test_a_missing_journal_a_foreign_token_and_a_foreign_session) ... ok
+test_a_partial_record_at_the_tail_is_a_torn_tail (dvr.tests.test_feed_journal.ReaderTest.test_a_partial_record_at_the_tail_is_a_torn_tail) ... ok
+test_a_shutdown_timeout_bit_survives_a_later_closed (dvr.tests.test_feed_journal.ReaderTest.test_a_shutdown_timeout_bit_survives_a_later_closed) ... ok
+test_a_valid_record_chained_after_closed_is_also_a_late_write (dvr.tests.test_feed_journal.ReaderTest.test_a_valid_record_chained_after_closed_is_also_a_late_write) ... ok
+test_bytes_after_closed_are_a_late_write (dvr.tests.test_feed_journal.ReaderTest.test_bytes_after_closed_are_a_late_write) ... ok
+test_corrupt_or_incomplete_headers_are_unverified (dvr.tests.test_feed_journal.ReaderTest.test_corrupt_or_incomplete_headers_are_unverified) ... ok
+test_pending_not_applicable_and_legacy (dvr.tests.test_feed_journal.ReaderTest.test_pending_not_applicable_and_legacy) ... ok
+test_the_reader_writes_nothing (dvr.tests.test_feed_journal.ReaderTest.test_the_reader_writes_nothing) ... ok
+test_zz_all_twenty_scenarios_ran (dvr.tests.test_feed_journal.ScenarioTable.test_zz_all_twenty_scenarios_ran) ... ok
+test_a_catalog_from_before_f1_is_migrated_and_old_sessions_stay_legacy (dvr.tests.test_feed_journal.StartProtocolTest.test_a_catalog_from_before_f1_is_migrated_and_old_sessions_stay_legacy) ... ok
+test_a_journal_that_cannot_be_created_leaves_the_session_without_a_feed (dvr.tests.test_feed_journal.StartProtocolTest.test_a_journal_that_cannot_be_created_leaves_the_session_without_a_feed) ... session 958b60a2-ac9d-47ba-b7e6-b3a78f3c5517: feed journal not created
+session 958b60a2-ac9d-47ba-b7e6-b3a78f3c5517: proxy feed refused (journal_not_created)
+ok
+test_a_new_session_is_marked_before_anything_is_offered_S1_to_S7 (dvr.tests.test_feed_journal.StartProtocolTest.test_a_new_session_is_marked_before_anything_is_offered_S1_to_S7) ... ok
+test_a_session_with_a_mark_from_an_earlier_run_gets_no_new_feed (dvr.tests.test_feed_journal.StartProtocolTest.test_a_session_with_a_mark_from_an_earlier_run_gets_no_new_feed) ... session ff5649c7-80be-44fd-a30a-64b24d787ea8: no proxy feed (off)
+ok
+test_nothing_is_offered_while_the_journal_is_not_durable_I1 (dvr.tests.test_feed_journal.StartProtocolTest.test_nothing_is_offered_while_the_journal_is_not_durable_I1) ... ok
+test_close_gives_up_at_its_deadline_and_a_late_write_is_not_confirmed (dvr.tests.test_feed_journal.WriterNeverBlocksTest.test_close_gives_up_at_its_deadline_and_a_late_write_is_not_confirmed) ... ok
+test_the_recorder_side_never_waits_for_the_disk_I7 (dvr.tests.test_feed_journal.WriterNeverBlocksTest.test_the_recorder_side_never_waits_for_the_disk_I7) ... ok
+test_the_feed_event_path_is_independent_of_the_catalog_lock (dvr.tests.test_feed_locks.LockedCatalogTest.test_the_feed_event_path_is_independent_of_the_catalog_lock) ... session 6a975ee4-faad-4784-b933-0ac5b6e7f87b: feed journal not created
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_feed_locks.py:114: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrf212s8m3/root/sessions/84551c68-a952-48a7-a643-7832c461de12/.seg_00000000.ts.partial'>
+  self.one(seconds, results)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_feed_locks.py:114: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrh9fw7_tv/root/sessions/f17de1f5-346c-4337-8d49-500579d4aad6/.seg_00000000.ts.partial'>
+  self.one(seconds, results)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_feed_locks.py:114: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr57v3moin/root/sessions/3b107a48-a584-458d-85e6-a0c8f63c1d57/.seg_00000000.ts.partial'>
+  self.one(seconds, results)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_feed_locks.py:114: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrn88b5enb/root/sessions/6743b082-c96a-4310-bce9-8ed5b3f4df5e/.seg_00000000.ts.partial'>
+  self.one(seconds, results)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_the_shared_lock_stalls_both_observers_alike_F2_remains (dvr.tests.test_feed_locks.LockedCatalogTest.test_the_shared_lock_stalls_both_observers_alike_F2_remains)
+With a lock held across a segment close the recorder thread waits for ... session 99740fba-d483-4325-8ba3-2fcf0dfa0bd7: catalog_error
+session 56da5441-93fb-4d98-b88f-338fb4e24a63: catalog_error
+ok
+test_a_full_queue_a_full_active_group_and_overflow_lose_nothing_unannounced (dvr.tests.test_feed_locks.MaximumLoadTest.test_a_full_queue_a_full_active_group_and_overflow_lose_nothing_unannounced) ... ok
+test_recorder_thread_latency_and_disk_io_of_a_refusing_feed (dvr.tests.test_feed_locks.MeasurementTest.test_recorder_thread_latency_and_disk_io_of_a_refusing_feed) ... ok
+test_a_larger_target_is_not_a_larger_limit (dvr.tests.test_final_fixes.AbsoluteDurationTest.test_a_larger_target_is_not_a_larger_limit) ... ok
+test_a_stricter_target_is_honoured (dvr.tests.test_final_fixes.AbsoluteDurationTest.test_a_stricter_target_is_honoured) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrc5l2ql4p/root/sessions/152269fb-9219-45e7-be63-8eb0659684e4/.seg_00000005.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_an_invalid_pair_gets_no_ack_and_no_files_under_any_target (dvr.tests.test_final_fixes.AbsoluteDurationTest.test_an_invalid_pair_gets_no_ack_and_no_files_under_any_target) ... /home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrxs_l1con/root/sessions/62b8eb57-5966-437a-9573-a9dc0b9aaeca/.seg_00000005.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrz_vjdmi3/root/sessions/34942990-8a52-461a-972b-8d73c3ba1b91/.seg_00000005.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr6g9ne5fq/root/sessions/acd5937f-3ef1-4611-925a-9eba2d459397/.seg_00000005.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrp92en2x4/root/sessions/57c008da-9a5c-41de-a511-56053058a06c/.seg_00000005.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrg0i7l7zb/root/sessions/2478dadf-18f7-470e-bda4-1f7ec6bdd770/.seg_00000005.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrh20a9rbm/root/sessions/ec9de150-b386-48c8-ae0c-207b1c97e471/.seg_00000005.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr9yydyylj/root/sessions/0b712546-bc11-4d8b-8e37-8a8e5e1d24ec/.seg_00000005.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrp1ca5tnt/root/sessions/4f2fce0e-fc47-48f8-bbd0-9fd62723f976/.seg_00000005.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_the_ceiling_is_720000_ticks (dvr.tests.test_final_fixes.AbsoluteDurationTest.test_the_ceiling_is_720000_ticks) ... ok
+test_the_settings_file_cannot_raise_the_ceiling (dvr.tests.test_final_fixes.AbsoluteDurationTest.test_the_settings_file_cannot_raise_the_ceiling) ... ok
+test_validate_clamps_a_caller_supplied_limit (dvr.tests.test_final_fixes.AbsoluteDurationTest.test_validate_clamps_a_caller_supplied_limit) ... ok
+/usr/lib/python3.12/unittest/suite.py:84: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrdznd9wk0/root/sessions/a22b9610-e69b-4eb4-848c-932adaae7d41/.seg_00000011.ts.partial'>
+  return self.run(*args, **kwds)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_renew_with_a_contradicting_backend_changes_nothing (dvr.tests.test_final_fixes.BackendIdentityTest.test_renew_with_a_contradicting_backend_changes_nothing) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrv9w6jpu8/root/sessions/2158c61c-99ed-4325-b884-a2426f907ffa/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_running_and_renew_agree_in_every_state (dvr.tests.test_final_fixes.BackendIdentityTest.test_running_and_renew_agree_in_every_state) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrk7fkxll5/root/sessions/630baf0a-a26a-408a-ae90-2a7cefe6a614/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_terminal_states_still_win_over_a_backend_check (dvr.tests.test_final_fixes.BackendIdentityTest.test_terminal_states_still_win_over_a_backend_check) ... ok
+/usr/lib/python3.12/unittest/suite.py:84: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr0kru7p1u/root/sessions/4ba967a4-054f-4bc4-933b-b3be41a4824e/.seg_00000002.ts.partial'>
+  return self.run(*args, **kwds)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_sequence_zero_has_a_reason_after_reopening_the_database (dvr.tests.test_final_fixes.DurableLossTest.test_sequence_zero_has_a_reason_after_reopening_the_database) ... ok
+/usr/lib/python3.12/unittest/suite.py:84: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr4tz1onaf/root/sessions/3f7ebb48-73d3-4326-a71d-fa51a83f458d/.seg_00000002.ts.partial'>
+  return self.run(*args, **kwds)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_each_domain_is_limited_independently (dvr.tests.test_reliability.DurationTest.test_each_domain_is_limited_independently) ... /home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrsfj3dsou/root/sessions/a2f67783-af78-4c3a-85f7-fe3180b35c92/.seg_00000005.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrjt1dfsqu/root/sessions/ef9b0e80-e546-4999-85c0-51feb37cce51/.seg_00000005.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrfgcd5sup/root/sessions/57832f44-228e-4046-a3d4-4009a371a52e/.seg_00000005.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr1ytis0um/root/sessions/deb1dfe0-4b57-4477-9d50-c32d6c7850b8/.seg_00000005.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrpj07yhu9/root/sessions/ae3294bc-63bb-4717-b1a5-e1e75115d3e1/.seg_00000005.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrkeo_m6px/root/sessions/730b74d8-f308-4bb9-bd12-7b1a572f74b7/.seg_00000005.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrcjxav4ur/root/sessions/78e4473b-6fa1-4c95-a2b2-bc1e2ae9b781/.seg_00000005.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_exactly_the_limit_is_accepted (dvr.tests.test_reliability.DurationTest.test_exactly_the_limit_is_accepted) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrtd4j1jjg/root/sessions/1d59a31b-08b4-4251-8c23-02ef7c92f08e/.seg_00000005.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_the_same_mux_offset_at_both_ends (dvr.tests.test_reliability.DurationTest.test_the_same_mux_offset_at_both_ends) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr4kclu3b5/root/sessions/27c70dcc-5c92-447d-98bf-9f95bc8ba7bb/.seg_00000005.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_ticks_outside_int64_are_refused (dvr.tests.test_reliability.DurationTest.test_ticks_outside_int64_are_refused) ... ok
+/usr/lib/python3.12/unittest/suite.py:84: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrxjoabgej/root/sessions/7bfb2ab9-413e-4387-8b9d-b1d46d8007a5/.seg_00000005.ts.partial'>
+  return self.run(*args, **kwds)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_a_malformed_range_is_still_refused_and_changes_nothing (dvr.tests.test_final_fixes.EndLossesTest.test_a_malformed_range_is_still_refused_and_changes_nothing) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr6asvughl/root/sessions/b87032b6-710d-4deb-934e-6ee72e2cf3c9/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_the_final_message_is_accepted_up_to_the_contract_limit (dvr.tests.test_final_fixes.EndLossesTest.test_the_final_message_is_accepted_up_to_the_contract_limit) ... /home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr07_lfceu/root/sessions/81cd6067-3898-44f6-8720-eddba1d7f2b2/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrfyegrv5z/root/sessions/d8ee735f-2440-4fda-81c9-2465638cd113/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+/usr/lib/python3.12/unittest/suite.py:84: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr167x2agf/root/sessions/84336ed3-6429-4503-b7de-ddd20899b92c/.seg_00000002.ts.partial'>
+  return self.run(*args, **kwds)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_a_timely_renewal_extends_the_lease (dvr.tests.test_reliability.LeaseTest.test_a_timely_renewal_extends_the_lease) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrvo7sdhk8/root/sessions/5b1bed01-231f-40a5-b166-9e9861cd03a5/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_an_expired_lease_is_not_renewed_retroactively (dvr.tests.test_reliability.LeaseTest.test_an_expired_lease_is_not_renewed_retroactively) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr5y21jsmh/root/sessions/6d8617b0-a402-4bab-98ba-5d84c01ad7af/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_an_older_generation_cannot_come_back_after_a_new_one_starts (dvr.tests.test_reliability.LeaseTest.test_an_older_generation_cannot_come_back_after_a_new_one_starts) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrnp_vllpl/root/sessions/4b144d0a-aa6f-4427-ae1b-8de6422eebf5/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_concurrent_expiry_and_renewal_never_leave_a_revived_generation (dvr.tests.test_reliability.LeaseTest.test_concurrent_expiry_and_renewal_never_leave_a_revived_generation) ... /home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr1gdrvmgz/root/sessions/3ed3532d-a72e-46a5-a9ab-e50c14a1ed79/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvry6r12pia/root/sessions/5e1e7112-0dc2-4929-9f08-932fb46b4ebe/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr21emigky/root/sessions/43477eca-5f02-467c-9e6e-a545fc6c525e/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrkuj8cxcn/root/sessions/b88cc886-76e7-4a35-96cd-b6faf87f521f/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr8t3o1mpu/root/sessions/975d506a-72d7-4f6e-9048-e02c02171b09/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvren66vpcb/root/sessions/44c47968-762e-4ff7-a210-2dd4bfd304af/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrot_rz5z_/root/sessions/6f58c069-f55e-4e48-9ec1-b71a1ca78937/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrgocspufq/root/sessions/8a0d7a07-42a4-4e47-a397-e7015029aa30/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvryf5e5c15/root/sessions/c806407e-a43b-472e-9b71-7876f68c11a3/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvretjdj7kh/root/sessions/67be6ead-75ec-42c3-8a66-d68515e3bbce/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr1csb3x09/root/sessions/8266e16e-02bc-4c63-914b-52fa9a5b5ba3/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrz6tn7hfa/root/sessions/ac6ecef3-5252-4912-9d45-73e67032681d/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr0w7t7hya/root/sessions/2d6e3244-78e8-4ff1-817e-ceb329364ad3/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr90bzyyec/root/sessions/72d411f3-e778-4a25-9dca-6e2ba23d6266/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr1eq37mxk/root/sessions/6c565bbd-7090-4e56-aa63-27181cebbec3/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrd0ynytez/root/sessions/3778d6e6-23d4-404b-a01d-828ec51e990f/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrrne55owb/root/sessions/6087d506-ad8f-4744-919a-71b04c98aac2/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrfy5jvom7/root/sessions/5348c574-b5d3-4128-be4b-4742648b2645/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvruzn_vkf2/root/sessions/25c52285-8d66-4b39-9993-de5d5c437f6d/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrj_wxktrn/root/sessions/095f2c7d-900b-435f-89ba-4fe832a031f3/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvri81jlhpp/root/sessions/2980fe6d-3dca-4c52-a7a4-64836191c19b/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrn5tlmc6k/root/sessions/e19905a8-184f-40b4-80e9-d70dcc62e46e/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrm42ibycu/root/sessions/1c3ec9a7-18e5-49be-ac3b-d7368878c507/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrangjkut_/root/sessions/b13c9e9b-01db-4ac7-8b87-9f226217f223/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr62pk1t_z/root/sessions/44c6b0cc-99e4-412a-85a6-58e23ccbb40c/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrqn08ux0a/root/sessions/7c6939ce-64ad-4b9b-8abe-fcde2067ee69/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvruvrj6wzx/root/sessions/f8f7e574-5f00-4e63-8c3f-477229430bec/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrb886cl1n/root/sessions/12cd8c00-97a5-495b-bb3f-c77f48149843/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrzzs81nm4/root/sessions/b400c49e-02eb-4078-a77c-89650429345b/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrxpru6j0n/root/sessions/5b80e10f-7d30-4515-9d25-f67b318744a6/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvros7h47ez/root/sessions/0d4c38ee-a070-44f8-a011-b6b7d0b31aba/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr_aaj1ejk/root/sessions/1a65ff1f-1df5-45dd-b29b-90e7bc13b4bd/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvry040rael/root/sessions/bda5c361-20f1-4407-b2db-0b7459af2b57/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr_ftbvdxo/root/sessions/33240313-808c-46b3-b0fa-3f81829df242/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrbjvlwpdq/root/sessions/a9fe8a6a-455d-40cf-9a7e-16e5c6987202/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrg7h4h17r/root/sessions/d6c5228c-aae3-4c8a-a093-491fc68f4f3a/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrwdnxp15h/root/sessions/107099c7-fa7a-4a76-8ca6-b83e8fd82e8b/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvry1k3y3gv/root/sessions/9bb3f4a3-69b8-40fa-8a4f-415832e605de/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrhodboysh/root/sessions/056b10c7-6f0f-4b17-a090-4b3bbf4f0b0b/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvru8n_w4l_/root/sessions/34484a01-3121-4436-856b-cf32aa40f69c/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_duplicates_and_reordering (dvr.tests.test_reliability.LeaseTest.test_duplicates_and_reordering) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrn9v8xdq4/root/sessions/be5f01fc-0161-4523-a511-af71611d30b4/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_failed_and_completed_stay_closed (dvr.tests.test_reliability.LeaseTest.test_failed_and_completed_stay_closed) ... /home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr53o4p16m/root/sessions/5d88a80a-6246-428b-9589-90cd0541155a/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr77b__coq/root/sessions/fe35afac-1dd9-48d4-8e07-b75301aa6010/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_generations_reserved_together_start_independently (dvr.tests.test_reliability.LeaseTest.test_generations_reserved_together_start_independently)
+The Proxy reserves several generations before it starts any of them. ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr0_1ddy_a/root/sessions/db107297-d021-4afc-8ee2-0d5c07d0f8d1/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_identity_and_owner_must_match (dvr.tests.test_reliability.LeaseTest.test_identity_and_owner_must_match) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrsc5m3l0m/root/sessions/9c8f2174-b657-4b42-9077-7106ada78f62/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_leases_survive_a_restart_of_the_dvr_process (dvr.tests.test_reliability.LeaseTest.test_leases_survive_a_restart_of_the_dvr_process) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvry73d8vko/root/sessions/6559b52c-0ff1-4a50-ac2e-87b35d3e9355/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_nothing_revives_a_closed_generation_or_the_playlist_end (dvr.tests.test_reliability.LeaseTest.test_nothing_revives_a_closed_generation_or_the_playlist_end) ... ok
+test_adjacent_refusals_with_one_reason_form_one_range (dvr.tests.test_final_fixes.LedgerOrderTest.test_adjacent_refusals_with_one_reason_form_one_range) ... ok
+test_ascending_descending_random_and_duplicated (dvr.tests.test_final_fixes.LedgerOrderTest.test_ascending_descending_random_and_duplicated) ... ok
+test_coalescing_across_a_gap_is_marked_conservatively (dvr.tests.test_final_fixes.LedgerOrderTest.test_coalescing_across_a_gap_is_marked_conservatively) ... ok
+test_different_reasons_stay_apart_until_they_overlap (dvr.tests.test_final_fixes.LedgerOrderTest.test_different_reasons_stay_apart_until_they_overlap) ... ok
+test_generations_and_sessions_are_never_mixed (dvr.tests.test_final_fixes.LedgerOrderTest.test_generations_and_sessions_are_never_mixed) ... ok
+test_malformed_metadata_is_ignored_not_fatal (dvr.tests.test_final_fixes.LedgerOrderTest.test_malformed_metadata_is_ignored_not_fatal) ... ok
+test_many_random_orders_cover_everything (dvr.tests.test_final_fixes.LedgerOrderTest.test_many_random_orders_cover_everything) ... ok
+test_more_generations_than_ranges_is_counted_not_silent (dvr.tests.test_final_fixes.LedgerOrderTest.test_more_generations_than_ranges_is_counted_not_silent) ... ok
+test_the_result_does_not_depend_on_the_order (dvr.tests.test_final_fixes.LedgerOrderTest.test_the_result_does_not_depend_on_the_order) ... ok
+test_the_reviewers_case_a_late_sequence_zero (dvr.tests.test_final_fixes.LedgerOrderTest.test_the_reviewers_case_a_late_sequence_zero) ... ok
+test_a_stalled_store_with_many_queues_keeps_the_original_recording (dvr.tests.test_reliability.QueueTest.test_a_stalled_store_with_many_queues_keeps_the_original_recording) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrljlicbk_/root/sessions/1523294d-6886-42de-b610-52952921c4c0/.seg_00000005.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_loss_history_is_bounded_and_keeps_every_range (dvr.tests.test_reliability.QueueTest.test_loss_history_is_bounded_and_keeps_every_range) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrcadnqu93/root/sessions/6ba65094-0a82-4de1-a992-45f233c885fa/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_one_budget_for_all_queues (dvr.tests.test_reliability.QueueTest.test_one_budget_for_all_queues) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrirvn054f/root/sessions/055fb5b3-e22a-43c2-a450-91d6776d1540/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_submit_never_waits_for_a_failing_write (dvr.tests.test_reliability.QueueTest.test_submit_never_waits_for_a_failing_write) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrngva_jtx/root/sessions/600695f6-2d27-410f-882b-f6343e54660b/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_the_real_size_is_charged_and_oversized_pairs_are_refused (dvr.tests.test_reliability.QueueTest.test_the_real_size_is_charged_and_oversized_pairs_are_refused) ... ok
+/usr/lib/python3.12/unittest/suite.py:84: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrxa6ce0t1/root/sessions/19af2dc2-70c2-4734-a7a0-80798ccf9374/.seg_00000002.ts.partial'>
+  return self.run(*args, **kwds)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_a_late_failure_is_one_loss_and_never_stored (dvr.tests.test_final_fixes.StoppedWriteTest.test_a_late_failure_is_one_loss_and_never_stored) ... ok
+test_a_late_refusal_by_the_store_is_settled_once (dvr.tests.test_final_fixes.StoppedWriteTest.test_a_late_refusal_by_the_store_is_settled_once) ... ok
+test_a_late_success_is_acknowledged_once_and_released_once (dvr.tests.test_final_fixes.StoppedWriteTest.test_a_late_success_is_acknowledged_once_and_released_once) ... ok
+test_a_timed_out_stop_keeps_the_active_pair_charged (dvr.tests.test_final_fixes.StoppedWriteTest.test_a_timed_out_stop_keeps_the_active_pair_charged) ... ok
+test_a_vanished_owner_does_not_break_the_late_write (dvr.tests.test_final_fixes.StoppedWriteTest.test_a_vanished_owner_does_not_break_the_late_write) ... proxy ingest callback failed
+Traceback (most recent call last):
+  File "/home/stankovic/Projects/kliper-wt-f1/dvr/proxy_ingest.py", line 396, in _call
+    callback(*args)
+  File "/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_final_fixes.py", line 279, in gone
+    raise RuntimeError("proxy pipe closed")
+RuntimeError: proxy pipe closed
+ok
+test_repeated_stops_before_the_write_ends (dvr.tests.test_final_fixes.StoppedWriteTest.test_repeated_stops_before_the_write_ends) ... ok
+test_stop_without_a_write_in_progress_is_confirmed (dvr.tests.test_final_fixes.StoppedWriteTest.test_stop_without_a_write_in_progress_is_confirmed) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrvk83aueh/root/sessions/f4f5846a-e837-44de-94c9-146de372ac01/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_submit_after_stop_is_refused_and_does_not_block (dvr.tests.test_final_fixes.StoppedWriteTest.test_submit_after_stop_is_refused_and_does_not_block) ... ok
+test_a_conflicting_end_stores_no_losses (dvr.tests.test_phase232.EndMessageTest.test_a_conflicting_end_stores_no_losses) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrno3imvb2/root/sessions/9aa4a736-9135-43c9-afc4-7dafd8965892/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_a_failure_while_storing_the_losses_rolls_back_the_state (dvr.tests.test_phase232.EndMessageTest.test_a_failure_while_storing_the_losses_rolls_back_the_state) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvra9jp22v3/root/sessions/54428c83-af52-4782-8342-de2493dab929/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_a_malformed_range_changes_nothing (dvr.tests.test_phase232.EndMessageTest.test_a_malformed_range_changes_nothing) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr6hzeg3y5/root/sessions/a46828e3-31a7-4179-adea-b17faaad2ed8/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_an_oversized_message_is_refused_at_once_and_changes_nothing (dvr.tests.test_phase232.EndMessageTest.test_an_oversized_message_is_refused_at_once_and_changes_nothing) ... /home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_phase232.py:306: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvroencq_yq/root/sessions/63e2be69-8818-4420-929d-494cd8f22a52/.seg_00000002.ts.partial'>
+  losses = [[n * spacing, n * spacing + 1, "branch_limit"] for n in range(count)]
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_phase232.py:306: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrhfbo9gri/root/sessions/ea7469aa-d58a-42fe-879d-5b85df5312a1/.seg_00000002.ts.partial'>
+  losses = [[n * spacing, n * spacing + 1, "branch_limit"] for n in range(count)]
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_phase232.py:306: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrsa79i933/root/sessions/b2417234-72bc-4f90-a1fb-cd5d52f4bb77/.seg_00000002.ts.partial'>
+  losses = [[n * spacing, n * spacing + 1, "branch_limit"] for n in range(count)]
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_phase232.py:306: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrlvje4m6_/root/sessions/12438150-306d-4fd4-8ac0-5099ab6b3cc1/.seg_00000002.ts.partial'>
+  losses = [[n * spacing, n * spacing + 1, "branch_limit"] for n in range(count)]
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_phase232.py:306: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr7pc5eg4k/root/sessions/844cbdca-e77c-4fff-b1c1-14c75a391d57/.seg_00000002.ts.partial'>
+  losses = [[n * spacing, n * spacing + 1, "branch_limit"] for n in range(count)]
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_phase232.py:306: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrma7jpa0k/root/sessions/40a0068c-e595-40bb-a63d-5b16df762f9d/.seg_00000002.ts.partial'>
+  losses = [[n * spacing, n * spacing + 1, "branch_limit"] for n in range(count)]
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_phase232.py:306: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr683tyqp6/root/sessions/5e5f4566-91c0-4132-8b8c-5222a8c294ee/.seg_00000002.ts.partial'>
+  losses = [[n * spacing, n * spacing + 1, "branch_limit"] for n in range(count)]
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr_jj1al38/root/sessions/0c5112e1-46c5-46cf-8b82-8bcab01f2ecc/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_recovery_is_the_same_end_with_merged_ranges (dvr.tests.test_phase232.EndMessageTest.test_recovery_is_the_same_end_with_merged_ranges) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrlsyh02nq/root/sessions/7b48333e-f54b-43f0-98bd-95277f0afe74/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_state_and_losses_become_visible_together (dvr.tests.test_phase232.EndMessageTest.test_state_and_losses_become_visible_together) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrhthcu90w/root/sessions/f551c95b-9b07-4791-9faa-d84e57ba45d0/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_the_largest_accepted_message_is_fast_and_does_not_hold_other_writers (dvr.tests.test_phase232.EndMessageTest.test_the_largest_accepted_message_is_fast_and_does_not_hold_other_writers) ... ok
+/usr/lib/python3.12/unittest/suite.py:84: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrawu8o_k8/root/sessions/8dd1e8fa-7e3e-4bae-9164-e29f3f0fdcdc/.seg_00000002.ts.partial'>
+  return self.run(*args, **kwds)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_a_merge_over_a_gap_is_conservative_and_stays_so (dvr.tests.test_phase232.NormalizeTest.test_a_merge_over_a_gap_is_conservative_and_stays_so) ... ok
+test_bounded_result_covers_every_range (dvr.tests.test_phase232.NormalizeTest.test_bounded_result_covers_every_range) ... ok
+test_invalid_items_are_refused (dvr.tests.test_phase232.NormalizeTest.test_invalid_items_are_refused) ... ok
+test_it_is_not_quadratic (dvr.tests.test_phase232.NormalizeTest.test_it_is_not_quadratic) ... ok
+test_the_order_does_not_matter (dvr.tests.test_phase232.NormalizeTest.test_the_order_does_not_matter) ... ok
+test_a_stalled_store_with_many_queues_keeps_the_original_recording (dvr.tests.test_reliability.QueueTest.test_a_stalled_store_with_many_queues_keeps_the_original_recording) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrx489sx4e/root/sessions/7712fdae-e0cc-46f8-bba5-bc52c68fe975/.seg_00000005.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_loss_history_is_bounded_and_keeps_every_range (dvr.tests.test_reliability.QueueTest.test_loss_history_is_bounded_and_keeps_every_range) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr50i9gj06/root/sessions/3dd6089d-a3c9-413b-b3e7-b448cbc198f9/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_one_budget_for_all_queues (dvr.tests.test_reliability.QueueTest.test_one_budget_for_all_queues) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrvm43s7u0/root/sessions/71073f25-1f74-483f-9e69-1c129660e84f/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_submit_never_waits_for_a_failing_write (dvr.tests.test_reliability.QueueTest.test_submit_never_waits_for_a_failing_write) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrae5x8u6f/root/sessions/3cdd4ca0-5460-4b70-b56f-a85dcab5df5e/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_the_real_size_is_charged_and_oversized_pairs_are_refused (dvr.tests.test_reliability.QueueTest.test_the_real_size_is_charged_and_oversized_pairs_are_refused) ... ok
+/usr/lib/python3.12/unittest/suite.py:84: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrhcumqvyi/root/sessions/8ad1a0a8-9425-42b2-8585-044d8a0a002f/.seg_00000002.ts.partial'>
+  return self.run(*args, **kwds)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_a_blocked_loss_record_does_not_hold_stop (dvr.tests.test_phase232.StopDeadlineTest.test_a_blocked_loss_record_does_not_hold_stop) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrt69pmd5_/root/sessions/0c1d9193-a087-4800-88b8-6c11f199efdb/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_a_failing_store_does_not_spin_or_hold_stop (dvr.tests.test_phase232.StopDeadlineTest.test_a_failing_store_does_not_spin_or_hold_stop) ... proxy loss not recorded
+Traceback (most recent call last):
+  File "/home/stankovic/Projects/kliper-wt-f1/dvr/proxy_ingest.py", line 300, in _flush_ledger
+    self.store.record_loss(
+  File "/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_phase232.py", line 166, in record_loss
+    raise sqlite3.OperationalError("database is locked")
+sqlite3.OperationalError: database is locked
+ok
+test_a_locked_sqlite_database_does_not_hold_stop (dvr.tests.test_phase232.StopDeadlineTest.test_a_locked_sqlite_database_does_not_hold_stop)
+The reviewer's probe: another connection holds BEGIN IMMEDIATE. ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrrv8ncbci/root/sessions/e3842729-2739-455b-a962-d34d217f8d60/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_repeated_stops_while_the_database_is_blocked (dvr.tests.test_phase232.StopDeadlineTest.test_repeated_stops_while_the_database_is_blocked) ... ok
+/usr/lib/python3.12/unittest/suite.py:84: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvry2uuqg3i/root/sessions/52e73ccf-e952-4d82-87ab-bad3bd66d73d/.seg_00000002.ts.partial'>
+  return self.run(*args, **kwds)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_eight_in_all_with_a_write_in_progress (dvr.tests.test_phase232.UnconfirmedPairsTest.test_eight_in_all_with_a_write_in_progress) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrztdap532/root/sessions/2afd13c2-5e62-4c2b-b323-87b0318d925c/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_one_pair_in_all (dvr.tests.test_phase232.UnconfirmedPairsTest.test_one_pair_in_all) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrop8mqw77/root/sessions/acb0b487-a65a-4186-a589-7ceb58a3312e/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_the_refused_pairs_are_recorded_not_dropped_silently (dvr.tests.test_phase232.UnconfirmedPairsTest.test_the_refused_pairs_are_recorded_not_dropped_silently) ... ok
+/usr/lib/python3.12/unittest/suite.py:84: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrq873u_ik/root/sessions/176d41ef-0213-46b7-9de3-787ef2df92a9/.seg_00000002.ts.partial'>
+  return self.run(*args, **kwds)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_a_digest_written_by_the_previous_version_is_still_honoured (dvr.tests.test_phase233.EndIdempotencyTest.test_a_digest_written_by_the_previous_version_is_still_honoured) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrm98jlx0f/root/sessions/101d6dd9-f304-409f-a2b6-03e321050370/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_a_finished_generation_without_digest_accepts_only_a_report_without_losses (dvr.tests.test_phase233.EndIdempotencyTest.test_a_finished_generation_without_digest_accepts_only_a_report_without_losses) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrxk73m9zc/root/sessions/00ebb83c-3f30-4f91-aab7-f1b7361fe6f2/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_an_unknown_generation_may_still_become_definite (dvr.tests.test_phase233.EndIdempotencyTest.test_an_unknown_generation_may_still_become_definite) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrz00mhbws/root/sessions/ad3b21c0-d7b8-4fd4-8ab9-559076916ec4/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_completed_repeat_is_idempotent_and_contradiction_conflicts (dvr.tests.test_phase233.EndIdempotencyTest.test_completed_repeat_is_idempotent_and_contradiction_conflicts) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrufojynsq/root/sessions/64c02940-e98b-4cb6-bc8c-ba7627f36592/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_concurrent_contradicting_end_messages_accept_exactly_one (dvr.tests.test_phase233.EndIdempotencyTest.test_concurrent_contradicting_end_messages_accept_exactly_one) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr4dibf0jx/root/sessions/9590b446-5732-4269-94d2-9aec3737a44d/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_failed_repeat_is_idempotent_and_contradiction_conflicts (dvr.tests.test_phase233.EndIdempotencyTest.test_failed_repeat_is_idempotent_and_contradiction_conflicts) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr_bgfydl5/root/sessions/8d9b10f1-f6d0-42c0-bed9-f633238bfdd6/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_identity_is_independent_of_the_128_range_summary (dvr.tests.test_phase233.EndIdempotencyTest.test_identity_is_independent_of_the_128_range_summary)
+Two 1024-range reports can compact to the same 128 stored ranges; ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrb841b172/root/sessions/ab766c77-54b5-42b6-8336-76e13f8f722c/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_identity_survives_reopening_the_database (dvr.tests.test_phase233.EndIdempotencyTest.test_identity_survives_reopening_the_database) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr37wt8umw/root/sessions/30e37cc0-b4c1-4d82-b2fd-083cc19d8f09/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_message_order_does_not_matter (dvr.tests.test_phase233.EndIdempotencyTest.test_message_order_does_not_matter) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrdlemph5y/root/sessions/73155c6b-fa0a-41fb-84c8-1cb82e430aa4/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_overlap_identity_completed (dvr.tests.test_phase233.EndIdempotencyTest.test_overlap_identity_completed) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrvfi3w7f_/root/sessions/6546a879-67f7-409a-b9e1-a76c874c5301/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_overlap_identity_failed (dvr.tests.test_phase233.EndIdempotencyTest.test_overlap_identity_failed) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvry9xab_3a/root/sessions/0b3e4403-dcab-40e5-96ee-5585083d08cb/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_the_digest_does_not_depend_on_order_or_duplicates (dvr.tests.test_phase233.EndIdempotencyTest.test_the_digest_does_not_depend_on_order_or_duplicates) ... ok
+test_all_frames_and_the_five_control_queries (dvr.tests.test_proxy_store.AcceptanceTest.test_all_frames_and_the_five_control_queries) ... ok
+test_archive_keeps_every_map_and_epoch_reference (dvr.tests.test_proxy_store.AcceptanceTest.test_archive_keeps_every_map_and_epoch_reference) ... ok
+test_duplicate_and_conflict_never_replace_a_stored_pair (dvr.tests.test_proxy_store.AcceptanceTest.test_duplicate_and_conflict_never_replace_a_stored_pair) ... ok
+test_first_map_stays_available_through_the_whole_life_of_the_session (dvr.tests.test_proxy_store.AcceptanceTest.test_first_map_stays_available_through_the_whole_life_of_the_session) ... ok
+test_gaps_tail_late_pairs_and_playlist (dvr.tests.test_proxy_store.AcceptanceTest.test_gaps_tail_late_pairs_and_playlist) ... ok
+test_interrupted_write_leaves_no_half_pair_and_recovers (dvr.tests.test_proxy_store.AcceptanceTest.test_interrupted_write_leaves_no_half_pair_and_recovers) ... ok
+test_invalid_pairs_are_not_stored (dvr.tests.test_proxy_store.AcceptanceTest.test_invalid_pairs_are_not_stored) ... ok
+test_quota_keeps_room_for_the_original_and_damage_is_reported (dvr.tests.test_proxy_store.AcceptanceTest.test_quota_keeps_room_for_the_original_and_damage_is_reported) ... ok
+test_anchor_is_the_first_frame_and_exists_before_any_segment (dvr.tests.test_proxy_store.EarlyAnchorTest.test_anchor_is_the_first_frame_and_exists_before_any_segment) ... ok
+test_failing_observer_never_stops_the_original (dvr.tests.test_proxy_store.EarlyAnchorTest.test_failing_observer_never_stops_the_original) ... ok
+test_each_domain_is_limited_independently (dvr.tests.test_reliability.DurationTest.test_each_domain_is_limited_independently) ... /home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrdc53s2q8/root/sessions/dd85f6ff-4fe7-4fcb-b2a2-158df3429f1e/.seg_00000005.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrkqyi57bp/root/sessions/d90a3c65-fcfc-425d-977d-f0e2eac909eb/.seg_00000005.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrk4a52mn3/root/sessions/f3a1c4e6-f997-4486-9cc9-8b34dbae6a90/.seg_00000005.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvru6zxlqs0/root/sessions/552786af-42bf-4a2c-beb7-24210fe82529/.seg_00000005.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrgi_7f8w8/root/sessions/ba829a98-69f7-4067-9c0d-eb42386fe94e/.seg_00000005.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrx7qk74in/root/sessions/f49baecb-11a9-4d7d-b594-bf293c6a0d52/.seg_00000005.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrfrhk4myu/root/sessions/bf8c77a9-f2a9-44d4-82a8-d2a96899c76f/.seg_00000005.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_exactly_the_limit_is_accepted (dvr.tests.test_reliability.DurationTest.test_exactly_the_limit_is_accepted) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrmhg2u38q/root/sessions/680fe308-0849-4d3a-8c4c-e8458a25715d/.seg_00000005.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_the_same_mux_offset_at_both_ends (dvr.tests.test_reliability.DurationTest.test_the_same_mux_offset_at_both_ends) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr0kzm26aj/root/sessions/e6a6162e-9d72-4218-a8da-cfc0d4ae9695/.seg_00000005.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_ticks_outside_int64_are_refused (dvr.tests.test_reliability.DurationTest.test_ticks_outside_int64_are_refused) ... ok
+/usr/lib/python3.12/unittest/suite.py:84: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrnt8svgr6/root/sessions/5d78199d-333e-4afc-9bfb-de3c7cd8a0d9/.seg_00000005.ts.partial'>
+  return self.run(*args, **kwds)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_a_crashing_observer_is_not_flushed_and_the_range_is_recorded (dvr.tests.test_reliability.FeedTest.test_a_crashing_observer_is_not_flushed_and_the_range_is_recorded) ... session e84f5f9b-b0a3-4958-9b7c-6ebea5f87f53: observer failed and was removed
+Traceback (most recent call last):
+  File "/home/stankovic/Projects/kliper-wt-f1/dvr/segmenter.py", line 517, in _observe
+    accepted = getattr(self.observer, method)(value)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_reliability.py", line 574, in data
+    raise RuntimeError("boom")
+RuntimeError: boom
+ok
+test_a_refused_block_is_recorded_and_the_original_is_untouched (dvr.tests.test_reliability.FeedTest.test_a_refused_block_is_recorded_and_the_original_is_untouched) ... ok
+test_replacing_the_observer_loses_none_of_the_accepted_packets (dvr.tests.test_reliability.FeedTest.test_replacing_the_observer_loses_none_of_the_accepted_packets)
+Without the flush the outgoing branch lost up to a chunk of video ... ok
+test_the_original_recording_is_the_same_whatever_the_observer_does (dvr.tests.test_reliability.FeedTest.test_the_original_recording_is_the_same_whatever_the_observer_does)
+Segments (hence both audio tracks) are byte-identical with a healthy, ... session 5215f9f6-e9f8-4372-8dd4-be94373c6452: observer failed and was removed
+Traceback (most recent call last):
+  File "/home/stankovic/Projects/kliper-wt-f1/dvr/segmenter.py", line 517, in _observe
+    accepted = getattr(self.observer, method)(value)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_reliability.py", line 538, in data
+    raise RuntimeError("boom")
+RuntimeError: boom
+ok
+test_the_tap_before_the_frame_rate_is_known_is_bounded (dvr.tests.test_reliability.FeedTest.test_the_tap_before_the_frame_rate_is_known_is_bounded) ... ok
+test_a_different_pair_after_a_crash_is_a_conflict_and_the_first_survives (dvr.tests.test_reliability.IntegrityTest.test_a_different_pair_after_a_crash_is_a_conflict_and_the_first_survives) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrleko6s1x/root/sessions/a9540ca9-c012-42ec-a1ce-be89d7c7d10f/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_a_healthy_pair_is_not_rewritten_by_a_duplicate (dvr.tests.test_reliability.IntegrityTest.test_a_healthy_pair_is_not_rewritten_by_a_duplicate) ... ok
+test_a_missing_or_damaged_pair_is_neither_ready_nor_complete (dvr.tests.test_reliability.IntegrityTest.test_a_missing_or_damaged_pair_is_neither_ready_nor_complete) ... ok
+test_an_unreadable_leftover_is_set_aside_not_trusted (dvr.tests.test_reliability.IntegrityTest.test_an_unreadable_leftover_is_set_aside_not_trusted) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvre49svy_2/root/sessions/9a49795a-42b6-4e11-92cc-8b8f94f0af24/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_the_same_delivery_restores_it_and_a_different_one_is_a_conflict (dvr.tests.test_reliability.IntegrityTest.test_the_same_delivery_restores_it_and_a_different_one_is_a_conflict) ... ok
+test_the_same_pair_after_a_crash_is_acknowledged_once_catalogued (dvr.tests.test_reliability.IntegrityTest.test_the_same_pair_after_a_crash_is_acknowledged_once_catalogued) ... ok
+/usr/lib/python3.12/unittest/suite.py:84: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrfy2o0vg_/root/sessions/73bffddd-cbff-4848-93c0-e46003abd67a/.seg_00000002.ts.partial'>
+  return self.run(*args, **kwds)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_a_timely_renewal_extends_the_lease (dvr.tests.test_reliability.LeaseTest.test_a_timely_renewal_extends_the_lease) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrjt2xxw98/root/sessions/18f4744a-9ba8-4c7c-bcee-8390a5a13b98/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_an_expired_lease_is_not_renewed_retroactively (dvr.tests.test_reliability.LeaseTest.test_an_expired_lease_is_not_renewed_retroactively) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr_r0cccsr/root/sessions/5df3ad6f-da86-4356-95e4-bb5df8b7ccc3/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_an_older_generation_cannot_come_back_after_a_new_one_starts (dvr.tests.test_reliability.LeaseTest.test_an_older_generation_cannot_come_back_after_a_new_one_starts) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrkrrmo1ys/root/sessions/f66544cd-66ef-4859-991e-8fee0604dcbd/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_concurrent_expiry_and_renewal_never_leave_a_revived_generation (dvr.tests.test_reliability.LeaseTest.test_concurrent_expiry_and_renewal_never_leave_a_revived_generation) ... /home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrw2i7p3wx/root/sessions/bb5383bc-833c-4aa9-affd-85d9048de87f/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrdzrr5op4/root/sessions/39cb2b48-6c02-454f-a554-87e951ac2cc0/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr_lvbv4h7/root/sessions/f157976d-1e2a-471c-91b7-3c3abde99acc/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrq3ad6ckh/root/sessions/f15a73af-3046-484e-bb17-881b38bd55b5/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrxi95tcav/root/sessions/c12b8006-63b0-459d-8429-7f054cfc3e29/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr3ssx2lhm/root/sessions/b6f4c6e0-73bb-41f9-b74d-f55cb9612b59/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrc91lzalj/root/sessions/4a592032-8de0-49dd-b6bf-56686808019b/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrndh_wwws/root/sessions/53821c9e-3c11-49a2-bd67-13d8a91ec648/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrnwqk15jt/root/sessions/3d041485-427e-40c9-a97b-93c6ac41de88/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrenfqxhjy/root/sessions/c572c5c4-06be-47b9-b422-0f666d09662f/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrtib6eoge/root/sessions/45cb5b18-70f3-4e80-9a66-7fa0fc74f012/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr2y3f_7x1/root/sessions/6932188b-b2c4-435b-9b46-81372f9850bc/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvregazy7qh/root/sessions/e40658b3-f1d1-451e-aa85-c2e80f8803c4/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr_snw8u03/root/sessions/74515572-8242-4807-9565-15855d598933/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrof5_1uv2/root/sessions/af9c1d24-8596-4622-90a0-b9eae4abad86/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr1gxl5j8z/root/sessions/f17f40d6-78a7-4b93-ae02-4cfd975fa71a/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrnmt3b983/root/sessions/45d94b27-58c2-40cd-9396-4a72900d5ea2/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr7ksn2u5y/root/sessions/308895d6-4316-4677-acb3-1fbbc08cad67/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr7cfll_y1/root/sessions/7cdf2c6d-a5cb-4ca3-8815-cc408d3e8df8/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrnhrh5gop/root/sessions/bbd4c8be-aa23-4731-b953-c73b1eddab5f/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrv8_ktuds/root/sessions/c8f86853-a5d9-46e8-b7ec-056d2f01d660/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr011ttoa7/root/sessions/b2c7d3d3-42b9-48ce-a1aa-274db569405f/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr92e0xs1p/root/sessions/a84a0b4f-2f55-4a8f-86b2-ce7a145c71aa/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrv94o30fx/root/sessions/4e4da30d-dbde-409d-b499-1fb0c9dda880/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr72pqm0yf/root/sessions/8cdec111-dc7a-422f-bef6-754f5ff61999/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrcghjgvqp/root/sessions/9b549e67-6839-41a1-9822-65f9363501fc/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrlrr1ctdj/root/sessions/d68a0a51-45ef-4349-a037-73d04046a4d2/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr1x5z_a14/root/sessions/a0608e64-abd2-432d-80cd-e8b996f8efa2/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrwyoxziqj/root/sessions/7e16a7b5-8f33-4ebf-baab-9d38e7eba4ca/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr8whozobi/root/sessions/6fb16370-bfa8-49dc-81fb-b743776ab228/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr6u3su_iq/root/sessions/27fa3bd7-09a9-452b-b8ef-b08dc30f3ad4/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrhh3dw1fx/root/sessions/60a09e36-c658-4971-8dc8-d74a35820bac/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr8krfzs8g/root/sessions/81d7d7f1-2383-46c1-8f94-e3592a06a171/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr03lazocb/root/sessions/6aefb600-b3c0-4502-9da4-27030bc71df5/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr1nldxbf_/root/sessions/949ad29b-dc61-4702-b2dc-b855890c5089/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr_i7zg068/root/sessions/91553dbd-b7f2-492d-a3a5-c058ae3cfbe4/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrgy4pw3d9/root/sessions/7c4bff65-7f0f-4570-ad88-ce260756e8ca/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrsysrh3oj/root/sessions/77d75f03-ba87-4e20-8f61-ecb132129cdc/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrefp0k8bs/root/sessions/57a44007-1d50-4565-846f-f45df8372f42/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrvunjx2zh/root/sessions/ce3a3c19-3fb0-4379-8641-484088f1735d/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_duplicates_and_reordering (dvr.tests.test_reliability.LeaseTest.test_duplicates_and_reordering) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrto374onr/root/sessions/5ae90482-d5bc-4016-84af-79061c516594/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_failed_and_completed_stay_closed (dvr.tests.test_reliability.LeaseTest.test_failed_and_completed_stay_closed) ... /home/stankovic/Projects/kliper-wt-f1/dvr/tests/test_contract_v2.py:109: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrof380wra/root/sessions/fc4dce62-d76a-43d5-92e8-209c28aafdcd/.seg_00000002.ts.partial'>
+  self.player = Player(self.channel)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrspru1u6e/root/sessions/8ef29d61-7dd8-434d-9d62-bb8df1237b29/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_generations_reserved_together_start_independently (dvr.tests.test_reliability.LeaseTest.test_generations_reserved_together_start_independently)
+The Proxy reserves several generations before it starts any of them. ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr8w5xhsbr/root/sessions/f18c4d1c-d337-473c-a0af-fef20c01806e/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_identity_and_owner_must_match (dvr.tests.test_reliability.LeaseTest.test_identity_and_owner_must_match) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrp8khqezr/root/sessions/83689bb6-f549-4899-9368-093925d25156/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_leases_survive_a_restart_of_the_dvr_process (dvr.tests.test_reliability.LeaseTest.test_leases_survive_a_restart_of_the_dvr_process) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrbflstylw/root/sessions/09d1f852-4944-439d-a805-b3874e325d31/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_nothing_revives_a_closed_generation_or_the_playlist_end (dvr.tests.test_reliability.LeaseTest.test_nothing_revives_a_closed_generation_or_the_playlist_end) ... ok
+test_a_start_failure_is_empty_but_a_kill_is_unknown (dvr.tests.test_reliability.LossTest.test_a_start_failure_is_empty_but_a_kill_is_unknown) ... ok
+test_producer_losses_and_proven_empty_generations (dvr.tests.test_reliability.LossTest.test_producer_losses_and_proven_empty_generations) ... ok
+test_the_open_reply_matches_the_proxy_utc_format (dvr.tests.test_reliability.LossTest.test_the_open_reply_matches_the_proxy_utc_format) ... ok
+/usr/lib/python3.12/unittest/suite.py:84: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrpouo9qfr/root/sessions/00072d3a-4e88-4767-a55e-779e09faad31/.seg_00000002.ts.partial'>
+  return self.run(*args, **kwds)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_a_stalled_store_with_many_queues_keeps_the_original_recording (dvr.tests.test_reliability.QueueTest.test_a_stalled_store_with_many_queues_keeps_the_original_recording) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrw0y_zv4_/root/sessions/2ad68a5e-9a59-4988-b767-9354e9aeb745/.seg_00000005.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_loss_history_is_bounded_and_keeps_every_range (dvr.tests.test_reliability.QueueTest.test_loss_history_is_bounded_and_keeps_every_range) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr1r0h5aoh/root/sessions/03c2bf65-a100-4381-8518-74d9453ffbbc/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_one_budget_for_all_queues (dvr.tests.test_reliability.QueueTest.test_one_budget_for_all_queues) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvr27sp7yo6/root/sessions/ddd3e32d-bfc4-45b3-a0d6-070802f176a2/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_submit_never_waits_for_a_failing_write (dvr.tests.test_reliability.QueueTest.test_submit_never_waits_for_a_failing_write) ... ok
+/usr/lib/python3.12/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrb3rj5qrf/root/sessions/fc4cce23-0434-4181-b8db-4035f44e6d01/.seg_00000002.ts.partial'>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_the_real_size_is_charged_and_oversized_pairs_are_refused (dvr.tests.test_reliability.QueueTest.test_the_real_size_is_charged_and_oversized_pairs_are_refused) ... ok
+/usr/lib/python3.12/unittest/suite.py:84: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/dvrbthxant3/root/sessions/21e90db5-672e-478a-b045-082134be2d02/.seg_00000002.ts.partial'>
+  return self.run(*args, **kwds)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+test_a_confirmed_segment_is_not_read_again_for_every_lookup (dvr.tests.test_reliability.StaleReadyTest.test_a_confirmed_segment_is_not_read_again_for_every_lookup) ... ok
+test_damaged_or_truncated_original_is_not_ready (dvr.tests.test_reliability.StaleReadyTest.test_damaged_or_truncated_original_is_not_ready) ... ok
+test_removed_original_is_not_ready_in_the_same_process (dvr.tests.test_reliability.StaleReadyTest.test_removed_original_is_not_ready_in_the_same_process) ... ok
+
+----------------------------------------------------------------------
+Ran 247 tests in 147.683s
+
+OK
