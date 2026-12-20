@@ -1,17 +1,26 @@
 /** REST client for the control plane. It never retries a request on its own. */
 import { ApiError, httpError } from './errors';
+import * as valid from './validate';
 import type {
-  Channel,
   ChannelCreate,
   ConfigWrite,
   ControlApi,
   LifecycleAction,
-  OperationAccepted,
-  OperationView,
-  Telemetry,
 } from './types';
 
 const API = '/api/v1';
+
+/** A channel answer must be the channel that was asked for. */
+const sameChannel = (id: string) => (raw: unknown) => {
+  const found = valid.channel(raw);
+  if (found.id.toLowerCase() !== id.toLowerCase()) throw new valid.Invalid();
+  return found;
+};
+const sameOperation = (id: string) => (raw: unknown) => {
+  const found = valid.operation(raw);
+  if (found.id.toLowerCase() !== id.toLowerCase()) throw new valid.Invalid();
+  return found;
+};
 const TIMEOUT_MS = 8000;
 
 interface RequestOptions {
@@ -27,7 +36,17 @@ export class HttpControlApi implements ControlApi {
     private readonly fetcher: typeof fetch = (input, init) => fetch(input, init),
   ) {}
 
-  private async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  /** Request, then validate the body at the boundary: nothing unvalidated leaves this class. */
+  private async checked<T>(
+    path: string,
+    read: (raw: unknown) => T,
+    options: RequestOptions = {},
+  ): Promise<T> {
+    const response = await this.request<unknown>(path, options);
+    return valid.parse(read, response.body, response.status);
+  }
+
+  private async request<T>(path: string, options: RequestOptions = {}): Promise<{ body: T; status: number }> {
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
     const headers: Record<string, string> = {
       Authorization: `Bearer ${this.token}`,
@@ -52,26 +71,26 @@ export class HttpControlApi implements ControlApi {
       throw httpError(response.status, (data as { detail?: unknown } | null)?.detail);
     }
     try {
-      return (await response.json()) as T;
+      return { body: (await response.json()) as T, status: response.status };
     } catch {
       throw new ApiError(response.status, 'Odgovor servisa nije čitljiv.', 'unknown');
     }
   }
 
   listChannels(signal?: AbortSignal) {
-    return this.request<Channel[]>(`${API}/channels`, { signal });
+    return this.checked(`${API}/channels`, valid.channels, { signal });
   }
 
   getChannel(id: string, signal?: AbortSignal) {
-    return this.request<Channel>(`${API}/channels/${encodeURIComponent(id)}`, { signal });
+    return this.checked(`${API}/channels/${encodeURIComponent(id)}`, sameChannel(id), { signal });
   }
 
   createChannel(body: ChannelCreate) {
-    return this.request<Channel>(`${API}/channels`, { method: 'POST', body });
+    return this.checked(`${API}/channels`, valid.channel, { method: 'POST', body });
   }
 
   replaceConfig(id: string, body: ConfigWrite, revision: number) {
-    return this.request<Channel>(`${API}/channels/${encodeURIComponent(id)}/configuration`, {
+    return this.checked(`${API}/channels/${encodeURIComponent(id)}/configuration`, sameChannel(id), {
       method: 'PUT',
       body,
       headers: { 'If-Match': `"${revision}"` },
@@ -79,7 +98,7 @@ export class HttpControlApi implements ControlApi {
   }
 
   telemetry(id: string, signal?: AbortSignal) {
-    return this.request<Telemetry>(`${API}/channels/${encodeURIComponent(id)}/telemetry`, {
+    return this.checked(`${API}/channels/${encodeURIComponent(id)}/telemetry`, valid.telemetry, {
       signal,
     });
   }
@@ -88,14 +107,14 @@ export class HttpControlApi implements ControlApi {
     const headers: Record<string, string> = { 'Idempotency-Key': key };
     // The backend stores the expected revision with the key. Stop is queued without one.
     if (action === 'start') headers['If-Match'] = `"${revision}"`;
-    return this.request<OperationAccepted>(
-      `${API}/channels/${encodeURIComponent(id)}/${action}`,
-      { method: 'POST', headers },
-    );
+    return this.checked(`${API}/channels/${encodeURIComponent(id)}/${action}`, valid.accepted, {
+      method: 'POST',
+      headers,
+    });
   }
 
   operation(operationId: string, signal?: AbortSignal) {
-    return this.request<OperationView>(`${API}/operations/${encodeURIComponent(operationId)}`, {
+    return this.checked(`${API}/operations/${encodeURIComponent(operationId)}`, sameOperation(operationId), {
       signal,
     });
   }

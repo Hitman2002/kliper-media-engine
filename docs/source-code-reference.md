@@ -229,3 +229,6 @@ Phase 2D.2.1 dodaje `frontend/src/api/sanitize.ts` (`safeText`, `safeDetail`, `s
 
 
 Phase 2D.2.2: `api/sanitize.ts` je fail-closed (zatvorene liste poruka, polja i kategorija), `api/errors.ts` izvozi `isControlled`, `api/mock/playback.ts` ima `log` (vremena `issue()` i abort-a) i `deactivate()/activate()`, `state/engine.tsx` uklanja `window.__fixturePlayback` pri napuštanju demo režima. Testovi: `tests/hardening-failclosed.test.tsx`, `tests/fixture-isolation.test.tsx` (dopunjen), `e2e/isolation.spec.ts` (Demo → Odjava → API → DVR), `e2e/close.spec.ts` (merenje `issue()`/dispose).
+
+
+Phase 2D.2.3: `api/validate.ts` (strogi parseri odgovora: UUID identifikatori, polja konfiguracije i statusa, operacija), `api/http.ts` (`checked()` validira svaki odgovor), `domain/lifecycle.ts` (`IdPolicy` `api|demo`, `poll` ne prati nevalidan zapis), `api/mock/playback.ts` (generacija i interni `AbortController` za `deactivate()`), `components/hlsEngine.ts` (opciona dijagnostika `window.__kliperHls`, samo ako je test napravi). Testovi: `tests/api-boundary.test.tsx`, `tests/mock-deactivation.test.ts`, `e2e/boundary.spec.ts`, `e2e/stall.spec.ts` (dijagnostička proba, `KLIPER_STALL_PROBE=1`).

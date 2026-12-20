@@ -62,10 +62,13 @@ export class MockPlaybackApi implements PlaybackApi {
   /** The demo session that owns this adapter ended: no fault stays armed, no request is served. */
   deactivate() {
     this.active = false;
+    this.generation++;
+    this.epoch.abort();
     for (const key of Object.keys(this.faults)) delete this.faults[key as keyof FixtureFaults];
   }
   /** Counterpart for the same instance being mounted again (React re-runs effects in dev). */
   activate() {
+    if (!this.active) this.epoch = new AbortController();
     this.active = true;
     Object.assign(this.faults, this.initialFaults);
   }
@@ -77,6 +80,10 @@ export class MockPlaybackApi implements PlaybackApi {
   /** Every `issue()` call in order; bounded so a long session cannot grow it without limit. */
   readonly log: IssueRecord[] = [];
   private active = true;
+  /** Counts deactivations. A request keeps the number it started under; a later one voids it. */
+  private generation = 0;
+  /** Aborted by `deactivate()`, so a delayed answer stops waiting even when no caller signal exists. */
+  private epoch = new AbortController();
   private readonly initialFaults: FixtureFaults;
   /** Requests being answered right now (a test waits for a renewal to be in flight). */
   get pending() {
@@ -90,6 +97,8 @@ export class MockPlaybackApi implements PlaybackApi {
       abortedOnArrival: signal?.aborted ?? false,
       inactiveOnArrival: !this.active,
     };
+    const generation = this.generation;
+    const epoch = this.epoch;
     this.log.push(record);
     if (this.log.length > 200) this.log.shift();
     const onAbort = () => void (record.abortedAt ??= performance.now());
@@ -97,12 +106,17 @@ export class MockPlaybackApi implements PlaybackApi {
     this.inFlight++;
     this.peak = Math.max(this.peak, this.inFlight);
     try {
-      if (!this.active) {
-        record.outcome = 'inactive';
-        throw new PlaybackUnavailable('request_failed');
-      }
+      if (!this.active) throw this.inactive(record);
       if (signal?.aborted) throw aborted();
-      if (this.faults.delayMs) await delay(this.faults.delayMs, signal);
+      if (this.faults.delayMs) {
+        // The caller's signal and the adapter's own end of life both stop the wait.
+        const stop = signal ? AbortSignal.any([signal, epoch.signal]) : epoch.signal;
+        await delay(this.faults.delayMs, stop).catch((error: unknown) => {
+          throw epoch.signal.aborted && !signal?.aborted ? this.inactive(record) : error;
+        });
+      }
+      // Whatever ended the wait, a ticket is never issued under a generation that has ended.
+      if (!this.active || generation !== this.generation) throw this.inactive(record);
       const before = this.failed;
       const ticket = this.ticket(request);
       record.outcome = this.failed > before ? 'failed' : 'ticket';
@@ -115,6 +129,11 @@ export class MockPlaybackApi implements PlaybackApi {
       signal?.removeEventListener('abort', onAbort);
       this.inFlight--;
     }
+  }
+
+  private inactive(record: IssueRecord) {
+    record.outcome = 'inactive';
+    return new PlaybackUnavailable('request_failed');
   }
 
   private ticket(request: PlaybackRequest): PlaybackTicket {

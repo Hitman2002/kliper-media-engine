@@ -87,7 +87,7 @@ type Operations = Record<string, lifecycle.Tracked>;
 function restore(key: string): Operations {
   try {
     // Storage may hold a snapshot written by an older build: rebuild it from known fields only.
-    const saved = lifecycle.sanitizeOperations(JSON.parse(sessionStorage.getItem(key) ?? '{}'));
+    const saved = lifecycle.sanitizeOperations(JSON.parse(sessionStorage.getItem(key) ?? '{}'), 'api');
     // A request still in flight when the page closed has no known outcome.
     for (const item of Object.values(saved)) {
       if (item.phase === 'submitting') {
@@ -168,6 +168,7 @@ export function EngineProvider({
   );
   const metrics = usePoll(loadMetrics, demo ? CHANNEL_POLL_MS : 10_000).data;
 
+  const policy: lifecycle.IdPolicy = demo ? 'demo' : 'api';
   const storageKey = `kliper.operations.${session.mode}`;
   const [operations, setOperations] = useState<Operations>(() =>
     demo ? {} : restore(storageKey),
@@ -175,7 +176,7 @@ export function EngineProvider({
   const current = useRef(operations);
   current.current = operations;
   useEffect(() => {
-    if (!demo) sessionStorage.setItem(storageKey, JSON.stringify(lifecycle.sanitizeOperations(operations)));
+    if (!demo) sessionStorage.setItem(storageKey, JSON.stringify(lifecycle.sanitizeOperations(operations, policy)));
   }, [demo, operations, storageKey]);
 
   const put = useCallback((id: string, value: lifecycle.Tracked | undefined) => {
@@ -189,12 +190,12 @@ export function EngineProvider({
   const send = useCallback(
     async (id: string, item: Pick<lifecycle.Tracked, 'action' | 'key' | 'revision'>) => {
       put(id, { ...item, phase: 'submitting' });
-      const result = await lifecycle.submit(api, id, item);
+      const result = await lifecycle.submit(api, id, item, policy);
       // A newer request (Stop over a queued Start) must not be overwritten by an older answer.
       if (current.current[id]?.key === item.key) put(id, result);
       channels.refresh();
     },
-    [api, put, channels.refresh],
+    [api, put, channels.refresh, policy],
   );
 
   const request = useCallback(
@@ -220,7 +221,7 @@ export function EngineProvider({
     let timer: number;
     const run = async () => {
       for (const [id, item] of Object.entries(current.current)) {
-        const updated = await lifecycle.poll(api, item);
+        const updated = await lifecycle.poll(api, item, policy);
         if (cancelled) return;
         if (updated !== item && current.current[id]?.key === item.key) {
           put(id, updated);
@@ -234,7 +235,7 @@ export function EngineProvider({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [api, pending, put, channels.refresh]);
+  }, [api, pending, put, channels.refresh, policy]);
 
   const adopt = useCallback(
     (saved: Channel) => {

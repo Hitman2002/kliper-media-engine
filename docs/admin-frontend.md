@@ -1,4 +1,4 @@
-# Administratorski panel · Phase 2A, 2D.1, 2D.2, 2D.2.1 i 2D.2.2
+# Administratorski panel · Phase 2A, 2D.1, 2D.2, 2D.2.1, 2D.2.2 i 2D.2.3
 
 Web panel Engine-a za deset kanala, u `frontend/`. API ugovor za metrike i playback: [admin-frontend-api-contract.md](admin-frontend-api-contract.md). Koristi postojeći [REST API](api-contract.md) gde postoji, a ostalo je mock ili je označeno kao nedostupno. Panel ne menja backend i ne pokreće medijske procese.
 
@@ -236,3 +236,25 @@ B-2 i M-1 su zatvoreni i nisu menjani. Dokazi „pre": `before-b1-failclosed.txt
 - **Firefox / zatvaranje.** Prijavljeno odstupanje nisam uspeo da reprodukujem (stari test 8 puta u Firefoxu prošao). Test je zamenjen merenjem: `MockPlaybackApi.log` beleži za svaki `issue()` početak, trenutak abort-a signala i kraj na satu stranice (`performance.now()`), a DOM uklanjanje videa meri `MutationObserver`. Zatvaranje se izvodi tek kada je obnova zaista u letu (`pending === 1`). Provera razlikuje legitiman zahtev započet pre dispose-a (mora biti abortovan i završiti za < 500 ms, ishod `aborted`, bez novog tiketa) od zahteva posle dispose-a (mora ih biti 0). Izmereno (ms, početak / abort / kraj / uklanjanje iz DOM-a): Chromium 9087 / 9162 / 9164 / 9162; Firefox 8636 / 8767 / 8770 / 8767; WebKit 9124 / 9228 / 9248 / 9220. Tajmauti i zaštita od curenja nisu menjani.
 
 Provera 2D.2.2: Vitest 452/452, `tsc -b`, Vite build; Playwright Chromium/Firefox/WebKit 84 prošlo, 3 preskočena (`api.spec.ts`), zatim `api.spec.ts` na pravom API-ju sa privremenom bazom prošao (kontejner uklonjen). Novi `isolation.spec.ts` i `close.spec.ts` ponovljeni 5× po pregledaču: 88 od 90 prošlo; dva WebKit prekida (test je stajao pre reprodukcije, čekajući element liste „Pusti"/„Otvori") nisu se ponovila u 24 dodatna WebKit pokretanja sa 4 radnika; uzrok nije utvrđen i ne tvrdim ga.
+
+## Phase 2D.2.3 · granica API-ja i završna deaktivacija fixture-a
+
+B-2 i M-1 nisu otvarani. Dokazi „pre" (3d1618f): `docs/evidence/admin-playback/before-2d23.txt` (47 od 50 novih unit testova i svih 12 browser testova pada).
+
+- **B-1 · validacija na granici.** `api/validate.ts` proverava svaki odgovor `HttpControlApi` pre ulaska u model (vidi [ugovor](admin-frontend-api-contract.md)). U API režimu `channel.id`, `operation_id` i ključevi u `sessionStorage` moraju biti UUID; `op-123` i demo/fixture identifikatori se odbijaju (`IdPolicy`: `api` strogo, `demo` samo za sintetičke podatke koji se ne čuvaju). `poll` ne šalje nijedan zahtev za zapis koji nije naš. Zapis „ishod nepoznat" se čuva bez nepouzdanih vrednosti i ne ponavlja se automatski. Testovi: `tests/api-boundary.test.tsx` (CHANNEL_CANARY, KEY_CANARY, OPERATION_CANARY, `op-123`, polja konfiguracije i statusa) i `e2e/boundary.spec.ts` (Chromium/Firefox/WebKit: veza se odbija, kasnije osvežavanje, legacy snapshot, `op-123` iz Start-a; provera DOM-a, linkova, adrese i storage-a).
+- **F-1 · deaktivacija mock adaptera.** `MockPlaybackApi` ima generaciju i interni `AbortController`: `deactivate()` prekida čekanje i poništava svaki zahtev započet pre deaktivacije, i bez `AbortSignal`-a pozivaoca; tiket se ne izdaje ni kad je odloženi odgovor već stigao do kraja (`generation` se proverava neposredno pre izdavanja). Ponovna aktivacija iste instance ne vraća stare zahteve. Test: `tests/mock-deactivation.test.ts` (direktan `issue()` bez signala, deaktivacija tokom odlaganja, nema zakasnelih tiketa, aktivan adapter radi).
+- **WebKit · otvoren rizik** (nije ispravljen; arhitektura Playback-a nije menjana). Opis ispod.
+
+### WebKit: zastoj na „Povezivanje…" (otvoren rizik)
+
+Reprodukovano ciljanom probom `e2e/stall.spec.ts` (`KLIPER_STALL_PROBE=1`, `--repeat-each`, 8 radnika): **WebKit 9 zastoja u 352 pokretanja (≈ 2,6 %)**, Chromium 0 u 300, Firefox 0 u 300. Probu čuvaju događaje video elementa i MediaSource-a, događaje i stanje HLS instance (`window.__kliperHls`, postoji samo ako ga test napravi), mrežne rezultate svih medijskih zahteva, konzolu i fazu stranice (`docs/evidence/admin-playback/webkit-stall-evidence.json`).
+
+Isti potpis u svih 8 zabeleženih slučajeva sa dodatnim merenjima:
+- Mreža: svi zahtevi 200 (jedan zahtev prethodnog playera sa dashboard-a „cancelled" u jednom slučaju); nema grešaka u konzoli.
+- hls.js: manifest, segmenti 0–7 učitani i dodati u bafer; jedna nefatalna greška `bufferSeekOverHole` ≈ 0,4–1,1 s posle klika na Pusti. Bafer `[0,08; 14,01]`.
+- Element: `seeking: true`, `currentTime: 0,18`, `readyState: 4`, `paused: false`; događaj `seeking` stigao, ali `seeked` i `playing` nikad (stanje se ne menja 25 s). Faza aplikacije ostaje „connecting" jer `PlaybackSession` čeka `playing`.
+- Eksperiment posle dokaza (nije deo proizvoda): `currentTime += 0,5` završava seek, reprodukcija kreće i faza postaje „playing" u 8 od 8 slučajeva.
+
+Utvrđeno: zastoj je u elementu (seek posle preskoka rupe u baferu ne završava), ne u mreži, ne u HLS parsiranju i ne u tiketu. Nije utvrđeno: zašto WebKit ne završava taj seek (svojstvo WebKit-a, fixture segmenata sa pomerenim početkom ili hls.js `bufferSeekOverHole` u tom redosledu); to ostaje otvoreno. Posledica za korisnika: u tom slučaju panel ostaje na „Povezivanje…" bez greške i bez izlaza dok korisnik ne zatvori ili ponovo pokrene playback. Moguće mere (nisu implementirane, jer zavise od nepotvrđene hipoteze): nadzor „seek ne završava" u `PlaybackSession`, ili prijavljivanje uzroka WebKit/hls.js. Probu ne treba tretirati kao regresiju: isključena je osim sa `KLIPER_STALL_PROBE=1`.
+
+Provera 2D.2.3: Vitest 502/502, `tsc -b`, Vite build; Playwright Chromium/Firefox/WebKit 96 prošlo, 6 preskočenih (3× `api.spec.ts` traži pravi API, 3× dijagnostička proba `stall.spec.ts` je isključena osim sa `KLIPER_STALL_PROBE=1`); zatim `api.spec.ts` na pravom API-ju sa privremenom bazom prošao (kontejner uklonjen, portovi slobodni). WebKit prekida iz prethodne faze u ovom punom izvršavanju nije bilo; poznati WebKit zastoj je gore opisan kao otvoren rizik.

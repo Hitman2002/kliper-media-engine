@@ -67,13 +67,13 @@ describe('operation state', () => {
 
   it('does not keep a rejected-request message that carries a secret', async () => {
     const api = apiWith({ lifecycle: async () => { throw new ApiError(409, `conflict ${TOKEN}`, 'rejected'); } });
-    const tracked = await lifecycle.submit(api, 'c', { action: 'start', key: 'k', revision: 1 });
+    const tracked = await lifecycle.submit(api, 'c', { action: 'start', key: '0b8f3c52-1d7e-4a96-b3c4-5e6f7a8b9c01', revision: 1 });
     clean(JSON.stringify(tracked));
   });
 
   it('does not keep a server-supplied operation state that carries a secret', async () => {
     const api = apiWith({ operation: async () => view({ state: `running ${TOKEN}`, id: SESSION }) });
-    const accepted = { action: 'start', key: 'k', revision: 1, phase: 'accepted', operationId: 'op-1' } as const;
+    const accepted = { action: 'start', key: '0b8f3c52-1d7e-4a96-b3c4-5e6f7a8b9c01', revision: 1, phase: 'accepted', operationId: '3f2b8c1e-9a4d-4e57-8b21-0c6d5e7f1a90' } as const;
     const tracked = await lifecycle.poll(api, accepted);
     clean(JSON.stringify(tracked));
     // An unknown state is not terminal: polling continues instead of trusting the text.
@@ -83,12 +83,12 @@ describe('operation state', () => {
 
   it('does not follow or keep an operation id that is not an id', async () => {
     const api = apiWith({ operation: async () => view({}) });
-    const unsafe = { action: 'start', key: 'k', revision: 1, phase: 'accepted', operationId: `op-${SESSION}` } as const;
+    const unsafe = { action: 'start', key: '0b8f3c52-1d7e-4a96-b3c4-5e6f7a8b9c01', revision: 1, phase: 'accepted', operationId: `op-${SESSION}` } as const;
     const tracked = await lifecycle.poll(api, unsafe);
     clean(JSON.stringify(tracked));
     expect(tracked.phase).toBe('unknown'); // never silently treated as a followed operation
     const accepted = await lifecycle.submit(apiWith({ lifecycle: async () => ({ operation_id: SESSION, status_url: '' }) }), 'c', {
-      action: 'start', key: 'k', revision: 1,
+      action: 'start', key: '0b8f3c52-1d7e-4a96-b3c4-5e6f7a8b9c01', revision: 1,
     });
     clean(JSON.stringify(accepted));
     expect(accepted.phase).toBe('unknown');
@@ -96,7 +96,7 @@ describe('operation state', () => {
 
   it('does not keep the error text of a failed status poll', async () => {
     const api = apiWith({ operation: async () => { throw new ApiError(500, `x ${PASS}`, 'unknown'); } });
-    const tracked = await lifecycle.poll(api, { action: 'stop', key: 'k', revision: 1, phase: 'accepted', operationId: 'op-1' });
+    const tracked = await lifecycle.poll(api, { action: 'stop', key: '0b8f3c52-1d7e-4a96-b3c4-5e6f7a8b9c01', revision: 1, phase: 'accepted', operationId: '3f2b8c1e-9a4d-4e57-8b21-0c6d5e7f1a90' });
     clean(JSON.stringify(tracked));
   });
 });
@@ -120,14 +120,14 @@ describe('browser storage', () => {
     sessionStorage.setItem(
       'kliper.operations.api',
       JSON.stringify({
-        'chan-1': {
-          action: 'start', key: 'key-1', revision: 3, phase: 'unknown',
+        '00000000-0000-4000-8000-000000000001': {
+          action: 'start', key: '0b8f3c52-1d7e-4a96-b3c4-5e6f7a8b9c01', revision: 3, phase: 'unknown',
           message: `Bearer ${TOKEN} session=${SESSION} ${PASS}`,
           operationId: `op-${SESSION}`, operationState: TOKEN,
           extra: { url: `https://h/x.m3u8?session=${SESSION}`, authorization: `Bearer ${TOKEN}` },
         },
-        'chan-2': 'not an object',
-        'chan-3': { action: 'detonate', phase: 'accepted' },
+        '00000000-0000-4000-8000-000000000002': 'not an object',
+        '00000000-0000-4000-8000-000000000003': { action: 'detonate', phase: 'accepted' },
       }),
     );
     const api = { ...new MockControlApi(), listChannels: async () => [] } as unknown as ControlApi;
@@ -140,9 +140,9 @@ describe('browser storage', () => {
       expect(text).not.toContain('extra');
       expect(text).not.toContain('authorization');
     }
-    expect(JSON.parse(stored)['chan-1']).toMatchObject({ action: 'start', revision: 3, phase: 'unknown' });
-    expect(JSON.parse(stored)).not.toHaveProperty('chan-2');
-    expect(JSON.parse(stored)).not.toHaveProperty('chan-3');
+    expect(JSON.parse(stored)['00000000-0000-4000-8000-000000000001']).toMatchObject({ action: 'start', revision: 3, phase: 'unknown' });
+    expect(JSON.parse(stored)).not.toHaveProperty('00000000-0000-4000-8000-000000000002');
+    expect(JSON.parse(stored)).not.toHaveProperty('00000000-0000-4000-8000-000000000003');
   });
 
   it('never writes a secret to storage while a request is rejected', async () => {

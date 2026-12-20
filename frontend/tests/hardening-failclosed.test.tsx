@@ -21,6 +21,7 @@ const CANARIES = [TOKEN, SESSION, WORDS, 'horse battery', 'media.example.test', 
 const clean = (text: string) => CANARIES.forEach((c) => expect(text).not.toContain(c));
 
 const j = JSON.stringify;
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const BODIES: [string, unknown][] = [
   ['double serialised JSON', j({ detail: j({ detail: j([{ loc: ['body', 'passphrase'], msg: `bad ${WORDS}`, type: 'x', input: WORDS }]) }) })],
   ['triple serialised string', j(j(j({ token: TOKEN, passphrase: WORDS })))],
@@ -173,13 +174,13 @@ describe('the DOM, sessionStorage and stored operations', () => {
     sessionStorage.setItem(
       'kliper.operations.api',
       j({
-        'c-1': { action: 'start', key: 'k1', revision: 1, phase: 'rejected', message: `${legit} (${WORDS})` },
-        'c-2': { action: 'start', key: 'k2', revision: 1, phase: 'rejected', message: `Bearer ${TOKEN}` },
-        'c-3': { action: 'stop', key: 'k3', revision: 2, phase: 'rejected', message: legit },
-        'c-4': { action: 'stop', key: 'k4', revision: 2, phase: 'unknown', message: `Status operacije nije dostupan: ${legit}` },
-        'c-5': { action: 'stop', key: 'k5', revision: 2, phase: 'unknown', message: j({ message: j({ token: TOKEN }) }), operationId: CAP_URL },
-        'c-6': { action: 'stop', key: 'k6', revision: 2, phase: 'rejected', message: `Status operacije nije dostupan: ${WORDS}` },
-        'c-7': { action: 'start', key: 'k7', revision: 1, phase: 'accepted', operationId: '3f2b8c1e-9a4d-4e57-8b21-0c6d5e7f1a90', operationState: 'running' },
+        [uuid(1)]: { action: 'start', key: uuid(101), revision: 1, phase: 'rejected', message: `${legit} (${WORDS})` },
+        [uuid(2)]: { action: 'start', key: uuid(102), revision: 1, phase: 'rejected', message: `Bearer ${TOKEN}` },
+        [uuid(3)]: { action: 'stop', key: uuid(103), revision: 2, phase: 'rejected', message: legit },
+        [uuid(4)]: { action: 'stop', key: uuid(104), revision: 2, phase: 'unknown', message: `Status operacije nije dostupan: ${legit}` },
+        [uuid(5)]: { action: 'stop', key: uuid(105), revision: 2, phase: 'unknown', message: j({ message: j({ token: TOKEN }) }), operationId: CAP_URL },
+        [uuid(6)]: { action: 'stop', key: uuid(106), revision: 2, phase: 'rejected', message: `Status operacije nije dostupan: ${WORDS}` },
+        [uuid(7)]: { action: 'start', key: uuid(107), revision: 1, phase: 'accepted', operationId: '3f2b8c1e-9a4d-4e57-8b21-0c6d5e7f1a90', operationState: 'running' },
       }),
     );
     const api = { ...new MockControlApi(), listChannels: async () => [] } as unknown as ControlApi;
@@ -193,19 +194,19 @@ describe('the DOM, sessionStorage and stored operations', () => {
     const stored = sessionStorage.getItem('kliper.operations.api')!;
     for (const text of [shown, stored, document.body.textContent ?? '']) clean(text);
     const ops = JSON.parse(stored) as Record<string, { message?: string; operationId?: string; phase: string }>;
-    expect(ops['c-1']!.message).toBeUndefined();
-    expect(ops['c-2']!.message).toBeUndefined();
-    expect(ops['c-3']!.message).toBe(legit);
-    expect(ops['c-4']!.message).toContain(legit);
-    expect(ops['c-5']!.message).toBeUndefined();
-    expect(ops['c-5']!.operationId).toBeUndefined();
-    expect(ops['c-6']!.message).toBeUndefined();
-    expect(ops['c-7']).toMatchObject({ phase: 'accepted', operationId: '3f2b8c1e-9a4d-4e57-8b21-0c6d5e7f1a90', operationState: 'running' });
+    expect(ops[uuid(1)]!.message).toBeUndefined();
+    expect(ops[uuid(2)]!.message).toBeUndefined();
+    expect(ops[uuid(3)]!.message).toBe(legit);
+    expect(ops[uuid(4)]!.message).toContain(legit);
+    expect(ops[uuid(5)]!.message).toBeUndefined();
+    expect(ops[uuid(5)]!.operationId).toBeUndefined();
+    expect(ops[uuid(6)]!.message).toBeUndefined();
+    expect(ops[uuid(7)]).toMatchObject({ phase: 'accepted', operationId: '3f2b8c1e-9a4d-4e57-8b21-0c6d5e7f1a90', operationState: 'running' });
   });
 
   it('poll keeps polling after cleaning a hostile stored state', async () => {
     const api = { ...new MockControlApi(), operation: async () => { throw new ApiError(500, `x ${WORDS}`, 'unknown'); } } as unknown as ControlApi;
-    const tracked = await lifecycle.poll(api, { action: 'stop', key: 'k', revision: 1, phase: 'accepted', operationId: 'op-1', message: `Bearer ${TOKEN}` });
+    const tracked = await lifecycle.poll(api, { action: 'stop', key: '0b8f3c52-1d7e-4a96-b3c4-5e6f7a8b9c01', revision: 1, phase: 'accepted', operationId: '3f2b8c1e-9a4d-4e57-8b21-0c6d5e7f1a90', message: `Bearer ${TOKEN}` });
     clean(j(tracked));
     expect(tracked.phase).toBe('accepted');
   });

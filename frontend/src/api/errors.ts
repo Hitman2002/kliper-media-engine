@@ -23,6 +23,7 @@ const generic = (status: number) => (status > 0 ? `Greška servisa (HTTP ${statu
 const LOCAL_MESSAGES = [
   'Nema odgovora od servisa.',
   'Odgovor servisa nije čitljiv.',
+  'Odgovor servisa nije prepoznat.',
   'Operacija nije pronađena.',
   'Neočekivana greška.',
   'Identifikator operacije nije prepoznat. Proverite opaženo stanje.',
