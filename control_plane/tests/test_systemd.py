@@ -1177,8 +1177,11 @@ class SampleTests(unittest.TestCase):
             Bus(MainPID=[999]),
             Bus(ActiveState=["deactivating"]),
         ):
+            # A clock that only the adapter sees: the 50 ms sample budget must not depend on how
+            # busy the CI runner is, only on the reads and pauses the adapter itself makes.
+            system, _ = self.slow(bus, delay=0)
             with self.assertRaises(BackendError) as refused:
-                self.adapter(bus).inspect()
+                system.inspect()
             self.assertNotIsInstance(refused.exception, Unavailable)
             self.assertEqual(bus.reads, 2 * systemd_slot.SAMPLES)
 
