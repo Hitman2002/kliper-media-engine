@@ -198,7 +198,7 @@ Metod: `grep` po `*.py`, `*.sh`, `*.yml`, `Dockerfile` za `used_bytes`, `session
 
 | # | Mesto | Šta radi | Nit / proces | U razdvojenom rasporedu |
 |---|---|---|---|---|
-| 1 | `catalog.py:131` `used_bytes()` | `SUM(sessions.bytes)`, zove ga 5 mesta ispod | svi | postaje `original_used_bytes()`; ukupno se računa samo tamo gde je dozvoljeno (API, Proxy), nikad na recorder niti |
+| 1 | `catalog.py:131` `used_bytes()` | `SUM(sessions.bytes)`, zovu ga 4 mesta u kodu (stavke 2, 5, 9, 10) | svi | postaje `original_used_bytes()`; ukupno se računa samo tamo gde je dozvoljeno (API, Proxy), nikad na recorder niti |
 | 2 | `segmenter.py:256` (`_open`) i `:208` | `used = catalog.used_bytes()` pri svakom segmentu, zatim `refusal(used + segment.bytes)` na svakih `SPACE_CHECK_BYTES` | **recorder nit** | samo `original_used` (svoj fajl) + `proxy_hint` iz fajla (odeljak 18); bez otvaranja proxy baze |
 | 3 | `segmenter.py:539` | `sessions.bytes += segment.bytes` pri zatvaranju segmenta | recorder nit | bez izmene (pisanje u original) |
 | 4 | `storage.py:55` `refusal(used)` | `quota_exceeded` (`used ≥ quota_bytes`) i `low_disk_space` (`statvfs`, `min_free_bytes`) | svi | deli se na `refusal_original` i `refusal_proxy` (odeljak 18); `statvfs` ostaje zajednički i ne koristi bazu |
@@ -210,7 +210,7 @@ Metod: `grep` po `*.py`, `*.sh`, `*.yml`, `Dockerfile` za `used_bytes`, `session
 | 10 | `api.py:626–646` `/storage` | `used_bytes`, `quota`, `free`, `refusal`, spisak `retention_eligible_sessions` | API | prikazuje original / proxy / ukupno odvojeno, sa `as_of`; ukupno je približno (dva RO čitanja) |
 | 11 | `api.py:132, 173, 477, 570, 620` | čitaju `proxy_*` tabele i `archive_state` | API | druga, RO konekcija ka proxy fajlu |
 | 12 | `proxy_ingest.py:368` | puna kvota se ne ponavlja | Proxy | razlikuje `proxy_quota_exceeded` / `quota_exceeded` / `low_disk_space` / greška baze |
-| 13 | `dev/dvr_proxy_lab.py:73,170,201`, `proxy/dvr_loss_probe.py:24`, 11 testova | `Catalog(storage.catalog_path)` | razvoj / testovi | pomoćna funkcija svesna rasporeda; u legacy rasporedu isti fajl |
+| 13 | `dev/dvr_proxy_lab.py:73,170,201`, `proxy/dvr_loss_probe.py:24`, 8 testnih fajlova (`dvr/tests/`, uključujući `full_disk.py`) | `Catalog(storage.catalog_path)` | razvoj / testovi | pomoćna funkcija svesna rasporeda; u legacy rasporedu isti fajl |
 
 **Retencija:** u kodu **ne postoji nijedno brisanje snimaka**. `api.py:627–637` samo izveštava (`retention_eligible_sessions`), što potvrđuje i `docs/dvr-architecture.md:103`. Retencija je dakle nova funkcija, ne izmena postojeće. **Eksport:** DVR nema pojam „aktivnog eksporta“; Clipper čita segmente preko API-ja (`api.py:295`). Zaštita aktivnog eksporta zato traži novi mehanizam (zakup, odeljak 19).
 
