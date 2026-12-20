@@ -160,6 +160,16 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 
 `control_plane/tests/test_network_plan.py`: ceo mrežni plan slota 01 sa stvarnim `ip` i `nft` u privatnom namespace-u (`KLIPER_TEST_NETNS`). `test_reader_unit.py`: stvarna komanda reader unit-a uz preusmerenje.
 
+## Phase 2A · Administratorski panel
+
+Putanje, javni interfejsi i testovi po modulu su u [dokumentaciji panela](admin-frontend.md#struktura-i-komponente). Phase 2D.1 dodaje `frontend/src/api/monitoring.ts`, `http-monitoring.ts`, `playback.ts`, `mock/monitoring.ts`, `mock/playback.ts`, `mock/signing.ts` i prepisan `components/Player.tsx`; ugovor je u [admin-frontend-api-contract.md](admin-frontend-api-contract.md).
+
+| Putanja | Odgovornost | Zavisnosti i provera |
+|---|---|---|
+| [frontend/src/](../frontend/src/) | React panel: API klijent i mock provideri, domenska pravila, stanje, komponente i stranice | React, React Router, hls.js. Vitest u `frontend/tests/`, Playwright u `frontend/e2e/`. |
+| [frontend/scripts/](../frontend/scripts/) | Sintetički HLS, razvojni API sa privremenom bazom i Playwright kontejner | ffmpeg, Docker, `control_plane` (samo čitanje). |
+| [frontend-ci.yml](../.github/workflows/frontend-ci.yml) | Testovi, build i demo e2e panela | Pinovana Playwright slika. |
+
 ## Phase 1B.2.9 · laboratorijski profil bez automatskog recovery-ja
 
 | Putanja | Pozivalac, interfejs i rezultat | Zavisnosti, greške i test |
