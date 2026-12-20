@@ -84,6 +84,7 @@ class Feed:
         self.clock_us = now_us()
 
     def send(self, data, *, skip=0, seconds=8, control=True):
+        self.channel.feed_wait()  # the feed gate (S5-S7) is open before media flows
         self.sequence += skip
         chunks = [data[i : i + 1316] for i in range(0, len(data), 1316)]
         for number, chunk in enumerate(chunks):
