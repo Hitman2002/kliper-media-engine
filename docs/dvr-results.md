@@ -147,6 +147,14 @@ Digest bez gubitka: [dvr-contract-v2.md, odeljak 18](dvr-contract-v2.md#18-phase
 
 Nije izvršeno: GPU, VM, ISO, staging, radni server, produkcioni adapter; PR #14 i #13 nisu menjani.
 
+## Phase 2B.3.5
+
+Usklađivanje sa integracionom osnovom `840d538` (PR #22): običan merge `28f34ec`, bez konflikata, bez funkcionalnih izmena. `dvr/`, `proxy/`, `gateway/` nepromenjeni; DVR skup 175/175. Jedan pali posao Channel Manager CI (`launchpad.net` nedostupan na runneru) ponovo pokrenut jednom; potom svi uspešni. Dokazi: [evidence/phase2b35](evidence/phase2b35/README.md).
+
+## Phase 2B.3.6 — deo A: usklađivanje sa `0bdcd64`
+
+Običan merge `b5a5434` (jedini konflikt `docs/source-code-reference.md`, zadržane obe strane, provereno skupom linija); novi SHA `33c84fd`. `dvr/`, `gateway/`, `proxy/`, `control_plane/` identični `af4f5c5`. DVR skup 175/175, Proxy testovi 28 (1 preskočen), `proxy.dvr_loss_probe`, `ruff` prolaze; B3 reprodukcija 4× `Conflict`. CI na `33c84fd`: 4/4 uspešno. Dokazi: [evidence/phase2b36](evidence/phase2b36/README.md).
+
 ## Phase 2B.3.6 — ACCEPTED
 
 Formalna nezavisna revizija je prihvaćena; vlasnik je odobrio merge.
@@ -157,12 +165,15 @@ Formalna nezavisna revizija je prihvaćena; vlasnik je odobrio merge.
 | Osnova pri merge-u | `0bdcd64e7c2f13eec10a4ab8451135d6020a76f6` |
 | Merge SHA (obični merge commit, bez force push-a) | `b5fb75cb2431ca5a80f8a4d3757e78ea02238777` |
 | CI pre merge-a | 4/4 uspešno (DVR ×2, Channel Manager, Native gateway isolated); `MERGEABLE`/`CLEAN` |
+| Post-merge CI na `b5fb75c` | Channel Manager CI i Native gateway isolated CI uspešni |
 | Razvojna grana | `feature/dvr-recording-engine` sačuvana |
 | Zatvoreni nalazi | B1, B2, B3 (v2 digest); PTS model i ranije prihvaćeni nalazi nisu otvarani |
 
 **Neblokirajući dokumentacioni nalaz.** Revizija je uočila manji nedostatak popisa tri putanje u dokumentaciji (popis nije potpun). Ne utiče na ponašanje koda i ne blokira merge; evidentiran je ovde i ispravlja se dopunom dokumentacije. *Beleška:* tekst nalaza nije priložen uz zadatak, pa se tri putanje ovde ne navode; treba ih preuzeti iz izveštaja revizije pri ispravci.
 
-Nije izvršeno ni započeto: produkcioni adapter (ostaje NO-GO), ADAPTER-1 implementacija (čeka GO za korigovani dizajn, grana `design/adapter1-nonblocking-feed`), VM, ISO, staging, GPU, radni server.
+**ADAPTER-1 (dizajn, bez koda):** grana `design/adapter1-nonblocking-feed`, najnoviji dizajn `dcbdd78835ba586badf10eb14c3aab677bb8f953` (`docs/adapter1-corrected-design.md`, dopuna A1/A2 u odeljcima 10–16). Čeka nezavisnu potvrdu A1/A2; F1 se ne implementira pre toga.
+
+Nije izvršeno ni započeto: produkcioni adapter (ostaje NO-GO), ADAPTER-1 implementacija, VM, ISO, staging, GPU, radni server.
 
 ## Šta nije dirano
 
