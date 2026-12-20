@@ -23,6 +23,7 @@ Pravila koja panel poštuje:
 - **Nepoznat ishod** (nema odgovora, timeout, 5xx osim 501, nečitljivo telo) se nikad ne ponavlja automatski. Operater bira „Ponovi isti zahtev“ (isti ključ i revizija) ili „Proverio sam stanje“.
 - **4xx i 501** su odbijeni zahtevi: ništa nije pokrenuto.
 - **Tajne:** passphrase je write-only; API token ide samo u `Authorization` zaglavlje REST poziva i nikad u player, URL ili medijski zahtev.
+- **Serverske greške se ne prikazuju sirove** (Phase 2D.2.1). Telo odgovora 401 se nikad ne prikazuje. Za ostale greške panel prikazuje samo čitljiv deo: putanju polja i poruku iz FastAPI liste validacije (echo `input` se odbacuje), ili kratak tekst iz `detail`. Strukturirani JSON (i tekst koji je zapravo JSON) obilazi se po ključevima: vrednosti ključeva `url`, `session`, `token`, `authorization`, `passphrase`, `input` i sličnih zamenjuju se, a svaki string prolazi kroz redakciju (URL-ovi, `"session":"…"`, Bearer, dugačke neprozirne vrednosti). Stanje operacije, identifikator i poruka koje panel čuva u `sessionStorage` grade se samo od poznatih polja (stanje iz `queued/claimed/running/failed/succeeded/superseded`, UUID identifikator), a ranije sačuvan snapshot se pri učitavanju ponovo gradi na isti način.
 
 ## 2. Monitoring (predlog)
 
@@ -168,9 +169,32 @@ stateDiagram-v2
 
 Obnova uspešnog tiketa za live zamenjuje HLS instancu; za snimak čuva poziciju. Izmereni rezultati su u [admin-frontend.md](admin-frontend.md#phase-2d2--pouzdanost-playbacka).
 
-### 3.3 Mock adapter
+### 3.3 Budući stvarni Playback API: relativni TTL (zahtev, nije implementirano)
 
-`MockPlaybackApi` izdaje potpisane URL-ove nad sintetičkim HLS-om. Dev server (`scripts/synthetic-live.ts`) proverava potpis i rok, pa su istek i obnova stvarni, a ne simulirani u pregledaču. Označen je izvorom `fixture` i player prikazuje „SINTETIČKI SIGNAL“. Za posmatranje u pregledaču: `?fixture-ttl=<s>` skraćuje rok (1–600 s; ispod 5 s player tiket odbija), `?fixture-fail-after=<n>` čini da svaki zahtev posle n-tog tiketa ne uspe, `?fixture-delay=<ms>` usporava odgovor. To je ubacivanje grešaka samo u fixture adapteru; stvarni režim ga nema.
+Trenutni fixture ugovor nosi apsolutno `expires_at`, a panel ga poredi sa satom pregledača (`Date.now()`). To je **poznato ograničenje**: pomeren sat pregledača može da prikaže važeći tiket kao istekao ili prekratak, i obrnuto. Panel zato ne pretpostavlja nikakav TTL. Ovaj odeljak opisuje šta stvarni API treba da pruži; ne uvodi novi endpoint, a kod se menja tek kad endpoint postoji.
+
+Zahtev prema odgovoru za izdavanje tiketa (dodatna polja uz postojeći `url` i `live`):
+
+| Polje | Značenje |
+|---|---|
+| `ttl_ms` | preostalo vreme važenja u trenutku kad je server poslao odgovor, ceo broj milisekundi |
+| `max_ttl_ms` | gornja granica koju backend garantuje za ovu vrstu tiketa; klijent odbija tiket čiji je `ttl_ms` veći od nje ili nije ceo broj > 0 |
+
+Pravila klijenta:
+
+1. **Monotona lokalna referenca.** Rok se računa od `performance.now()` (ne menja se kad se promeni sat), a `Date.now()` ostaje samo za prikaz.
+2. **Konzervativno uračunavanje trajanja zahteva.** Klijent uzima trenutak slanja zahteva `t_sent`, a ne trenutak prijema odgovora. Server je izdao tiket posle `t_sent`, pa je `valid_until = t_sent + min(ttl_ms, max_ttl_ms) − sigurnosna_rezerva` uvek najviše onoliko koliko tiket zaista traje. Trajanje zahteva (i mrežno kašnjenje u oba pravca) tako ulazi u račun bez pretpostavke o njegovoj dužini.
+3. **Sigurnosna rezerva** (predlog 500 ms) pokriva razliku u brzini sata i zaokruživanje.
+4. Ostala pravila ostaju: tiket sa preostalim rokom pod 5 s se odbija (`too_short`), najmanji razmak zahteva 1 s, jedan zahtev u letu, najviše 4 pokušaja.
+5. `expires_at` se i dalje može slati za prikaz i dijagnostiku, ali se ne koristi za odluke.
+
+Backend treba da potvrdi: vrednosti `ttl_ms` i `max_ttl_ms`, da li je sesija vezana za klijenta, da li je jednokratna i da li se može opozvati. Isti problem sata važi za `observed_at_us` u monitoring snapshot-u (odeljak 4); stoga i za njega treba relativno `age_ms`.
+
+Promena u panelu kad API postoji je na jednom mestu: `checkTicket` (`api/ticket.ts`) pretvara tiket u `validUntil` na monotonoj skali, a `PlaybackSession` koristi samo tu vrednost.
+
+### 3.4 Mock adapter
+
+`MockPlaybackApi` izdaje potpisane URL-ove nad sintetičkim HLS-om. Dev server (`scripts/synthetic-live.ts`) proverava potpis i rok, pa su istek i obnova stvarni, a ne simulirani u pregledaču. Označen je izvorom `fixture` i player prikazuje „SINTETIČKI SIGNAL“. Za posmatranje u **demo režimu** (u API režimu se ovi parametri ignorišu i nema test kuke na `window`): `?fixture-ttl=<s>` skraćuje rok (1–600 s; ispod 5 s player tiket odbija), `?fixture-fail-after=<n>` čini da svaki zahtev posle n-tog tiketa ne uspe, `?fixture-delay=<ms>` usporava odgovor. To je ubacivanje grešaka samo u fixture adapteru; stvarni režim ga nema.
 
 Stvarni režim koristi `UnavailablePlaybackApi`: ne šalje nikakav zahtev, a pločica kaže „Preview nije dostupan“. Test signal se prikazuje samo na izričit klik i uvek je označen.
 

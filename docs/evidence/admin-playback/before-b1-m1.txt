@@ -1,0 +1,44 @@
+     × rejects generation 3 observed before the last accepted generation 2 snapshot 21ms
+     ✓ rejects a late snapshot of the previous generation 1ms
+     ✓ accepts generation 2 to 3 with a later time and fresh counters 1ms
+     × does not let a rejected snapshot move the baseline 2ms
+     ✓ treats an identical redelivery as harmless 1ms
+     × rejects a different snapshot claiming the same instant 2ms
+     ✓ treats a duplicate of an older generation as late 1ms
+   ✓ sessions (1)
+     ✓ a legitimate new recording session starts its own order 1ms
+     × 401 with the token echoed in text 14ms
+     ✓ 401 with a structured detail 3ms
+     × 401 with a bare Bearer echo 2ms
+     × 403 with a JSON string holding session and url 2ms
+     × 409 with a quoted JSON key 2ms
+     ✓ 422 with an echoed input 1ms
+     ✓ 422 with a nested input object 1ms
+     ✓ 503 with a plain-text body 1ms
+     ✓ 500 with a deep object 1ms
+     × 502 with a bare opaque value 1ms
+     × keeps the operator-readable part of a 401 and of a validation error 1ms
+     × sanitises an ApiError built by any other code path 0ms
+     × does not keep a rejected-request message that carries a secret 1ms
+     × does not keep a server-supplied operation state, id or message that carries a secret 1ms
+     × does not keep the error text of a failed status poll 2ms
+     × rewrites a previously saved unsafe snapshot and keeps only the safe fields 36ms
+     × never writes a secret to storage while a request is rejected 20ms
+⎯⎯⎯⎯⎯⎯ Failed Tests 15 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/hardening-monitoring-order.test.ts > generation transitions keep time order > rejects generation 3 observed before the last accepted generation 2 snapshot
+ FAIL  tests/hardening-monitoring-order.test.ts > generation transitions keep time order > does not let a rejected snapshot move the baseline
+ FAIL  tests/hardening-monitoring-order.test.ts > duplicates > rejects a different snapshot claiming the same instant
+ FAIL  tests/hardening-secrets.test.tsx > server errors never show raw server detail > 401 with the token echoed in text
+ FAIL  tests/hardening-secrets.test.tsx > server errors never show raw server detail > 401 with a bare Bearer echo
+ FAIL  tests/hardening-secrets.test.tsx > server errors never show raw server detail > 403 with a JSON string holding session and url
+ FAIL  tests/hardening-secrets.test.tsx > server errors never show raw server detail > 409 with a quoted JSON key
+ FAIL  tests/hardening-secrets.test.tsx > server errors never show raw server detail > 502 with a bare opaque value
+ FAIL  tests/hardening-secrets.test.tsx > server errors never show raw server detail > keeps the operator-readable part of a 401 and of a validation error
+ FAIL  tests/hardening-secrets.test.tsx > server errors never show raw server detail > sanitises an ApiError built by any other code path
+ FAIL  tests/hardening-secrets.test.tsx > operation state > does not keep a rejected-request message that carries a secret
+ FAIL  tests/hardening-secrets.test.tsx > operation state > does not keep a server-supplied operation state, id or message that carries a secret
+ FAIL  tests/hardening-secrets.test.tsx > operation state > does not keep the error text of a failed status poll
+ FAIL  tests/hardening-secrets.test.tsx > browser storage > rewrites a previously saved unsafe snapshot and keeps only the safe fields
+ FAIL  tests/hardening-secrets.test.tsx > browser storage > never writes a secret to storage while a request is rejected
+ Test Files  2 failed (2)
+      Tests  15 failed | 10 passed (25)

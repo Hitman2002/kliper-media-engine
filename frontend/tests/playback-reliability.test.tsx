@@ -41,6 +41,12 @@ function scripted(step: Step) {
 }
 
 const video = () => screen.getByLabelText('t') as HTMLVideoElement;
+/** A real `playing` event means the element is not paused; jsdom does not model that. */
+const markPlaying = (v: HTMLVideoElement) => {
+  Object.defineProperty(v, 'paused', { value: false, configurable: true });
+  fireEvent.playing(v);
+};
+
 const status = () => document.querySelector('[data-phase]')!.getAttribute('data-phase');
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const settle = () => advance(0);
@@ -172,7 +178,7 @@ describe('UI-2: a failed silent renewal does not destroy a valid playback', () =
   async function playing(api: PlaybackApi, request: typeof live | typeof dvr = live) {
     const view = mount(api, request);
     await settle();
-    fireEvent.playing(video());
+    markPlaying(video());
     return view;
   }
 

@@ -49,8 +49,7 @@ export class HttpControlApi implements ControlApi {
     }
     if (!response.ok) {
       const data: unknown = await response.json().catch(() => null);
-      const detail = (data as { detail?: unknown } | null)?.detail;
-      throw httpError(response.status, typeof detail === 'string' ? detail : undefined);
+      throw httpError(response.status, (data as { detail?: unknown } | null)?.detail);
     }
     try {
       return (await response.json()) as T;

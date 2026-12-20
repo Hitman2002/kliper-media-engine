@@ -68,19 +68,50 @@ export interface SessionEvents {
 
 type Slot = 'renew' | 'retry' | 'expiry';
 
+/** What the operator was doing when a stream was released; the next stream continues it. */
+interface Intent {
+  /** False only when the operator paused a stream that had already been playing. */
+  playing: boolean;
+  /** Recording position in seconds. Never used for Live. */
+  position?: number;
+}
+/** How far the picture may be from the requested position before we call it a silent jump. */
+const JUMP_TOLERANCE_S = 5;
+const SEEKABLE_TOLERANCE_S = 0.5;
+
+const clock = (seconds: number) => {
+  const total = Math.max(0, Math.round(seconds));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+};
+
 export class PlaybackSession {
   private disposed = false;
   private serial = 0;
   private flight?: { serial: number; controller: AbortController; timeout: number; silent: boolean };
   private current?: { handle: HlsHandle; expiresAt: number };
   private token?: object;
+  private intent?: Intent;
+  private streamStarted = false;
+  /** Position the current stream was asked to start at, still to be verified. */
+  private requested?: number;
+  private unverify?: () => void;
   private readonly controllers = new Set<AbortController>();
   private hardFailures = 0;
   private softFailures = 0;
   private lastIssueAt = -Infinity;
   private timers: Partial<Record<Slot, number>> = {};
   private readonly onPlaying = () => {
+    if (!this.current) return; // a leftover event of a stream that was already released
+    this.streamStarted = true;
     this.hardFailures = 0;
+    if (this.requested !== undefined) {
+      const wanted = this.requested;
+      this.requested = undefined;
+      if (Math.abs(this.element.currentTime - wanted) > JUMP_TOLERANCE_S) {
+        this.positionLost(wanted);
+        return;
+      }
+    }
     this.events.state('playing');
   };
 
@@ -122,7 +153,23 @@ export class PlaybackSession {
     window.clearTimeout(this.timers[slot]);
     this.timers[slot] = undefined;
   }
+  /** Reads what the operator was doing. It must run BEFORE the stream is destroyed. */
+  private capture() {
+    if (!this.current) return; // no stream to read: keep the earlier intent
+    const time = this.element.currentTime;
+    this.intent = {
+      // Only a stream that has really played can have been paused by the operator; one that was
+      // still connecting keeps the default (play) or the earlier intent.
+      playing: this.streamStarted ? !this.element.paused : (this.intent?.playing ?? true),
+      position: Number.isFinite(time) && time > 0 ? time : this.intent?.position,
+    };
+  }
   private release() {
+    this.capture();
+    this.unverify?.();
+    this.unverify = undefined;
+    this.requested = undefined;
+    this.streamStarted = false;
     this.token = undefined;
     this.current?.handle.destroy();
     this.current = undefined;
@@ -210,17 +257,18 @@ export class PlaybackSession {
 
   private install(ticket: PlaybackTicket, expiresAt: number, silent: boolean) {
     const element = this.element;
-    const position = silent ? element.currentTime : undefined;
-    // A swap detaches the media; playback resumes only if it was running before.
-    const resume = !silent || !element.paused;
+    // Releasing the old stream first records what the operator was doing (playing, paused,
+    // position); reading the element afterwards would see a detached, paused one.
     this.release();
+    const intent = this.intent ?? { playing: true };
+    const start = ticket.live ? undefined : intent.position;
     this.softFailures = 0;
     this.events.info({ live: ticket.live, origin: ticket.origin });
     if (!silent) this.events.state('connecting');
     const token = {};
     this.token = token;
     const handle = this.attach(element, ticket.url, {
-      startPosition: ticket.live ? undefined : position,
+      startPosition: start,
       onFatal: (error) => this.fatal(token, error),
     });
     if (this.token !== token) {
@@ -228,10 +276,45 @@ export class PlaybackSession {
       return;
     }
     this.current = { handle, expiresAt };
+    if (start !== undefined && start > 0) this.expectPosition(token, start);
     const now = Date.now();
     this.schedule('renew', renewDelayAt(expiresAt, now), () => void this.acquire(true));
     this.schedule('expiry', expiresAt - now, () => this.expired());
-    if (resume) void element.play()?.catch(refusedAutoplay(() => this.events.state('paused')));
+    if (intent.playing) {
+      void element.play()?.catch(
+        refusedAutoplay(() => {
+          if (this.token === token) this.events.state('paused'); // not a stream we have since replaced
+        }),
+      );
+    } else {
+      this.events.state('paused'); // the operator paused: stay paused on the new stream
+    }
+  }
+
+  /** The recording must still hold the position we return to; otherwise say so, do not jump. */
+  private expectPosition(token: object, position: number) {
+    this.requested = position;
+    const element = this.element;
+    const check = () => {
+      element.removeEventListener('loadedmetadata', check);
+      this.unverify = undefined;
+      if (this.token !== token) return;
+      const ranges = element.seekable;
+      if (ranges.length === 0) return; // not known yet: the first picture is checked instead
+      for (let i = 0; i < ranges.length; i++) {
+        if (position >= ranges.start(i) - SEEKABLE_TOLERANCE_S && position <= ranges.end(i) + SEEKABLE_TOLERANCE_S) return;
+      }
+      this.positionLost(position);
+    };
+    element.addEventListener('loadedmetadata', check);
+    this.unverify = () => element.removeEventListener('loadedmetadata', check);
+  }
+
+  private positionLost(position: number) {
+    this.release();
+    this.abortFlight();
+    for (const slot of ['renew', 'retry', 'expiry'] as const) this.clear(slot);
+    this.events.state('error', `Prethodna pozicija u snimku (${clock(position)}) više nije dostupna.`);
   }
 
   /** The URL ran out without a replacement. */

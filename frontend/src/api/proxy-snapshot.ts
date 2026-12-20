@@ -235,12 +235,26 @@ export class ProxySnapshotGuard {
   }
 }
 
+const stable = (v: unknown): string =>
+  JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b)))
+      : x,
+  );
+
+/**
+ * `a` is the last accepted snapshot of this recording session, `b` the new one. Time never goes
+ * backwards, not even across a generation change; counters restart only in a new generation.
+ */
 function orderIssues(a: ProxySnapshot, b: ProxySnapshot): string[] {
   const issues: string[] = [];
-  if (b.proxy_generation < a.proxy_generation) issues.push('proxy_generation se vratio unazad');
+  if (b.proxy_generation < a.proxy_generation) issues.push('proxy_generation se vratio unazad (zakasneo snapshot starije generacije)');
+  if (b.observed_at_us < a.observed_at_us) issues.push('observed_at_us je stariji od poslednjeg prihvaćenog');
   if (b.reconnects < a.reconnects) issues.push('reconnects se smanjio u istoj sesiji');
   if (b.proxy_generation === a.proxy_generation) {
-    if (b.observed_at_us < a.observed_at_us) issues.push('observed_at_us se vratio unazad');
+    if (b.observed_at_us === a.observed_at_us && stable(a) !== stable(b)) {
+      issues.push('isti trenutak posmatranja, a sadržaj je drugačiji');
+    }
     if (b.ack.confirmed < a.ack.confirmed) issues.push('ack.confirmed se smanjio');
     if (b.ack.retries < a.ack.retries) issues.push('ack.retries se smanjio');
     if (b.dropped < a.dropped) issues.push('dropped se smanjio');

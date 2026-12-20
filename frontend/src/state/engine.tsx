@@ -86,7 +86,8 @@ type Operations = Record<string, lifecycle.Tracked>;
 
 function restore(key: string): Operations {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(key) ?? '{}') as Operations;
+    // Storage may hold a snapshot written by an older build: rebuild it from known fields only.
+    const saved = lifecycle.sanitizeOperations(JSON.parse(sessionStorage.getItem(key) ?? '{}'));
     // A request still in flight when the page closed has no known outcome.
     for (const item of Object.values(saved)) {
       if (item.phase === 'submitting') {
@@ -124,9 +125,11 @@ export function EngineProvider({
   const [mock] = useState(() => new MockExtrasApi());
   const [fixtures] = useState<PlaybackApi>(() => {
     if (injectedFixtures) return injectedFixtures;
+    // Fault injection is an explicit demo/test facility: API mode ignores the address-bar
+    // parameters and exposes no test hook, so a real session can never be made to fail by a link.
+    if (!demo) return new MockPlaybackApi();
     const { ttl, faults } = fixtureOptions();
     const mockApi = new MockPlaybackApi(ttl, Date.now, faults);
-    // Counters for browser tests of the fixture; never present in real mode.
     (window as unknown as { __fixturePlayback?: MockPlaybackApi }).__fixturePlayback = mockApi;
     return mockApi;
   });
@@ -162,7 +165,7 @@ export function EngineProvider({
   const current = useRef(operations);
   current.current = operations;
   useEffect(() => {
-    if (!demo) sessionStorage.setItem(storageKey, JSON.stringify(operations));
+    if (!demo) sessionStorage.setItem(storageKey, JSON.stringify(lifecycle.sanitizeOperations(operations)));
   }, [demo, operations, storageKey]);
 
   const put = useCallback((id: string, value: lifecycle.Tracked | undefined) => {

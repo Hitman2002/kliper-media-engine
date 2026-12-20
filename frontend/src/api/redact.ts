@@ -17,10 +17,17 @@ const RULES: [RegExp, string][] = [
   [/\/(?:[A-Za-z0-9._~-]+\/)*signed\/[^\s"'<>)\]]*/gi, MARK],
   // Any manifest or segment path.
   [/[^\s"'<>)\]]*\.(?:m3u8|ts|m4s|mp4|aac)(?:\?[^\s"'<>)\]]*)?/gi, MARK],
-  // Secret-looking parameters left outside a URL (`session=abc`, `sig: abc`).
+  // Secret-looking parameters left outside a URL (`session=abc`, `sig: abc`) and in JSON text
+  // (`"session":"abc"`, where the key is closed by a quote before the colon).
   [
-    /\b(session(?:_?id)?|sid|token|access_token|auth|sig|signature|expires|key|jwt|secret|passphrase|password)(\s*[=:]\s*)(?!\[uklonjeno\])[^\s&;,"'<>)\]]+/gi,
+    /\b(session(?:_?id)?|sid|token|access_token|refresh_token|id_token|auth|authorization|sig|signature|expires|key|api_?key|jwt|secret|passphrase|password|cookie|url|uri)("?\s*[=:]\s*"?)(?!\[uklonjeno\])[^\s&;,"'<>)\]}]+/gi,
     `$1$2${MARK}`,
+  ],
+  // A long opaque value (token, session id, digest) with no key in front of it. UUIDs are
+  // identifiers the operator needs, so they stay.
+  [
+    /(?<![\w-])(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![\w-]))(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{24,}(?![\w-])/g,
+    MARK,
   ],
 ];
 

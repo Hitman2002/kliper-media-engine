@@ -1,4 +1,5 @@
 import { redact } from './redact';
+import { safeDetail } from './sanitize';
 
 /**
  * A failed request. `outcome` says what the server did:
@@ -10,7 +11,8 @@ export class ApiError extends Error {
     message: string,
     readonly outcome: 'rejected' | 'unknown',
   ) {
-    super(message);
+    // Whoever builds an ApiError, its text never carries a URL, token or session value.
+    super(redact(message));
     this.name = 'ApiError';
   }
 }
@@ -29,10 +31,12 @@ const MESSAGES: Record<number, string> = {
 };
 
 /** 501 and every 4xx are definite refusals. Other 5xx answers to a write leave the outcome open. */
-export function httpError(status: number, detail?: string): ApiError {
+export function httpError(status: number, detail?: unknown): ApiError {
   const outcome = status < 500 || status === 501 ? 'rejected' : 'unknown';
   const base = MESSAGES[status] ?? `Greška servisa (HTTP ${status}).`;
-  return new ApiError(status, detail ? `${base} (${detail})` : base, outcome);
+  // A 401 body is never shown: servers tend to echo the rejected credential in it.
+  const safe = status === 401 ? undefined : safeDetail(detail);
+  return new ApiError(status, safe ? `${base} (${safe})` : base, outcome);
 }
 
 export function errorMessage(error: unknown): string {

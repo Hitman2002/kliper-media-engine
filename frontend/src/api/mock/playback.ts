@@ -41,6 +41,10 @@ export class MockPlaybackApi implements PlaybackApi {
   failed = 0;
   peak = 0;
   private inFlight = 0;
+  /** Requests being answered right now (a test waits for a renewal to be in flight). */
+  get pending() {
+    return this.inFlight;
+  }
 
   async issue(request: PlaybackRequest, signal?: AbortSignal): Promise<PlaybackTicket> {
     this.inFlight++;

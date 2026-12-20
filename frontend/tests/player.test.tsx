@@ -28,6 +28,12 @@ function harness() {
 }
 
 const video = () => screen.getByLabelText('t') as HTMLVideoElement;
+/** A real `playing` event means the element is not paused; jsdom does not model that. */
+const markPlaying = (v: HTMLVideoElement) => {
+  Object.defineProperty(v, 'paused', { value: false, configurable: true });
+  fireEvent.playing(v);
+};
+
 const status = () => document.querySelector('[data-phase]')!.getAttribute('data-phase');
 
 beforeEach(() => {
@@ -58,7 +64,7 @@ describe('Proxy player', () => {
     expect(h.handles).toHaveLength(1);
     expect(h.handles[0]!.url).toMatch(/^\/synthetic\/signed\/\d+\.[0-9a-f]{8}\/proxy\/live\.m3u8$/);
     expect(status()).toBe('connecting');
-    fireEvent.playing(video());
+    markPlaying(video());
     expect(status()).toBe('playing');
     expect(screen.getByText('SINTETIČKI SIGNAL')).toBeDefined();
   });
@@ -78,7 +84,7 @@ describe('Proxy player', () => {
     const playback = new MockPlaybackApi(20);
     const { h } = mount(playback);
     await settle();
-    fireEvent.playing(video());
+    markPlaying(video());
     const first = h.handles[0]!.url;
     await advance(10_000);
     expect(playback.issued).toBe(1);
@@ -109,7 +115,7 @@ describe('Proxy player', () => {
     await advance(RETRY.baseMs + 10);
     expect(playback.issued).toBe(2);
     expect(h.open()).toHaveLength(1);
-    fireEvent.playing(video());
+    markPlaying(video());
     expect(status()).toBe('playing');
   });
 
