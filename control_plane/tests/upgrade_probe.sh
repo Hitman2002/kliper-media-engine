@@ -27,6 +27,13 @@ cp -r control_plane "$app/"
 install -m644 slot/*.service /etc/systemd/system/
 printf '#!/bin/sh\nexit 0\n' > $app/venv/bin/python
 chmod 755 $app/venv/bin/python
+# A second package starts from the guest as the first one left it: /p1 is that package.
+if [[ -d /p1 ]]; then
+ while read -r old new source target; do
+  mode=444; [[ $target = /etc/* ]] && mode=644
+  install -o root -g root -m "$mode" "/p1/$source" "$target"
+ done < /p1/MANIFEST
+fi
 cp -r /package /mnt/update
 chown -R 0:0 /mnt/update
 find /mnt/update -type f -exec chmod 444 {} +
@@ -133,7 +140,8 @@ expect 'targets new again' hashes new
 refused 'no APPLIED claim survives rollback' 'already applied' apply
 expect 'rollback again' upg rollback
 
-V=$app/control_plane/unit_broker.py
+V=${PROBE_V:-$app/control_plane/unit_broker.py}
+OTHER=${PROBE_OTHER:-$app/control_plane/worker.py}
 /real/cp -a $V $T/keep
 for verb in check apply; do
  chmod 644 $V; refused "$verb wrong mode" 'owner, mode or links' $verb; chmod 444 $V
@@ -141,7 +149,7 @@ for verb in check apply; do
  echo x >> $V; refused "$verb unknown content" 'unknown content' $verb; /real/cp -a $T/keep $V
  /real/mv $V $T/moved; ln -s $T/moved $V; refused "$verb symbolic link" 'not a regular file' $verb
  /real/rm $V; mkdir $V; refused "$verb directory" 'not a regular file' $verb; rmdir $V; /real/mv $T/moved $V
- chmod 644 $app/control_plane/worker.py; refused "$verb other file mode" 'owner, mode or links' $verb; chmod 444 $app/control_plane/worker.py
+ chmod 644 $OTHER; refused "$verb other file mode" 'owner, mode or links' $verb; chmod 444 $OTHER
  echo list-jobs > $T/fail/systemctl; refused "$verb list-jobs fails" 'cannot list systemd jobs' $verb
  echo 'show kliper-gw@01' > $T/fail/systemctl; refused "$verb gateway unreadable" 'cannot read the state' $verb
  echo 'show kliper-broker' > $T/fail/systemctl; refused "$verb service unreadable" 'cannot read the state' $verb
@@ -175,7 +183,7 @@ restore() { /real/rm -rf /mnt/update; /real/cp -a $T/package /mnt/update; }
 echo 0000000000000000000000000000000000000000 > /mnt/update/SOURCE_SHA
 (cd /mnt/update && find . -type f ! -path ./SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 refused 'relisted package' 'not the approved package' apply; restore
-echo x >> /mnt/update/unit_broker.py; refused 'changed payload' 'differs from its checksums' apply; restore
+echo x >> /mnt/update/${PROBE_PAYLOAD:-unit_broker.py}; refused 'changed payload' 'differs from its checksums' apply; restore
 : > /mnt/update/extra; refused 'extra file' 'other files' apply; restore
 : > $T/foreign; refused 'not the approved guest' 'not the approved guest' apply; /real/rm $T/foreign
 

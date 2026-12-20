@@ -1,0 +1,19 @@
+{
+  "session": "fixture-A",
+  "anchor_us": 1767225600000000,
+  "fps": "25/1",
+  "generations": [
+    {"generation": 0, "timeline": 0, "reference": 8589844592, "elapsed_us": 0,
+     "start": 8589844592, "cause": "start"},
+    {"generation": 1, "timeline": 0, "reference": 8589844592, "elapsed_us": 0,
+     "start": 8590024592, "cause": "encoder_restart"},
+    {"generation": 2, "timeline": 1, "reference": 90000, "elapsed_us": 5000000,
+     "start": 90000, "cause": "source_reconnect"}
+  ],
+  "trace": {
+    "handover": ["attach(new)", "access_unit", "flush_tap(old)", "old.data(tail)", "old.end(0)", "keyframe", "new.epoch(0)", "new.data(PAT+PMT)", "new.data(keyframe)"],
+    "refusal": ["old.data(false)", "feed.offer_refused", "fence(old)", "attach(null)", "flush_tap(old)", "old.end(0)", "unknown_tail"],
+    "exception": ["old.data(raises)", "feed.observer_failed", "detach", "unknown_tail"],
+    "stop": ["flush_tap(new)", "new.data(tail)", "new.end(1)", "drain", "reconcile"]
+  }
+}
