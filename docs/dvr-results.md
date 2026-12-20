@@ -159,7 +159,7 @@ Trajni dnevnik feed događaja: [adapter1-f1.md](adapter1-f1.md). Dizajn: `dcbdd7
 | Memorija po sesiji | 111 936 B (granica 131 072) |
 | Stvaran `ENOSPC` | `unverified`, bez izuzetka |
 
-Nije izvršeno: F2, F3, produkcioni adapter, GPU, VM, ISO, staging, radni server; `test_dvr_sink.py` traži Docker sliku (CI).
+Nije izvršeno: F2, F3, produkcioni adapter, GPU, VM, ISO, staging, radni server. `test_dvr_sink.py`: 4/4 sa svežom slikom (običnom i ASan), uzrok ranijeg pada je zastarela podrazumevana slika.
 
 ## Šta nije dirano
 

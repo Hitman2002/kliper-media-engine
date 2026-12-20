@@ -976,6 +976,7 @@ class CrashCase(unittest.TestCase):
 
 
 SCENARIOS = {}  # id -> what was reproduced (filled by the tests below)
+NOT_RUN = {}  # id -> why a scenario could not run here (never counted as reproduced)
 
 
 def scenario(name):
@@ -1139,16 +1140,43 @@ class A2CrashTest(CrashCase):
         self.expect(got, "unverified", "overflow", expected=1)
         self.assertTrue(got["evidence"]["ranges"])  # recorded ranges plus envelopes
 
+    @staticmethod
+    def private_mount_namespace():
+        """A command prefix that gives the child its own mount namespace, so the
+        child may mount a tmpfs that no other process sees. Unprivileged user
+        namespaces first (the developer machine); where the kernel forbids them
+        (GitHub's ubuntu-24.04 runners) the same ``unshare -m`` under passwordless
+        ``sudo``. Either way only a private tmpfs is mounted; nothing global."""
+        if not UNSHARE:
+            return None, None
+        probe = subprocess.run([UNSHARE, "-Urm", "true"], capture_output=True)
+        if probe.returncode == 0:
+            return "user-namespace", [UNSHARE, "-Urm"]
+        sudo = shutil.which("sudo")
+        if (
+            sudo
+            and subprocess.run(
+                [sudo, "-n", UNSHARE, "-m", "true"], capture_output=True
+            ).returncode
+            == 0
+        ):
+            return "sudo-mount-namespace", [sudo, "-n", UNSHARE, "-m"]
+        return None, None
+
     @scenario("A2.10")
     def test_A2_10_enospc(self):
-        if not UNSHARE:
-            self.skipTest("unshare is not available")
+        method, prefix = self.private_mount_namespace()
+        if not prefix:
+            NOT_RUN["A2.10"] = "no private mount namespace is available"
+            self.skipTest(NOT_RUN["A2.10"])  # reported as skipped, never as passed
         tmp = tempfile.mkdtemp(prefix="enospc", dir="/tmp")
         self.addCleanup(shutil.rmtree, tmp, True)
+        os.mkdir(
+            f"{tmp}/mnt"
+        )  # the mount point (the tmpfs vanishes with the namespace)
         done = subprocess.run(
             [
-                UNSHARE,
-                "-Urm",
+                *prefix,
                 sys.executable,
                 "-m",
                 "dvr.tests.feed_crash",
@@ -1159,8 +1187,6 @@ class A2CrashTest(CrashCase):
             text=True,
             timeout=120,
         )
-        if done.returncode != 0 and "mount" in done.stderr:
-            self.skipTest("no user namespaces: " + done.stderr[-200:])
         self.assertEqual(
             done.returncode, 0, done.stderr[-2000:]
         )  # no exception anywhere
@@ -1172,16 +1198,28 @@ class A2CrashTest(CrashCase):
             {"restart", "torn_tail", "persist_failed"}
             & set(result["evidence"]["reasons"])
         )
+        result["isolation"] = method
         record_evidence("enospc", result)
 
 
 class ScenarioTable(unittest.TestCase):
     def test_zz_all_twenty_scenarios_ran(self):
         names = {f"A1.{i}" for i in range(1, 11)} | {f"A2.{i}" for i in range(1, 11)}
-        if not SCENARIOS:
+        if not SCENARIOS and not NOT_RUN:
             self.skipTest("the crash classes did not run in this process")
-        self.assertEqual(names - set(SCENARIOS), set())
-        record_evidence("crash_scenarios", dict(sorted(SCENARIOS.items())))
+        missing = names - set(SCENARIOS)
+        record_evidence(
+            "crash_scenarios",
+            {
+                "reproduced": sorted(SCENARIOS),
+                "not_run": NOT_RUN,
+                "missing": sorted(missing),
+            },
+        )
+        if os.environ.get("CI") == "true":
+            self.assertEqual(missing, set())  # CI must reproduce all twenty
+        elif missing:
+            self.skipTest(f"not reproduced here: {sorted(missing)} {NOT_RUN}")
 
 
 if __name__ == "__main__":

@@ -1,9 +1,9 @@
 {
  "records": 160,
- "record_p50_ms": 0.192,
- "record_p99_ms": 23.068,
- "record_max_ms": 23.802,
- "feed_journal_py_bytes": 4780,
+ "record_p50_ms": 0.106,
+ "record_p99_ms": 21.416,
+ "record_max_ms": 22.29,
+ "feed_journal_py_bytes": 4836,
  "journal_bytes": 208,
  "journal_syncs": 3,
  "journal_batches": 3,

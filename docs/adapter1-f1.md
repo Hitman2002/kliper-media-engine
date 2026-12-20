@@ -1,6 +1,6 @@
 # ADAPTER-1 · faza F1 — trajni dnevnik feed događaja
 
-Implementacija prihvaćenog dizajna `docs/adapter1-corrected-design.md` (SHA `dcbdd78835ba586badf10eb14c3aab677bb8f953`, grana `design/adapter1-nonblocking-feed`, odeljci 10–16 su normativni). Ovaj dokument kaže **šta je u F1 urađeno, šta je merenjem dokazano, gde se implementacija razlikuje od teksta dizajna i šta F1 ne zatvara**.
+Implementacija prihvaćenog dizajna [`adapter1-corrected-design.md`](adapter1-corrected-design.md) (SHA `dcbdd78835ba586badf10eb14c3aab677bb8f953`, odeljci 10–16 su normativni). Dizajn i dokazi iz kojih je izveden su u ovoj grani **bajt-za-bajt isti** kao na `dcbdd78` (provereno poređenjem git objekata): [`adapter1-corrected-design.md`](adapter1-corrected-design.md), [`adapter1-nonblocking-feed.md`](adapter1-nonblocking-feed.md) (odeljci 3, 4, 11, 20 zamenjeni), [`evidence/adapter1/`](evidence/adapter1/). Ovaj dokument kaže **šta je u F1 urađeno, šta je merenjem dokazano, gde se implementacija razlikuje od teksta dizajna i šta F1 ne zatvara**.
 
 **F1 nije potpuno zatvaranje ADAPTER-1.** Uklanja blokiranje recordera evidencijom feed događaja. Deljena SQLite brava Original kataloga i dalje zaustavlja recorderove **sopstvene** upise (zatvaranje segmenta, stanje sesije) dok F2 ne razdvoji kataloge. Produkcioni adapter, F2 i F3 **nisu** odobreni i nisu započeti.
 
@@ -39,6 +39,14 @@ Stara tabela `proxy_feed_events` se **više ne piše**. Čita se samo za sesije 
 | C5 | — | `Channel.shutdown()` i zamena pisca zatvaraju dnevnik **bez** E5 | čitalac daje `close_unconfirmed`; samo `finalize()` sme da potvrdi |
 | C6 | — | `JournalWriter` greška bilo koje vrste (ne samo `OSError`) → `PERSIST_FAILED` | niti jedna greška ne izlazi na recorder nit |
 | C7 | tabela envelope-a 12 KiB | 7 KiB u `array` nizovima (28 B po timeline-u) | ukupno 109,3 KiB izmereno (granica 128 KiB) |
+
+### Odstupanja C1 i C2 detaljno (traže izričitu odluku recenzenta)
+
+**C1 — S6 kao sopstveni mali commit.** Dizajn: oznaka (`feed_expected=1`, token, ime) se upisuje u transakciji zatvaranja segmenta. F1: čim pisac prijavi `open_durable`, recorder nit u sopstvenoj kratkoj transakciji radi `UPDATE sessions … WHERE id=? AND feed_expected=0` (tačno jedan red, inače se feed odbija). Razlog: segment traje 2–10 s, pa bi feed počinjao tek posle prvog zatvaranja, a Proxy generacija bi ostala bez početka. Cena: **jedan** dodatni upis recordera po sesiji pod istom deljenom bravom kao zatvaranje segmenta; ne čeka na disk dnevnika (`open_durable` je već trajan) i nikad se ne ponavlja po događaju. Sigurnost je ista: kapija (S7) se otvara tek posle vraćenog commit-a, pad između S5 i S6 daje `not_applicable`, posle S6 `unverified: restart` (A1.5, A1.6). Ako recenzent zahteva dizajnersko ponašanje, promena je lokalna (`SessionWriter.feed_advance`) i kasni početak feed-a do prvog zatvaranja segmenta.
+
+**C2 — `CLOSED` se ne piše uz bit, envelope ili odbijen događaj.** Dizajn (A2.9): uredno zatvaranje sa bitom daje `feed_closed=1` + bit. F1: kad postoji `OVERFLOW`, `SHUTDOWN_TIMEOUT`, `PERSIST_FAILED`, envelope ili `rejected_after_close`, E3 ne upisuje `CLOSED`, pa E5 nema šta da potvrdi (`feed_closed` ostaje 0). Ishod čitaoca je isti (`unverified`, razlog `overflow` i `restart`), nikad `complete`. Razlika: sa dizajnerskim ponašanjem razlog bi bio samo `overflow`; ovde se uz njega vidi i `restart`. Strože je i jednostavnije za dokaz (I3, I6). Obe izmene povećavaju samo broj lažno negativnih ishoda, nikad lažno pozitivnih.
+
+Ostala odstupanja (C3–C7) su operativne prirode i opisana su u tabeli iznad.
 
 ## 4. Kriterijumi iz odeljka 8 usklađeni sa odeljcima 10/11
 
@@ -111,11 +119,29 @@ Dve stvari su namerno **odvojene**: (a) put feed događaja je od brave nezavisan
 
 DVR skup: **247 testova** (175 ranije + 72 novih u `test_feed_journal.py` i `test_feed_locks.py`), svi prolaze ([log](evidence/adapter1-f1/dvr-tests.log)). Tri ranija testa u `test_reliability.py` čitaju evidenciju iz dnevnika umesto iz tabele; `Player.play` čeka kapiju (`feed_wait`) da bi testovi bili determinističke, produkcija ne čeka nikad.
 
-Nije izvršeno lokalno: `gateway/tests/test_dvr_sink.py` (traži Docker sliku gejtveja; ne gradi se na zajedničkom serveru, izvršava je CI), GPU, VM, ISO, staging, radni server, produkcioni adapter.
+### Ispravke posle prvog CI-ja (SHA `fbc353c`)
+
+1. **ENOSPC test u GitHub CI.** Na `ubuntu-24.04` kernel zabranjuje neprivilegovane user namespace-ove (`unshare: write failed /proc/self/uid_map`). `A2.10` sada bira izolaciju redom: `unshare -Urm` (razvojna mašina), pa `sudo -n unshare -m` (runner; **samo** privatni mount namespace u kome se montira `tmpfs`, ništa globalno). Stvaran `ENOSPC` je sačuvan; nema mock zamene. Ako nijedan način nije dostupan, test je **preskočen i zabeležen u `NOT_RUN`**, nikad uspešan. `ScenarioTable` pod `CI=true` pada ako makar jedan od 20 scenarija nije reprodukovan; lokalno ga preskače sa spiskom šta fali. Korišćeni način se upisuje u `evidence/adapter1-f1/enospc.json` (`isolation`). Raniji `test_really_full_disk_keeps_the_session_and_recovers` (`test_dvr.py`) i dalje preskače bez user namespace-a; to je ranije ponašanje i nije menjano.
+2. **Tri gateway `test_dvr_sink` testa, uzrok.** Lokalno su padala jer je podrazumevana slika `kliper-gateway:phase1a1-test` stara (napravljena 2026-12-14), pre `gateway/dvr_sink.c` (2026-12-17); gejtvej iz stare slike ne podržava DVR sink pa `health.json` nikad ne dostiže očekivano stanje (`gateway did not reach the expected state`). CI uvek gradi sliku iz grane. Ponovljeno u izolovanom okruženju sa **novim, našim tagovima** (`kliper-gateway:f1-ci-check`, `kliper-gateway:f1-asan-check`, izgrađeni iz `gateway/` ove grane, lokalni Docker, bez dodira tuđih resursa): oba (običan i ASan/UBSan) **4/4 prolaze** ([log](evidence/adapter1-f1/gateway-dvr-sink.log)). Nijedan gateway fajl nije menjan u ovom PR-u.
+
+Nije izvršeno: GPU, VM, ISO, staging, radni server, produkcioni adapter.
+
+## 7a. Potrošači novih API polja
+
+Nova polja su dodata na `GET /api/v1/sessions`, `/{id}` i `active_session` (`view()`); nijedno postojeće polje ne menja ime, tip ni vrednost (test na tačan skup imena). Odgovori sesije nemaju `response_model`, pa se `docs/dvr-openapi.json` ne menja.
+
+| Potrošač | Nalaz u ovoj bazi | Ishod |
+|---|---|---|
+| Admin frontend (`frontend/`) | koristi isključivo mock sloj (`src/api/mock/*`) i sopstvene tipove; nema HTTP poziva ka DVR API-ju ni parsiranja `/api/v1/sessions` | nema dodira; **nije moguća regresija u ovoj bazi** |
+| Channel Manager (`control_plane/`) | nema nijedne reference na DVR HTTP API; njegovi `extra="forbid"` modeli opisuju sopstveni API, ne DVR odgovore | nema dodira |
+| Clipper backend | **nije u ovom repozitorijumu**; postoji samo ugovor (`dvr-proxy-contract.md`) | **tolerancija ne može da se potvrdi odavde**; mora je potvrditi vlasnik Clipper-a pre uključivanja novih polja u njegov tok |
+| `dev/dvr_lab.py`, DVR testovi | čitaju pojedinačna polja po imenu | prolaze (247/247) |
+
+Dodatna mera: polja su aditivna i zlatno poređenje starih polja je test (`test_existing_api_fields_keep_name_type_and_value`). Preporuka recenzentu: PR ostaje draft dok vlasnik Clipper-a ne potvrdi da ignoriše nepoznata polja.
 
 ## 8. Šta F1 ne zatvara
 
 - Deljeni SQLite pisac (F2): `ProxyStore` i Original dele fajl; brava zaustavlja recorderove sopstvene upise.
 - Kvota i `used_bytes()` (F2), retencija i zakup eksporta (F3).
-- **Tolerancija potrošača na nova API polja nije potvrđena.** U ovoj grani odgovori sesije nemaju `response_model` (OpenAPI se ne menja); jedini potrošači u repozitorijumu su DVR testovi i `dev/dvr_lab.py`. Clipper, Channel Manager i administratorski frontend nisu u ovoj grani; njihovu toleranciju treba potvrditi pre uključivanja.
+- **Tolerancija Clipper-a na nova API polja nije potvrđena** (nije u repozitorijumu); Admin frontend i Channel Manager nemaju dodira sa DVR API-jem (odeljak 7a).
 - Produkcioni adapter: uslovi (usklađivanje `end_digest` za stare redove, deljeni budžet memorije, završni Proxy ugovor) ostaju.
