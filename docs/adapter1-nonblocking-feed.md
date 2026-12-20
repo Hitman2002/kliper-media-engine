@@ -119,7 +119,7 @@ Pravila: (1) **niko ne piše u tuđ fajl**; (2) čitanje tuđeg fajla samo preko
 ## 10. Bez sinhronih cross-database transakcija
 
 - Recorder nit piše **samo** `original.sqlite3` (segmenti, događaji) i ubacuje u memorijski ledger; nikad ne otvara drugi fajl i ne koristi `ATTACH`.
-- `ProxyStore` piše **samo** `proxy.sqlite3`. F3 se razdvaja: ingest upisuje `proxy_segments` i `proxy_accounting(bytes += n, archive_needed = 1)` u **jednoj** transakciji jednog fajla. `sessions.bytes` originala ne menja Proxy; kvota sabira `sessions.bytes + proxy_accounting.bytes` (A3), a archiver periodično čita `archive_needed` (RO) i sam menja `archive_state` u originalu. ACK ostaje „posle trajnog TS + mape + kataloga“, samo što je katalog proxy fajl.
+- `ProxyStore` piše **samo** `proxy.sqlite3`. F3 se razdvaja: ingest upisuje `proxy_segments` i `proxy_accounting(bytes += n, archive_needed = 1)` u **jednoj** transakciji jednog fajla. `sessions.bytes` originala ne menja Proxy; kvota sabira originalne i proxy bajte po modelu iz odeljka 18 (bez sinhrone cross-DB transakcije na recorder niti), a archiver poredi `proxy_accounting.revision` (RO) sa `sessions.proxy_revision_archived` (svoj fajl) i sam menja `archive_state` u originalu (odeljak 17, stavka 8). ACK ostaje „posle trajnog TS + mape + kataloga“, samo što je katalog proxy fajl.
 - `ATTACH` se koristi **jedino** u alatima za migraciju i reconciliation (offline, jedan proces, nikad na recorder niti).
 
 ## 11. Feed ledger (ADAPTER-1) u razdvojenom rasporedu
@@ -135,7 +135,7 @@ Alat/pri-startu proveru `dvr reconcile` (idempotentan, čita drugi fajl samo pre
 | Proxy red za `recording_session_id` kojeg nema u originalu | sesija obrisana ili pogrešan ID | označi `orphan` u `proxy_accounting`, izvesti; **ne briši automatski** |
 | Original sesija završena, Proxy generacija `STARTING/RUNNING` | pad Proxy strane | postojeći put: istek zakupa → `UNKNOWN` (`recover_generations`), bez izmene |
 | `proxy_accounting.archive_needed = 1`, archiver pao | pad pre arhiviranja | archiver pri startu čita zastavicu; idempotentno |
-| Retencija obrisala original, a Proxy ostao | pad između dva brisanja | redosled brisanja je **Proxy pa original**: pad ostavlja original bez Proxy-ja (bezbedno); obrnut redosled bi proizveo `orphan` |
+| Retencija obrisala original, a Proxy ostao | pad između koraka koordinisane retencije | **zamenjeno odeljkom 19**: nema atomskog brisanja; prvo se poništava dostupnost originala, zatim idempotentan Proxy cleanup |
 | Ledger `open` u originalu posle pada | pad recorder procesa pre pražnjenja | sesija postaje `feed_unverified: restart` |
 | `proxy_accounting.bytes` ≠ zbir `proxy_segments` | pad usred upisa je nemoguć (jedna transakcija); razlika samo posle ručne izmene | `reconcile` preračuna iz `proxy_segments` |
 
@@ -174,6 +174,117 @@ Alat `dvr/split_catalog.py` (offline: recorderi i API zaustavljeni, što alat pr
 
 Redosled: I pa II; svaka u zasebnoj grani posle prihvatanja PR #16. Nijedna izmena nije u PR #16.
 
-**Pitanja za vlasnika:** (1) potvrda da `sessions.bytes` + `proxy_accounting.bytes` sme da zameni jedinstveno brojanje kvote (A3); (2) retencija briše Proxy podatke zajedno sa originalom (A4); (3) `proxy_feed_events` ostaje u `original.sqlite3` (preporuka) ili ide u Proxy fajl (tada original zavisi od Proxy baze, što je suprotno cilju); (4) zahtev da Proxy ingest radi u zasebnom procesu (A1).
+**Pitanja za vlasnika (odgovorena u odeljku 16):** (1) potvrda da `sessions.bytes` + `proxy_accounting.bytes` sme da zameni jedinstveno brojanje kvote (A3); (2) retencija briše Proxy podatke zajedno sa originalom (A4); (3) `proxy_feed_events` ostaje u `original.sqlite3` (preporuka) ili ide u Proxy fajl (tada original zavisi od Proxy baze, što je suprotno cilju); (4) zahtev da Proxy ingest radi u zasebnom procesu (A1).
 
 Granica ovog dokumenta: dizajn i merenja; **nijedna promena koda nije izvršena**, a kriterijumi iz odeljka 14 su obaveze buduće implementacije, ne rezultati.
+
+## 16. Odluke vlasnika (arhitektonske, prihvaćene)
+
+| # | Odluka | Gde je razrađeno |
+|---|---|---|
+| D1 | Ukupna kvota sabira originalne i proxy bajte; Original ima **rezervisan kapacitet i prioritet**; Proxy ima **zaseban limit**; sabiranje ne sme tražiti sinhronu cross-DB transakciju na recorder niti | odeljak 18 |
+| D2 | Retencija je koordinisana, **ne atomska** između baza: brisanje originala poništava dostupnost originalnih kadrova i pokreće idempotentni Proxy cleanup/reconciliation; Proxy sme ranije po sopstvenoj retenciji; aktivno snimanje i aktivni eksport zaštićeni; rokovi kroz konfiguraciju | odeljak 19 |
+| D3 | `proxy_feed_events` ostaje u `original.sqlite3` (evidencija isporuke originalnog toka); flusher ima kratak rok transakcije i ne sme izgladnjivati upise recordera; nepotpuna potvrda ostaje `unverified` | odeljak 20 |
+| D4 | Proxy ingest radi kao **zaseban proces** sa ograničenim resursima i memorijskim budžetom (rešava pretpostavku A1) | odeljak 21 |
+| D5 | Pre implementacije potvrditi sve call-site-ove kvote, retencije, arhiviranja i čitanja `sessions.bytes` | odeljak 17 |
+| D6 | Test punog diska razlikuje Proxy kvotu / izolovanu grešku Proxy baze od stvarnog ENOSPC; ne obećava se nastavak snimanja kad Original nema prostora; zahtev je korektna evidencija greške, bez lažnog ACK-a i lažne kompletnosti | odeljak 22 |
+| D7 | Migracija, rollback, reconciliation i očuvanje legacy digesta ostaju obavezni testovi | odeljak 23 |
+
+Redosled i uslovi se ne menjaju: PR #16 čeka nezavisni GO; implementacija ADAPTER-1 počinje tek posle prihvatanja PR #16 i nezavisne potvrde dizajna; produkcioni adapter nije započet.
+
+## 17. Popis call-site-ova (potvrđeno pretragom na `33c84fd`)
+
+Metod: `grep` po `*.py`, `*.sh`, `*.yml`, `Dockerfile` za `used_bytes`, `sessions.bytes`, `SUM(bytes)`, `archive_state`, `quota`, `retention`, `catalog_path`, `statvfs`. Ograničenje: pretraga teksta ne vidi dinamički složen SQL; zato faza II uvodi proveru `sqlite3.set_authorizer` (odeljak 23, test T1) koja **ne dozvoljava** pristup tabelama tuđeg fajla i hvata sve što pretraga promaši.
+
+| # | Mesto | Šta radi | Nit / proces | U razdvojenom rasporedu |
+|---|---|---|---|---|
+| 1 | `catalog.py:131` `used_bytes()` | `SUM(sessions.bytes)`, zove ga 5 mesta ispod | svi | postaje `original_used_bytes()`; ukupno se računa samo tamo gde je dozvoljeno (API, Proxy), nikad na recorder niti |
+| 2 | `segmenter.py:256` (`_open`) i `:208` | `used = catalog.used_bytes()` pri svakom segmentu, zatim `refusal(used + segment.bytes)` na svakih `SPACE_CHECK_BYTES` | **recorder nit** | samo `original_used` (svoj fajl) + `proxy_hint` iz fajla (odeljak 18); bez otvaranja proxy baze |
+| 3 | `segmenter.py:539` | `sessions.bytes += segment.bytes` pri zatvaranju segmenta | recorder nit | bez izmene (pisanje u original) |
+| 4 | `storage.py:55` `refusal(used)` | `quota_exceeded` (`used ≥ quota_bytes`) i `low_disk_space` (`statvfs`, `min_free_bytes`) | svi | deli se na `refusal_original` i `refusal_proxy` (odeljak 18); `statvfs` ostaje zajednički i ne koristi bazu |
+| 5 | `proxy_store.py:1222–1225` | `used = used_bytes() + novi bajtovi`; odbija kad `used > quota·QUOTA_SHARE` (0,95) | Proxy | `proxy_used + novo ≤ proxy_quota` i `original_used(RO) + proxy_used + novo ≤ quota − original_headroom` |
+| 6 | `proxy_store.py:1450` | u istoj transakciji kao `proxy_segments`: `sessions.bytes += n` i `archive_state: archived → requested` | Proxy | **ukida se upis u original**; zamenjuje ga `proxy_accounting(bytes += n, revision += 1)` u proxy fajlu |
+| 7 | `catalog.py:207–211` | zahtev za arhiviranje (`archive_state = requested`) kroz operaciju | API | bez izmene (original) |
+| 8 | `archiver.py:113–132`, `put_proxy` | čita `archive_state`, kopira original i Proxy, upisuje `archived/failed` | archiver | čita proxy fajl **RO**; ponovno arhiviranje kad `proxy_accounting.revision > sessions.proxy_revision_archived` (novo polje u originalu, piše archiver); **jedan pisac po fajlu** |
+| 9 | `api.py:197` | odbija start kad je kvota puna | API | `refusal_original` |
+| 10 | `api.py:626–646` `/storage` | `used_bytes`, `quota`, `free`, `refusal`, spisak `retention_eligible_sessions` | API | prikazuje original / proxy / ukupno odvojeno, sa `as_of`; ukupno je približno (dva RO čitanja) |
+| 11 | `api.py:132, 173, 477, 570, 620` | čitaju `proxy_*` tabele i `archive_state` | API | druga, RO konekcija ka proxy fajlu |
+| 12 | `proxy_ingest.py:368` | puna kvota se ne ponavlja | Proxy | razlikuje `proxy_quota_exceeded` / `quota_exceeded` / `low_disk_space` / greška baze |
+| 13 | `dev/dvr_proxy_lab.py:73,170,201`, `proxy/dvr_loss_probe.py:24`, 11 testova | `Catalog(storage.catalog_path)` | razvoj / testovi | pomoćna funkcija svesna rasporeda; u legacy rasporedu isti fajl |
+
+**Retencija:** u kodu **ne postoji nijedno brisanje snimaka**. `api.py:627–637` samo izveštava (`retention_eligible_sessions`), što potvrđuje i `docs/dvr-architecture.md:103`. Retencija je dakle nova funkcija, ne izmena postojeće. **Eksport:** DVR nema pojam „aktivnog eksporta“; Clipper čita segmente preko API-ja (`api.py:295`). Zaštita aktivnog eksporta zato traži novi mehanizam (zakup, odeljak 19).
+
+Pretraga **nije** našla čitanje `sessions.bytes` van `dvr/`, `dev/` i `proxy/` (`control_plane/`, `gateway/`, `lab/` nema pogodaka).
+
+## 18. Kvota: rezervisan kapacitet originala, zaseban limit Proxy-ja
+
+Konfiguracija (vrednosti određuje vlasnik; ovo su imena i smisao):
+
+| Ključ | Smisao |
+|---|---|
+| `quota_bytes` (postojeći) | ukupna meka kvota Q |
+| `proxy_quota_bytes` (novi) | najviše što Proxy sme da drži (L_p); `original_reserved = Q − L_p` je kapacitet koji Proxy **nikad** ne može da zauzme |
+| `original_headroom_bytes` (novi) | prostor ispod Q i iznad `min_free_bytes` koji Proxy ne sme da načne (Proxy staje pre originala) |
+| `min_free_bytes` (postojeći) | prag slobodnog prostora (`statvfs`) |
+
+Pravila:
+
+1. **Original (recorder nit):** prima novi segment dok je `original_used + segment ≤ Q − min(proxy_hint, L_p)` i `statvfs` ≥ `min_free_bytes`. Prag nikad ne pada ispod `Q − L_p`, bez obzira na to koliko je Proxy zauzeo. `proxy_hint` je poslednji poznati `proxy_used` iz malog fajla `proxy_usage` koji ProxyStore atomski zamenjuje (`rename`) posle svakog commit-a; recorder ga čita pri otvaranju segmenta (ne po paketu), bez baze i bez zaključavanja. Fajl koji nedostaje ili je star tumači se kao poslednja poznata vrednost, a podrazumevano 0; tada je prag Q.
+2. **Proxy (zaseban proces):** prima par dok je `proxy_used + novo ≤ L_p` **i** `original_used(RO čitanje) + proxy_used + novo ≤ Q − original_headroom` **i** `statvfs` ≥ `min_free_bytes + original_headroom`. Proxy dakle uvek staje **pre** originala (prioritet originala).
+3. **Bez sinhrone cross-DB transakcije na recorder niti:** recorder čita najviše jedan mali fajl; sabiranje dve baze rade samo Proxy proces i API, preko RO konekcija koje ne blokiraju i ne mogu biti blokirane.
+4. **Posledica i granica:** ukupna kvota ostaje meka (kao danas, `storage.py`: „Not a hard quota“). Pošto Original koristi fajl sa zakašnjenjem, a Proxy čita original RO, oba mogu u istom trenutku preći Q najviše za bajtove upisane u prozoru zastarelosti; tvrdu zaštitu daje `statvfs` (`min_free_bytes`), koji ne zavisi ni od jedne baze.
+5. **Izveštavanje:** `/storage` vraća `original_used`, `proxy_used`, `total_used` (+ `as_of`), `proxy_quota`, `original_reserved` i odvojene razloge odbijanja.
+
+## 19. Koordinisana retencija (ne atomska)
+
+Retencija je nova funkcija (odeljak 17). Svaki korak je u **jednom** fajlu i idempotentan; između fajlova nema transakcije.
+
+| Korak | Fajl | Šta | Uslov / zaštita |
+|---|---|---|---|
+| R1 | original | `retention_state: available → expired` jednim uslovnim `UPDATE` | sesija završena, `archive_state = archived`, `ended_us < cutoff`, **nema** nijedan nedovršen zakup eksporta u `export_leases`, nije aktivna. Uslovi se proveravaju **unutar iste transakcije** kao upis (nema TOCTOU unutar fajla) |
+| R2 | original | od R1 nadalje API ne izdaje originalne kadrove (`original_unavailable`), plejliste ih ne nude; zatim se fajlovi brišu, red postaje `purged` | brisanje fajlova tek posle potvrđenog R1; ponovljivo posle pada |
+| R3 | proxy | idempotentan Proxy cleanup: za svaki `recording_refs` čija je originalna sesija `expired/purged/nepostojeća` (RO čitanje) briše se prvo označavanje `deleting`, pa fajlovi, pa redovi | može i ranije po `proxy_retention_days` bez obzira na original; tada API (RO) prikazuje `proxy_available = false` |
+| R4 | oba | `reconcile` (odeljak 12) hvata ostatke posle pada: Proxy bez originala, original `expired` bez cleanup-a | izveštaj pre bilo kakvog automatskog brisanja siročića |
+
+Zaštite: **aktivno snimanje** (`state ∉ ENDED`) nikad ne ulazi u R1; **aktivni eksport** koristi novi zakup: Clipper/API pri izdavanju segmenata upisuje `export_leases(session_id, expires_us)` (kratak rok, obnovljiv); R1 ga poštuje, a istekao zakup ne štiti. Konkretni rokovi (`retention_days`, novi `proxy_retention_days`, `export_lease_seconds`) su konfiguracija; kod ne nosi ugrađene rokove.
+
+## 20. Feed ledger i Original recorder
+
+Flusher piše u `original.sqlite3` sa: `busy_timeout` 50 ms; transakcija najviše 256 redova; nakon svakog commit-a pauza ≥ 10 ms (ne drži ključ u nizu); ponavljanje sa rastućom pauzom pri `database is locked`. **Kriterijum izgladnjivanja** (test): uz stalni rad flushera, p99 commit-a segmenta recordera ne raste više od 20 ms u odnosu na kontrolu bez flushera, i nijedan upis segmenta ne čeka duže od jednog flusherovog commit-a. Nepotpuna potvrda (`overflow`, `persist_failed`, `shutdown_timeout`, `restart`) ostaje `unverified`.
+
+## 21. Proxy ingest kao zaseban proces
+
+`dvr-proxy-ingest` (novi proces): sopstveni PID, `proxy.sqlite3` pisac, RO konekcija ka originalu. Ograničenja resursa: memorijski budžet (zajednički `Budget`, `max_pairs = 8` iz 2B.3.2, ograničenje u `MemoryMax` jedinice servisa ili u kontejneru), `CPUWeight`/`nice` niži od recordera, `LimitNOFILE`. Time se pretpostavka A1 (GIL) pretvara u strukturnu garanciju: Proxy rad ne deli interpreter sa recorderom. Preostalo zajedničko: disk i žurnal (odeljak 14, granice). **Posao ove faze nije uvođenje procesa nego zahtev za adapter**: dok adapter ne postoji, test koristi `ProxyStore` u posebnom procesu (`multiprocessing`) kao zamenu.
+
+## 22. Test punog diska: tri različita slučaja
+
+| Slučaj | Kako se izaziva | Očekivano ponašanje | Šta se **ne** obećava |
+|---|---|---|---|
+| **P1: Proxy kvota** | `proxy_used + novo > proxy_quota_bytes` (konfiguracija) | Proxy vraća `Rejected(proxy_quota_exceeded)`; **nema ACK-a**; original snima bez promene (kadrovi i segmenti identični kontroli); `proxy_losses`/`feed` evidentiraju | — |
+| **P2: izolovana greška Proxy baze** | samo `proxy.sqlite3`: `PRAGMA max_page_count` / RO fajl / izbrisan fajl; disk ima mesta | Proxy vraća grešku, nema ACK-a, nikad delimičan par; original bez ijedne greške upisa; posle oporavka isti par prolazi idempotentno | — |
+| **P3: stvarni ENOSPC** zajedničkog skladišta | `unshare -Urm` + `tmpfs` male veličine (postojeći `dvr/tests/full_disk.py`), u sopstvenom korisničkom prostoru imena | upis originala pada → `health` i razlog (`write_error` / `catalog_error` / `low_disk_space`), segment ne ostaje napola (`.partial` se odbacuje), Proxy ne šalje ACK i ne prijavljuje uspeh, feed ledger → `unverified`, sesija nikad ne tvrdi kompletnost | **ne obećava se nastavak snimanja**; postojeći kod pokušava ponovo kad se prostor oslobodi (`retry_after_us`), što je opisano ponašanje, ne garancija |
+
+Prihvatanje P3: nema lažnog ACK-a (nijedan par nije potvrđen bez trajnog TS + mape + reda), nema lažne kompletnosti (`unverified` ili neuspeh sesije, nikad `complete` bez dokaza), evidencija greške tačna (razlog po tipu), nijedan proces ne visi.
+
+## 23. Obavezni testovi (dopuna odeljka 14)
+
+Svi su uslov prihvatanja faze II; migracija, rollback, reconciliation i legacy digest se **ne smeju** preskočiti ni odložiti.
+
+| # | Test |
+|---|---|
+| T1 | Autorizator: konekcija originala odbija svaki pristup `proxy_*`; konekcija Proxy-ja odbija pisanje u tabele originala (čitanje samo preko RO); pokriva call-site-ove iz odeljka 17 i sve što pretraga teksta ne vidi |
+| T2 | Kvota: Original dobija `Q − L_p` i kad je Proxy pun; Proxy staje pre originala; recorder ne otvara proxy fajl (strace/autorizator); zakasneli `proxy_usage` ne proizvodi grešku |
+| T3 | Retencija: R1–R4 posle `kill -9` u svakom koraku konvergira; aktivno snimanje i nedovršen zakup eksporta nikad ne ulaze u R1; Proxy retencija ranije od originala daje `proxy_available = false` bez uticaja na original |
+| T4 | Feed ledger: kriterijumi (a)–(g) odeljka 14 + izgladnjivanje (odeljak 20) |
+| T5 | Test punog diska P1, P2, P3 (odeljak 22) |
+| T6 | Migracija: invarijanta bajtova po sesiji, `end_digest` neizmenjen, ponavljanje alata, rollback (a), (b), (c), legacy raspored daje iste odgovore |
+| T7 | Reconciliation: svako stanje iz odeljka 12 posle simuliranog pada |
+| T8 | Zaključavanje Proxy baze 350 ms / 3 s / 7 s / 30 s / nedostupna: original bez gubitka kadrova i segmenata (odeljak 14) |
+| T9 | Zlatni izlaz (HLS, API, mapa vremena) bajt-za-bajt isti; `proxy.dvr_loss_probe` i Contract v2.0 šema bez izmene |
+
+## 24. Potvrđeno nasuprot pretpostavkama (posle ovog kruga)
+
+Zatvoreno odlukom vlasnika: A3 (kvota sabira bajte; model u 18), A4 (retencija koordinisana, ne atomska; 19), A1 (Proxy ingest je zaseban proces; 21).
+Potvrđeno kodom: call-site-ovi iz odeljka 17; ne postoji brisanje snimaka; ne postoji pojam aktivnog eksporta; `full_disk.py` već izaziva stvarni ENOSPC u izolovanom `tmpfs`.
+**Još pretpostavka:** (1) A2 — merenje diska važi i za ciljno skladište (ponoviti tamo); (2) da se `proxy_usage` fajl i RO čitanje ponašaju isto na ciljnom fajl-sistemu (atomski `rename`, WAL na istom volumenu); (3) da Clipper može da pribavlja zakup eksporta (zahteva izmenu njegove strane, van ovog repoa); (4) da zbirna kvota sme biti meka (postojeće ponašanje).
+**Nijedna promena koda nije izvršena.** Kriterijumi su obaveze buduće implementacije.
