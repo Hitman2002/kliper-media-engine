@@ -164,6 +164,8 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 
 Putanje, javni interfejsi i testovi po modulu su u [dokumentaciji panela](admin-frontend.md#struktura-i-komponente). Phase 2D.1 dodaje `frontend/src/api/monitoring.ts`, `http-monitoring.ts`, `playback.ts`, `mock/monitoring.ts`, `mock/playback.ts`, `mock/signing.ts` i prepisan `components/Player.tsx`; ugovor je u [admin-frontend-api-contract.md](admin-frontend-api-contract.md).
 
+Phase 2D.2 dodaje `frontend/src/components/playbackSession.ts` (životni ciklus playbacka: obnova URL-a, ponovno povezivanje, UI-1 i UI-2), `api/ticket.ts` (provera tiketa), `api/redact.ts` (uklanjanje URL-ova i parametara sesije iz poruka), `api/semantic.ts` i `api/proxy-snapshot.ts` (semantička provera monitoring ugovora iz PR #22), a `components/Player.tsx` je tanak prikaz stanja. Testovi: `tests/playback-reliability.test.tsx`, `tests/playback-security.test.tsx`, `tests/proxy-monitoring.test.ts`, `e2e/playback.spec.ts`. Opis je u [admin-frontend.md](admin-frontend.md#phase-2d2--pouzdanost-playbacka).
+
 | Putanja | Odgovornost | Zavisnosti i provera |
 |---|---|---|
 | [frontend/src/](../frontend/src/) | React panel: API klijent i mock provideri, domenska pravila, stanje, komponente i stranice | React, React Router, hls.js. Vitest u `frontend/tests/`, Playwright u `frontend/e2e/`. |

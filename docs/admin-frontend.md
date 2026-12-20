@@ -1,4 +1,4 @@
-# Administratorski panel · Phase 2A i 2D.1
+# Administratorski panel · Phase 2A, 2D.1 i 2D.2
 
 Web panel Engine-a za deset kanala, u `frontend/`. API ugovor za metrike i playback: [admin-frontend-api-contract.md](admin-frontend-api-contract.md). Koristi postojeći [REST API](api-contract.md) gde postoji, a ostalo je mock ili je označeno kao nedostupno. Panel ne menja backend i ne pokreće medijske procese.
 
@@ -89,7 +89,11 @@ KLIPER_E2E_TOKEN="$(cat ~/.local/state/kliper-admin-dev/token)" KLIPER_API_URL=h
 | `src/domain/format.ts` | Prikaz slota, vremena i veličine | posredno |
 | `src/state/engine.tsx` | `EngineProvider`, `useEngine`: kanali, operacije, izbor providera | `ui.test.tsx` |
 | `src/state/usePoll.ts`, `session.ts` | Sekvencijalni polling i izbor konekcije | `ui.test.tsx` |
-| `src/components/Player.tsx` | Proxy HLS player: traži tiket, obnavlja ga pre isteka, ponovo se povezuje (back-off 1/2/4/8 s, najviše 4), stanja loading, connecting, playing, paused, buffering, reconnecting, unavailable, error; oslobađa sve pri zatvaranju | `player.test.tsx`, `demo.spec.ts` |
+| `src/components/Player.tsx` | Prikaz Proxy HLS playera i kontrole (play, mute, fullscreen, Na Live); stanje i greške prolaze kroz `redact` | `player.test.tsx`, `demo.spec.ts` |
+| `src/components/playbackSession.ts` | `PlaybackSession`: životni ciklus playbacka bez Reacta. Tiket, tiha obnova, ponovno povezivanje, najmanji razmak zahteva, jedan zahtev u letu, zadržavanje važećeg streama, oslobađanje svega | `playback-reliability.test.tsx`, `player.test.tsx`, `playback.spec.ts` |
+| `src/api/ticket.ts` | `checkTicket`: neispravan, istekao ili prekratak (< 5 s) tiket; odbija URL sa kredencijalima, `//host`, šemu različitu od http/https | `playback-reliability.test.tsx` |
+| `src/api/redact.ts` | `redact`/`leaks`: uklanja URL-ove, potpisane putanje, `session=`, `token=`, Bearer i JWT iz svake poruke koja ide na ekran | `playback-security.test.tsx` |
+| `src/api/semantic.ts`, `proxy-snapshot.ts` | Semantička provera pojedinačnih merenja i Proxy monitoring snapshot-a (PR #22): opsezi, brojači, memorijski budžet, CPU/NVDEC, zastarelo, redosled | `proxy-monitoring.test.ts` |
 | `src/components/hlsEngine.ts` | `attachHls`: jedina tačka sa hls.js; bez `xhrSetup`, pa nijedno zaglavlje ne ide uz medijske zahteve | `player.test.tsx` (zamena), `demo.spec.ts` |
 | `src/components/Preview.tsx` | Kada kanal sme da prikaže Proxy preview | `ui.test.tsx` |
 | `src/components/ChannelTile.tsx`, `LifecycleControls.tsx` | Pločica kanala i Start/Stop sa operacijom | `ui.test.tsx` |
@@ -156,11 +160,49 @@ Grana je spojena sa integracionom osnovom `39c73a1` običnim merge-om (bez force
 
 Poznata ograničenja: Proxy i DVR playback postoje samo kao fixture; stvarni endpoint ne postoji. Gateway, supervisor i stvarni kanali nisu pokretani.
 
-### Obavezni uslovi pre stvarnog PlaybackApi-ja (nalazi revizije)
+## Phase 2D.2 · pouzdanost playbacka
 
-Ova dva nalaza nezavisne revizije (0ad78f6) ne blokiraju sadašnji frontend merge, jer put kojim bi se pojavili ne postoji u stvarnom režimu: stvarni playback nije integrisan, a fixture tiket traje najmanje 5 s. Oba su **obavezna pre nego što se uključi stvarni `PlaybackApi`**, svaki sa testom.
+Grana `feature/admin-playback-reliability`, sa integracione osnove `0bdcd64` (PR #15 mergeovan). Izgled i funkcionalnost deset kanala su nepromenjeni; `Player` zadržava isti prikaz, a logika je izdvojena u `PlaybackSession`. Stvarni playback adapter ne postoji: sve ovo radi nad fixture adapterom sa ubacivanjem grešaka i nad ugovornim testovima.
 
-| Oznaka | Nalaz | Zahtev |
+### UI-1 i UI-2 (zatvoreni)
+
+| Nalaz | Ispravka | Dokaz |
 |---|---|---|
-| **UI-1** | `renewDelay` u `Player.tsx` vraća 0 kada je do isteka tiketa manje od 3 s (`MIN_MARGIN_MS`). Tiket sa vrlo kratkim rokom bi izazvao petlju zahteva `playback.issue()` i ponovnog HLS attach-a. | Uvesti minimalni razmak između dve obnove (npr. 1 s) i ograničiti broj obnova u kratkom prozoru. Ako backend izda tiket kraći od praga, prikazati „nedostupno" sa razlogom umesto obnove u petlji. Test: tiket sa rokom ≤ 3 s ne sme izazvati više od jednog `issue()` i jednog attach-a po intervalu. |
-| **UI-2** | Ako `issue()` padne tokom tihe obnove, `fail()` poziva `release()` i uništava HLS instancu koja još pušta važeći URL. | Tokom tihe obnove zadržati postojeću instancu do isteka tiketa. Samo uspešno dobijen novi tiket je menja. Neuspeh tihe obnove se ponavlja sa back-off-om, a stanje „Ponovno povezivanje" ide tek kad stari tiket stvarno istekne ili ga HLS prijavi kao grešku. Test: neuspeh `issue()` pri obnovi ne poziva `destroy()` dok je tiket važeći. |
+| **UI-1** tiket sa < 3 s do isteka pravio je petlju zahteva i ponovnog HLS attach-a | Tiket kraći od 5 s pri prijemu (ili istekao, ili neispravan) se odbija i ne kači se; najmanji razmak zahteva 1 s; najviše jedan zahtev u letu; najviše 4 ponovna pokušaja | Jedinični: tiketi od 0,5 s, 2 s i 4999 ms daju tačno 1 + 4 zahteva i nijedan attach; istekao/neispravan tiket isto; razmak ≥ 1 s i jedan stream i za najkraći važeći tiket; spora obnova nije praćena drugim zahtevom. Pregledač: `ttl=2` daje 5 zahteva, nula medijskih zahteva, stanje „Greška" |
+| **UI-2** neuspela tiha obnova rušila je važeći stream | Stari stream ostaje dok mu je URL važeći; obnova se ponavlja unutar tog roka (rok zahteva se završava 0,5 s pre isteka); tek posle isteka ide „Ponovno povezivanje", pa „Greška" posle 4 neuspeha | Jedinični: neuspeh, spor odgovor, istekao tiket u obnovi, istek bez zamene, oporavak, zatvaranje usred spore obnove, promena kanala. Pregledač: obnova uvek neuspešna (rok 20 s) — slika i dalje ide (`currentTime` raste) dok URL važi, a posle isteka greška sa „Pokušaj ponovo" |
+
+Svi vremenski testovi koriste lažni sat (`vi.useFakeTimers`), pa su brojevi tačni, a ne statistički.
+
+### Bezbednost playback sesija
+
+- **Tiket je tajna.** URL i parametri sesije (npr. MediaMTX `session`) tretiraju se kao prenosiva dozvola. Ne upisuju se u `sessionStorage` ni `localStorage`, ne stavljaju se u React stanje koje se prikazuje, i uklanjaju se iz svih tekstova (`redact`): poruke player-a, greške hls.js-a, `ApiError`, polje `failure` iz monitoring snapshot-a.
+- **Administratorski token ne stiže do HLS zahteva.** `attachHls` nema `xhrSetup`, tiket se traži kroz `PlaybackApi` koji ne zna za token, a staticki test proverava da `Player`, `playbackSession`, `hlsEngine`, `playback`, `ticket` i mock adapter ne sadrže `Authorization`, `Bearer`, `xhrSetup`, `withCredentials`, `localStorage`, `sessionStorage`, `console.`. E2E: nijedan medijski zahtev nema `authorization` ni `cookie`; HTML stranice u stanju greške ne sadrži `/synthetic/signed/`, `session=` ni `.m3u8`.
+- **Nema pretpostavki o TTL-u ni vezivanju sesije za klijenta.** Veruje se samo `expires_at`. Pomeren sat pregledača može da izobliči proveru roka; predlog (relativni rok) je u API ugovoru.
+- **Poznata granica:** u Safari-ju sa nativnim HLS-om URL mora da stoji u `src` atributu elementa `video` (ne u tekstu stranice ni na screenshotu). Hls.js putanja (Chromium, Firefox, WebKit u testu) koristi `blob:` i ne izlaže URL u DOM-u.
+
+### Priprema stvarnog monitoringa
+
+Prihvaćen ugovor iz PR #22 ima samo šemu; potrošač dodaje semantičku proveru (negativni brojači, obrnuti opsezi gubitaka, prekoračen zajednički memorijski budžet, NVDEC uz CPU, nevažeći bitrate i RTT, zastareo i neuređen snapshot). Tabela provera je u [API ugovoru, odeljak 4](admin-frontend-api-contract.md#4-proxy-monitoring-snapshot-prihvaćen-ugovor-bez-endpointa). Jedinični testovi čitaju stvarni `proxy/prep/monitor.json` i `monitor.schema.json` iz repozitorijuma i proveravaju da potrošač traži iste ključeve kao šema. Ne postoji endpoint koji služi te snimke, pa u stvarnom režimu svako polje ostaje „n/d"; demonstracione metrike se i dalje prikazuju samo u označenom demo režimu.
+
+### Rezultati
+
+| Provera | Rezultat |
+|---|---|
+| `tsc -b`, `npm run build` | prolaze |
+| Unit i komponentni testovi (Vitest) | 209 u 9 fajlova (bilo 79 u 6); novi: `playback-reliability` (27), `playback-security` (23), `proxy-monitoring` (80, većinom kroz `it.each`) |
+| Playwright, Chromium | demo 12 + playback 6 + stvarni API 1 = 19, svi prolaze |
+| Playwright, Firefox i WebKit | demo 12 + playback 6 u svakom = 36, svi prolaze, nijedan preskočen (oba imaju Media Source) |
+| Stvarni Channel Manager API (privremena PostgreSQL baza, `--queue-lifecycle`) | `api.spec.ts` prolazi: deset kanala, Caller/Listener, Start/Stop `queued`, stale, health |
+| Obnova tiketa od 7 s (6–7 s pri prijemu), prozor 20 s | 6 zahteva (jedan na ~3 s), najduže zamrzavanje slike ~100 ms (rezolucija uzorkovanja je 100 ms): Chromium 0–102, Firefox 0, WebKit 99–104 ms |
+| Obnova tiketa od 12 s kroz više obnova (`demo.spec.ts`) | najduže zamrzavanje: Chromium 0, Firefox 0, WebKit 99 ms; nijedan 403 |
+| Curenje resursa | posle zatvaranja playera nema `MediaSource` blob-ova; posle zatvaranja usred obnova nema novih zahteva (tajmer nije ostao) |
+
+Screenshotovi su u [`evidence/admin-playback/screenshots/`](evidence/admin-playback/screenshots/): izbor koji pokazuje da je izgled nepromenjen (02, 03 pregled sa deset kanala u tamnoj i svetloj temi, 06 detalj kanala, 20–21 i 27 stvarni API, 25–26 player, 29 SRT „n/d"; ostatak skupa 01–30 je u [`admin-frontend/screenshots`](evidence/admin-frontend/screenshots/)) i novi **31** [tiket prekratak](evidence/admin-playback/screenshots/31-ticket-too-short.png), **32** [obnova neuspela, slika još ide](evidence/admin-playback/screenshots/32-renewal-failed-still-playing.png), **33** [obnova neuspela, URL istekao](evidence/admin-playback/screenshots/33-renewal-failed-expired.png). Na njima nema URL-ova ni parametara sesije. Pokretanje u više pregledača: `KLIPER_BROWSERS=all ./scripts/e2e.sh` (Firefox i WebKit iz iste pinovane slike).
+
+### Šta nije potvrđeno
+
+- Stvarni playback endpoint, MediaMTX sesije, njihov TTL, vezivanje za klijenta i opoziv: ne postoje u ovoj osnovi, pa su samo ugovorni zahtevi i fixture.
+- Produkciona telemetrija: ni `/telemetry` ni Proxy snapshot nisu povezani sa stvarnim podacima; validacija je testirana nad primerom iz repozitorijuma.
+- Stvarni kanali, gateway, supervisor, Live Start, opterećenje sa deset stvarnih streamova, WebKit na macOS-u/iOS-u (testiran je Playwright WebKit na Linux-u), mobilni pregledači.
+- Pomeren sat pregledača u odnosu na server (utiče na proveru `expires_at`).
+- Obnova zamenjuje HLS instancu: slika se ne prekida u merenju, ali to nije bešavan prelaz po konstrukciji.

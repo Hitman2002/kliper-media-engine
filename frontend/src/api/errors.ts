@@ -1,3 +1,5 @@
+import { redact } from './redact';
+
 /**
  * A failed request. `outcome` says what the server did:
  * `rejected` means nothing changed, `unknown` means the request may or may not have been applied.
@@ -34,5 +36,5 @@ export function httpError(status: number, detail?: string): ApiError {
 }
 
 export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Nepoznata greška.';
+  return error instanceof Error ? redact(error.message) : 'Nepoznata greška.';
 }

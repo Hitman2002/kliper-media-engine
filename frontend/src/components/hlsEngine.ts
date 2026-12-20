@@ -1,5 +1,6 @@
 /** Binds an HLS URL to a video element. The URL is the only credential the player ever gets. */
 import Hls from 'hls.js/light';
+import { redact } from '../api/redact';
 
 export interface HlsFatal {
   kind: 'network' | 'media' | 'other';
@@ -41,7 +42,7 @@ export const attachHls: AttachHls = (video, url, { startPosition, onFatal }) => 
               ? 'media'
               : 'other',
         httpStatus: data.response?.code,
-        detail: `${data.type}: ${data.details}`,
+        detail: redact(`${data.type}: ${data.details}`),
       });
     });
     hls.loadSource(url);

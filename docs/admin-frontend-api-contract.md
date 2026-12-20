@@ -1,8 +1,8 @@
-# Admin panel · API ugovor (Phase 2D.1)
+# Admin panel · API ugovor (Phase 2D.1 i 2D.2)
 
 Ugovor između Admin panela i Media Engine-a. Prvi deo opisuje ono što **već postoji** i što panel koristi. Drugi i treći deo su **predlog** za ono što backend još nema; panel ga nigde ne poziva u stvarnom režimu. Ovaj dokument ne menja Gateway, Authority, lifecycle ni DVR kod.
 
-Izvor istine za postojeći API je [openapi.json](openapi.json) (proverava ga `frontend/tests/contract.test.ts`). Osnova: `39c73a1`; REST API se u odnosu na prethodnu osnovu nije menjao.
+Izvor istine za postojeći API je [openapi.json](openapi.json) (proverava ga `frontend/tests/contract.test.ts`). Osnova: `0bdcd64` (PR #15 mergeovan); REST API se u odnosu na `ab09fc3` nije menjao.
 
 ## 1. Postojeći API koji panel koristi
 
@@ -118,43 +118,85 @@ Telo: `{ "kind": "proxy-live" }` ili `{ "kind": "proxy-dvr", "session_id": "dvr-
 Zahtevi koje backend treba da ispuni da bi panel radio:
 
 1. **Potpis u putanji, ne u upitu.** Segmenti se razrešavaju relativno u odnosu na playlist; potpis u putanji (`/play/<expiry>.<sig>/…`) nasleđuju svi segmenti. Potpis u `?query` ne bi stigao do segmenata.
-2. **Rok trajanja** reda minuta (panel obnavlja kad ostane 25 % roka, najmanje 3 s ranije). Istek se prijavljuje kao HTTP 403 ili 410.
+2. **Rok trajanja** ne kraći od 5 s u trenutku prijema, a razumno reda minuta (panel obnavlja kad ostane 25 % roka, najmanje 3 s ranije, ali nikad ređe od jednog zahteva u sekundi). Tiket sa kraćim rokom panel odbija kao `too_short` (vidi 3.2). Istek se prijavljuje kao HTTP 403 ili 410.
+   - **Sat:** `expires_at` je apsolutno vreme, a panel ga poredi sa satom pregledača. Pomeren sat pregledača može istinit tiket da prikaže kao istekao ili prekratak. Predlog je da odgovor nosi i relativni rok (`expires_in_s`) ili trenutak izdavanja na strani servera, da panel ne zavisi od sinhronizacije satova. Dok toga nema, panel ne pretpostavlja nikakav podrazumevani TTL: veruje samo `expires_at`.
 3. **Bez kolačića i bez `Authorization`** za medijske zahteve. Isto poreklo kao panel ili tačno podešen CORS za `GET`.
 4. `Cache-Control: no-store` za live playlist.
-5. Greške tiketa: `404` nepoznat kanal ili snimak, `409` Proxy nije spreman (`proxy_not_ready`), `503` privremeno. Panel ih prikazuje kao „nije dostupno“ bez automatskog ponavljanja, osim za mrežne greške i 5xx (ograničeno ponavljanje).
+5. **Tiket je tajna.** URL i parametri sesije (npr. MediaMTX `session`) mogu biti prenosiva dozvola: ko ih ima, može da preuzme tok. Zato panel tiket ne upisuje u `sessionStorage`/`localStorage`, URL i potpis uklanja iz poruka o grešci, i ne pretpostavlja da je sesija vezana za klijenta ni da ima određen TTL, dok backend ne potvrdi stvarni ugovor (TTL, vezivanje, opoziv). Backend treba da potvrdi da li je sesija jednokratna, vezana za IP ili ponovo upotrebljiva i da li se može opozvati.
+6. Greške tiketa: `404` nepoznat kanal ili snimak, `409` Proxy nije spreman (`proxy_not_ready`), `503` privremeno. Panel ih prikazuje kao „nije dostupno“ bez automatskog ponavljanja, osim za mrežne greške i 5xx (ograničeno ponavljanje).
 
 ### 3.2 Ponašanje playera
+
+Životni ciklus vodi `PlaybackSession` (`frontend/src/components/playbackSession.ts`), obična klasa bez Reacta, pa se celo stanje testira determinističkim satom. `Player` samo prikazuje stanje.
+
+Pravila (Phase 2D.2, zatvaraju nalaze UI-1 i UI-2):
+
+| Pravilo | Vrednost | Test |
+|---|---|---|
+| Najmanji dozvoljeni rok tiketa pri prijemu | 5 s (`MIN_TICKET_MS`); kraći, istekao ili neispravan tiket se odbija i ne kači se na HLS | `playback-reliability.test.tsx`, `playback.spec.ts` |
+| Najmanji razmak između dva zahteva za URL | 1 s (`RENEW.minGapMs`) | isto |
+| Najviše jedan zahtev u letu | tiha obnova ne pokreće drugi zahtev; ponovno povezivanje zamenjuje tihu obnovu i prekida je | isto |
+| Rok jednog zahteva | 8 s; tiha obnova odustaje 0,5 s pre isteka važećeg URL-a | isto |
+| Ponovni pokušaji | najviše 4, back-off 1/2/4/8 s; važi i za tihu obnovu i za ponovno povezivanje | isto |
+| Neuspela tiha obnova | stari stream se zadržava dok je njegov URL važeći; obnova se ponavlja unutar tog roka | isto |
+| Istek bez zamene | tek tada se stream gasi: stanje „Ponovno povezivanje", pa „Greška" posle 4 neuspeha | isto |
+| Zatvaranje ili promena kanala | prekida zahtev, briše sve tajmere, uništava stream, `removeAttribute('src')`, `load()` | `player.test.tsx`, `playback-reliability.test.tsx`, `playback.spec.ts` |
+
+Neispravan tiket (`invalid`), već istekao (`expired`) i prekratak (`too_short`) tretiraju se kao neuspeo zahtev sa porukom koja ne sadrži URL.
 
 ```mermaid
 stateDiagram-v2
     [*] --> loading: otvaranje
-    loading --> connecting: tiket izdat
+    loading --> connecting: tiket važi (>= 5 s)
     loading --> unavailable: no_endpoint / proxy_not_ready / not_found
-    loading --> reconnecting: zahtev za tiket nije uspeo
+    loading --> reconnecting: zahtev nije uspeo, istek vremena ili neispravan, istekao, prekratak tiket
     connecting --> playing: prvi kadar
     playing --> buffering: waiting
     buffering --> playing: playing
     playing --> paused: pause
     paused --> playing: play
-    playing --> playing: obnova tiketa (bez promene stanja)
-    playing --> reconnecting: mrežna greška ili 401/403/410
+    playing --> playing: tiha obnova uspela (zamena streama)
+    playing --> playing: tiha obnova nije uspela, stari URL još važi (ponovni pokušaj unutar roka)
+    playing --> reconnecting: stari URL istekao bez zamene, ili mrežna greška 401/403/410
     connecting --> reconnecting: mrežna greška
     reconnecting --> connecting: novi tiket, back-off 1/2/4/8 s
-    reconnecting --> error: više od 4 uzastopna neuspeha
+    reconnecting --> error: više od 4 neuspeha
     playing --> error: nepopravljiva greška medija
     error --> loading: Pokušaj ponovo
     unavailable --> loading: Pokušaj ponovo
 ```
 
-Obnova tiketa za live zamenjuje HLS instancu; za snimak čuva poziciju. Izmereno u Chromium-u sa rokom od 12 s kroz više obnova: najduže zamrzavanje slike 96 ms, bez 403 odgovora.
+Obnova uspešnog tiketa za live zamenjuje HLS instancu; za snimak čuva poziciju. Izmereni rezultati su u [admin-frontend.md](admin-frontend.md#phase-2d2--pouzdanost-playbacka).
 
 ### 3.3 Mock adapter
 
-`MockPlaybackApi` izdaje potpisane URL-ove nad sintetičkim HLS-om. Dev server (`scripts/synthetic-live.ts`) proverava potpis i rok, pa su istek i obnova stvarni, a ne simulirani u pregledaču. Označen je izvorom `fixture` i player prikazuje „SINTETIČKI SIGNAL“. `?fixture-ttl=<s>` skraćuje rok (5–600 s) za posmatranje obnove.
+`MockPlaybackApi` izdaje potpisane URL-ove nad sintetičkim HLS-om. Dev server (`scripts/synthetic-live.ts`) proverava potpis i rok, pa su istek i obnova stvarni, a ne simulirani u pregledaču. Označen je izvorom `fixture` i player prikazuje „SINTETIČKI SIGNAL“. Za posmatranje u pregledaču: `?fixture-ttl=<s>` skraćuje rok (1–600 s; ispod 5 s player tiket odbija), `?fixture-fail-after=<n>` čini da svaki zahtev posle n-tog tiketa ne uspe, `?fixture-delay=<ms>` usporava odgovor. To je ubacivanje grešaka samo u fixture adapteru; stvarni režim ga nema.
 
 Stvarni režim koristi `UnavailablePlaybackApi`: ne šalje nikakav zahtev, a pločica kaže „Preview nije dostupan“. Test signal se prikazuje samo na izričit klik i uvek je označen.
 
-## 4. Mermaid · tok podataka
+## 4. Proxy monitoring snapshot (prihvaćen ugovor, bez endpointa)
+
+Izvor: [`proxy/prep/monitor.schema.json`](../proxy/prep/monitor.schema.json) i primer [`monitor.json`](../proxy/prep/monitor.json) (Contract 2.0, PR #22). Ne postoji endpoint koji ih služi, pa **nijedan ekran ne prikazuje te podatke u stvarnom režimu**; panel ima samo ulaznu validaciju (`frontend/src/api/proxy-snapshot.ts`, `semantic.ts`) i testove nad primerom iz repozitorijuma.
+
+Šema je strukturna. Potrošač dodatno proverava (sve pri neuspehu daje „n/d" sa razlogom, nikad vrednost):
+
+| Provera | Razlog u panelu |
+|---|---|
+| Nepoznato ili nedostajuće polje, pogrešan tip, verzija različita od 1.0 / 2.0 | `invalid_payload` |
+| Negativni, necelobrojni ili nemoguće veliki brojevi (bitrate, FPS, CPU, brojači, bajtovi); bitrate iznad 10 Gbit/s, RTT iznad 60 s | `invalid_payload` |
+| Obrnut, prazan ili preklopljen opseg gubitaka, opseg iza `last_sequence`, više od 128 opsega | `invalid_payload` |
+| `shared_used_bytes` iznad `shared_limit_bytes`, limit 0, `pending_bytes` iznad limita | `invalid_payload` |
+| `nvdec = true` uz `backend = cpu` | `invalid_payload` |
+| `confirmed_end` bez `confirmed + dropped = last_sequence + 1` (ili 0 bez parova) | `invalid_payload` |
+| `observed_at_us` u budućnosti (više od 5 s), `last_ack_us` posle posmatranja, mere po prozoru uz `window_ms = 0` | `invalid_payload` |
+| Snapshot stariji od `max(15 s, 3 × window_ms)` | `stale` |
+| Unazad: `observed_at_us`, `proxy_generation`, `reconnects`; smanjenje `ack.confirmed`, `ack.retries`, `dropped` u istoj generaciji | `out_of_order` |
+
+Praćenje redosleda je po paru kanal i sesija snimanja; odbijen snapshot ne postaje nova osnova. `failure` prolazi kroz redakciju i skraćuje se na 120 znakova. GPU procenat i VRAM važe za uređaj, ne za kanal, pa se ne pripisuju pojedinačnom kanalu. Pojedinačni gateway brojevi (bitrate, RTT, brojači, procenti) imaju iste granice u `semantic.ts`.
+
+Pretpostavke koje backend treba da potvrdi: izvor `observed_at_us` i njegov sat u odnosu na sat pregledača (isti problem kao `expires_at`), putanja endpointa i njegov autorizacioni model.
+
+## 5. Mermaid · tok podataka
 
 ```mermaid
 flowchart LR

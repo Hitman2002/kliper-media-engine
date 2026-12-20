@@ -242,7 +242,8 @@ describe('signed URL helpers', () => {
     });
     expect(renewDelay(ticket(100), Date.now())).toBe(75_000);
     expect(renewDelay(ticket(8), Date.now())).toBe(5_000);
-    expect(renewDelay(ticket(1), Date.now())).toBe(0);
+    // Never sooner than the minimum gap, so a very short ticket cannot make a request loop.
+    expect(renewDelay(ticket(1), Date.now())).toBe(1_000);
   });
 
   it('serves fixture paths only while the signature is valid', async () => {

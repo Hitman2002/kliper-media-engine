@@ -18,7 +18,7 @@ import { HttpControlApi } from '../api/http';
 import { MockControlApi } from '../api/mock/control';
 import { MockExtrasApi } from '../api/mock/extras';
 import { MockMonitoringApi } from '../api/mock/monitoring';
-import { MockPlaybackApi } from '../api/mock/playback';
+import { MockPlaybackApi, type FixtureFaults } from '../api/mock/playback';
 import type { Channel, ControlApi, LifecycleAction } from '../api/types';
 import * as lifecycle from '../domain/lifecycle';
 import type { Session } from './session';
@@ -26,11 +26,28 @@ import { usePoll, type Poll } from './usePoll';
 
 const CHANNEL_POLL_MS = 4000;
 
-/** `?fixture-ttl=<seconds>` shortens fixture URL lifetime so renewal can be watched (5–600). */
-function fixtureTtl(): number | undefined {
-  const raw = new URLSearchParams(window.location.search).get('fixture-ttl');
-  const value = raw === null ? NaN : Number(raw);
-  return Number.isFinite(value) ? Math.min(600, Math.max(5, value)) : undefined;
+/**
+ * Fixture tuning from the address bar, so renewal and failure can be watched in a real browser:
+ * `?fixture-ttl=<s>` (1–600; under 5 the player refuses the ticket as too short),
+ * `?fixture-fail-after=<n>` (every request after the n-th fails), `?fixture-delay=<ms>`.
+ */
+function fixtureOptions(): { ttl?: number; faults: FixtureFaults } {
+  const query = new URLSearchParams(window.location.search);
+  const number = (name: string) => {
+    const raw = query.get(name);
+    const value = raw === null ? NaN : Number(raw);
+    return Number.isFinite(value) ? value : undefined;
+  };
+  const ttl = number('fixture-ttl');
+  const failAfter = number('fixture-fail-after');
+  const delayMs = number('fixture-delay');
+  return {
+    ttl: ttl === undefined ? undefined : Math.min(600, Math.max(1, ttl)),
+    faults: {
+      failAfter: failAfter === undefined ? undefined : Math.max(0, Math.floor(failAfter)),
+      delayMs: delayMs === undefined ? undefined : Math.min(30_000, Math.max(0, delayMs)),
+    },
+  };
 }
 const OPERATION_POLL_MS = 1500;
 
@@ -105,7 +122,14 @@ export function EngineProvider({
       (session.mode === 'demo' ? new MockControlApi() : new HttpControlApi(session.token)),
   );
   const [mock] = useState(() => new MockExtrasApi());
-  const [fixtures] = useState<PlaybackApi>(() => injectedFixtures ?? new MockPlaybackApi(fixtureTtl()));
+  const [fixtures] = useState<PlaybackApi>(() => {
+    if (injectedFixtures) return injectedFixtures;
+    const { ttl, faults } = fixtureOptions();
+    const mockApi = new MockPlaybackApi(ttl, Date.now, faults);
+    // Counters for browser tests of the fixture; never present in real mode.
+    (window as unknown as { __fixturePlayback?: MockPlaybackApi }).__fixturePlayback = mockApi;
+    return mockApi;
+  });
   const [playback] = useState<PlaybackApi>(
     () => injectedPlayback ?? (demo ? fixtures : new UnavailablePlaybackApi()),
   );
