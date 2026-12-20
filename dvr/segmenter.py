@@ -414,8 +414,12 @@ class SessionWriter:
         self.feed_phase = "opening"
 
     def feed_advance(self, wait=0.0):
-        """S5-S7. Called from the packet path (wait=0: never blocks) and by
-        tests/start-up with a timeout. The mark is this recorder's own commit."""
+        """S5 and the explicit S6/S7 of start-up and tests (``wait`` > 0).
+
+        On the packet path (wait=0) this only notices a journal that could not be
+        created. The mark (S6) is then written by ``close_segment`` inside the
+        segment's own transaction (design section 10): the recorder never adds a
+        commit of its own, so attaching an observer mid-segment cannot stall it."""
         if self.feed_phase != "opening":
             return self.feed_phase
         feed = self.feed
@@ -423,22 +427,30 @@ class SessionWriter:
             feed.wait_open(wait)
         if feed.open_failed:
             return self._feed_refuse("journal_not_created")
-        if not feed.open_durable:
+        if not feed.open_durable or not wait:
             return self.feed_phase
-        failpoint.hit("s6.before_mark")
-        try:
+        try:  # start-up / tests only: nothing is recording yet
             with self.catalog.transaction():
-                done = self.catalog.db.execute(
-                    "UPDATE sessions SET feed_expected=1, feed_token=?, feed_journal=? "
-                    "WHERE id=? AND feed_expected=0",
-                    (feed.token, feed.name, self.id),
-                )
-                if done.rowcount != 1:
-                    raise sqlite3.IntegrityError("feed already activated")
+                self._feed_mark()
         except sqlite3.Error:
             return self._feed_refuse("mark_not_committed")
+        return self._feed_open()
+
+    def _feed_mark(self):
+        """S6 inside the caller's transaction."""
+        failpoint.hit("s6.before_mark")
+        done = self.catalog.db.execute(
+            "UPDATE sessions SET feed_expected=1, feed_token=?, feed_journal=? "
+            "WHERE id=? AND feed_expected=0",
+            (self.feed.token, self.feed.name, self.id),
+        )
+        if done.rowcount != 1:
+            raise sqlite3.IntegrityError("feed already activated")
+
+    def _feed_open(self):
+        """S7: the mark is committed, the gate opens."""
         failpoint.hit("s6.mark_committed")
-        self.feed_phase = "active"  # S7: the gate opens
+        self.feed_phase = "active"
         self._gate()
         return self.feed_phase
 
@@ -582,8 +594,19 @@ class SessionWriter:
         )
         if not self.fps:
             self._announce()
+        mark = (
+            self.feed_phase == "opening"
+            and self.feed is not None
+            and self.feed.open_durable
+        )
         try:
             with self.catalog.transaction():
+                if mark:  # S6 rides the segment's commit; no commit of its own
+                    try:
+                        self._feed_mark()
+                    except sqlite3.IntegrityError:
+                        mark = False
+                        self._feed_refuse("mark_not_committed")
                 self.catalog.db.execute(
                     "INSERT INTO segments VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (
@@ -612,6 +635,8 @@ class SessionWriter:
         except sqlite3.Error:
             self._fail("catalog_error")
             return
+        if mark:
+            self._feed_open()
         self.target = target
         self.pending_breaks.clear()
         self.next_seq += 1
@@ -639,29 +664,54 @@ class SessionWriter:
         crc = self.feed_finish(confirm=True)  # E1-E4; None unless CLOSED is durable
         state = "completed" if self.next_seq else "failed"
         failpoint.hit("e5.before_commit")
-        with self.catalog.transaction():
-            self.catalog.db.execute(
-                "UPDATE sessions SET state=?, ended_us=?, error=? WHERE id=?",
-                (
-                    state,
-                    now_us(),
-                    None if self.next_seq else "no_media_recorded",
-                    self.id,
-                ),
-            )
-            if crc is not None:  # E5: the one durable confirmation of "complete"
+        confirmed = False
+        try:
+            with self.catalog.transaction():
                 self.catalog.db.execute(
-                    "UPDATE sessions SET feed_closed=1, feed_final_crc=? "
-                    "WHERE id=? AND feed_expected=1 AND feed_closed=0",
-                    (crc, self.id),
+                    "UPDATE sessions SET state=?, ended_us=?, error=? WHERE id=?",
+                    (
+                        state,
+                        now_us(),
+                        None if self.next_seq else "no_media_recorded",
+                        self.id,
+                    ),
                 )
-            self.catalog.finish_operations(self.id, "start")
-            self.catalog.finish_operations(self.id, "stop")
+                if crc is not None:
+                    # E5, decided again NOW: the write lock may have been awaited for
+                    # seconds, so the earlier decision is not trusted. Pure memory.
+                    ok, crc = self.feed.confirm()
+                    if ok:
+                        confirmed = True
+                        self.catalog.db.execute(
+                            "UPDATE sessions SET feed_closed=1, feed_final_crc=? "
+                            "WHERE id=? AND feed_expected=1 AND feed_closed=0",
+                            (crc, self.id),
+                        )
+                self.catalog.finish_operations(self.id, "start")
+                self.catalog.finish_operations(self.id, "stop")
+        finally:
+            if self.feed is not None:
+                # The final boundary of intake. An event that slipped in after the
+                # confirmation is already a durable flag behind CLOSED (reader:
+                # late_write); if even that failed, the confirmation is withdrawn.
+                if not self.feed.release() and confirmed:
+                    self._withdraw_confirmation()
         failpoint.hit("e5.committed")
         self.write_playlist()
+
+    def _withdraw_confirmation(self):
+        try:
+            with self.catalog.transaction():
+                self.catalog.db.execute(
+                    "UPDATE sessions SET feed_closed=0 WHERE id=?", (self.id,)
+                )
+        except sqlite3.Error:
+            log.warning("session %s: feed confirmation not withdrawn", self.id)
 
     def release_feed(self):
         """The session goes on (recorder shutdown or hand-over to another writer):
         close the journal without E5. The evidence then reads ``close_unconfirmed``
         and never ``complete``: only ``finalize`` may confirm."""
         self.feed_finish(confirm=False)
+        if self.feed is not None:
+            self.feed.release(wait=0.0)

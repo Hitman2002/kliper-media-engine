@@ -535,7 +535,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "reason": e["reason"],
                     "from_original_pts": e["from_pts"],
                     "to_original_pts": e["to_pts"],
-                    "at": utc_text(e["at_us"]) if e["at_us"] else None,
+                    "at": utc_text(e["at_us"]),
                 }
                 for e in proxy.feed_events(row["id"])
             ],

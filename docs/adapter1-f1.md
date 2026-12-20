@@ -145,3 +145,20 @@ Dodatna mera: polja su aditivna i zlatno poređenje starih polja je test (`test_
 - Kvota i `used_bytes()` (F2), retencija i zakup eksporta (F3).
 - **Tolerancija Clipper-a na nova API polja nije potvrđena** (nije u repozitorijumu); Admin frontend i Channel Manager nemaju dodira sa DVR API-jem (odeljak 7a).
 - Produkcioni adapter: uslovi (usklađivanje `end_digest` za stare redove, deljeni budžet memorije, završni Proxy ugovor) ostaju.
+
+## 9. F1.1 — ispravke posle nezavisne revizije (B-1…B-4)
+
+Cilj: zatvoriti nalaze revizije PR #26 na `3962b45`. Ovo **nije** potpuno zatvaranje ADAPTER-1: deljena SQLite brava ostaje predmet F2.
+
+| Nalaz | Ispravka | Dokaz |
+|---|---|---|
+| B-1 zakasnela potvrda | `closed_at` je monotoni trenutak kada je **pisac** video da se `fdatasync` CLOSED-a vratio; `close()` i `confirm()` traže `closed_at <= deadline`. Trenutak buđenja recordera više ne utiče. | `DeadlineTest` (D=50 ms, pauza 10 ms, sync 104 ms, nastavak 190 ms): `feed_closed=0`, posle ponovnog otvaranja baze i dnevnika `unverified/close_unconfirmed` |
+| B-2 trka confirm/E5 | `finalize()` ponovo poziva `confirm()` **unutar** E5 transakcije (posle dobijene brave), pa `feed.release()` posle commit-a. Pisac ostaje do `release()`; događaj odbijen u tom prozoru postaje trajan FLAG_UNVERIFIED iza CLOSED-a (čitalac: `late_write`). Ako ni to ne uspe, potvrda se povlači (`feed_closed=0`). Mutex recordera se ne drži tokom I/O. Preostalo: pad procesa tačno između commit-a i trajnog flag-a uz zaglavljen disk i proizvođača koji krši ugovor (proizvođači su razdužen pre E1: `feed_phase="closed"`). | `FinalBoundaryTest` (obe tačke, stvaran `finalize`, ponovno čitanje) |
+| B-3 memorija | zapisi se pečate **na mestu** u grupnom baferu i pišu iz `memoryview`; nema `out`, `bytes(out)`, `spilled` liste ni isečaka; višak ide u envelope u `_take`. Limit 131 072 B nepromenjen. | od konstrukcije do kraja pisca (blokiran upis, 100 000 događaja, 300 timeline-ova): **123 426 B** (pre: 252 666 B) — `memory_f11.txt`, `MemoryTest` |
+| B-4 / C1 | **C1 je povučen.** S6 ponovo ide u transakciju zatvaranja segmenta (`close_segment`); kapija S7 se otvara tek posle tog commit-a. `feed_advance(wait>0)` (sopstveni commit) postoji samo za start-up i testove. Feed počinje na prvom ključnom kadru posle prvog zatvorenog segmenta (po dizajnu, odeljak 10). | `MarkInSegmentTransactionTest`: razlika `record()` prema kontroli < 20 ms pod bravom 350 ms i 3 s; kapija zatvorena do commit-a |
+| 1 nepoznati bitovi | svaki nepoznat FLAG bit → `unverified` (`unknown_flag`) | `FlagTest` (0x10, 0x80, poznati) |
+| 2 `feed_events[].at` | envelope čuva stvarno vreme prvog spojenog događaja; `api.py` vraćen na `utc_text(at_us)` (nema `null`) | `test_envelope_keeps_a_real_timestamp` |
+| 3 fsync roditelja | S4 sada sinhronizuje i direktorijum sesije (roditelj) | kod `_create` |
+| 4 Clipper | i dalje **neproverena** tolerancija na nova polja | — |
+
+Napomena o ponašanju: posledica B-4 je da feed i Proxy epoha počinju najkasnije na prvom ključnom kadru posle prvog segmenta (2–10 s), a ne odmah. Testovi koji traže feed od prvog kadra koriste `feed_wait()` (start-up put).

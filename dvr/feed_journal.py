@@ -53,6 +53,7 @@ FLAG_OVERFLOW = 1
 FLAG_SHUTDOWN_TIMEOUT = 2
 FLAG_PERSIST_FAILED = 4
 FLAG_UNVERIFIED = 8
+KNOWN_FLAGS = FLAG_OVERFLOW | FLAG_SHUTDOWN_TIMEOUT | FLAG_PERSIST_FAILED | FLAG_UNVERIFIED
 FLAG_NAMES = {
     FLAG_OVERFLOW: "overflow",
     FLAG_SHUTDOWN_TIMEOUT: "shutdown_timeout",
@@ -67,6 +68,9 @@ DATA_LIMIT = JOURNAL_LIMIT - RESERVE
 MAX_TIMELINES = 256  # envelopes: one per timeline, never merged across timelines
 BATCH_DELAY_S = 0.05  # coalesces records into one write + fdatasync
 TAIL_HOLD_S = 1.0  # a still-growing range is written at most once a second
+GROUP_RECORDS = QUEUE_RECORDS + 8  # the group also carries the control records
+LINGER_S = 30.0  # the writer waits this long for E5 to be decided, then leaves
+RELEASE_WAIT_S = 2.0
 
 
 def session_hash(session_id: str) -> bytes:
@@ -92,7 +96,11 @@ def _seal(raw, previous: int):
 class JournalWriter:
     """One session's journal. ``note`` is the only call the recorder thread makes
     on the hot path; it takes the lock for a few memory operations and never does
-    I/O. The lock is never held across a write, an fsync or a wait."""
+    I/O. The lock is never held across a write, an fsync or a wait.
+
+    Memory (F1.1): two preallocated record buffers and the envelope columns are
+    the whole budget. Records are sealed (CRC-chained) *in place* in the group
+    buffer and written from a view of it: no output copy, no list per record."""
 
     def __init__(self, directory, session_id: str):
         self.directory = Path(directory)
@@ -102,9 +110,11 @@ class JournalWriter:
         self.path = self.directory / self.name
         self.cv = threading.Condition()
         self._queue = bytearray(QUEUE_RECORDS * RECORD_SIZE)  # preallocated
-        self._group = bytearray(QUEUE_RECORDS * RECORD_SIZE)  # the writer's group
+        self._group = bytearray(GROUP_RECORDS * RECORD_SIZE)  # the writer's group
+        self._qv = memoryview(self._queue)
+        self._gv = memoryview(self._group)
         self._count = 0
-        self._tail = None  # [timeline, kind, reason, low, high, events, since]
+        self._tail = None  # [timeline, kind, reason, low, high, events, since, at_us]
         # Envelopes: preallocated arrays, one slot per timeline (a dict of lists
         # would cost four times as much and break the 128 KiB bound).
         self._env_n = 0
@@ -112,6 +122,7 @@ class JournalWriter:
         self._env_low = array("q", bytes(8 * MAX_TIMELINES))
         self._env_high = array("q", bytes(8 * MAX_TIMELINES))
         self._env_events = array("Q", bytes(8 * MAX_TIMELINES))
+        self._env_at = array("q", bytes(8 * MAX_TIMELINES))
         self.flags = 0
         self._flags_written = 0
         self.rejected_after_close = 0
@@ -119,6 +130,11 @@ class JournalWriter:
         self.open_durable = self.open_failed = False
         self.intake_closed = self.close_requested = self.abandoned = False
         self.closed_durable = self.finished = self.broken = False
+        self.deadline = None  # monotonic: the end of E4, fixed at E1
+        self.closed_at = None  # monotonic: when the writer SAW the fdatasync of CLOSED return
+        self.released = False  # E5 is decided: the writer may leave
+        self._late_seen = 0  # events rejected after CLOSED that the writer took up
+        self._late_flushed = 0  # ... and made durable as an UNVERIFIED flag
         self.final_crc = None
         self.records = 0
         self.size = 0
@@ -153,7 +169,11 @@ class JournalWriter:
         k, r = KINDS.get(kind, OTHER), REASONS.get(reason, OTHER)
         with self.cv:
             if self.intake_closed:
+                # After E1 nothing may be offered. The counter forbids CLOSED (if it
+                # is not written yet) or, if CLOSED is already durable, makes the
+                # writer append an UNVERIFIED flag behind it (see ``_linger``).
                 self.rejected_after_close += 1
+                self.cv.notify_all()
                 return False
             tail = self._tail
             if (
@@ -183,12 +203,22 @@ class JournalWriter:
             return True
 
     def _store(self, index, rec):
-        offset = index * RECORD_SIZE
-        self._queue[offset : offset + RECORD_SIZE] = _pack(
-            T_RANGE, rec[1], rec[2], 0, rec[0], rec[3], rec[4], rec[5], rec[7]
+        _RECORD.pack_into(
+            self._queue,
+            index * RECORD_SIZE,
+            T_RANGE,
+            rec[1],
+            rec[2],
+            0,
+            rec[0],
+            rec[3],
+            rec[4],
+            rec[5],
+            rec[7],
+            0,
         )
 
-    def _spill(self, timeline, low, high, events):
+    def _spill(self, timeline, low, high, events, at=None):
         """No room for a range: widen the envelope of the SAME timeline. Ranges of
         different timelines are never merged. Called with the lock held."""
         self.stats["records_dropped_to_envelope"] += 1
@@ -203,30 +233,43 @@ class JournalWriter:
             i, self._env_n = self._env_n, self._env_n + 1
             self._env_timeline[i] = timeline
             self._env_low[i], self._env_high[i], self._env_events[i] = low, high, 0
+            # the wall-clock time of the first coalesced event of this timeline: the
+            # same meaning ``at`` has for an individual range (API semantics kept)
+            self._env_at[i] = time.time_ns() // 1000 if at is None else at
         self._env_low[i] = min(self._env_low[i], low)
         self._env_high[i] = max(self._env_high[i], high)
         self._env_events[i] += events
 
     @property
     def envelopes(self):
-        """(timeline, (low, high, events)) pairs, ordered by timeline."""
+        """(timeline, (low, high, events, at_us)) pairs, ordered by timeline.
+        For tests and diagnostics; the writer thread does not use it."""
         return sorted(
             (
                 self._env_timeline[i],
-                (self._env_low[i], self._env_high[i], self._env_events[i]),
+                (
+                    self._env_low[i],
+                    self._env_high[i],
+                    self._env_events[i],
+                    self._env_at[i],
+                ),
             )
             for i in range(self._env_n)
         )
 
     def close(self, timeout: float):
         """E1-E4. Closes intake, then waits for the writer up to ``timeout``.
-        Returns (durable, crc). The lock is released while waiting. After a
-        timeout the writer may never write CLOSED (``abandoned``), and even a
-        CLOSED that still becomes durable changes nothing: the recorder will not
-        commit ``feed_closed`` (see ``confirm``)."""
+        Returns (durable, crc). The lock is released while waiting.
+
+        The decision is a fact about the WRITER, not about when the recorder
+        happens to read it: CLOSED counts only if the writer saw its fdatasync
+        return before the deadline (``closed_at <= deadline``, both on the
+        monotonic clock). A recorder that wakes up late therefore cannot turn a
+        late CLOSED into a confirmation."""
         deadline = time.monotonic() + timeout
         with self.cv:
             self.intake_closed = self.close_requested = True
+            self.deadline = deadline
             self.cv.notify_all()
         failpoint.hit("e1.intake_closed")
         with self.cv:
@@ -235,22 +278,63 @@ class JournalWriter:
                 if remaining <= 0:
                     break
                 self.cv.wait(remaining)
-            if self.closed_durable:
+            if self._on_time():
                 return True, self.final_crc
             self.abandoned = True  # decision recorded in memory; the durable
             self.cv.notify_all()  # decision is the absence of feed_closed
             return False, None
 
+    def _on_time(self):
+        return (
+            self.closed_durable
+            and self.closed_at is not None
+            and self.deadline is not None
+            and self.closed_at <= self.deadline
+        )
+
     def confirm(self):
-        """The input of E5: CLOSED is durable and nothing was refused after E1."""
+        """The input of E5: CLOSED is durable and on time, nothing was refused
+        after E1, nothing was abandoned. Pure memory, safe to call under any
+        lock, and meant to be called again right before the E5 UPDATE."""
         with self.cv:
-            ok = self.closed_durable and not self.abandoned
+            ok = self._on_time() and not self.abandoned
             ok = ok and self.rejected_after_close == 0 and not self.broken
             return (True, self.final_crc) if ok else (False, None)
 
+    def release(self, wait: float = RELEASE_WAIT_S) -> bool:
+        """The final boundary of intake. Called once E5 is committed or abandoned.
+
+        Between CLOSED becoming durable and this call, an event that still arrives
+        is not lost silently: the writer (which stays until released) appends an
+        UNVERIFIED flag behind CLOSED, so a reader sees trailing data and answers
+        ``late_write`` whatever the catalog says. Returns False if such an event
+        could not be made durable in ``wait`` seconds; the caller must then
+        withdraw the E5 confirmation."""
+        end = time.monotonic() + wait
+        with self.cv:
+            self.released = True
+            self.cv.notify_all()
+            while (
+                self.rejected_after_close != self._late_flushed
+                and not self.finished
+                and time.monotonic() < end
+            ):
+                self.cv.wait(max(end - time.monotonic(), 0.001))
+            return self.rejected_after_close == self._late_flushed
+
     def memory_bytes(self) -> int:
-        """Preallocated buffers plus the envelope table (upper bound)."""
-        return 2 * QUEUE_RECORDS * RECORD_SIZE + MAX_TIMELINES * 28 + 1024
+        """The buffers this object owns (the dominant, preallocated part)."""
+        columns = sum(
+            c.itemsize * len(c)
+            for c in (
+                self._env_timeline,
+                self._env_low,
+                self._env_high,
+                self._env_events,
+                self._env_at,
+            )
+        )
+        return len(self._queue) + len(self._group) + columns
 
     # -- writer thread ---------------------------------------------------
 
@@ -272,7 +356,8 @@ class JournalWriter:
             failpoint.hit("s2.header_written")
             self._sync(fd)  # S3
             failpoint.hit("s3.file_synced")
-            fsync_directory(self.directory)  # S4
+            fsync_directory(self.directory)  # S4: the file's entry
+            fsync_directory(self.directory.parent)  # ... and the session directory's
             failpoint.hit("s4.dir_synced")
         except BaseException:
             os.close(fd)
@@ -329,25 +414,24 @@ class JournalWriter:
                 closing = self.close_requested or self.abandoned
                 taken = self._take(closing)
                 flag_bits = self.flags & ~self._flags_written
-            out, spilled = self._seal_batch(taken, flag_bits)
-            if out:  # no lock held: this is the disk
-                self._write_all(self._fd, bytes(out))
+            count = self._seal_group(taken, flag_bits)
+            if count:  # no lock held: this is the disk
+                self._write_all(self._fd, self._gv[: count * RECORD_SIZE])
                 self._sync(self._fd)
                 failpoint.hit("w.batch_durable")
             with self.cv:
                 self._flags_written |= flag_bits
-                for timeline, low, high, events in spilled:
-                    self._spill(timeline, low, high, events)
                 self.stats["batches"] += 1
                 more = self.flags & ~self._flags_written
-                done = closing and self._count == 0 and not more and not spilled
+                done = closing and self._count == 0 and not more
             if done:
                 break
         self._finish()
 
     def _take(self, closing):
         """Move ready records to the group buffer (lock held, memory only). The
-        newest range stays queued while it is still growing and young."""
+        newest range stays queued while it is still growing and young. Records
+        that no longer fit the data limit become envelopes right here."""
         n = self._count
         if (
             n
@@ -358,89 +442,145 @@ class JournalWriter:
             n -= 1
         if n <= 0:
             return 0
-        self._group[: n * RECORD_SIZE] = self._queue[: n * RECORD_SIZE]
-        rest = self._count - n
+        fit = min(n, max((DATA_LIMIT - self.size) // RECORD_SIZE, 0))
+        for index in range(fit, n):  # no room: coalesce, per timeline
+            (_, _, _, _, timeline, low, high, events, at, _) = _RECORD.unpack_from(
+                self._queue, index * RECORD_SIZE
+            )
+            self._spill(timeline, low, high, events, at)
+        self._gv[: fit * RECORD_SIZE] = self._qv[: fit * RECORD_SIZE]
+        rest = self._count - n  # 0 or 1: only the held tail stays
         if rest:
-            self._queue[: rest * RECORD_SIZE] = self._queue[
-                n * RECORD_SIZE : (n + rest) * RECORD_SIZE
-            ]
+            self._queue[:RECORD_SIZE] = self._queue[n * RECORD_SIZE : (n + 1) * RECORD_SIZE]
         self._count = rest
         if not rest:
             self._tail = None
-        return n
+        return fit
 
-    def _seal_batch(self, n, flag_bits):
-        """Chain-seal the group (no lock: the group is the writer's own)."""
-        out, spilled = bytearray(), []
+    def _put(self, index, type_, aux=0, timeline=0, low=0, high=0, extra=0, at=0):
+        """Write one control record into the group at ``index`` and chain-seal it."""
+        _RECORD.pack_into(
+            self._group,
+            index * RECORD_SIZE,
+            type_,
+            0,
+            0,
+            aux,
+            timeline,
+            low,
+            high,
+            extra,
+            at,
+            0,
+        )
+        self._chain(index)
+
+    def _chain(self, index):
+        offset = index * RECORD_SIZE
+        self._crc = zlib.crc32(self._gv[offset : offset + RECORD_SIZE - 4], self._crc)
+        struct.pack_into("<I", self._group, offset + RECORD_SIZE - 4, self._crc)
+
+    def _seal_group(self, n, flag_bits):
+        """Chain-seal the group in place (no lock: the group is the writer's own)."""
         for index in range(n):
-            raw = self._group[index * RECORD_SIZE : (index + 1) * RECORD_SIZE]
-            if self.size + len(out) + RECORD_SIZE > DATA_LIMIT:
-                _, kind, reason, _, timeline, low, high, events, _, _ = _RECORD.unpack(
-                    raw
-                )
-                spilled.append((timeline, low, high, events))
-                continue
-            sealed, self._crc = _seal(raw, self._crc)
-            out += sealed
+            self._chain(index)
         for bit in (
             FLAG_OVERFLOW,
             FLAG_SHUTDOWN_TIMEOUT,
             FLAG_PERSIST_FAILED,
             FLAG_UNVERIFIED,
         ):
-            if flag_bits & bit and self.size + len(out) + RECORD_SIZE <= JOURNAL_LIMIT:
-                sealed, self._crc = _seal(_pack(T_FLAG, aux=bit), self._crc)
-                out += sealed
-        self.size += len(out)
-        self.records += len(out) // RECORD_SIZE
-        return out, spilled
+            if (
+                flag_bits & bit
+                and self.size + (n + 1) * RECORD_SIZE <= JOURNAL_LIMIT
+                and n < GROUP_RECORDS
+            ):
+                self._put(n, T_FLAG, aux=bit)
+                n += 1
+        self.size += n * RECORD_SIZE
+        self.records += n
+        return n
 
     def _finish(self):
         """Envelopes, then CLOSED - or, after a timeout, only the timeout flag."""
         with self.cv:
             abandoned = self.abandoned
-            envelopes = self.envelopes
+            order = sorted(range(self._env_n), key=self._env_timeline.__getitem__)
             clean = (
                 not abandoned
                 and not self.flags
-                and not envelopes
+                and not order
                 and self.rejected_after_close == 0
                 and not self.broken
             )
             if abandoned:
                 self.flags |= FLAG_SHUTDOWN_TIMEOUT
-        out = bytearray()
-        for timeline, (low, high, events) in envelopes:
-            sealed, self._crc = _seal(
-                _pack(T_ENVELOPE, 0, 0, 0, timeline, low, high, events), self._crc
+        n = 0
+        for i in order:
+            self._put(
+                n,
+                T_ENVELOPE,
+                timeline=self._env_timeline[i],
+                low=self._env_low[i],
+                high=self._env_high[i],
+                extra=self._env_events[i],
+                at=self._env_at[i],
             )
-            out += sealed
+            n += 1
         if abandoned and not self._flags_written & FLAG_SHUTDOWN_TIMEOUT:
-            sealed, self._crc = _seal(
-                _pack(T_FLAG, aux=FLAG_SHUTDOWN_TIMEOUT), self._crc
-            )
-            out += sealed
+            self._put(n, T_FLAG, aux=FLAG_SHUTDOWN_TIMEOUT)
+            n += 1
         if clean:
-            count = self.records + len(out) // RECORD_SIZE + 1
-            sealed, self._crc = _seal(_pack(T_CLOSED, extra=count), self._crc)
-            out += sealed
-        if not out:
+            self._put(n, T_CLOSED, extra=self.records + n + 1)
+            n += 1
+        if not n:
             return
         failpoint.hit("e3.before_closed_write")
+        end = n * RECORD_SIZE
         if clean:  # a real torn tail for the crash tests: half of CLOSED, then death
-            self._write_all(self._fd, bytes(out[: -RECORD_SIZE // 2]))
+            self._write_all(self._fd, self._gv[: end - RECORD_SIZE // 2])
             failpoint.hit("e3.closed_half")
-            self._write_all(self._fd, bytes(out[-RECORD_SIZE // 2 :]))
+            self._write_all(self._fd, self._gv[end - RECORD_SIZE // 2 : end])
         else:
-            self._write_all(self._fd, bytes(out))
+            self._write_all(self._fd, self._gv[:end])
         failpoint.hit("e3.closed_written")
         self._sync(self._fd)
+        stamp = time.monotonic()  # the moment durability was confirmed
         failpoint.hit("e3.closed_durable")
         with self.cv:
             if clean:
+                self.closed_at = stamp
                 self.closed_durable = True
                 self.final_crc = self._crc
             self.cv.notify_all()
+        if clean:
+            self._linger()
+
+    def _linger(self):
+        """Stay until E5 is decided (``release``). An event rejected in this window
+        is made durable as an UNVERIFIED flag behind CLOSED."""
+        end = time.monotonic() + LINGER_S
+        while True:
+            with self.cv:
+                while (
+                    not self.released
+                    and self.rejected_after_close == self._late_seen
+                    and time.monotonic() < end
+                ):
+                    self.cv.wait(max(min(0.05, end - time.monotonic()), 0.001))
+                seen = self.rejected_after_close
+                pending = seen != self._late_seen
+                self._late_seen = seen
+                stop = (self.released or time.monotonic() >= end) and not pending
+            if pending:
+                self._put(0, T_FLAG, aux=FLAG_UNVERIFIED)
+                self._write_all(self._fd, self._gv[:RECORD_SIZE])
+                self._sync(self._fd)
+                with self.cv:
+                    self._late_flushed = seen
+                    self.cv.notify_all()
+            if stop:
+                return
 
 
 # -- reader ---------------------------------------------------------------
@@ -497,7 +637,7 @@ def read_journal(path) -> JournalRead:
         elif type_ == T_RANGE:
             result.ranges.append((timeline, kind, reason, low, high, extra, at))
         elif type_ == T_ENVELOPE:
-            result.envelopes.append((timeline, low, high, extra))
+            result.envelopes.append((timeline, low, high, extra, at))
         elif type_ == T_FLAG:
             result.flags |= aux
         elif type_ == T_CLOSED:
@@ -573,9 +713,9 @@ def evidence(session: dict, directory, legacy_events=()) -> dict:
                         "kind": "unconfirmed",
                         "reason": "coalesced",
                         "events": n,
-                        "at_us": None,
+                        "at_us": at,
                     }
-                    for t, lo, hi, n in read.envelopes
+                    for t, lo, hi, n, at in read.envelopes
                 ]
                 if not read.opened:
                     reasons.append("journal_corrupt")
@@ -584,6 +724,8 @@ def evidence(session: dict, directory, legacy_events=()) -> dict:
                 for bit, label in FLAG_NAMES.items():
                     if read.flags & bit:
                         reasons.append(label)
+                if read.flags & ~KNOWN_FLAGS:
+                    reasons.append("unknown_flag")  # never trust what we cannot read
                 if read.envelopes and "overflow" not in reasons:
                     reasons.append("overflow")
                 if not read.closed:

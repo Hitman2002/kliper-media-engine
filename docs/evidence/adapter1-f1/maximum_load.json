@@ -2,8 +2,8 @@
  "events_offered": 202048,
  "exact_records": 2047,
  "envelopes": 7,
- "feed_journal_py_bytes_peak": 54750,
+ "feed_journal_py_bytes_peak": 3278,
  "limit_bytes": 131072,
- "note_us_per_call_with_full_queue": 9.02,
+ "note_us_per_call_with_full_queue": 8.37,
  "journal_bytes": 98752
 }

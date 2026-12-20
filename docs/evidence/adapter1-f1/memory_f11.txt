@@ -1,0 +1,1 @@
+stalled current/peak (117982, 118869) peak construction..end 123426 buffers 107904

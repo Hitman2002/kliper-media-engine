@@ -140,7 +140,8 @@ class FormatAndBoundsTest(Journal):
         w.note(8, "unconfirmed", "offer_refused", 9000, 9001)
         self.assertEqual(w.flags & fj.FLAG_OVERFLOW, fj.FLAG_OVERFLOW)
         self.assertEqual(
-            w.envelopes, [(7, (5000, 5003, 2)), (8, (9000, 9001, 1))]
+            [(t, e[:3]) for t, e in w.envelopes],
+            [(7, (5000, 5003, 2)), (8, (9000, 9001, 1))],
         )  # timelines 7 and 8 are never merged
 
     def test_more_than_256_timelines_make_the_evidence_unverified(self):
