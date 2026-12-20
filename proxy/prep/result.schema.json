@@ -1,0 +1,351 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Proxy synthetic benchmark JSONL row",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "ffmpeg",
+    "status",
+    "config",
+    "generations"
+  ],
+  "properties": {
+    "version": {
+      "const": "1.0"
+    },
+    "ffmpeg": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": [
+        "ok",
+        "failed",
+        "error"
+      ]
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "channels",
+        "fps",
+        "codec",
+        "size",
+        "seconds",
+        "restarts",
+        "speed",
+        "profile"
+      ],
+      "properties": {
+        "channels": {
+          "enum": [
+            1,
+            2,
+            5,
+            10
+          ]
+        },
+        "fps": {
+          "enum": [
+            "25/1",
+            "30/1",
+            "50/1",
+            "60000/1001"
+          ]
+        },
+        "codec": {
+          "enum": [
+            "h264",
+            "hevc"
+          ]
+        },
+        "size": {
+          "type": "string",
+          "minLength": 1
+        },
+        "seconds": {"type": "integer", "minimum": 0},
+        "restarts": {"type": "integer", "minimum": 0},
+        "speed": {"type": "number", "minimum": 0},
+        "profile": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "height",
+            "kbps",
+            "gop",
+            "fps",
+            "codec",
+            "audio",
+            "backend",
+            "cpu_preset",
+            "gpu_preset",
+            "nvdec"
+          ],
+          "properties": {
+            "height": {"type": "integer", "minimum": 0},
+            "kbps": {"type": "integer", "minimum": 0},
+            "gop": {"type": "integer", "minimum": 0},
+            "fps": {
+              "enum": [
+                "source",
+                "half"
+              ]
+            },
+            "codec": {
+              "const": "h264"
+            },
+            "audio": {
+              "const": "none"
+            },
+            "backend": {
+              "enum": [
+                "cpu",
+                "nvenc"
+              ]
+            },
+            "cpu_preset": {
+              "type": "string",
+              "minLength": 1
+            },
+            "gpu_preset": {
+              "type": "string",
+              "minLength": 1
+            },
+            "nvdec": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "generations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "wall_s",
+          "cpu_pct",
+          "sum_peak_rss_bytes",
+          "peak_vram_mib",
+          "peak_enc_pct",
+          "peak_dec_pct",
+          "channels"
+        ],
+        "properties": {
+          "wall_s": {"type": "number", "minimum": 0},
+          "cpu_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "sum_peak_rss_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "peak_vram_mib": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "peak_enc_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100
+          },
+          "peak_dec_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/channel"
+            }
+          }
+        }
+      }
+    },
+    "error": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "$defs": {
+    "channel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "channel",
+        "generation",
+        "start_pts",
+        "max_input_depth",
+        "frames",
+        "expected",
+        "dropped",
+        "extra",
+        "latency_samples",
+        "mock_acks",
+        "missed_pairs",
+        "max_segment_ticks",
+        "failure",
+        "errors",
+        "delivery_speed",
+        "wall_s",
+        "media_s",
+        "fps_wall",
+        "cpu_s",
+        "cpu_pct",
+        "ts_kbps",
+        "encode_mean_ms",
+        "encode_peak_ms",
+        "first_live_ms",
+        "peak_rss_bytes",
+        "max_pts_error_ticks",
+        "max_frame_utc_error_us",
+        "max_pdt_error_us"
+      ],
+      "properties": {
+        "channel": {"type": "integer", "minimum": 0},
+        "generation": {"type": "integer", "minimum": 0},
+        "start_pts": {"type": "integer", "minimum": 0},
+        "max_input_depth": {"type": "integer", "minimum": 0},
+        "frames": {"type": "integer", "minimum": 0},
+        "expected": {"type": "integer", "minimum": 0},
+        "dropped": {"type": "integer", "minimum": 0},
+        "extra": {"type": "integer", "minimum": 0},
+        "latency_samples": {"type": "integer", "minimum": 0},
+        "mock_acks": {"type": "integer", "minimum": 0},
+        "missed_pairs": {"type": "integer", "minimum": 0},
+        "max_segment_ticks": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 720000
+        },
+        "failure": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "delivery_speed": {"type": "number", "minimum": 0},
+        "wall_s": {"type": "number", "minimum": 0},
+        "media_s": {"type": "number", "minimum": 0},
+        "fps_wall": {"type": "number", "minimum": 0},
+        "cpu_s": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "cpu_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "ts_kbps": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "encode_mean_ms": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "encode_peak_ms": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "first_live_ms": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "peak_rss_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "max_pts_error_ticks": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "max_frame_utc_error_us": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "max_pdt_error_us": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "status": {
+        "const": "error"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "error"
+    ]
+  },
+  "else": {
+    "properties": {
+      "generations": {
+        "minItems": 1
+      }
+    }
+  }
+}

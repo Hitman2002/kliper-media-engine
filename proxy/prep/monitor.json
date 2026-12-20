@@ -1,0 +1,15 @@
+{
+  "version": "1.0", "contract_version": "2.0",
+  "channel_id": "local-01", "recording_session_id": "fixture-A",
+  "observed_at_us": 1767225620000000, "window_ms": 5000,
+  "original_timeline_id": 1, "proxy_generation": 2, "reconnects": 1,
+  "backend": "cpu", "nvdec": false, "encoder_state": "RUNNING", "failure": null,
+  "input_fps": 25, "output_fps": 12.5, "ts_kbps": 330, "cpu_pct": 15,
+  "encode_mean_ms": null, "rss_bytes": 65000000,
+  "gpu": {"device": null, "encode_pct": null, "decode_pct": null, "vram_mib": null},
+  "queue": {"input_chunks": 2, "pending": 1, "pending_bytes": 85000,
+            "shared_used_bytes": 104000, "shared_limit_bytes": 67108864},
+  "ack": {"confirmed": 2, "retries": 1, "last_ack_us": 1767225619000000},
+  "last_sequence": 3, "confirmed_end": false, "dropped": 1,
+  "losses": [[1, 2, "ack_timeout"]]
+}
