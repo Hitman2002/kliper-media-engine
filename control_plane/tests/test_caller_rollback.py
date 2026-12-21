@@ -27,6 +27,7 @@ from control_plane.database import (
 )
 
 REPO = Path(__file__).resolve().parents[2]
+QUIET = (REPO / "lab/upgrade/caller/quiet-check.sql").read_text()
 DOWN = (REPO / "lab/upgrade/caller/rollback-007.sql").read_text()
 M005 = (REPO / "control_plane/migrations/005_authority.sql").read_text()
 
@@ -48,6 +49,29 @@ class Rollback007(DatabaseFixture):
             if ack is not None:
                 db.execute(f"SET kliper.rollback_007_ack = '{ack}'")
             db.execute(text)
+
+    def test_read_committed_is_requested_and_asserted(self):
+        self.addCleanup(self.restore)
+        self.assertIn("BEGIN ISOLATION LEVEL READ COMMITTED;", DOWN)
+        # A session whose default is stricter must not change the outcome ...
+        with psycopg.connect(
+            self.admin.dsn,
+            autocommit=True,
+            options="-c default_transaction_isolation=serializable",
+        ) as db:
+            db.execute(DOWN)
+        self.assertEqual(len(self.versions()), 6)
+        migrate(self.kl_migrator)
+        # ... and a transaction forced into a snapshot isolation level is refused.
+        strict = DOWN.replace(
+            "BEGIN ISOLATION LEVEL READ COMMITTED;",
+            "BEGIN ISOLATION LEVEL REPEATABLE READ;",
+        )
+        with self.assertRaisesRegex(psycopg.Error, "must run in READ COMMITTED"):
+            self.sql(strict)
+        self.assertEqual(len(self.versions()), 7)
+        with psycopg.connect(self.admin.dsn, autocommit=True) as db:
+            db.execute("ROLLBACK")  # the refused transaction was not left open
 
     def versions(self):
         with psycopg.connect(self.admin.dsn) as db:
@@ -329,6 +353,55 @@ class Concurrency007(DatabaseFixture):
         )
         migrate(self.kl_migrator)
         check_readiness(self.settings)
+
+
+class QuietCheck(Concurrency007):
+    """The read-only check used before package 3 and before the rollback, independent of the API."""
+
+    def quiet(self):
+        with psycopg.connect(self.admin.dsn, autocommit=True) as db:
+            cur = db.execute(QUIET)
+            while cur.description is None and cur.nextset():
+                pass
+            while (
+                cur.description
+                and cur.description[0].name != "result"
+                and cur.nextset()
+            ):
+                pass
+            return cur.fetchall()
+
+    def test_quiet_when_nothing_is_running(self):
+        self.assertEqual(self.quiet(), [("quiet",)])
+
+    def test_unfinished_operation_is_refused(self):
+        self.register_host()
+        channel = self.create_channel(allowed_cidrs=["127.0.0.1/32"])
+        self.enqueue(channel).commit()
+        with self.assertRaisesRegex(
+            psycopg.Error, "operation is not finished|writer session"
+        ):
+            self.quiet()
+        with psycopg.connect(self.admin.dsn, autocommit=True) as db:
+            db.execute("ROLLBACK")
+
+    def test_connected_writer_and_held_lifecycle_lock_are_refused(self):
+        pending = connect(self.settings)  # kl_api session, still connected
+        self.addCleanup(pending.close)
+        with self.assertRaisesRegex(psycopg.Error, "writer session"):
+            self.quiet()
+        pending.close()
+        held = psycopg.connect(self.admin.dsn)
+        self.addCleanup(held.close)
+        held.execute("SELECT pg_advisory_xact_lock(1263292240, 2)")
+        with self.assertRaisesRegex(psycopg.Error, "advisory lock|writer session"):
+            self.quiet()
+
+    def test_it_changes_nothing(self):
+        self.assertIn("READ ONLY", QUIET)
+        before = self.versions()
+        self.quiet()
+        self.assertEqual(self.versions(), before)
 
 
 if __name__ == "__main__":

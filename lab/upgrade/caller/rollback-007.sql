@@ -22,7 +22,10 @@
 --       SET kliper.rollback_007_ack = '<count>';
 --     The snapshots are kept (immutable history). After rollback the 006 code never starts them.
 -- Run as the database owner role of the lab, with the supervisor stopped (see the rollback plan).
-BEGIN;
+-- ISOLATION: READ COMMITTED is requested explicitly and asserted in both checks. Under REPEATABLE READ or
+-- SERIALIZABLE the snapshot is taken before the lock wait, so a writer that committed while this script
+-- waited would stay invisible to the quiet checks. Do not run this script inside an already open transaction.
+BEGIN ISOLATION LEVEL READ COMMITTED;
 SET LOCAL ROLE kl_owner;
 SET LOCAL search_path = public, pg_temp;
 SELECT pg_advisory_xact_lock(1263292240, 1);
@@ -30,6 +33,9 @@ SELECT pg_advisory_xact_lock(1263292240, 2);
 DO $check$
 DECLARE callers bigint; ack text := current_setting('kliper.rollback_007_ack', true);
 BEGIN
+ IF current_setting('transaction_isolation') <> 'read committed' THEN
+  RAISE EXCEPTION 'the rollback must run in READ COMMITTED, not %', current_setting('transaction_isolation');
+ END IF;
  IF NOT EXISTS (SELECT FROM public.schema_migrations WHERE version = '007_caller_profile.sql') THEN
   RAISE EXCEPTION 'migration 007 is not installed';
  END IF;
@@ -85,6 +91,9 @@ CREATE TRIGGER caller_profile_guard BEFORE INSERT ON lifecycle.snapshots
 DO $final$
 DECLARE callers bigint; ack text := current_setting('kliper.rollback_007_ack', true);
 BEGIN
+ IF current_setting('transaction_isolation') <> 'read committed' THEN
+  RAISE EXCEPTION 'the rollback must run in READ COMMITTED, not %', current_setting('transaction_isolation');
+ END IF;
  IF NOT EXISTS (SELECT FROM public.schema_migrations WHERE version = '007_caller_profile.sql') THEN
   RAISE EXCEPTION 'migration 007 is not installed';
  END IF;

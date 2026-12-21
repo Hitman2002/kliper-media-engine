@@ -1,3 +1,7 @@
+# Phase 1B.2.12.3 · PR #24 spojen (`927b284`) · procedura paketa 3 korigovana · draft PR čeka reviziju
+
+PR #24 (Caller lab profil, prihvaćen na `469c9ef`) je spojen običnim merge commitom. U zasebnom draft PR-u: `rollback-007.sql` eksplicitno traži i proverava READ COMMITTED, nov read-only `quiet-check.sql` (pisci, lifecycle brave, zakup, operacije, nezavisno od API readiness-a), procedura traži proveru prestanka prethodnog Caller conntrack stanja (bez globalnog brisanja) i zaustavljanje svih lifecycle pisaca, i plan ciljane stopped dijagnostike `evidence_unavailable` sa kapijama. Paket 3, ISO, primena, VM, REST Start, Caller Live test i radni server su NO-GO.
+
 # Phase 1B.2.12 · Caller lab profil pripremljen · draft PR, čeka nezavisnu reviziju
 
 M2 Listener je **ACCEPTED** ([sažetak testa](docs/phase1b2.11-listener-test.md), test se ne ponavlja). Odobrena je samo pripremna faza za izolovani Caller profil: gateway ograničenje na jedan unutrašnji pokušaj bez retry-a (`reconnect_policy.max_attempts`, podrazumevano ponašanje nepromenjeno), Caller šablon sa odvojenim loopback portovima 12020/12021, FFmpeg Listener izvor, migracija 007 (`eligible`), backend validacija i nft pravila po tačnom paru portova. Listener profil je funkcionalno nepromenjen. [Opis, testovi i plan primene](docs/phase1b2.12-caller-lab-profile.md). Nacrt [dijagnostike `evidence_unavailable`](docs/evidence-unavailable-diagnostics-plan.md) (80/100 ms nepromenjeni). Procedura ispravljena po reviziji Listener testa.
