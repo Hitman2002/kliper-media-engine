@@ -74,5 +74,49 @@ def render(out):
     (out / "journal.jsonl").write_text("")
 
 
+def render_caller(out):
+    """Stage only the Caller profile additions. The Listener package is rendered by render()."""
+    if out.is_absolute() or ".." in out.parts or len(out.parts) != 1:
+        raise ValueError(
+            "provide a new directory name in the current working directory"
+        )
+    caller = BASE / "caller"
+    out.mkdir(mode=0o700)
+    (out / "gateway-01-caller.json").write_bytes(
+        (caller / "gateway-01-caller.json").read_bytes()
+    )
+    (out / "kliper-source-listener.service").write_bytes(
+        (caller / "kliper-source-listener.service").read_bytes()
+    )
+    caller_rules = (
+        (caller / "gateway.nft.in")
+        .read_text()
+        .replace("${SLOT_IP}", "10.63.0.1")
+        .replace("${LOCAL_UDP}", "12020")
+        .replace("${PEER_UDP}", "12021")
+    )
+    listener_rules = (
+        (BASE / "gateway.nft.in")
+        .read_text()
+        .replace("${SLOT_IP}", "10.63.0.1")
+        .replace("${LOCAL_UDP}", "12020")
+    )
+    # A fresh namespace loads exactly one of the two files. A running slot switches between them
+    # with the replace files, which delete and recreate the one table in a single atomic nft
+    # transaction. Loading a second plain file would ADD rules, never replace them.
+    replace = "table inet kliper_slot\ndelete table inet kliper_slot\n"
+    (out / "gateway-caller.nft").write_text(caller_rules)
+    (out / "gateway-caller-switch.nft").write_text(replace + caller_rules)
+    (out / "gateway-listener-restore.nft").write_text(replace + listener_rules)
+    inventory = {
+        p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted(out.iterdir())
+    }
+    (out / "inventory.json").write_text(json.dumps(inventory, indent=2) + "\n")
+
+
 if __name__ == "__main__":
-    render(Path(sys.argv[1]))
+    if sys.argv[2:] == ["caller"]:
+        render_caller(Path(sys.argv[1]))
+    else:
+        render(Path(sys.argv[1]))

@@ -33,6 +33,7 @@ class NftFileCoverageTests(unittest.TestCase):
         self.assertEqual(
             tracked,
             [
+                "lab/review/caller/gateway.nft.in",
                 "lab/review/gateway.nft.in",
                 "lab/review/mtx.nft",
                 "lab/review/reader.nft",

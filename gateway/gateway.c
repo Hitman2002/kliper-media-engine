@@ -44,7 +44,7 @@ typedef struct {
     char policy[16], expected[513], outgoing[513], secret_file[512];
     char output[512], health[512];
     int enabled, bind_port, remote_port, latency, encryption, revision;
-    int retry_initial, retry_max, cidr_count;
+    int retry_initial, retry_max, retry_attempts, cidr_count;
     int test_output_delay_ms, test_write_chunk_bytes, output_queue_bytes;
     int file_sink_enabled, file_sink_required, media_sink_enabled, media_sink_required;
     uint64_t max_output_bytes, min_free_bytes;
@@ -62,7 +62,7 @@ static SRTSOCKET owner_socket = SRT_INVALID_SOCK;
 static int64_t reserved_at_ms;
 static unsigned rejected;
 static const char *last_reject = "none";
-static uint64_t received_bytes, reconnect_attempts;
+static uint64_t received_bytes, reconnect_attempts, connect_attempts, bind_failures, dial_passes;
 static time_t connected_at, last_packet;
 static char state[24] = "Starting";
 typedef struct {
@@ -305,6 +305,9 @@ static void health_write(SRTSOCKET sock) {
     int ready = process_alive &&
         (!cfg.file_sink_required || (writer_alive && !output_failed && !file_stalled)) &&
         (!cfg.media_sink_required || (media.process_alive && media.connected && !media_stalled));
+    json_object_set_new(h, "connect_attempts", json_integer((json_int_t)connect_attempts));
+    json_object_set_new(h, "connect_attempt_limit", json_integer(cfg.retry_attempts));
+    json_object_set_new(h, "bind_failures", json_integer((json_int_t)bind_failures));
     json_object_set_new(h, "process_alive", json_boolean(process_alive));
     json_object_set_new(h, "writer_alive", json_boolean(writer_alive));
     json_object_set_new(h, "sink_health", json_string(file_health));
@@ -519,6 +522,12 @@ static int load_config(const char *path) {
     json_t *retry = json_object_get(root, "reconnect_policy");
     cfg.retry_initial = integer(retry, "initial_ms", -1);
     cfg.retry_max = integer(retry, "max_ms", -1);
+    /* Optional hard bound on dial passes. Absent means the long-standing unlimited retry. */
+    cfg.retry_attempts = 0;
+    json_t *attempts = retry ? json_object_get(retry, "max_attempts") : NULL;
+    if (attempts && (!json_is_integer(attempts) || json_integer_value(attempts) < 1 ||
+                     json_integer_value(attempts) > 1000)) bad = 1;
+    else if (attempts) cfg.retry_attempts = (int)json_integer_value(attempts);
     cfg.test_output_delay_ms = integer(root, "test_output_delay_ms", 0);
     cfg.test_write_chunk_bytes = integer(root, "test_write_chunk_bytes", 1456);
     cfg.output_queue_bytes = integer(root, "output_queue_bytes", 4194304);
@@ -625,6 +634,7 @@ static int load_config(const char *path) {
             (strcmp(cfg.policy, "disabled") && !cfg.expected[0])) bad = 1;
     } else if (!cfg.remote_host[0] || cfg.remote_port < 1 || cfg.remote_port > 65535 ||
                strcmp(cfg.policy, "disabled") || cfg.expected[0] || cfg.cidr_count) bad = 1;
+    if (cfg.retry_attempts && strcmp(cfg.mode, "caller")) bad = 1;
     if (cfg.encryption != !!cfg.secret_file[0]) bad = 1;
     const char *int_keys[] = {"bind_port", "latency_ms", "configuration_revision", "max_output_bytes"};
     for (size_t i = 0; i < sizeof int_keys / sizeof int_keys[0]; ++i)
@@ -653,7 +663,7 @@ static int load_config(const char *path) {
     }
     if (json_is_object(retry)) {
         json_object_foreach(retry, key, value)
-            if (strcmp(key, "initial_ms") && strcmp(key, "max_ms")) bad = 1;
+            if (strcmp(key, "initial_ms") && strcmp(key, "max_ms") && strcmp(key, "max_attempts")) bad = 1;
     }
     json_decref(root);
     return bad ? -1 : 0;
@@ -1048,6 +1058,40 @@ static int run_listener(void) {
     }
     srt_close(listener); return output_fatal ? -1 : 0;
 }
+/* The attempt limit is spent. Dial nothing more, keep the local UDP port bound so the slot stays
+ * one verifiable invocation, and wait for SIGTERM. The bind may lag the close of the last socket. */
+static int hold_exhausted(void) {
+    SRTSOCKET idle = SRT_INVALID_SOCK; struct addrinfo *bind_addr = NULL;
+    if (!address(cfg.bind_host, cfg.bind_port, 1, &bind_addr)) {
+        for (int waited = 0; waited < 5000 && !stopping; waited += 100) {
+            idle = srt_create_socket();
+            if (idle != SRT_INVALID_SOCK && !options(idle, 0) &&
+                !srt_bind(idle, bind_addr->ai_addr, (int)bind_addr->ai_addrlen)) break;
+            if (idle != SRT_INVALID_SOCK) srt_close(idle);
+            idle = SRT_INVALID_SOCK;
+            struct timespec t = {0, 100000000}; nanosleep(&t, NULL);
+        }
+        freeaddrinfo(bind_addr);
+    }
+    if (idle == SRT_INVALID_SOCK && !stopping) {
+        /* The port could not be held again within the 5 s window: say so, never present it as Exhausted. */
+        bind_failures++;
+        set_state("BindFailed", "bind_failed");
+        health_write(SRT_INVALID_SOCK);
+        return -1;
+    }
+    set_state("Exhausted", "attempt_limit");
+    health_write(SRT_INVALID_SOCK);
+    while (!stopping) {
+        lock_budget.deadline_us = 0;
+        const char *output_error = active_output_check();
+        if (output_error) { set_state("Error", output_error); health_write(SRT_INVALID_SOCK); break; }
+        health_write(SRT_INVALID_SOCK);
+        struct timespec t = {0, 100000000}; nanosleep(&t, NULL);
+    }
+    if (idle != SRT_INVALID_SOCK) srt_close(idle);
+    return output_fatal ? -1 : 0;
+}
 static int run_caller(void) {
     int delay = cfg.retry_initial;
     while (!stopping) {
@@ -1060,13 +1104,28 @@ static int run_caller(void) {
                             address(cfg.bind_host, cfg.bind_port, 1, &bind_addr);
         if (!resolve_error && srt_bind(sock, bind_addr->ai_addr, (int)bind_addr->ai_addrlen)) resolve_error = 1;
         if (bind_addr) freeaddrinfo(bind_addr);
-        set_state(reconnect_attempts ? "Reconnecting" : "Connecting", "dial"); health_write(SRT_INVALID_SOCK);
-        int result = resolve_error ? -1 : srt_connect(sock, remote->ai_addr, (int)remote->ai_addrlen);
-        if (remote) freeaddrinfo(remote);
-        if (!result) { delay = cfg.retry_initial; if (receive_stream(sock)) { srt_close(sock); break; } }
-        else log_event("disconnected", "connect_failed");
-        srt_close(sock);
+        dial_passes++;
+        int result = -1;
+        if (resolve_error) {
+            /* No srt_connect() is made, so this is not a connection attempt. */
+            bind_failures++;
+            if (remote) freeaddrinfo(remote);
+            srt_close(sock);
+            set_state("BindFailed", "bind_failed");
+            health_write(SRT_INVALID_SOCK);
+            /* A bounded profile must never look like a successful dial: stop here, exit nonzero. */
+            if (cfg.retry_attempts && dial_passes >= (uint64_t)cfg.retry_attempts) return -1;
+        } else {
+            set_state(reconnect_attempts ? "Reconnecting" : "Connecting", "dial"); health_write(SRT_INVALID_SOCK);
+            connect_attempts++;
+            result = srt_connect(sock, remote->ai_addr, (int)remote->ai_addrlen);
+            freeaddrinfo(remote);
+            if (!result) { delay = cfg.retry_initial; if (receive_stream(sock)) { srt_close(sock); break; } }
+            else log_event("disconnected", "connect_failed");
+            srt_close(sock);
+        }
         if (stopping) break;
+        if (cfg.retry_attempts && dial_passes >= (uint64_t)cfg.retry_attempts) return hold_exhausted();
         reconnect_attempts++;
         set_state("Reconnecting", "retry_wait"); health_write(SRT_INVALID_SOCK);
         for (int elapsed = 0; elapsed < delay && !stopping; elapsed += 100) {
