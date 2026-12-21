@@ -6,6 +6,7 @@ the 005 function body and removes the 007 registry row, only when the slot is qu
 """
 
 from pathlib import Path
+import subprocess
 import threading
 import time
 import unittest
@@ -401,11 +402,78 @@ class Concurrency007(DatabaseFixture):
         check_readiness(self.settings)
 
 
+class PsqlInvocation(Concurrency007):
+    """F-3: the exact psql invocation of the procedure, run with the real psql inside the test container."""
+
+    FLAGS = ["-X", "-At", "-U", "postgres", "-d", "kliper", "-v", "ON_ERROR_STOP=1"]
+
+    def psql(self, script, *settings, on_error_stop=True):
+        flags = list(self.FLAGS)
+        if not on_error_stop:
+            flags = [f for f in flags if f not in ("-v", "ON_ERROR_STOP=1")]
+        args = [
+            *self.docker, "exec", "-i", self.container, "psql", *flags,
+            *[a for line in settings for a in ("-c", line)], "-f", "-",
+        ]  # fmt: skip
+        return subprocess.run(
+            args, input=script, capture_output=True, text=True, timeout=60
+        )
+
+    def test_quiet_check_exit_codes(self):
+        done = self.psql(QUIET)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("quiet", done.stdout)
+        done = self.psql(QUIET, "SET kliper.quiet_mode='running'")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        done = self.psql(
+            QUIET, "SET kliper.quiet_mode='lenient'"
+        )  # proves -c reaches the -f session
+        self.assertEqual(done.returncode, 3)
+        self.assertIn("quiet_mode must be", done.stderr)
+        self.register_host()
+        channel = self.create_channel(allowed_cidrs=["127.0.0.1/32"])
+        self.enqueue(channel).commit()
+        done = self.psql(QUIET, "SET kliper.quiet_mode='running'")
+        self.assertEqual(done.returncode, 3)
+        self.assertIn("operation is not finished", done.stderr)
+
+    def test_without_on_error_stop_a_refusal_still_exits_zero(self):
+        """Why the flag is mandatory: the status alone would hide the refusal."""
+        self.register_host()
+        channel = self.create_channel(allowed_cidrs=["127.0.0.1/32"])
+        self.enqueue(channel).commit()
+        done = self.psql(QUIET, on_error_stop=False)
+        self.assertEqual(
+            done.returncode, 0
+        )  # exit status 0 although the check was refused
+        self.assertIn("ERROR:", done.stderr)
+        self.assertNotIn("quiet", done.stdout)
+
+    def test_rollback_refusal_is_exit_3_and_changes_nothing_then_success(self):
+        self.addCleanup(self.restore)
+        self.register_host()
+        channel = self.create_channel(allowed_cidrs=["127.0.0.1/32"])
+        self.enqueue(channel).commit()  # unfinished operation
+        done = self.psql(DOWN)
+        self.assertEqual(done.returncode, 3)
+        self.assertIn("operation is not finished", done.stderr)
+        self.assertEqual(len(self.versions()), 7)
+        with psycopg.connect(self.admin.dsn, autocommit=True) as db:
+            db.execute(
+                "TRUNCATE channels, lifecycle.host CASCADE"
+            )  # fixture reset only
+        done = self.psql(DOWN)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(len(self.versions()), 6)
+
+
 class QuietCheck(Concurrency007):
     """The read-only check used before package 3 and before the rollback, independent of the API."""
 
-    def quiet(self, mode=None):
+    def quiet(self, mode=None, role=None):
         with psycopg.connect(self.admin.dsn, autocommit=True) as db:
+            if role:
+                db.execute(f"SET ROLE {role}")
             if mode:
                 db.execute(f"SET kliper.quiet_mode = '{mode}'")
             cur = db.execute(QUIET)
@@ -488,6 +556,44 @@ class QuietCheck(Concurrency007):
         self.enqueue(channel).commit()
         with self.assertRaisesRegex(psycopg.Error, "operation is not finished"):
             self.quiet("running")
+
+    def test_a_role_that_cannot_see_session_states_is_refused_not_passed(self):
+        """F-2: as kl_owner (the role the rollback uses internally) the idle state is hidden."""
+        api = connect(self.settings)
+        self.addCleanup(api.close)
+        api.autocommit = False
+        api.execute(
+            "SELECT 1"
+        )  # idle in a transaction, exactly what the check must catch
+        for role in ("kl_owner", "kl_api"):
+            with psycopg.connect(self.admin.dsn, autocommit=True) as db:
+                db.execute(f"SET ROLE {role}")
+                with self.assertRaisesRegex(psycopg.Error, "pg_read_all_stats"):
+                    db.execute(QUIET)
+
+    def test_a_pg_read_all_stats_member_sees_everything_and_is_accepted_or_refused_correctly(
+        self,
+    ):
+        with psycopg.connect(self.admin.dsn, autocommit=True) as db:
+            db.execute("CREATE ROLE rv_probe NOLOGIN")
+            db.execute("GRANT pg_read_all_stats TO rv_probe")
+            db.execute("GRANT USAGE ON SCHEMA lifecycle TO rv_probe")
+            db.execute(
+                "GRANT SELECT ON lifecycle.runtime, lifecycle.operations TO rv_probe"
+            )
+        self.addCleanup(self.drop_probe_role)
+        self.assertEqual(self.quiet(role="rv_probe"), [("quiet",)])
+        api = connect(self.settings)
+        self.addCleanup(api.close)
+        api.autocommit = False
+        api.execute("SELECT 1")
+        with self.assertRaisesRegex(psycopg.Error, "idle in a transaction"):
+            self.quiet(role="rv_probe")
+
+    def drop_probe_role(self):
+        with psycopg.connect(self.admin.dsn, autocommit=True) as db:
+            db.execute("DROP OWNED BY rv_probe")
+            db.execute("DROP ROLE rv_probe")
 
     def test_it_changes_nothing(self):
         self.assertIn("READ ONLY", QUIET)

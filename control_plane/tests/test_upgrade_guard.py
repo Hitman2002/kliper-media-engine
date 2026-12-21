@@ -4,6 +4,7 @@ The first upgrade (INSTALLED -> FROM) is accepted and is never rebuilt different
 pins its digest, derives what the guest holds from it, and checks the second package against that.
 """
 
+import hashlib
 from pathlib import Path
 import os
 import re
@@ -92,9 +93,13 @@ class PackageTests(Packages):
         self.assertEqual(sha(self.second / "guest.sh"), sha(self.first / "guest.sh"))
 
     def test_package_files_are_the_committed_ones(self):
+        """The package is frozen at SOURCE. The branch may move on (package 3 carries later changes)."""
         for name in TARGETS:
+            blob = subprocess.check_output(
+                ["git", "-C", str(REPO), "show", f"{SOURCE}:control_plane/{name}"]
+            )
             self.assertEqual(
-                sha(self.second / name), sha(REPO / "control_plane" / name), name
+                sha(self.second / name), hashlib.sha256(blob).hexdigest(), name
             )
 
     def test_manifest_old_hashes_are_what_the_first_upgrade_left(self):

@@ -44,3 +44,46 @@ class AuthoritySessionTests(DatabaseFixture):
         ledger.state("00000000-0000-0000-0000-000000000000")
         self.assertIsNot(ledger.db, first)
         self.assertEqual(ledger.db.execute("SHOW jit").fetchone()[0], "off")
+
+    def test_authority_statements_run_read_committed_whatever_the_default(self):
+        # F-1: the Authority takes lifecycle lock 2 inside certify_*, so it needs the same guarantee.
+        db = self.session("-c default_transaction_isolation=serializable")
+        self.assertEqual(
+            db.execute("SELECT current_setting('transaction_isolation')").fetchone()[0],
+            "serializable",
+        )
+        Ledger(db)
+        self.assertEqual(
+            db.execute("SELECT current_setting('transaction_isolation')").fetchone()[0],
+            "read committed",
+        )
+        self.assertEqual(db.execute("SHOW statement_timeout").fetchone()[0], "80ms")
+
+    def test_a_role_default_of_serializable_does_not_reach_the_authority(self):
+        with psycopg.connect(self.admin.dsn, autocommit=True) as admin:
+            admin.execute(
+                "ALTER ROLE kl_authority SET default_transaction_isolation = 'serializable'"
+            )
+        self.addCleanup(self._reset_role)
+        first = self.session()
+        self.assertEqual(
+            first.execute("SHOW transaction_isolation").fetchone()[0], "serializable"
+        )
+        ledger = Ledger(
+            first, lambda: self.session()
+        )  # a reconnect also opens a serializable session
+        self.assertEqual(
+            ledger.db.execute("SHOW transaction_isolation").fetchone()[0],
+            "read committed",
+        )
+        first.close()
+        ledger.state("00000000-0000-0000-0000-000000000000")
+        self.assertIsNot(ledger.db, first)
+        self.assertEqual(
+            ledger.db.execute("SHOW transaction_isolation").fetchone()[0],
+            "read committed",
+        )
+
+    def _reset_role(self):
+        with psycopg.connect(self.admin.dsn, autocommit=True) as admin:
+            admin.execute("ALTER ROLE kl_authority RESET default_transaction_isolation")

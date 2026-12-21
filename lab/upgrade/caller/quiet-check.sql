@@ -1,6 +1,10 @@
 -- Read-only quiet check for the package 3 preparation and for the rollback. It does not use the API, the
 -- supervisor or any readiness endpoint, so it also works while they are stopped or NOT READY.
--- Run as the database owner role of the lab. It changes nothing: the transaction is READ ONLY.
+-- RUN AS: the PostgreSQL superuser through the local socket, exactly as lab/upgrade/upgrade.sh does
+-- (runuser -u postgres -- psql ... -h /run/kl-pg -p 55432 kliper), or as a role that is a member of
+-- pg_read_all_stats. kl_owner and the application roles are NOT suitable: PostgreSQL then hides the state of
+-- other users' sessions, so "idle in a transaction" would silently never be seen. The script refuses to run in
+-- that case instead of passing. It changes nothing: the transaction is READ ONLY.
 --
 -- TWO MODES, so that the check never contradicts the state it is run in:
 --   SET kliper.quiet_mode = 'running';  -- BEFORE the writers are stopped (plan step 1, dry run).
@@ -23,6 +27,12 @@ BEGIN
  IF current_setting('transaction_isolation') <> 'read committed' THEN
   RAISE EXCEPTION 'the check must run in READ COMMITTED, not %', current_setting('transaction_isolation');
  END IF;
+ IF NOT pg_has_role(current_user, 'pg_read_all_stats', 'member') THEN
+  RAISE EXCEPTION 'run as the PostgreSQL superuser or a pg_read_all_stats member, not as %: session states would be hidden', current_user;
+ END IF;
+ SELECT count(*) INTO n FROM pg_stat_activity
+  WHERE backend_type = 'client backend' AND pid <> pg_backend_pid() AND state IS NULL;
+ IF n > 0 THEN RAISE EXCEPTION '% session(s) hide their state: the check cannot prove anything', n; END IF;
  IF qmode NOT IN ('strict', 'running') THEN
   RAISE EXCEPTION 'kliper.quiet_mode must be strict or running, not %', qmode;
  END IF;

@@ -1,3 +1,7 @@
+# Phase 1B.2.12.5 · završne korekcije procedure paketa 3 (F-1 do F-4) · PR #27 draft, čeka nezavisno prihvatanje
+
+F-1: Authority sesija (`slot_authority.Ledger._adopt`) sama traži i proverava READ COMMITTED; tačan obim garancije je u [odeljku 7.1](docs/phase1b2.12-caller-lab-profile.md). F-2: `quiet-check.sql` odbija da radi bez superusera ili `pg_read_all_stats` i kad su stanja sesija skrivena. F-3: tačne `psql` naredbe sa `ON_ERROR_STOP=1` (7.2.0), uklonjena duplirana provera conntrack-a iz koraka 1. F-4: kriterijumi buduće provere prave tabele u gostu (7.5), nije izvršeno. PR #27 je uskladen sa osnovom posle PR #26 običnim merge-om. Paket 3, ISO, VM, REST Start i radni server ostaju NO-GO.
+
 # Phase 1B.2.12.3 · korekcije po reviziji PR #27 (READ COMMITTED, režimi provere mirovanja, conntrack dokaz) · PR #24 spojen (`927b284`) · procedura paketa 3 korigovana · draft PR čeka reviziju
 
 PR #24 (Caller lab profil, prihvaćen na `469c9ef`) je spojen običnim merge commitom. U zasebnom draft PR-u: `rollback-007.sql` eksplicitno traži i proverava READ COMMITTED, nov read-only `quiet-check.sql` (pisci, lifecycle brave, zakup, operacije, nezavisno od API readiness-a), procedura traži proveru prestanka prethodnog Caller conntrack stanja (bez globalnog brisanja) i zaustavljanje svih lifecycle pisaca, i plan ciljane stopped dijagnostike `evidence_unavailable` sa kapijama. Paket 3, ISO, primena, VM, REST Start, Caller Live test i radni server su NO-GO.
