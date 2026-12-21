@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import uuid
 
@@ -31,6 +32,9 @@ offered_path = root.rstrip("/") + ".offered"
 class Observer:
     def __init__(self):
         self.calls = 0
+        self.entered = threading.Event()  # concurrent_callback: A is inside data()
+        self.release = threading.Event()
+        self.blocked_thread = None
 
     def _mark(self):
         with open(offered_path, "ab") as handle:
@@ -42,6 +46,12 @@ class Observer:
     def data(self, value):
         self._mark()
         self.calls += 1
+        if mode == "concurrent_callback" and threading.current_thread() is (
+            self.blocked_thread
+        ):  # the callback began before E1 and refuses after intake closed
+            self.entered.set()
+            self.release.wait(20)
+            return False
         return not (mode in ("refuse", "timeout_data") and self.calls >= 3)
 
     def end(self, value):
@@ -114,6 +124,27 @@ else:
             _hit(name)
 
         _fp.hit = _inject
+    if mode == "concurrent_callback":
+        # A real flush_tap() on thread A is inside observer.data() before E1; the
+        # finish runs on this thread; A returns False only after E1 closed intake.
+        from dvr import failpoint as _fp
+
+        observer = channel.writer.observer
+        writer_ = channel.writer
+        writer_.tap += b"\0" * 1316
+        worker = threading.Thread(target=writer_.flush_tap)
+        observer.blocked_thread = worker
+        worker.start()
+        assert observer.entered.wait(10)
+        _hit2 = _fp.hit
+
+        def _on_e1(name):
+            if name == "e1.intake_closed":
+                observer.release.set()
+                time.sleep(0.2)  # the callback returns while E1 is being decided
+            _hit2(name)
+
+        _fp.hit = _on_e1
     if mode == "inflight_stuck":
         # A producer entered before E1 and is delayed past the deadline while the
         # disk is blocked; the fence must not close around it.

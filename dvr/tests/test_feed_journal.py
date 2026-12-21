@@ -1109,6 +1109,13 @@ class A2CrashTest(CrashCase):
         self.assertNotEqual(got["evidence"]["reliability"], "complete", got)
         self.assertEqual(got["row"]["feed_closed"], 0)
 
+    def test_B2_concurrent_callback_result_survives_sigkill_after_e5(self):
+        got = self.run_child("e5.committed", mode="concurrent_callback")
+        reasons = [r["reason"] for r in got["evidence"]["ranges"]]
+        self.assertIn("offer_refused", reasons, got["evidence"])  # not dropped
+        self.assertNotIn("stale", str(got["evidence"]))
+        self.assertEqual(got["row"]["feed_closed"], 1)  # the fence itself held
+
     @scenario("A2.5")
     def test_A2_5_done(self):
         got = self.run_child()

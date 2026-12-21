@@ -176,3 +176,23 @@ Ograđivanje redom:
 Ostaje samo ono što je logički neizbežno: događaj koji nije proizvod ove sesije, a stigne posle odluke, ne može se razlikovati od događaja posle kraja sesije. Proizvođači događaja su isključivo nit recordera (isti poziv koji izvršava `finalize`), pa redosled je programski.
 
 Ovo je pojašnjenje A2 koraka E5 (dodata je klasifikacija poziva posle pečata i praćenje producenata u letu), pa tražim odobrenje dopune pre nego što se F1.1 prihvati.
+
+
+## 11. F1.2 — konkurentni callback i memorijski limit
+
+**B-2 (konkurentni callback).** Uzrok: `_feed_event` je proveravao `feed_phase == "active"`, a nit završetka ga je već postavila na `closed`; rezultat callback-a koji je počeo pre E1 (`enter()`) pa vratio `False` posle E1 bio je tiho odbačen, i `SIGKILL` posle E5 ostavljao je `complete` bez opsega. Ispravka (bez korektivnih upisa, bez držanja recorder mutex-a tokom I/O):
+- `_observe` pre poziva beleži opseg (`timeline, low, high`) i prosleđuje ga uz `admitted=True`; `_feed_event` ne proverava fazu za primljenog producenta.
+- `note(..., admitted=True)` prihvata događaj posle E1 dok je `inflight>0` (producent je ušao pre ograde); pisac ne završava (ni CLOSED ni E5) dok `inflight>0`, pa događaj uvek stigne u red pre završnog pražnjenja. Tek posle `leave()` važi stara ograda i `stale_after_seal`.
+- Dokaz: `test_B2_concurrent_callback_result_survives_sigkill_after_e5` (pravi `flush_tap()` na niti A u `data()` pre E1, završetak na drugoj niti, `False` posle E1, `SIGKILL` na `e5.committed`). Pre: `complete`, `ranges=[]`. Posle: opseg `offer_refused` prisutan.
+
+**B-3 (memorija).** Uzrok: `sorted(range(n), key=...)` u `_finish` (lista + celobrojni ključevi van keša malih brojeva). Zamena: `_env_order()` — redom bira najmanji sledeći timeline skeniranjem (≤256×256 poređenja, jednom, na niti pisca), bez kopije i ključeva; redosled zapisa je isti (rastući timeline). Metodologija nepromenjena (od pre konstruktora do `thread.join()`, 100 000 događaja, blokiran upis, završna serijalizacija).
+
+| slučaj (vrh, B) | pre (0813de3) | posle |
+|---|---|---|
+| timeline 0..299 | 123 450 | 118 953 |
+| 256 timeline-ova > keša | 129 583 | 118 366 |
+| 300 timeline-ova > keša | 129 539 | 118 330 |
+| pun dnevnik, 0..299 | 121 975 | 118 406 |
+| pun dnevnik, > keša | 129 551 | 118 390 |
+
+Tri ponavljanja, maksimum posle: **118 953 B** (limit 131 072; rezerva ≥ 12 KB). Dokazi: `memory_matrix_before_F12.txt`, `memory_matrix_after_F12.txt`, `MemoryMatrixTest` (rezerva 125 000 B).

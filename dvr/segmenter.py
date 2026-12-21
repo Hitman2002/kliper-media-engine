@@ -527,19 +527,28 @@ class SessionWriter:
             return None
         feed = self.feed if self.feed_phase == "active" else None
         entered = feed.enter() if feed else False  # in flight until the event is noted
+        span = self._span() if entered else None  # fixed before the call
         try:
             try:
                 accepted = getattr(self.observer, method)(value)
             except Exception:
                 log.exception("session %s: observer failed and was removed", self.id)
-                self._feed_event("unconfirmed", "observer_failed")
+                self._feed_event(
+                    "unconfirmed", "observer_failed", span=span, admitted=entered
+                )
                 self.observer = None
                 self.tapping = self.attach_pending = False
                 self.tap.clear()
                 self.tap_from = None
                 return False
             if method == "data" and accepted is False:
-                self._feed_event("unconfirmed", "offer_refused", merge=True)
+                self._feed_event(
+                    "unconfirmed",
+                    "offer_refused",
+                    merge=True,
+                    span=span,
+                    admitted=entered,
+                )
             return accepted
         finally:
             if entered:
@@ -555,12 +564,19 @@ class SessionWriter:
                     break
                 self._observe("data", data[offset : offset + TAP_CHUNK_BYTES])
 
-    def _feed_event(self, kind, reason, merge=False):
-        """What the proxy branch did not get: one in-memory append, no I/O."""
-        if self.feed is None or self.feed_phase != "active":
-            return
+    def _span(self):
+        """(timeline, low, high) of what is being offered now."""
         low = self.tap_from if self.tap_from is not None else self.unit[0]
-        self.feed.note(self.timeline, kind, reason, low, self.unit[0], merge)
+        return self.timeline, low, self.unit[0]
+
+    def _feed_event(self, kind, reason, merge=False, span=None, admitted=False):
+        """What the proxy branch did not get: one in-memory append, no I/O.
+        ``admitted``: the caller is an in-flight producer; its result is kept
+        although the feed was closed meanwhile (``span`` is what it was offering)."""
+        if self.feed is None or (self.feed_phase != "active" and not admitted):
+            return
+        timeline, low, high = span or self._span()
+        self.feed.note(timeline, kind, reason, low, high, merge, admitted)
 
     def _end_epoch(self):
         if self.handover:  # the stream ends: the boundary is now

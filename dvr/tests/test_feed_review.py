@@ -181,6 +181,89 @@ class MemoryTest(unittest.TestCase):
         self.assertLessEqual(peak, 131072, peak)
 
 
+class MemoryMatrixTest(unittest.TestCase):
+    """B-3 (F1.2): peak from before the constructor to thread.join(), for timelines
+    inside and outside the small-int cache, a full journal and a blocked write."""
+
+    LIMIT, RESERVE = 131072, 125000
+
+    def peak(self, timelines, full):
+        gate, inside = threading.Event(), threading.Event()
+        blocking = [not full]
+        with tempfile.TemporaryDirectory() as root:
+            tracemalloc.start()
+            try:
+                w = j.JournalWriter(root, "memory")
+                original = w._write_all
+
+                def block(fd, data):
+                    if len(data) > 10000 and not gate.is_set() and blocking[0]:
+                        inside.set()
+                        gate.wait(10)
+                    original(fd, data)
+
+                w._write_all = block
+                w.start()
+                self.assertTrue(w.wait_open(3))
+                if full:
+                    n = 0
+                    while w.size < j.DATA_LIMIT - 4000:
+                        with w.cv:
+                            for _ in range(1000):
+                                w.note(
+                                    timelines[n % len(timelines)],
+                                    "unconfirmed",
+                                    "offer_refused",
+                                    n * 10,
+                                    n * 10 + 5,
+                                )
+                                n += 1
+                        time.sleep(0.15)
+                    blocking[0] = True
+                with w.cv:
+                    for i in range(1024):
+                        w.note(
+                            timelines[i % len(timelines)],
+                            "unconfirmed",
+                            "offer_refused",
+                            9 * 10**9 + i,
+                            9 * 10**9 + i + 10,
+                        )
+                self.assertTrue(full or inside.wait(5))
+                for i in range(1024, 100000):
+                    w.note(
+                        timelines[i % len(timelines)],
+                        "unconfirmed",
+                        "offer_refused",
+                        9 * 10**9 + i,
+                        9 * 10**9 + i + 10,
+                    )
+                gate.set()
+                w.close(8)
+                w.thread.join()
+                peak = tracemalloc.get_traced_memory()[1]
+            finally:
+                tracemalloc.stop()
+            read = j.read_journal(w.path)
+        self.assertEqual(len(read.envelopes), 256)
+        order = [e[0] for e in read.envelopes]
+        self.assertEqual(order, sorted(order))  # deterministic record order
+        return peak
+
+    def test_the_matrix_stays_under_the_limit_with_a_reserve(self):
+        cases = {
+            "0..299": (list(range(300)), False),
+            "256 above the int cache": ([1000 + i for i in range(256)], False),
+            "300 above the int cache": ([100000 + i * 7 for i in range(300)], False),
+            "full journal": (list(range(300)), True),
+            "full journal above cache": ([1000 + i for i in range(256)], True),
+        }
+        peaks = {}
+        for name, (timelines, full) in cases.items():
+            peaks[name] = self.peak(timelines, full)
+            self.assertLessEqual(peaks[name], self.RESERVE, (name, peaks))
+
+
 class FlagTest(unittest.TestCase):
     def test_unknown_flag_bit_is_unverified(self):
         with tempfile.TemporaryDirectory() as root:

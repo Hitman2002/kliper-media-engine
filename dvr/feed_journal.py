@@ -166,8 +166,14 @@ class JournalWriter:
                 self.cv.wait(remaining)
             return self.open_durable
 
-    def note(self, timeline, kind, reason, low, high, merge=False) -> bool:
-        """Record a range the observer did not get. O(1), memory only."""
+    def note(
+        self, timeline, kind, reason, low, high, merge=False, admitted=False
+    ) -> bool:
+        """Record a range the observer did not get. O(1), memory only.
+
+        ``admitted``: the caller entered (``enter``) before E1 and is still inside,
+        so its result belongs to the session even though intake has closed since.
+        The fence cannot close while it is inside, which is what makes this safe."""
         k, r = KINDS.get(kind, OTHER), REASONS.get(reason, OTHER)
         with self.cv:
             if self.sealed:
@@ -175,7 +181,7 @@ class JournalWriter:
                 # this is no event of the session (it is counted, never confirmed).
                 self.stale_after_seal += 1
                 return False
-            if self.intake_closed:
+            if self.intake_closed and not (admitted and self.inflight > 0):
                 # After E1 nothing may be offered: the counter forbids CLOSED.
                 self.rejected_after_close += 1
                 self.cv.notify_all()
@@ -466,6 +472,20 @@ class JournalWriter:
             self._tail = None
         return fit
 
+    def _env_order(self):
+        """Slot indexes by increasing timeline, without a sorted copy or keys: a
+        scan per step (at most 256 x 256 comparisons, once, on the writer thread).
+        Timelines are distinct, so the order is deterministic."""
+        timeline, count, last = self._env_timeline, self._env_n, None
+        for _ in range(count):
+            best = -1
+            for i in range(count):
+                t = timeline[i]
+                if (last is None or t > last) and (best < 0 or t < timeline[best]):
+                    best = i
+            last = timeline[best]
+            yield best
+
     def _put(self, index, type_, aux=0, timeline=0, low=0, high=0, extra=0, at=0):
         """Write one control record into the group at ``index`` and chain-seal it."""
         _RECORD.pack_into(
@@ -514,11 +534,10 @@ class JournalWriter:
         """Envelopes, then CLOSED - or, after a timeout, only the timeout flag."""
         with self.cv:
             abandoned = self.abandoned
-            order = sorted(range(self._env_n), key=self._env_timeline.__getitem__)
             clean = (
                 not abandoned
                 and not self.flags
-                and not order
+                and not self._env_n
                 and self.rejected_after_close == 0
                 and not self.inflight
                 and not self.broken
@@ -526,7 +545,7 @@ class JournalWriter:
             if abandoned:
                 self.flags |= FLAG_SHUTDOWN_TIMEOUT
         n = 0
-        for i in order:
+        for i in self._env_order():
             self._put(
                 n,
                 T_ENVELOPE,
