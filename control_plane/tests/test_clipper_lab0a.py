@@ -59,10 +59,11 @@ class Lab0A(DatabaseFixture):
     def test_every_required_check_runs_and_passes_on_the_real_engine(self):
         self.seed()
         before = self.counts()
-        result = probe.run(self.call, MONITOR)
+        result = probe.run(self.call, MONITOR, mode="fixture")
         self.assertEqual(result.failures, [])
         self.assertTrue(result.ok)
-        self.assertEqual(set(probe.REQUIRED) - result.executed, set())
+        self.assertEqual(len(probe.MODES["fixture"]), 40)
+        self.assertEqual(set(probe.MODES["fixture"]) - result.executed, set())
         self.assertEqual(
             result.summary["stable_before"], result.summary["stable_after"]
         )
@@ -82,7 +83,7 @@ class Lab0A(DatabaseFixture):
                     probe.redact(json.dumps(value, indent=2)) + "\n"
                 )
 
-    def test_only_the_six_confirmed_get_routes_are_ever_read(self):
+    def test_the_joint_test_mode_sends_only_the_six_confirmed_get_routes(self):
         self.seed()
         seen = set()
         inner = self.call
@@ -91,17 +92,31 @@ class Lab0A(DatabaseFixture):
             seen.add((method, path.replace(self.slot1(), "{id}")))
             return inner(method, path, token, body)
 
-        probe.run(spy, MONITOR)
-        gets = {path for method, path in seen if method == "GET"}
+        result = probe.run(spy, MONITOR)  # live is the default
+        self.assertTrue(result.ok, result.failures)
+        self.assertEqual({m for m, _ in seen}, {"GET"})
         allowed = {
             "/health/live", "/health/ready", API, API + "/{id}", API + "/{id}/status",
             API + "/{id}/telemetry", API + "/00000000-0000-4000-8000-000000000000",
             API + "/00000000-0000-4000-8000-000000000000/status",
             API + "/00000000-0000-4000-8000-000000000000/telemetry", API + "/not-a-uuid",
         }  # fmt: skip
-        self.assertEqual(gets - allowed, set())
-        self.assertNotIn("/configuration", " ".join(gets))
-        self.assertNotIn("/api/v1/operations", " ".join(gets))
+        self.assertEqual({p for _, p in seen} - allowed, set())
+        self.assertEqual(len(probe.MODES["live"]), 21)
+        self.assertEqual(set(probe.MODES["live"]) - result.executed, set())
+        self.assertFalse(any(c.startswith("mutation/") for c in result.executed))
+
+    def test_the_fixture_mode_is_the_only_one_that_sends_mutations(self):
+        self.seed()
+        methods = set()
+        inner = self.call
+
+        def spy(method, path, token, body=None):
+            methods.add(method)
+            return inner(method, path, token, body)
+
+        probe.run(spy, MONITOR, mode="fixture")
+        self.assertEqual(methods, {"GET", "POST", "PUT", "PATCH", "DELETE"})
 
     def slot1(self):
         channels = json.loads(self.call("GET", API, MONITOR)[1])
@@ -126,7 +141,7 @@ class Lab0A(DatabaseFixture):
 
     def test_nothing_secret_or_configuration_is_recorded(self):
         self.seed()
-        result = probe.run(self.call, MONITOR)
+        result = probe.run(self.call, MONITOR, mode="fixture")
         text = serialized(result)
         self.assertNotIn(MONITOR, text)
         self.assertNotIn("Bearer", text)
@@ -235,9 +250,9 @@ class FakeEngine:
 
 
 class ProbeContract(unittest.TestCase):
-    def run_probe(self, **options):
+    def run_probe(self, via="fixture", **options):
         engine = FakeEngine(**options)
-        result = probe.run(engine.call, "monitor-token")
+        result = probe.run(engine.call, "monitor-token", mode=via)
         return engine, result
 
     def assertFails(self, result, fragment):
@@ -247,7 +262,7 @@ class ProbeContract(unittest.TestCase):
     def test_a_correct_engine_passes_with_changing_dynamic_values(self):
         engine, result = self.run_probe()
         self.assertEqual(result.failures, [])
-        self.assertEqual(set(probe.REQUIRED) - result.executed, set())
+        self.assertEqual(set(probe.MODES["fixture"]) - result.executed, set())
         # observed_state, reliable, age_seconds and confirmed_at differed between reads on purpose.
         self.assertGreaterEqual(engine.reads, 4)
 
@@ -273,7 +288,9 @@ class ProbeContract(unittest.TestCase):
             return original(1) if slot == 2 else original(slot)
 
         engine.channel = twice
-        self.assertFails(probe.run(engine.call, "monitor-token"), "slot01/identity")
+        self.assertFails(
+            probe.run(engine.call, "monitor-token", mode="fixture"), "slot01/identity"
+        )
 
     def test_an_invalid_uuid_fails_and_is_never_invented(self):
         engine, result = self.run_probe(
@@ -338,14 +355,13 @@ class ProbeContract(unittest.TestCase):
         self.assertFails(self.run_probe(bad_status=True)[1], "status/shape")
 
     def test_an_unexecuted_required_check_is_a_failure_not_a_skip(self):
-        original = probe.REQUIRED
-        probe.REQUIRED = (*original, "never/executed")
+        original = probe.MODES["live"]
+        probe.MODES["live"] = (*original, "never/executed")
         try:
-            self.assertFails(
-                self.run_probe()[1], "never/executed: required check was not executed"
-            )
+            result = self.run_probe(via="live")[1]
+            self.assertFails(result, "never/executed: required check was not executed")
         finally:
-            probe.REQUIRED = original
+            probe.MODES["live"] = original
 
     def test_the_record_holds_only_allow_listed_fields(self):
         _, result = self.run_probe()
@@ -368,6 +384,66 @@ class ProbeContract(unittest.TestCase):
                 "slot",
             ],
         )
+
+    def test_live_mode_never_sends_a_mutation_and_passes_on_a_correct_engine(self):
+        engine, result = self.run_probe(via="live")
+        self.assertEqual(result.failures, [])
+        self.assertEqual({m for m, _ in engine.requests}, {"GET"})
+        self.assertEqual(len(result.executed), len(probe.MODES["live"]))
+
+    def test_live_mode_still_catches_a_changed_identity_and_telemetry(self):
+        self.assertFails(self.run_probe(via="live", port=12021)[1], "identity_ok=False")
+        telemetry = {"available": True, "reason": "x"}
+        self.assertFails(
+            self.run_probe(via="live", telemetry=telemetry)[1], "telemetry/contract"
+        )
+
+    def test_an_unknown_mode_is_refused(self):
+        with self.assertRaises(ValueError):
+            probe.run(FakeEngine().call, "monitor-token", mode="everything")
+
+    def poll_engine(self, duration=1200.0, interval=5.0, **options):
+        engine = FakeEngine(**options)
+        clock = [0.0]
+        result = probe.poll(
+            engine.call, "monitor-token", duration, interval,
+            now=lambda: clock[0], sleep=lambda seconds: clock.__setitem__(0, clock[0] + seconds),
+        )  # fmt: skip
+        return engine, result
+
+    def test_twenty_minutes_of_monitoring_is_get_only_and_passes(self):
+        engine, result = self.poll_engine()
+        self.assertEqual(result.failures, [])
+        self.assertTrue(result.ok)
+        self.assertGreaterEqual(result.polls, 239)
+        self.assertEqual({m for m, _ in engine.requests}, {"GET"})
+        self.assertEqual(sum(result.verdicts.values()), result.polls)
+
+    def test_monitoring_fails_on_changed_stable_data_a_bad_status_or_contract(self):
+        self.assertFalse(self.poll_engine(drift=True)[1].ok)
+        self.assertFalse(self.poll_engine(bad_status=True)[1].ok)
+        self.assertFalse(
+            self.poll_engine(telemetry={"available": True, "reason": "x"})[1].ok
+        )
+        self.assertFalse(self.poll_engine(ready=503)[1].ok)
+        self.assertFalse(
+            self.poll_engine(
+                slots=[2], ids={2: "6c1f2e2b-7d1f-4a70-8b54-7c8f3d3a0b02"}
+            )[1].ok
+        )
+
+    def test_monitoring_never_polls_faster_than_two_seconds(self):
+        with self.assertRaises(ValueError):
+            self.poll_engine(interval=1.0)
+
+    def test_monitoring_counts_verdicts_without_comparing_them(self):
+        _, result = self.poll_engine(duration=60.0)
+        self.assertTrue(result.ok)
+        self.assertGreater(result.verdicts["OK"], 0)
+        self.assertGreater(
+            result.verdicts["UNKNOWN"], 0
+        )  # the stand-in alternates reliable on purpose
+        self.assertLessEqual(result.longest_non_ok, 2)
 
     def test_the_token_never_appears_in_the_cli_outputs(self):
         import contextlib

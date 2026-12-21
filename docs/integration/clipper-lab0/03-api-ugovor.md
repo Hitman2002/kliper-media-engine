@@ -49,7 +49,7 @@ Test `test_a_correct_engine_passes_with_changing_dynamic_values` to dokazuje (st
 
 ## 7. Matrica HTTP odgovora
 
-Izvršeno lokalno: svih 40 obaveznih provera, 40/40 izvršeno ([matrix.json](examples/matrix.json), [summary.json](examples/summary.json), [log](evidence/test-clipper-lab0a.log)). Ćelije sa † važe po kodu, jer je `identify` prva zavisnost svake rute, i nisu posebno probane.
+Izvršeno lokalno u **fixture** režimu: svih 40 obaveznih provera (21 čitanja + 19 negativnih probi upravljačkih ruta), 40/40 izvršeno. U stvarnom zajedničkom testu radi samo **live** režim (21 provera, samo GET; vidi [04](04-lab0a-test-plan.md#1-dva-odvojena-testa)) ([matrix.json](examples/matrix.json), [summary.json](examples/summary.json), [log](evidence/test-clipper-lab0a.log)). Ćelije sa † važe po kodu, jer je `identify` prva zavisnost svake rute, i nisu posebno probane.
 
 | Zahtev | Bez tokena | Pogrešan token | `monitor` |
 |---|---|---|---|
@@ -66,10 +66,12 @@ Izvršeno lokalno: svih 40 obaveznih provera, 40/40 izvršeno ([matrix.json](exa
 
 503 se ne računa kao „očekivani“ uspeh nikad: u probi je 503 za `ready` neuspeh preflight-a i run staje bez ijednog daljeg zahteva (`test_preflight_requires_200_for_live_and_ready_and_stops_there`). 503 se proverava samo posebnim negativnim testom sa nedostupnom bazom (`test_ready_is_503_when_the_database_is_unreachable_and_the_preflight_fails`), gde se dokazuje i da `live` ostaje 200 i da lista daje 503.
 
-## 8. Negativne autorizacione probe mutacija
+## 8. Negativne autorizacione probe mutacija (samo lokalni fixture)
+
+**Ne šalju se stvarnom gostu.** `mode="fixture"` postoji samo u lokalnim regresionim testovima; komandna linija dostiže samo `live`.
 
 Šest mutirajućih ruta × tri identiteta (`monitor`, bez tokena, pogrešan token) plus DELETE. Ni jedna mutacija se ne šalje tokenom koji sme da menja. Prolaz znači: ispravni kodovi **i** nepromenjeni stabilni podaci svih kanala **i** nepromenjen `ETag`. Na pravoj bazi još: isti broj kanala, operacija i snimaka.
 
 ## 9. Šta probe zahteva da bi bila uspešna
 
-1. preflight 200/200 (inače staje); 2. slot 01 tačno jednom, ispravan UUID, jedinstven, identitet po planu (i opcioni `--channel-id`); 3. svih 40 obaveznih provera **izvršeno** (neizvršena je neuspeh, ne preskakanje); 4. stabilni podaci identični pre i posle; 5. status samo po tipu; 6. telemetry tačan ugovor. Izlaz 0 samo ako su svi ispunjeni.
+1. preflight 200/200 (inače staje); 2. slot 01 tačno jednom, ispravan UUID, jedinstven, identitet po planu (i opcioni `--channel-id`); 3. sve obavezne provere režima (live 21, fixture 40) **izvršene** (neizvršena je neuspeh, ne preskakanje); 4. stabilni podaci identični pre i posle; 5. status samo po tipu; 6. telemetry tačan ugovor. Izlaz 0 samo ako su svi ispunjeni.

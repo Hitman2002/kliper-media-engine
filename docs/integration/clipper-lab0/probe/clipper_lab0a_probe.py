@@ -3,6 +3,11 @@
 Exactly the six confirmed GET endpoints, with the monitor identity, plus negative authorization probes that
 must be refused. No other route is ever requested. Tokens are read from files and never printed or stored.
 
+TWO MODES. "live" is the only mode the command line can reach: it requests exactly the six confirmed GET
+endpoints and never sends anything but GET. "fixture" additionally sends the negative authorization probes
+of the control routes (POST/PUT/PATCH/DELETE) and is reachable only from the isolated local regression tests
+(run(..., mode="fixture")), never against a real guest.
+
 What counts as success (all of it, or the run fails):
   * preflight: /health/live AND /health/ready answer HTTP 200. A 503 is a failed preflight, not an
     "expected" result. (A 503 is exercised only by a separate negative test against a broken database.)
@@ -66,6 +71,10 @@ REQUIRED = (
     "stable/unchanged channels", "stable/unchanged slot01", "stable/etag",
     "status/shape", "telemetry/contract",
 )  # fmt: skip
+
+REQUIRED_LIVE = tuple(c for c in REQUIRED if not c.startswith("mutation/"))
+REQUIRED_FIXTURE = REQUIRED
+MODES = {"live": REQUIRED_LIVE, "fixture": REQUIRED_FIXTURE}
 
 
 def classify(status):
@@ -136,8 +145,8 @@ def validate_status(status):
 
 
 class Run:
-    def __init__(self, call, monitor, wrong, expect, pinned):
-        self.call, self.monitor, self.wrong = call, monitor, wrong
+    def __init__(self, call, monitor, wrong, expect, pinned, mode):
+        self.call, self.monitor, self.wrong, self.mode = call, monitor, wrong, mode
         self.expect, self.pinned = expect, pinned
         self.rows, self.failures, self.executed = [], [], set()
         self.examples, self.summary = {}, {}
@@ -166,18 +175,20 @@ class Run:
             return None
 
 
-def run(call, monitor, wrong="wrong-token-for-negative-probe", expect=None, channel_id=None):
+def run(call, monitor, wrong="wrong-token-for-negative-probe", expect=None, channel_id=None, mode="live"):
     """call(method, path, token, body=None) -> (status, body_text, headers). Returns the Run result."""
-    r = Run(call, monitor, wrong, expect or EXPECTED_IDENTITY, channel_id)
+    if mode not in MODES:
+        raise ValueError("mode must be live or fixture")
+    r = Run(call, monitor, wrong, expect or EXPECTED_IDENTITY, channel_id, mode)
     try:
         _run(r)
     except _Stop:
         pass
-    missing = [c for c in REQUIRED if c not in r.executed]
+    missing = [c for c in MODES[mode] if c not in r.executed]
     for case in missing:
         r.failures.append(f"{case}: required check was not executed")
     r.ok = not r.failures
-    r.summary.update(ok=r.ok, failures=r.failures, executed=len(r.executed), required=len(REQUIRED), missing=missing)
+    r.summary.update(mode=mode, ok=r.ok, failures=r.failures, executed=len(r.executed), required=len(MODES[mode]), missing=missing)
     return r
 
 
@@ -246,18 +257,19 @@ def _run(r):
     r.http("telemetry/unknown", "GET", f"{API}/{ABSENT}/telemetry", r.monitor, 404)
     r.http("channel/malformed", "GET", f"{API}/not-a-uuid", r.monitor, 422)
 
-    # 4. negative authorization probes. Only tokens that cannot mutate are ever used.
-    for label, method, path, body in (
-        ("POST", "POST", API, {"slot": 2, "name": "x"}),
-        ("PUT", "PUT", f"{API}/{cid}/configuration", {"name": "x"}),
-        ("PATCH", "PATCH", f"{API}/{cid}/configuration", {"name": "x"}),
-        ("start", "POST", f"{API}/{cid}/start", None),
-        ("stop", "POST", f"{API}/{cid}/stop", None),
-        ("restart", "POST", f"{API}/{cid}/restart", None),
-    ):
-        for who, token, expected in (("monitor", r.monitor, 403), ("none", None, 401), ("wrong", r.wrong, 401)):
-            r.http(f"mutation/{label} {who}", method, path, token, expected, body)
-    r.http("mutation/DELETE monitor", "DELETE", f"{API}/{cid}", r.monitor, (403, 405))
+    # 4. fixture mode only: negative authorization probes of the control routes. Never sent to a real guest.
+    if r.mode == "fixture":
+        for label, method, path, body in (
+            ("POST", "POST", API, {"slot": 2, "name": "x"}),
+            ("PUT", "PUT", f"{API}/{cid}/configuration", {"name": "x"}),
+            ("PATCH", "PATCH", f"{API}/{cid}/configuration", {"name": "x"}),
+            ("start", "POST", f"{API}/{cid}/start", None),
+            ("stop", "POST", f"{API}/{cid}/stop", None),
+            ("restart", "POST", f"{API}/{cid}/restart", None),
+        ):
+            for who, token, expected in (("monitor", r.monitor, 403), ("none", None, 401), ("wrong", r.wrong, 401)):
+                r.http(f"mutation/{label} {who}", method, path, token, expected, body)
+        r.http("mutation/DELETE monitor", "DELETE", f"{API}/{cid}", r.monitor, (403, 405))
 
     # 5. stable data must be exactly as before, for every channel. 200 on a GET proves nothing by itself.
     code, text, _ = r.call("GET", API, r.monitor, None)
@@ -283,6 +295,121 @@ def _run(r):
     }  # fmt: skip
     r.examples["telemetry"] = telemetry
     r.examples["health"] = {"live": 200, "ready": 200}
+
+
+class Poll:
+    def __init__(self):
+        self.polls = 0
+        self.verdicts = {"OK": 0, "STALE": 0, "UNKNOWN": 0}
+        self.max_age = None
+        self.longest_non_ok = 0
+        self.failures = []
+        self.ok = False
+
+    def summary(self):
+        return {
+            "polls": self.polls, "verdicts": self.verdicts, "max_age_seconds_rounded": self.max_age,
+            "longest_non_ok_run": self.longest_non_ok, "failures": self.failures, "ok": self.ok,
+        }  # fmt: skip
+
+
+def poll(call, monitor, duration=1200.0, interval=5.0, expect=None, channel_id=None, now=None, sleep=None):
+    """Continuous monitoring for the joint test. GET only, the six confirmed routes only.
+
+    Every `interval` seconds: /status and /telemetry of slot 01. Once a minute: /health/live, /health/ready,
+    the channel list and the channel itself. Success needs HTTP 200 everywhere, the status types, the
+    telemetry contract, the same slot 01 id, and stable data identical to the first reading. OK, STALE and
+    UNKNOWN are recorded as verdicts; they are dynamic values and never compared. Acceptance of the verdicts
+    (at least 95 % OK and never three non-OK in a row) is judged by the plan, from the summary.
+    """
+    import time
+
+    now, sleep = now or time.monotonic, sleep or time.sleep
+    if interval < 2:
+        raise ValueError("never poll faster than every 2 s")
+    result = Poll()
+
+    def fail(message):
+        result.failures.append(message)
+
+    def get(path):
+        code, text, headers = call("GET", path, monitor, None)
+        return code, text, headers
+
+    def discover():
+        code, text, _ = get(API)
+        if code != 200:
+            return fail(f"list: HTTP {code}") or None
+        try:
+            channels = json.loads(text)
+            slot1 = [c for c in channels if c.get("slot") == 1]
+            cid = slot1[0]["id"]
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+            return fail("list: slot 01 not found") or None
+        config = slot1[0].get("configuration", {})
+        wanted = expect or EXPECTED_IDENTITY
+        if len(slot1) != 1 or not UUID_RE.fullmatch(str(cid)):
+            return fail("list: slot 01 is not unique or its id is not a UUID") or None
+        if any(config.get(k) != v for k, v in wanted.items()):
+            return fail("list: slot 01 identity does not match the plan") or None
+        if channel_id is not None and cid != channel_id:
+            return fail("list: slot 01 id differs from the pinned id") or None
+        return cid, {c["id"]: stable(c) for c in channels}
+
+    found = discover()
+    if found is None:
+        result.ok = False
+        return result
+    cid, first = found
+    started, cycle, run_length = now(), 0, 0
+    while True:
+        if cycle % 12 == 0:
+            for path in ("/health/live", "/health/ready"):
+                code, _, _ = get(path)
+                if code != 200:
+                    fail(f"{path}: HTTP {code}")
+            again = discover()
+            if again is None:
+                break
+            if again[0] != cid or again[1] != first:
+                fail("stable data or the slot 01 id changed during monitoring")
+            code, text, headers = get(f"{API}/{cid}")
+            etag = headers.get("etag", headers.get("ETag"))
+            if code != 200 or etag != f'"{first[cid]["revision"]}"':
+                fail("channel: HTTP or ETag does not match the revision")
+        code, text, _ = get(f"{API}/{cid}/status")
+        status = None
+        if code == 200:
+            try:
+                status = json.loads(text)
+            except ValueError:
+                pass
+        if not isinstance(status, dict) or validate_status(status):
+            fail(f"status: HTTP {code} or malformed")
+        else:
+            verdict = classify(status)[0]
+            result.verdicts[verdict] += 1
+            run_length = 0 if verdict == "OK" else run_length + 1
+            result.longest_non_ok = max(result.longest_non_ok, run_length)
+            age = status.get("age_seconds")
+            if age is not None:
+                result.max_age = max(result.max_age or 0, round(age))
+        code, text, _ = get(f"{API}/{cid}/telemetry")
+        try:
+            contract = code == 200 and json.loads(text) == TELEMETRY
+        except ValueError:
+            contract = False
+        if not contract:
+            fail(f"telemetry: HTTP {code} or the contract changed")
+        result.polls += 1
+        cycle += 1
+        if now() - started + interval > duration:
+            break
+        sleep(interval)
+    total = sum(result.verdicts.values())
+    result.ok = not result.failures and total > 0
+    return result
+
 
 
 def http_call(base, timeout=10):
@@ -312,18 +439,27 @@ def main():
     parser.add_argument("--expect-bind-host", default=EXPECTED_IDENTITY["bind_host"])
     parser.add_argument("--expect-bind-port", type=int, default=EXPECTED_IDENTITY["bind_port"])
     parser.add_argument("--out", default=".")
+    parser.add_argument("--poll-seconds", type=float, help="continuous monitoring instead of the single probe")
+    parser.add_argument("--interval", type=float, default=5.0)
     args = parser.parse_args()
     monitor = Path(args.monitor_token_file).read_text().strip()
     expect = {"mode": args.expect_mode, "bind_host": args.expect_bind_host, "bind_port": args.expect_bind_port}
-    result = run(http_call(args.base.rstrip("/")), monitor, expect=expect, channel_id=args.channel_id)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    if args.poll_seconds:
+        watched = poll(http_call(args.base.rstrip("/")), monitor, args.poll_seconds, args.interval, expect, args.channel_id)
+        (out / "poll-summary.json").write_text(json.dumps(watched.summary(), indent=2) + "\n")
+        print(f"{'PASS' if watched.ok else 'FAIL'}: {watched.polls} polls, verdicts {watched.verdicts}")
+        for failure in watched.failures[:20]:
+            print("FAILED", short(failure))
+        raise SystemExit(0 if watched.ok else 1)
+    result = run(http_call(args.base.rstrip("/")), monitor, expect=expect, channel_id=args.channel_id)
     (out / "matrix.json").write_text(json.dumps(result.rows, indent=2) + "\n")
     (out / "summary.json").write_text(json.dumps(result.summary, indent=2, default=str) + "\n")
     for name, value in result.examples.items():
         (out / f"{name}.json").write_text(redact(json.dumps(value, indent=2)) + "\n")
     print(f"{'PASS' if result.ok else 'FAIL'}: {sum(r['ok'] for r in result.rows)}/{len(result.rows)} checks, "
-          f"{len(result.executed)}/{len(REQUIRED)} required executed")  # fmt: skip
+          f"{len(result.executed)}/{len(MODES[result.mode])} required executed ({result.mode})")  # fmt: skip
     for failure in result.failures:
         print("FAILED", short(failure))
     raise SystemExit(0 if result.ok else 1)
