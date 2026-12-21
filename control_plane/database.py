@@ -107,6 +107,9 @@ def migrate(settings: Settings) -> None:
         db.execute("SET LOCAL ROLE kl_owner")
         db.execute("SET LOCAL search_path=public,pg_temp")
         db.execute("SELECT pg_advisory_xact_lock(1263292240, 1)")
+        # Lifecycle writers hold lock 2. Migrations and the 007 rollback take 1 then 2, in that order
+        # only, so a schema change never overlaps an in-flight lifecycle write (no cycle possible).
+        db.execute("SELECT pg_advisory_xact_lock(1263292240, 2)")
         db.execute(
             "CREATE TABLE IF NOT EXISTS schema_migrations ("
             "version text PRIMARY KEY, checksum text NOT NULL, "

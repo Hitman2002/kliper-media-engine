@@ -17,6 +17,9 @@ from test_upgrade import REPO, UBUNTU, git, guard
 
 INSTALLED = "67536ff8f518830d272284f6617ec47658101650"
 FROM = "358114635bc544ada58913315ab4c11ea0542290"
+# The second package is defined by its accepted source commit, not by whatever HEAD is. A later
+# branch may change other files (the tool refuses those by design) without touching this package.
+SOURCE = "aed40df84f1843a43cdf5f1ad66e026eb4e4eaf0"
 FIRST_PACKAGE_SHA256 = (
     "46bbd7f67a962ac517e502bbdc90fbeddf57661408fe3fc5294dd61510b04843"
 )
@@ -45,7 +48,7 @@ class Packages(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(temp.cleanup)
         cls.temp = Path(temp.name)
-        cls.head = git("rev-parse", "HEAD").strip()
+        cls.head = git("rev-parse", "--verify", f"{SOURCE}^{{commit}}").strip()
         cls.first = cls.temp / "first"
         cls.second = cls.temp / "second"
         done = build(REPO / "lab/upgrade/build.sh", INSTALLED, FROM, cls.first)
@@ -150,7 +153,7 @@ class BuilderRefusals(unittest.TestCase):
         clone = Path(temp.name)
         for args in (
             ("init", "-q"),
-            ("fetch", "-q", str(REPO), "HEAD"),
+            ("fetch", "-q", str(REPO), SOURCE),
             ("checkout", "-q", "FETCH_HEAD"),
         ):
             subprocess.run(["git", "-C", str(clone), *args], check=True)
@@ -191,7 +194,7 @@ class BuilderRefusals(unittest.TestCase):
         self.refuse("lab/install/runtime.sh", "changes outside the package")
 
     def test_wrong_installed_version(self):
-        done = build(TOOL / "build.sh", INSTALLED, "HEAD", self.id_dir())
+        done = build(TOOL / "build.sh", INSTALLED, SOURCE, self.id_dir())
         self.assertNotEqual(done.returncode, 0)
 
     def id_dir(self):
@@ -213,7 +216,7 @@ class PolicyLoadTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(temp.cleanup)
         cls.temp = Path(temp.name)
-        for name, commit in (("new", "HEAD"), ("old", FROM)):
+        for name, commit in (("new", SOURCE), ("old", FROM)):
             site = cls.temp / name
             site.mkdir()
             archive = cls.temp / f"{name}.tar"
