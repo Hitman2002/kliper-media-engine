@@ -47,6 +47,13 @@ class Observer:
     def data(self, value):
         self._mark()
         self.calls += 1
+        if mode == "bframes":
+            # every block is refused; what was offered is logged for the oracle
+            from dvr.tests.test_feed_pts_cover import video_pts
+
+            with open(root.rstrip("/") + ".pts", "a") as handle:
+                handle.write(json.dumps(video_pts(value)) + "\n")
+            return False
         if mode == "concurrent_callback" and threading.current_thread() is (
             self.blocked_thread
         ):  # the callback began before E1 and refuses after intake closed
@@ -91,7 +98,11 @@ if mode == "enospc":
     os.unlink(f"{root}/ballast")  # the catalog needs room to finish the session
 else:
     player = Player(channel)
-    player.play(v2.original("restart"))  # also opens the gate (feed_wait)
+    if mode == "bframes":
+        with open(os.environ["KLIPER_TEST_TS"], "rb") as handle:
+            player.play(handle.read())
+    else:
+        player.play(v2.original("restart"))  # also opens the gate (feed_wait)
     feed = channel.writer.feed
     if mode in ("timeout_late", "timeout_data"):
         # The disk stalls for 1 s once the feed is being closed; the deadline is
@@ -134,7 +145,8 @@ else:
         writer_ = channel.writer
         # a multi-frame block: PTS 1 018 800 .. 1 080 000 (18 frames), 3 chunks
         writer_.tap += b"\0" * (TAP_CHUNK_BYTES * 2 + 1316)
-        writer_.tap_from, writer_.unit = 1_018_800, (1_080_000, False)
+        writer_.tap_from, writer_.tap_high = 1_018_800, 1_080_000
+        writer_.unit = (1_062_000, False)  # B-frames: the last unit is not the highest
         worker = threading.Thread(target=writer_.flush_tap)
         observer.blocked_thread = worker
         worker.start()
@@ -153,7 +165,8 @@ else:
         # / refused from the second chunk on; then the normal stop (SIGKILL after E5).
         writer_ = channel.writer
         writer_.tap += b"\0" * (TAP_CHUNK_BYTES * 2 + 1316)
-        writer_.tap_from, writer_.unit = 1_018_800, (1_080_000, False)
+        writer_.tap_from, writer_.tap_high = 1_018_800, 1_080_000
+        writer_.unit = (1_062_000, False)  # B-frames: the last unit is not the highest
         observer = writer_.observer
         original_data = observer.data
 

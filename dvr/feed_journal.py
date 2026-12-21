@@ -143,7 +143,12 @@ class JournalWriter:
         self._crc = 0
         self._fd = None
         self.thread = None
-        self.stats = {"batches": 0, "syncs": 0, "records_dropped_to_envelope": 0}
+        self.stats = {
+            "batches": 0,
+            "syncs": 0,
+            "records_dropped_to_envelope": 0,
+            "ranges_without_proven_pts": 0,
+        }
 
     # -- recorder thread -------------------------------------------------
 
@@ -167,7 +172,15 @@ class JournalWriter:
             return self.open_durable
 
     def note(
-        self, timeline, kind, reason, low, high, merge=False, admitted=False
+        self,
+        timeline,
+        kind,
+        reason,
+        low,
+        high,
+        merge=False,
+        admitted=False,
+        exact=True,
     ) -> bool:
         """Record a range the observer did not get. O(1), memory only.
 
@@ -186,6 +199,12 @@ class JournalWriter:
                 self.rejected_after_close += 1
                 self.cv.notify_all()
                 return False
+            if not exact:
+                # The span could not be proven (a unit without a readable PTS): the
+                # range is kept as the best knowledge, but the session is never
+                # complete.
+                self.flags |= FLAG_UNVERIFIED
+                self.stats["ranges_without_proven_pts"] += 1
             tail = self._tail
             if (
                 merge

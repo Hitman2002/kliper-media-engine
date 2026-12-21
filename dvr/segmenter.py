@@ -107,7 +107,13 @@ class SessionWriter:
         )
         self.unit = (0, False)  # (unwrapped PTS, keyframe) of the last video unit
         self.tap = bytearray()
-        self.tap_from = None  # PTS of the first unit not yet handed over
+        # PTS cover of the bytes not yet handed over: the MINIMUM and MAXIMUM PTS of
+        # every access unit that contributed to ``tap`` (decode order is not PTS
+        # order with B-frames). Four numbers, whatever the block's length.
+        self.tap_from = None  # lowest PTS in the buffer (None: buffer is empty)
+        self.tap_high = None  # highest PTS in the buffer
+        self.tap_exact = True  # False: a unit of the buffer had no readable PTS
+        self.unit_known = False  # the last video unit carried a PTS
         self.tap_since = 0
         self.handover = None  # (observer,) waiting for a frame boundary
         self.steps = []  # first DTS steps of the current timeline
@@ -226,6 +232,11 @@ class SessionWriter:
     def _video_unit(self, packet, program, received_us):
         times = mpegts.pes_times(packet)
         if not times:
+            # A unit whose PTS cannot be read: what is buffered (and what follows
+            # until the next unit) has no provable PTS cover.
+            self.unit_known = False
+            if self.tap:
+                self.tap_exact = False
             return
         raw_pts, raw_dts = times
         if self.last_dts is None:
@@ -247,6 +258,10 @@ class SessionWriter:
         self.max_dts = dts if self.max_dts is None else max(self.max_dts, dts)
         keyframe = mpegts.is_keyframe(packet, program.video_codec)
         self.unit = (pts, keyframe)
+        self.unit_known = True
+        if self.tap and self.tap_from is not None:
+            self.tap_from = min(self.tap_from, pts)
+            self.tap_high = max(self.tap_high, pts)
         if self.segment:
             elapsed = (dts - self.segment.dts) / CLOCK
             # EXTINF rounded to an integer must never exceed TARGETDURATION.
@@ -386,7 +401,7 @@ class SessionWriter:
             observer = None
         self.observer = observer
         self.tap.clear()
-        self.tap_from = None
+        self._tap_forget()
         if observer is not None and self.feed_phase == "off":
             self._feed_begin()
         self._gate()
@@ -471,7 +486,7 @@ class SessionWriter:
         self.observer = None
         self.tapping = self.attach_pending = False
         self.tap.clear()
-        self.tap_from = None
+        self._tap_forget()
         self.handover = None
         if self.feed is None or self.feed_phase not in ("opening", "active"):
             return None
@@ -494,7 +509,8 @@ class SessionWriter:
             return
         self.attach_pending, self.tapping = False, True
         self.tap.clear()
-        self.tap_from = pts
+        self.tap_from = self.tap_high = pts
+        self.tap_exact = self.unit_known
         self.tap += program.tables(advance=False)
         self._epoch_message(pts)
         self.flush_tap()
@@ -502,7 +518,8 @@ class SessionWriter:
     def _tap(self, data: bytes):
         """Collect packets for the observer within a hard bound."""
         if not self.tap:
-            self.tap_from = self.unit[0]
+            self.tap_from = self.tap_high = self.unit[0]
+            self.tap_exact = self.unit_known
             self.tap_since = now_us()
         self.tap += data
         if self.fps:
@@ -518,7 +535,7 @@ class SessionWriter:
             self.observer = None
             self.tapping = self.attach_pending = False
             self.tap = bytearray()
-            self.tap_from = None
+            self._tap_forget()
 
     def _observe(self, method, value, span=None):
         """Call the observer. An exception isolates it without a flush; a False
@@ -539,7 +556,7 @@ class SessionWriter:
                 self.observer = None
                 self.tapping = self.attach_pending = False
                 self.tap.clear()
-                self.tap_from = None
+                self._tap_forget()
                 return False
             if method == "data" and accepted is False:
                 self._feed_event(
@@ -568,7 +585,7 @@ class SessionWriter:
         held = feed.enter() if feed else False
         span = self._span()  # (timeline, tap_from, last unit): before the reset
         data, self.tap = bytes(self.tap), bytearray()
-        self.tap_from = None
+        self._tap_forget()
         last = None
         try:
             for offset in range(0, len(data), TAP_CHUNK_BYTES):
@@ -591,10 +608,16 @@ class SessionWriter:
             if held:
                 feed.leave()
 
+    def _tap_forget(self):
+        self.tap_from = self.tap_high = None
+        self.tap_exact = True
+
     def _span(self):
-        """(timeline, low, high) of what is being offered now."""
-        low = self.tap_from if self.tap_from is not None else self.unit[0]
-        return self.timeline, low, self.unit[0]
+        """(timeline, low, high, exact) of what is being offered now: the lowest and
+        highest PTS of the buffered units, whatever their decode order."""
+        if self.tap_from is None:
+            return self.timeline, self.unit[0], self.unit[0], self.unit_known
+        return self.timeline, self.tap_from, self.tap_high, self.tap_exact
 
     def _feed_event(self, kind, reason, merge=False, span=None, admitted=False):
         """What the proxy branch did not get: one in-memory append, no I/O.
@@ -604,8 +627,8 @@ class SessionWriter:
             return  # nothing was ever offered: nothing is owed
         # "closed": the producer is behind the fence, the journal counts it
         # (rejected_after_close / stale) - a loss is never dropped silently.
-        timeline, low, high = span or self._span()
-        self.feed.note(timeline, kind, reason, low, high, merge, admitted)
+        timeline, low, high, exact = span or self._span()
+        self.feed.note(timeline, kind, reason, low, high, merge, admitted, exact)
 
     def _end_epoch(self):
         if self.handover:  # the stream ends: the boundary is now

@@ -927,11 +927,11 @@ class NoSqliteInTheFeedPathTest(Protocol):
 
 
 class CrashCase(unittest.TestCase):
-    def run_child(self, failpoint=None, mode="healthy"):
+    def run_child(self, failpoint=None, mode="healthy", **extra_env):
         tmp = tempfile.mkdtemp(prefix="crash", dir="/tmp")
         self.addCleanup(shutil.rmtree, tmp, True)
         root = f"{tmp}/r"
-        env = {**os.environ}
+        env = {**os.environ, **extra_env}
         env.pop("KLIPER_FAILPOINT", None)
         if failpoint:
             env["KLIPER_FAILPOINT"] = failpoint
@@ -1131,6 +1131,34 @@ class A2CrashTest(CrashCase):
             got = self.run_child("e5.committed", mode=mode)
             self.covered(got)
             self.assertEqual(got["row"]["feed_closed"], 1, mode)
+
+    def test_B2_real_b_frame_blocks_are_covered_after_sigkill_at_e5(self):
+        # F1.4: a real recorded stream with reordered B-frames, every block refused,
+        # SIGKILL right after E5. The parent reads what the observer was offered.
+        from dvr.tests.test_feed_pts_cover import synthetic
+
+        for codec, kind in (("h264", "pyramid"), ("hevc", "hierarchical")):
+            with self.subTest(codec=codec, gop=kind):
+                tmp = tempfile.mkdtemp(prefix="bfr", dir="/tmp")
+                self.addCleanup(shutil.rmtree, tmp, True)
+                source = Path(tmp) / "in.ts"
+                source.write_bytes(synthetic(kind, codec))
+                got = self.run_child(
+                    "e5.committed", mode="bframes", KLIPER_TEST_TS=str(source)
+                )
+                self.assertEqual(got["row"]["feed_closed"], 1)
+                self.assertEqual(got["evidence"]["reliability"], "complete")
+                log = Path(got["directory"].parents[1].as_posix() + ".pts")
+                self.assertTrue(log.exists(), log)
+                chunks = [json.loads(line) for line in log.read_text().splitlines()]
+                self.assertTrue(any(c and max(c) != c[-1] for c in chunks))
+                ranges = got["evidence"]["ranges"]
+                for chunk in chunks:
+                    for pts in chunk:
+                        self.assertTrue(
+                            any(r["from_pts"] <= pts <= r["to_pts"] for r in ranges),
+                            (pts, ranges),
+                        )
 
     @scenario("A2.5")
     def test_A2_5_done(self):
