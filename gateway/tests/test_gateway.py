@@ -343,6 +343,8 @@ class GatewayTest(unittest.TestCase):
             {"unexpected_key": 1},
             {"allow_public_cidr": False},
             {"test_output_delay_ms": 100},
+            {"test_accept_delay_ms": 100},
+            {"test_accept_option_fault": 1},
         ]
         for changes in variants:
             with self.subTest(changes=changes):
@@ -376,6 +378,57 @@ class GatewayTest(unittest.TestCase):
                       IMAGE, "--config", "/config/channel.json"])
         self.assertEqual(result.returncode, 3)
         self.assertIn("output unavailable", result.stderr)
+
+    def run_race_peer(self, host, mode, name):
+        """One synchronized race peer; returns its (returncode, stdout, stderr)."""
+        barrier = self.path / name
+        peer = subprocess.Popen([
+            "docker", "run", "--rm", "--network", self.network,
+            "-v", f"{self.path}:/sync:ro", "--entrypoint", "/race",
+            PEER_IMAGE, str(self.port), "A", f"/sync/{barrier.name}", host, mode],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(peer.stdout.readline().strip(), "ready")
+            barrier.touch()
+            out, err = peer.communicate(timeout=10)
+            return peer.returncode, out, err
+        finally:
+            if peer.poll() is None:
+                peer.terminate(); peer.communicate(timeout=5)
+            barrier.unlink(missing_ok=True)
+
+    @unittest.skipUnless(os.environ.get("KLIPER_TEST_HOOKS") == "1", "requires test-only image")
+    def test_peer_gone_after_accept_keeps_the_listener(self):
+        """A client that breaks while the accepted socket is being set up is only a stale accept."""
+        self.config["test_accept_delay_ms"] = 800  # the peer (250 ms) is gone before the options are set
+        host = self.start_race_gateway()
+        code, out, err = self.run_race_peer(host, "linger", "gone-0")
+        self.assertEqual(code, 0, f"{out}{err}")
+        time.sleep(1.5)  # the delayed accept path has run by now
+        self.assertIsNone(self.proc.poll(), "the gateway process exited after a client broke early")
+        self.assertEqual(self.health()["state"], "Listening")
+        logs = run(["docker", "logs", self.container_name]).stdout
+        self.assertIn('"reason":"peer_gone"', logs)
+        self.assertNotIn("socket_options_failed", logs)
+        # The reservation was released: the next valid client connects and its media arrives.
+        self.assertEqual(ffmpeg_sender(self.port, self.network, seconds=1, host=host).returncode, 0)
+        self.assert_received()
+        self.assertEqual(self.health()["state"], "Listening")
+
+    @unittest.skipUnless(os.environ.get("KLIPER_TEST_HOOKS") == "1", "requires test-only image")
+    def test_fatal_option_failure_is_not_reported_as_a_clean_stop(self):
+        """An option failure on a live socket is fatal and must say so: Error state, non-zero exit."""
+        self.config["test_accept_option_fault"] = 1
+        host = self.start_race_gateway()
+        self.run_race_peer(host, "linger", "fatal-0")
+        try:
+            code = self.proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.fail("the gateway kept running after a fatal option failure")
+        self.assertEqual(code, 3)
+        self.assertEqual(self.health()["state"], "Error")
+        out, _ = self.stop_gateway()
+        self.assertIn('"reason":"socket_options_failed"', out)
 
     @unittest.skipUnless(os.environ.get("KLIPER_TEST_HOOKS") == "1", "requires test-only image")
     def test_partial_disk_writes_preserve_media(self):
