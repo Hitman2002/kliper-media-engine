@@ -1,0 +1,25 @@
+# Clipper LAB-0A: priprema integracije (Phase 3A.1)
+
+Status: **priprema, ništa nije izvršeno u laboratoriji.** Nema boot-a VM-a, ISO-a, paketa, REST Start-a, zajedničkog testa ni pristupa radnom serveru. Paket 3 i Caller test ostaju NO-GO i **LAB-0A od njih ne zavisi**: svih šest endpointa postoji u kodu koji je već instaliran u VM-u (paket 2, `aed40df`), a gateway ostaje `stopped`.
+
+LAB-0A je samo čitanje: Clipper backend sa `monitor` identitetom čita stanje slota 01 i dokazuje da ne može da menja ništa. LAB-0B (playback grant i HLS lanac) je ovde samo predlog ugovora.
+
+| Dokument | Sadržaj (tačke zadatka) |
+|---|---|
+| [01-build-i-artefakti.md](01-build-i-artefakti.md) | Potvrđen Engine build, SHA i hashovi (1) |
+| [02-mreza-i-identiteti.md](02-mreza-i-identiteti.md) | Izolovana mreža, adresa i port (2), UUID slota 01 (3), `monitor` identitet (4), razmena kredencijala (10) |
+| [03-api-ugovor.md](03-api-ugovor.md) | Šest GET endpointa i odgovori (5), pouzdanost i zastarelost (6), matrica HTTP odgovora (7), negativne probe (8) |
+| [04-lab0a-test-plan.md](04-lab0a-test-plan.md) | Redosled, prihvatanje, prekid, čišćenje (9) |
+| [05-lab0b-playback-grant.md](05-lab0b-playback-grant.md) | Predlog minimalnog ugovora i zaštite HLS lanca (11) |
+| [examples/](examples/) | Odgovori generisani stvarnim kodom ([šta jesu i šta nisu](03-api-ugovor.md#5-odgovori)) |
+| [probe/clipper_lab0a_probe.py](probe/clipper_lab0a_probe.py) | Isti alat za lokalni test i za LAB-0A. Tokeni se čitaju iz fajla i nikad se ne ispisuju |
+| [evidence/](evidence/) | Izlaz testova |
+
+## Pretpostavke koje treba potvrditi
+
+1. **Šest dogovorenih GET endpointa.** Spisak sa Clipper strane nije u ovom repozitoriju. Pretpostavljeno je: `/health/live`, `/health/ready`, `/api/v1/channels`, `/api/v1/channels/{id}`, `/api/v1/channels/{id}/status`, `/api/v1/channels/{id}/telemetry`. Ako je dogovoren drugačiji skup, menja se samo [03-api-ugovor.md](03-api-ugovor.md) i `probe`.
+2. **Mrežni put do gosta** ne postoji danas (`-nic none`). Predlog je u [02](02-mreza-i-identiteti.md#1-izolovana-laboratorijska-mreza); traži odobrenje i zaseban paket koji nije paket 3.
+
+## Šta ostaje zabranjeno do novog odobrenja
+
+Merge ovog PR-a, boot VM-a, ISO, primena paketa, REST Start, stvarni zajednički test, bilo kakav mrežni pristup gostu pre rotacije lozinke (SEC-INC-LAB-1), radni server. PR11-GW-1, B2-LAB-1, N-1 i PR #18 ostaju otvoreni i odvojeni.

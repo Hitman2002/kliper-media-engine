@@ -1,0 +1,12 @@
+# python Python 3.12.3, PostgreSQL 18.7 local ephemeral container, 2026-12-21T13:47:56Z
+test_classification_rules (test_clipper_lab0a.Lab0A.test_classification_rules) ... ok
+test_matrix_passes_and_nothing_changes (test_clipper_lab0a.Lab0A.test_matrix_passes_and_nothing_changes) ... ok
+test_ready_is_503_when_the_database_is_unreachable (test_clipper_lab0a.Lab0A.test_ready_is_503_when_the_database_is_unreachable) ... event=control_database_unavailable
+ok
+test_secrets_are_never_in_a_monitor_response (test_clipper_lab0a.Lab0A.test_secrets_are_never_in_a_monitor_response) ... ok
+test_stopped_slot_without_observation_is_unknown_never_ok (test_clipper_lab0a.Lab0A.test_stopped_slot_without_observation_is_unknown_never_ok) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 5.169s
+
+OK

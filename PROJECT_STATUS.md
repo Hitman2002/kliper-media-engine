@@ -1,3 +1,7 @@
+# Phase 3A.1 · Clipper LAB-0A priprema · draft PR, čeka reviziju
+
+Pripremljeni su dokumenti i alat za LAB-0A (samo čitanje, slot 01 `stopped`, bez Start-a i izvora) u [docs/integration/clipper-lab0/](docs/integration/clipper-lab0/README.md): build i hashovi, mreža (predlog `restrict=on` + jedan prosleđen port na loopback), UUID slota 01, `monitor` identitet i razmena digesta, šest GET ruta, pravila pouzdanosti, matrica 401/403/404/422/503, negativne probe, plan sa kriterijumima prekida i čišćenjem, predlog LAB-0B grant ugovora. Lokalno izvršeno: 5 testova, 36 provera. Nije izvršeno u laboratoriji ništa. LAB-0A ne zavisi od paketa 3, F1/F2 ni PR #23. Pretpostavka koju treba potvrditi: spisak šest endpointa.
+
 # Phase 1B.2.12 · Caller lab profil pripremljen · draft PR, čeka nezavisnu reviziju
 
 M2 Listener je **ACCEPTED** ([sažetak testa](docs/phase1b2.11-listener-test.md), test se ne ponavlja). Odobrena je samo pripremna faza za izolovani Caller profil: gateway ograničenje na jedan unutrašnji pokušaj bez retry-a (`reconnect_policy.max_attempts`, podrazumevano ponašanje nepromenjeno), Caller šablon sa odvojenim loopback portovima 12020/12021, FFmpeg Listener izvor, migracija 007 (`eligible`), backend validacija i nft pravila po tačnom paru portova. Listener profil je funkcionalno nepromenjen. [Opis, testovi i plan primene](docs/phase1b2.12-caller-lab-profile.md). Nacrt [dijagnostike `evidence_unavailable`](docs/evidence-unavailable-diagnostics-plan.md) (80/100 ms nepromenjeni). Procedura ispravljena po reviziji Listener testa.
