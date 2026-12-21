@@ -1,0 +1,14 @@
+R-24 / READ COMMITTED reproduction (local, own PostgreSQL 18.7 container, real roles kl_api, kl_migrator).
+Test: Concurrency007.test_repeatable_read_writer_is_refused_after_the_rollback
+  1. kl_api session in REPEATABLE READ takes its snapshot (007 is in schema_migrations).
+  2. rollback-007.sql commits (database is on 006).
+  3. The same session enqueues Start of a Caller channel.
+
+Script of bd06b1a (guard looks at schema_migrations through the stale snapshot):
+  FAIL ... AssertionError: Error not raised        (a Caller snapshot was written into the 006 database)
+
+Corrected script (guard refuses any non-READ COMMITTED Caller write):
+  ok ... psycopg.Error: caller snapshots require READ COMMITTED, not repeatable read ; 0 Caller snapshots
+
+Roles with default_transaction_isolation='serializable': connect() and migrate() still run read committed
+(Concurrency007.test_every_connection_and_the_migration_run_read_committed).

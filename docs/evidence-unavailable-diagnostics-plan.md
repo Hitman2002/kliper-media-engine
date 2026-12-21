@@ -91,7 +91,7 @@ Ovo je plan, ništa nije izvršeno. Svaka kapija traži posebno odobrenje vlasni
 
 Uslovi koji važe za svaku fazu D2:
 
-- Pre početka: `quiet-check.sql` ([procedura](phase1b2.12-caller-lab-profile.md#72-redosled-rollback-a)) daje „quiet“. Nema prethodnog Caller conntrack stanja u `kl-gw01`.
+- Pre početka: `quiet-check.sql` ([procedura](phase1b2.12-caller-lab-profile.md#72-redosled-rollback-a)) daje „quiet“ (strogi režim ako su pisci zaustavljeni, `running` ako rade). Nema prethodnog Caller conntrack stanja u `kl-gw01`.
 - Posle svake faze iz gosta izlazi samo sažetak: broj događaja po minutu, medijana/p99/maks `/status` i `/health/ready`, PSI `cpu`/`io`/`memory`. Ceo žurnal i serijski log se ne izvoze odjednom.
 - Pre svakog izvoza proveriti da ga izlaz neće udvostručiti u žurnalu (ne izvoziti dok traje merenje).
 - Granice 80 ms i 100 ms, `SAMPLE_BUDGET`, `AUTO_RECOVERY=False` i `Restart=no` se ne diraju.

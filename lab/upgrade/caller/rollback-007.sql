@@ -76,6 +76,12 @@ $$;
 CREATE OR REPLACE FUNCTION lifecycle.caller_profile_guard() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $g$
 BEGIN
+ -- A REPEATABLE READ or SERIALIZABLE writer took its snapshot before it waited for the lifecycle lock,
+ -- so it cannot see that the rollback committed meanwhile. Refuse instead of trusting a stale view.
+ IF NEW.configuration->>'mode' = 'caller'
+    AND current_setting('transaction_isolation') <> 'read committed' THEN
+  RAISE EXCEPTION 'caller snapshots require READ COMMITTED, not %', current_setting('transaction_isolation');
+ END IF;
  IF NEW.configuration->>'mode' = 'caller'
     AND NOT EXISTS (SELECT FROM public.schema_migrations WHERE version = '007_caller_profile.sql') THEN
   RAISE EXCEPTION 'caller profile is not installed (schema is at 006)';

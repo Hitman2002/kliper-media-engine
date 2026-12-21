@@ -101,10 +101,14 @@ def two_way(a, b):
         ra.close(); rb.close()
 
 def tracked():
+    # The per-port table is not exposed to an unprivileged user namespace, its entry counter is.
     try:
         return "sport=40111" in open("/proc/net/nf_conntrack").read()
     except OSError:
-        return None
+        try:
+            return int(open("/proc/sys/net/netfilter/nf_conntrack_count").read()) > 0
+        except (OSError, ValueError):
+            return None
 
 bad = []
 subprocess.run(["nft", "-f", listener_plan], check=True)
@@ -125,6 +129,111 @@ if sent(12026, 12021): bad.append("7: Listener passes 12021")
 print("unexpected:", bad)
 sys.exit(1 if bad else 0)
 """
+
+PROBE_GATED_SWITCH = r"""
+# Plan step "conntrack before the profile switch": the proof gates the switch, and a refusal changes nothing.
+import socket, subprocess, sys, time
+listener_plan, caller_switch, tool = sys.argv[1:4]
+subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
+HOST = "127.0.0.1"
+bad = []
+
+def ruleset():
+    return subprocess.run(["nft", "list", "ruleset"], check=True, capture_output=True, text=True).stdout
+
+def sysctl(name, value):
+    try:
+        open("/proc/sys/net/netfilter/" + name, "w").write(str(value))
+        return True
+    except OSError:
+        return False
+
+def two_way(a, b):
+    ra = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); ra.bind((HOST, a)); ra.settimeout(0.4)
+    rb = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); rb.bind((HOST, b)); rb.settimeout(0.4)
+    try:
+        ra.sendto(b"q", (HOST, b)); rb.recv(8); rb.sendto(b"r", (HOST, a)); return ra.recv(8) == b"r"
+    finally:
+        ra.close(); rb.close()
+
+def gate(wait):
+    return subprocess.run([sys.executable, "-I", tool, "--wait", str(wait), "--interval", "0.5"],
+                          capture_output=True, text=True)
+
+subprocess.run(["nft", "-f", listener_plan], check=True)
+# Short timeouts exist only in this throwaway namespace, so the test does not wait two minutes.
+if not (sysctl("nf_conntrack_udp_timeout", 3) and sysctl("nf_conntrack_udp_timeout_stream", 4)):
+    print("SKIP: cannot set conntrack timeouts in this namespace"); sys.exit(77)
+if not two_way(12021, 12020): bad.append("a flow on the Caller pair did not work under the Listener plan")
+before = ruleset()
+refused = gate(0)
+if refused.returncode != 1: bad.append(f"entries not detected: rc={refused.returncode} {refused.stdout}{refused.stderr}")
+# The chained switch must not run when the proof fails.
+chained = subprocess.run(f"{sys.executable} -I {tool} && nft -f {caller_switch}", shell=True, capture_output=True, text=True)
+if chained.returncode == 0 or ruleset() != before: bad.append("the profile changed although the proof failed")
+t0 = time.monotonic()
+ok = gate(30)
+waited = time.monotonic() - t0
+if ok.returncode != 0: bad.append(f"entries did not expire in 30 s: {ok.stdout}{ok.stderr}")
+elif not 1 <= waited <= 25: bad.append(f"unexpected wait {waited:.1f} s")
+chained = subprocess.run(f"{sys.executable} -I {tool} && nft -f {caller_switch}", shell=True, capture_output=True, text=True)
+if chained.returncode != 0 or ruleset() == before: bad.append("the switch did not run after a clear proof")
+bad_file = subprocess.run([sys.executable, "-I", tool, "--file", "/nonexistent", "--require-table"], capture_output=True, text=True)
+if bad_file.returncode != 2: bad.append("an unreadable table must exit 2")
+print("unexpected:", bad)
+sys.exit(1 if bad else 0)
+"""
+
+
+class ConntrackToolTests(unittest.TestCase):
+    """The parser, on lines in the kernel's /proc/net/nf_conntrack format."""
+
+    SAMPLE = (
+        "ipv4     2 udp      17 29 src=127.0.0.1 dst=127.0.0.1 sport=40111 dport=12020 [UNREPLIED] "
+        "src=127.0.0.1 dst=127.0.0.1 sport=12020 dport=40111 mark=0 zone=0 use=2\n"
+        "ipv4     2 udp      17 118 src=10.63.0.1 dst=10.63.1.1 sport=51000 dport=8890 "
+        "src=10.63.1.1 dst=10.63.0.1 sport=8890 dport=51000 [ASSURED] mark=0 use=2\n"
+        "ipv4     2 tcp      6 431999 ESTABLISHED src=127.0.0.1 dst=127.0.0.1 sport=12020 dport=5000 "
+        "src=127.0.0.1 dst=127.0.0.1 sport=5000 dport=12020 [ASSURED] mark=0 use=2\n"
+    )
+
+    def load(self):
+        import importlib.util
+
+        path = TESTS.parents[1] / "lab" / "upgrade" / "caller" / "conntrack_check.py"
+        spec = importlib.util.spec_from_file_location("conntrack_check", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_only_udp_entries_of_the_pair_count(self):
+        tool = self.load()
+        self.assertEqual(
+            tool.entries(self.SAMPLE), [29]
+        )  # not the 8890 flow, not the TCP one
+        self.assertEqual(tool.entries(self.SAMPLE, (8890,)), [118])
+        self.assertEqual(tool.entries(""), [])
+
+    def test_exit_codes(self):
+        tool = self.load()
+        with TemporaryDirectory() as temp:
+            table = Path(temp) / "table"
+            table.write_text(self.SAMPLE)
+            self.assertEqual(tool.main(["--file", str(table)]), 1)
+            table.write_text(self.SAMPLE.splitlines()[1] + "\n")
+            self.assertEqual(tool.main(["--file", str(table)]), 0)
+            self.assertEqual(
+                tool.main(["--file", str(table / "missing"), "--require-table"]), 2
+            )
+            count = Path(temp) / "count"
+            count.write_text("0\n")
+            self.assertEqual(
+                tool.main(["--file", str(table / "x"), "--count-file", str(count)]), 0
+            )
+            count.write_text("3\n")
+            self.assertEqual(
+                tool.main(["--file", str(table / "x"), "--count-file", str(count)]), 1
+            )
 
 
 class CallerRuleFileTests(unittest.TestCase):
@@ -272,6 +381,37 @@ class CallerRuleEnforcementTests(unittest.TestCase):
                 text=True,
                 timeout=60,
             )
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_conntrack_proof_gates_the_profile_switch(self):
+        with TemporaryDirectory() as temp:
+            for name, extra in (("scratch", ["caller"]), ("listener", [])):
+                subprocess.run(
+                    [sys.executable, str(LAB / "render.py"), name, *extra],
+                    cwd=temp,
+                    check=True,
+                )
+            probe = Path(temp) / "probe.py"
+            probe.write_text(PROBE_GATED_SWITCH)
+            tool = (
+                TESTS.parents[1] / "lab" / "upgrade" / "caller" / "conntrack_check.py"
+            )
+            done = subprocess.run(
+                [
+                    *UNSHARE[MODE],
+                    sys.executable,
+                    "-I",
+                    str(probe),
+                    str(Path(temp) / "listener" / "gateway.nft"),
+                    str(Path(temp) / "scratch" / "gateway-caller-switch.nft"),
+                    str(tool),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=90,
+            )
+            if done.returncode == 77:
+                self.skipTest(done.stdout.strip())
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
 

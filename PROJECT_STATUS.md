@@ -1,4 +1,4 @@
-# Phase 1B.2.12.3 · PR #24 spojen (`927b284`) · procedura paketa 3 korigovana · draft PR čeka reviziju
+# Phase 1B.2.12.3 · korekcije po reviziji PR #27 (READ COMMITTED, režimi provere mirovanja, conntrack dokaz) · PR #24 spojen (`927b284`) · procedura paketa 3 korigovana · draft PR čeka reviziju
 
 PR #24 (Caller lab profil, prihvaćen na `469c9ef`) je spojen običnim merge commitom. U zasebnom draft PR-u: `rollback-007.sql` eksplicitno traži i proverava READ COMMITTED, nov read-only `quiet-check.sql` (pisci, lifecycle brave, zakup, operacije, nezavisno od API readiness-a), procedura traži proveru prestanka prethodnog Caller conntrack stanja (bez globalnog brisanja) i zaustavljanje svih lifecycle pisaca, i plan ciljane stopped dijagnostike `evidence_unavailable` sa kapijama. Paket 3, ISO, primena, VM, REST Start, Caller Live test i radni server su NO-GO.
 

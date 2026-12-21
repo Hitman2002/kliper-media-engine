@@ -323,6 +323,52 @@ class Concurrency007(DatabaseFixture):
         thread.join(10)
         self.assertNotIn("error", box)
 
+    def test_repeatable_read_writer_is_refused_after_the_rollback(self):
+        """R-24 original reproduction: the snapshot predates the wait, so 007 still looks installed."""
+        self.addCleanup(self.restore)
+        self.register_host()
+        channel = self.caller_channel()
+        stale = connect(self.settings)
+        self.addCleanup(stale.close)
+        stale.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
+        stale.execute(
+            "SELECT count(*) FROM public.schema_migrations"
+        )  # snapshot taken, 007 visible
+        self.sql(DOWN)
+        self.assertEqual(len(self.versions()), 6)
+        with self.assertRaisesRegex(psycopg.Error, "require.* READ COMMITTED"):
+            self.enqueue(channel, conn=stale)
+        stale.rollback()
+        with psycopg.connect(self.admin.dsn) as db:
+            self.assertEqual(
+                db.execute(
+                    "SELECT count(*) FROM lifecycle.snapshots WHERE configuration->>'mode'='caller'"
+                ).fetchone()[0],
+                0,
+            )
+
+    def test_every_connection_and_the_migration_run_read_committed(self):
+        self.addCleanup(self.restore)
+        for role in ("kl_api", "kl_supervisor", "kl_migrator"):
+            self.addCleanup(self.reset_role_isolation, role)
+            with psycopg.connect(self.admin.dsn, autocommit=True) as db:
+                db.execute(
+                    f"ALTER ROLE {role} SET default_transaction_isolation = 'serializable'"
+                )
+        for settings in (self.settings, self.kl_supervisor, self.kl_migrator):
+            with connect(settings) as db:
+                level = db.execute("SHOW transaction_isolation").fetchone()
+                self.assertEqual(level["transaction_isolation"], "read committed")
+        migrate(self.kl_migrator)  # would raise if it ran under the role default
+        self.register_host()  # the Worker (register_worker) also demands READ COMMITTED
+        self.sql(DOWN)
+        migrate(self.kl_migrator)
+        self.assertEqual(len(self.versions()), 7)
+
+    def reset_role_isolation(self, role):
+        with psycopg.connect(self.admin.dsn, autocommit=True) as db:
+            db.execute(f"ALTER ROLE {role} RESET default_transaction_isolation")
+
     def test_no_deadlock_under_mixed_concurrent_use(self):
         self.addCleanup(self.restore)
         self.register_host()
@@ -358,8 +404,10 @@ class Concurrency007(DatabaseFixture):
 class QuietCheck(Concurrency007):
     """The read-only check used before package 3 and before the rollback, independent of the API."""
 
-    def quiet(self):
+    def quiet(self, mode=None):
         with psycopg.connect(self.admin.dsn, autocommit=True) as db:
+            if mode:
+                db.execute(f"SET kliper.quiet_mode = '{mode}'")
             cur = db.execute(QUIET)
             while cur.description is None and cur.nextset():
                 pass
@@ -394,8 +442,52 @@ class QuietCheck(Concurrency007):
         held = psycopg.connect(self.admin.dsn)
         self.addCleanup(held.close)
         held.execute("SELECT pg_advisory_xact_lock(1263292240, 2)")
-        with self.assertRaisesRegex(psycopg.Error, "advisory lock|writer session"):
+        with self.assertRaisesRegex(
+            psycopg.Error, "advisory lock|writer session|idle in a transaction"
+        ):
             self.quiet()
+
+    def test_running_mode_accepts_the_expected_supervisor_and_strict_mode_does_not(
+        self,
+    ):
+        self.register_host()  # the one expected supervisor session, holding its session lock 3
+        self.assertEqual(self.quiet("running"), [("quiet",)])
+        with self.assertRaisesRegex(psycopg.Error, "writer session"):
+            self.quiet()
+        with self.assertRaisesRegex(psycopg.Error, "writer session"):
+            self.quiet("strict")
+
+    def test_running_mode_still_refuses_what_would_be_unsafe(self):
+        self.register_host()
+        api = connect(self.settings)
+        self.addCleanup(api.close)
+        api.autocommit = False
+        api.execute("SELECT 1")  # idle in transaction
+        with self.assertRaisesRegex(psycopg.Error, "idle in a transaction"):
+            self.quiet("running")
+        api.rollback()
+        held = psycopg.connect(self.admin.dsn, autocommit=True)
+        self.addCleanup(held.close)
+        held.execute(
+            "SELECT pg_advisory_lock(1263292240, 2)"
+        )  # not idle in a transaction
+        with self.assertRaisesRegex(psycopg.Error, "advisory lock"):
+            self.quiet("running")
+        held.execute("SELECT pg_advisory_unlock(1263292240, 2)")
+        with self.assertRaisesRegex(psycopg.Error, "quiet_mode"):
+            self.quiet("lenient")
+        with connect(self.kl_migrator) as migrator:
+            migrator.autocommit = True
+            migrator.execute("SELECT 1")
+            with self.assertRaisesRegex(psycopg.Error, "writer session"):
+                self.quiet("running")
+
+    def test_running_mode_refuses_an_unfinished_operation(self):
+        self.register_host()
+        channel = self.create_channel(allowed_cidrs=["127.0.0.1/32"])
+        self.enqueue(channel).commit()
+        with self.assertRaisesRegex(psycopg.Error, "operation is not finished"):
+            self.quiet("running")
 
     def test_it_changes_nothing(self):
         self.assertIn("READ ONLY", QUIET)
