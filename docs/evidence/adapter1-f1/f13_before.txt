@@ -1,0 +1,4 @@
+AssertionError: False is not true : (1018800, [{'timeline': 0, 'from_pts': 1080000, 'to_pts': 1080000, 'kind': 'unconfirmed', 'reason': 'offer_refused', 'events': 3, 'at_us': 1797858086526385}])
+FAILED (failures=1)
+AssertionError: False is not true : (1018800, [{'timeline': 0, 'from_pts': 1080000, 'to_pts': 1080000, 'kind': 'unconfirmed', 'reason': 'offer_refused', 'events': 1, 'at_us': 1797858087172535}])
+FAILED (failures=1)

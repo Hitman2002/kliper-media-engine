@@ -4,6 +4,6 @@
  "envelopes": 7,
  "feed_journal_py_bytes_peak": 3282,
  "limit_bytes": 131072,
- "note_us_per_call_with_full_queue": 12.76,
+ "note_us_per_call_with_full_queue": 8.06,
  "journal_bytes": 98752
 }

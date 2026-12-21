@@ -1113,8 +1113,24 @@ class A2CrashTest(CrashCase):
         got = self.run_child("e5.committed", mode="concurrent_callback")
         reasons = [r["reason"] for r in got["evidence"]["ranges"]]
         self.assertIn("offer_refused", reasons, got["evidence"])  # not dropped
+        self.covered(got)  # and the whole 18-frame block, not a single point
         self.assertNotIn("stale", str(got["evidence"]))
         self.assertEqual(got["row"]["feed_closed"], 1)  # the fence itself held
+
+    def covered(self, got, low=1_018_800, high=1_080_000):
+        """Every 90 kHz frame PTS of the 18-frame block lies in a recorded range."""
+        ranges = got["evidence"]["ranges"]
+        for pts in range(low, high + 1, 3600):
+            self.assertTrue(
+                any(r["from_pts"] <= pts <= r["to_pts"] for r in ranges),
+                (pts, ranges),
+            )
+
+    def test_B2_whole_refused_block_is_covered_after_sigkill_at_e5(self):
+        for mode in ("serial_block", "serial_raise", "serial_second_chunk"):
+            got = self.run_child("e5.committed", mode=mode)
+            self.covered(got)
+            self.assertEqual(got["row"]["feed_closed"], 1, mode)
 
     @scenario("A2.5")
     def test_A2_5_done(self):

@@ -520,14 +520,14 @@ class SessionWriter:
             self.tap = bytearray()
             self.tap_from = None
 
-    def _observe(self, method, value):
+    def _observe(self, method, value, span=None):
         """Call the observer. An exception isolates it without a flush; a False
         from ``data`` means the block was not accepted and is recorded."""
         if not self.observer:
             return None
         feed = self.feed if self.feed_phase == "active" else None
         entered = feed.enter() if feed else False  # in flight until the event is noted
-        span = self._span() if entered else None  # fixed before the call
+        span = span or (self._span() if entered else None)  # fixed before the call
         try:
             try:
                 accepted = getattr(self.observer, method)(value)
@@ -555,14 +555,41 @@ class SessionWriter:
                 feed.leave()
 
     def flush_tap(self):
-        """Hand over buffered packets; nothing is sent before the epoch."""
-        if self.observer and self.fps and self.tap:
-            data, self.tap = bytes(self.tap), bytearray()
-            self.tap_from = None
+        """Hand over buffered packets; nothing is sent before the epoch.
+
+        What is owed if a chunk is refused, raises, or is never attempted is the
+        WHOLE block: its timeline and PTS span are fixed here, before the buffer
+        is reset, and every outcome that is not a full acceptance records that
+        span (several refused chunks merge into one range). The guard keeps the
+        fence open for the whole flush, so a concurrent finish waits for it."""
+        if not (self.observer and self.fps and self.tap):
+            return
+        feed = self.feed if self.feed_phase == "active" else None
+        held = feed.enter() if feed else False
+        span = self._span()  # (timeline, tap_from, last unit): before the reset
+        data, self.tap = bytes(self.tap), bytearray()
+        self.tap_from = None
+        last = None
+        try:
             for offset in range(0, len(data), TAP_CHUNK_BYTES):
-                if not self.observer:  # failed on an earlier chunk: no more
+                if not self.observer:
+                    # Removed meanwhile (a failure already recorded the span, or
+                    # a concurrent detach did not): the undelivered rest is owed.
+                    if last is not False:
+                        self._feed_event(
+                            "unconfirmed",
+                            "detached_before_announce",
+                            merge=True,
+                            span=span,
+                            admitted=held,
+                        )
                     break
-                self._observe("data", data[offset : offset + TAP_CHUNK_BYTES])
+                last = self._observe(
+                    "data", data[offset : offset + TAP_CHUNK_BYTES], span=span
+                )
+        finally:
+            if held:
+                feed.leave()
 
     def _span(self):
         """(timeline, low, high) of what is being offered now."""
@@ -573,8 +600,10 @@ class SessionWriter:
         """What the proxy branch did not get: one in-memory append, no I/O.
         ``admitted``: the caller is an in-flight producer; its result is kept
         although the feed was closed meanwhile (``span`` is what it was offering)."""
-        if self.feed is None or (self.feed_phase != "active" and not admitted):
-            return
+        if self.feed is None or self.feed_phase in ("off", "opening", "refused"):
+            return  # nothing was ever offered: nothing is owed
+        # "closed": the producer is behind the fence, the journal counts it
+        # (rejected_after_close / stale) - a loss is never dropped silently.
         timeline, low, high = span or self._span()
         self.feed.note(timeline, kind, reason, low, high, merge, admitted)
 

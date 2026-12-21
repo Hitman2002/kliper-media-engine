@@ -19,6 +19,7 @@ import uuid
 from dvr import feed_journal
 from dvr.catalog import Catalog
 from dvr.recorder import Channel
+from dvr.segmenter import TAP_CHUNK_BYTES
 from dvr.settings import Settings
 from dvr.storage import Storage
 from dvr.tests import v2
@@ -131,7 +132,9 @@ else:
 
         observer = channel.writer.observer
         writer_ = channel.writer
-        writer_.tap += b"\0" * 1316
+        # a multi-frame block: PTS 1 018 800 .. 1 080 000 (18 frames), 3 chunks
+        writer_.tap += b"\0" * (TAP_CHUNK_BYTES * 2 + 1316)
+        writer_.tap_from, writer_.unit = 1_018_800, (1_080_000, False)
         worker = threading.Thread(target=writer_.flush_tap)
         observer.blocked_thread = worker
         worker.start()
@@ -145,6 +148,25 @@ else:
             _hit2(name)
 
         _fp.hit = _on_e1
+    if mode in ("serial_block", "serial_raise", "serial_second_chunk"):
+        # The same 18-frame, 3-chunk block, flushed on this thread, refused / raising
+        # / refused from the second chunk on; then the normal stop (SIGKILL after E5).
+        writer_ = channel.writer
+        writer_.tap += b"\0" * (TAP_CHUNK_BYTES * 2 + 1316)
+        writer_.tap_from, writer_.unit = 1_018_800, (1_080_000, False)
+        observer = writer_.observer
+        original_data = observer.data
+
+        def _data(value, _o=original_data, _calls=[0]):
+            _calls[0] += 1
+            if mode == "serial_raise":
+                raise RuntimeError("observer failed")
+            if mode == "serial_second_chunk" and _calls[0] == 1:
+                return True
+            return False
+
+        observer.data = _data
+        writer_.flush_tap()
     if mode == "inflight_stuck":
         # A producer entered before E1 and is delayed past the deadline while the
         # disk is blocked; the fence must not close around it.

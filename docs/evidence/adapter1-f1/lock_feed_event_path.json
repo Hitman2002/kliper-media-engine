@@ -1,34 +1,34 @@
 [
  {
   "lock_s": 0.35,
-  "feed_event_calls": 166,
-  "feed_event_p50_ms": 0.0188,
-  "feed_event_max_ms": 0.0425,
-  "legacy_synchronous_event_ms": 437.7,
+  "feed_event_calls": 165,
+  "feed_event_p50_ms": 0.0266,
+  "feed_event_max_ms": 0.0568,
+  "legacy_synchronous_event_ms": 439.0,
   "busy_timeout_s": 5
  },
  {
   "lock_s": 3.0,
-  "feed_event_calls": 472,
-  "feed_event_p50_ms": 0.0252,
-  "feed_event_max_ms": 0.1442,
-  "legacy_synchronous_event_ms": 3041.9,
+  "feed_event_calls": 468,
+  "feed_event_p50_ms": 0.0281,
+  "feed_event_max_ms": 0.0648,
+  "legacy_synchronous_event_ms": 3043.8,
   "busy_timeout_s": 5
  },
  {
   "lock_s": 7.0,
-  "feed_event_calls": 471,
-  "feed_event_p50_ms": 0.0251,
-  "feed_event_max_ms": 0.066,
-  "legacy_synchronous_event_ms": 5007.0,
+  "feed_event_calls": 468,
+  "feed_event_p50_ms": 0.0291,
+  "feed_event_max_ms": 0.072,
+  "legacy_synchronous_event_ms": 5010.2,
   "busy_timeout_s": 5
  },
  {
   "lock_s": 30.0,
-  "feed_event_calls": 472,
-  "feed_event_p50_ms": 0.0246,
-  "feed_event_max_ms": 0.058,
-  "legacy_synchronous_event_ms": 5009.1,
+  "feed_event_calls": 468,
+  "feed_event_p50_ms": 0.0274,
+  "feed_event_max_ms": 0.0565,
+  "legacy_synchronous_event_ms": 5009.0,
   "busy_timeout_s": 5
  }
 ]

@@ -196,3 +196,13 @@ Ovo je pojašnjenje A2 koraka E5 (dodata je klasifikacija poziva posle pečata i
 | pun dnevnik, > keša | 129 551 | 118 390 |
 
 Tri ponavljanja, maksimum posle: **118 953 B** (limit 131 072; rezerva ≥ 12 KB). Dokazi: `memory_matrix_before_F12.txt`, `memory_matrix_after_F12.txt`, `MemoryMatrixTest` (rezerva 125 000 B).
+
+## 12. F1.3 — pokriće celog odbijenog bloka
+
+**Uzrok.** `flush_tap()` je resetovao `tap`/`tap_from` pre isporuke, pa je `_span()` pri odbijanju davao tačku `[unit, unit]` (u reprodukciji samo PTS 1 080 000 od 18 vrednosti), a neisporučeni chunk-ovi posle greške nisu imali traga.
+
+**Ispravka** (`dvr/segmenter.py`): `flush_tap()` fiksira `(timeline, tap_from, unit)` **pre** resetovanja i prosleđuje ga svakom `_observe` pozivu. Odbijanje (`False`), izuzetak i neisporučen ostatak (observer uklonjen drugom niti) beleže ceo opseg bloka (više odbijenih chunk-ova se spaja u jedan opseg). Guard `enter()`/`leave()` obuhvata ceo flush. `_feed_event` više ne odbacuje tiho gubitak posle zatvaranja faze: faze `off/opening/refused` (ništa nije nuđeno) se preskaču, a `closed` ide u dnevnik, gde ga broji `rejected_after_close`/`stale` i ne može dati `complete` bez dokaza.
+
+**Dokaz** (pravi `SIGKILL` na `e5.committed`, blok PTS 1 018 800 … 1 080 000 = 18 vrednosti, 3 chunk-a): `test_B2_whole_refused_block_is_covered_after_sigkill_at_e5` (serijski: odbijanje, izuzetak, odbijanje od drugog chunk-a) i `test_B2_concurrent_callback_result_survives_sigkill_after_e5` (konkurentno) proveravaju da **svaka** od 18 vrednosti leži u zabeleženom opsegu. Pre: jedan opseg 1 080 000–1 080 000 (`f13_before.txt`). Posle: svi prolaze. Memorijski limit i lifecycle zaštite su netaknuti (`MemoryMatrixTest`, 259/259).
+
+**Vremenska trka `test_a_stalled_proxy_store_never_blocks_the_original`.** Posle `gate.set()` test je čekao `queued == 0`, ali `queued` ne broji upravo upisivani par (`active`), pa je petlja mogla da izađe pre poslednjeg ack-a. Ispravka čeka `queued==0 and not writing and acknowledged==3`; asercije (3 primljena, 6 odbijenih, `[0,1,2]`, `queue_overflow`, `recording`) su nepromenjene. 8/8 uzastopnih pokretanja prolaze.
