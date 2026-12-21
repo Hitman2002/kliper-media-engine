@@ -24,7 +24,7 @@ import shutil
 import threading
 import uuid
 
-from . import mpegts
+from . import feed_journal, mpegts
 from .catalog import ENDED, Conflict, now_us
 from .playlist import utc_text
 from .storage import fsync_directory
@@ -1022,11 +1022,31 @@ class ProxyStore:
         )
 
     def feed_events(self, session_id):
-        """What the recorder could not hand to the proxy branch."""
-        return self.catalog.all(
+        """What the recorder could not hand to the proxy branch: the legacy table
+        (sessions before the feed journal) and the journal of a newer session."""
+        rows = self.catalog.all(
             "SELECT * FROM proxy_feed_events WHERE session_id=? ORDER BY id",
             session_id,
         )
+        session = self.catalog.session(session_id)
+        if session and session.get("feed_expected") == 1:
+            found = feed_journal.evidence(
+                session, self.storage.session_directory(session_id)
+            )
+            rows += [
+                {
+                    "id": None,
+                    "session_id": session_id,
+                    "timeline": r["timeline"],
+                    "kind": r["kind"],
+                    "reason": r["reason"],
+                    "from_pts": r["from_pts"],
+                    "to_pts": r["to_pts"],
+                    "at_us": r["at_us"],
+                }
+                for r in found["ranges"]
+            ]
+        return rows
 
     def handle(self, message: dict) -> dict:
         """The lifecycle messages of contract 2.0 (pairs go through `ingest`).

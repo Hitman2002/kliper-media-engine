@@ -1,0 +1,17 @@
+{
+ "session": "e7896684-1e43-436b-80d2-81c53009303e",
+ "broken": true,
+ "flags": 4,
+ "notes": 1281,
+ "state": "failed",
+ "evidence": {
+  "reliability": "unverified",
+  "reasons": [
+   "torn_tail",
+   "restart"
+  ],
+  "ranges": 1277
+ },
+ "segments": 0,
+ "isolation": "user-namespace"
+}

@@ -1,0 +1,5 @@
+timelines 0..299             peak  123450 envelopes 256 size 98464 closed False
+256 timelines >cache         peak  129583 envelopes 256 size 98416 closed False
+300 timelines >cache         peak  129539 envelopes 256 size 147616 closed False
+full journal 0..299          peak  121975 envelopes 256 size 245824 closed False
+full journal >cache          peak  129551 envelopes 256 size 245776 closed False

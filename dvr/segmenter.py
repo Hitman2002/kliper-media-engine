@@ -19,7 +19,7 @@ import math
 import os
 import sqlite3
 
-from . import mpegts
+from . import failpoint, feed_journal, mpegts
 from .catalog import now_us
 from .storage import publish, write_atomic
 from .playlist import render
@@ -39,7 +39,7 @@ FPS_SAMPLES = 8
 # recording.
 PRE_ANNOUNCE_BYTES = 4 << 20
 PRE_ANNOUNCE_US = 20_000_000
-FEED_EVENTS_PER_SESSION = 256
+FEED_CLOSE_SECONDS = 2.0  # one deadline for the whole of stop() on the feed
 STANDARD_RATES = [
     Fraction(value)
     for value in (
@@ -94,12 +94,26 @@ class SessionWriter:
 
     def __init__(self, catalog, storage, settings, session: dict, observer=None):
         self.catalog, self.storage, self.settings = catalog, storage, settings
-        self.observer = observer
-        self.tapping = observer is not None  # packets are collected for it
+        self.observer = None  # set by _switch, only when the feed journal is active
+        self.tapping = False  # packets are collected for it
         self.attach_pending = False  # observer joins at the next keyframe
+        # The feed journal (docs/adapter1-corrected-design.md): None until an
+        # observer asks for it; phases off -> opening -> active -> closed|refused.
+        self.feed = None
+        self.feed_phase = "off"
+        self.feed_expected = session.get("feed_expected")  # NULL: legacy session
+        self.feed_close_seconds = getattr(
+            settings, "feed_close_seconds", FEED_CLOSE_SECONDS
+        )
         self.unit = (0, False)  # (unwrapped PTS, keyframe) of the last video unit
         self.tap = bytearray()
-        self.tap_from = None  # PTS of the first unit not yet handed over
+        # PTS cover of the bytes not yet handed over: the MINIMUM and MAXIMUM PTS of
+        # every access unit that contributed to ``tap`` (decode order is not PTS
+        # order with B-frames). Four numbers, whatever the block's length.
+        self.tap_from = None  # lowest PTS in the buffer (None: buffer is empty)
+        self.tap_high = None  # highest PTS in the buffer
+        self.tap_exact = True  # False: a unit of the buffer had no readable PTS
+        self.unit_known = False  # the last video unit carried a PTS
         self.tap_since = 0
         self.handover = None  # (observer,) waiting for a frame boundary
         self.steps = []  # first DTS steps of the current timeline
@@ -131,6 +145,8 @@ class SessionWriter:
         self._set_aside_leftovers()
         if previous:
             self.break_timeline("recorder_restart")
+        if observer is not None:
+            self._switch(observer)
 
     def _set_aside_leftovers(self):
         """Files without a catalog row are unfinished. Keep them, never reuse them."""
@@ -186,6 +202,8 @@ class SessionWriter:
 
     def packet(self, packet: bytes, program, received_us: int):
         """Add one packet; segments begin on video keyframes."""
+        if self.feed_phase == "opening":
+            self.feed_advance()  # S5-S7; never waits
         video = mpegts.pid_of(packet) == program.video_pid
         if video and mpegts.payload_start(packet):
             if self.handover:  # the frame boundary: whole access units are behind
@@ -214,6 +232,11 @@ class SessionWriter:
     def _video_unit(self, packet, program, received_us):
         times = mpegts.pes_times(packet)
         if not times:
+            # A unit whose PTS cannot be read: what is buffered (and what follows
+            # until the next unit) has no provable PTS cover.
+            self.unit_known = False
+            if self.tap:
+                self.tap_exact = False
             return
         raw_pts, raw_dts = times
         if self.last_dts is None:
@@ -235,6 +258,10 @@ class SessionWriter:
         self.max_dts = dts if self.max_dts is None else max(self.max_dts, dts)
         keyframe = mpegts.is_keyframe(packet, program.video_codec)
         self.unit = (pts, keyframe)
+        self.unit_known = True
+        if self.tap and self.tap_from is not None:
+            self.tap_from = min(self.tap_from, pts)
+            self.tap_high = max(self.tap_high, pts)
         if self.segment:
             elapsed = (dts - self.segment.dts) / CLOCK
             # EXTINF rounded to an integer must never exceed TARGETDURATION.
@@ -271,7 +298,8 @@ class SessionWriter:
                 return
             self.timeline += 1
             self.anchor, self.steps = anchor, []
-            if self.attach_pending:  # a new timeline: the normal start applies
+            if self.attach_pending and self.feed_phase == "active":
+                # a new timeline: the normal start applies (never before the gate)
                 self.attach_pending, self.tapping = False, True
         utc_us = self.anchor[0] + (pts - self.anchor[1]) * 1_000_000 // CLOCK
         name = f"seg_{self.next_seq:08d}.ts"
@@ -365,23 +393,124 @@ class SessionWriter:
         self._switch(observer)
 
     def _switch(self, observer):
+        if observer is not None and not self._feedable():
+            # Legacy session (no journal ever), a session that already had a
+            # feed in an earlier recorder run, or a refused/closed feed: the
+            # observer gets nothing, and the evidence says why (never complete).
+            log.warning("session %s: no proxy feed (%s)", self.id, self.feed_phase)
+            observer = None
         self.observer = observer
         self.tap.clear()
-        self.tap_from = None
-        if observer is None:
+        self._tap_forget()
+        if observer is not None and self.feed_phase == "off":
+            self._feed_begin()
+        self._gate()
+
+    def _gate(self):
+        """The observer is offered media only after S7: journal and mark durable."""
+        if self.observer is None:
             self.tapping = self.attach_pending = False
+        elif self.feed_phase != "active":
+            self.tapping, self.attach_pending = False, True
         elif self.anchor is None:
             self.tapping, self.attach_pending = True, False  # normal start follows
         else:
             self.tapping, self.attach_pending = False, True
 
+    def _feedable(self):
+        return self.feed_phase in ("opening", "active") or (
+            self.feed_phase == "off" and self.feed_expected == 0
+        )
+
+    def _feed_begin(self):
+        """S1-S2 start on the journal's own thread; the recorder does not wait."""
+        self.feed = feed_journal.JournalWriter(self.directory, self.id)
+        self.feed.start()
+        self.feed_phase = "opening"
+
+    def feed_advance(self, wait=0.0):
+        """S5 and the explicit S6/S7 of start-up and tests (``wait`` > 0).
+
+        On the packet path (wait=0) this only notices a journal that could not be
+        created. The mark (S6) is then written by ``close_segment`` inside the
+        segment's own transaction (design section 10): the recorder never adds a
+        commit of its own, so attaching an observer mid-segment cannot stall it."""
+        if self.feed_phase != "opening":
+            return self.feed_phase
+        feed = self.feed
+        if wait:
+            feed.wait_open(wait)
+        if feed.open_failed:
+            return self._feed_refuse("journal_not_created")
+        if not feed.open_durable or not wait:
+            return self.feed_phase
+        try:  # start-up / tests only: nothing is recording yet
+            with self.catalog.transaction():
+                self._feed_mark()
+        except sqlite3.Error:
+            return self._feed_refuse("mark_not_committed")
+        return self._feed_open()
+
+    def _feed_mark(self):
+        """S6 inside the caller's transaction."""
+        failpoint.hit("s6.before_mark")
+        done = self.catalog.db.execute(
+            "UPDATE sessions SET feed_expected=1, feed_token=?, feed_journal=? "
+            "WHERE id=? AND feed_expected=0",
+            (self.feed.token, self.feed.name, self.id),
+        )
+        if done.rowcount != 1:
+            raise sqlite3.IntegrityError("feed already activated")
+
+    def _feed_open(self):
+        """S7: the mark is committed, the gate opens."""
+        failpoint.hit("s6.mark_committed")
+        self.feed_phase = "active"
+        self._gate()
+        return self.feed_phase
+
+    def _feed_refuse(self, why):
+        """The feed could not be activated: nothing was offered, nothing is owed."""
+        log.warning("session %s: proxy feed refused (%s)", self.id, why)
+        self.feed_phase = "refused"
+        self.observer = None
+        self.tapping = self.attach_pending = False
+        self.tap.clear()
+        self.feed.close(0.0)
+        return self.feed_phase
+
+    def feed_finish(self, confirm: bool):
+        """Controlled detach, then E1-E4. Returns the CRC for ``feed_closed`` (E5,
+        committed by the caller) or None. Called after ``_end_epoch`` has flushed
+        and ended the observer's epoch, so no event can follow."""
+        self.observer = None
+        self.tapping = self.attach_pending = False
+        self.tap.clear()
+        self._tap_forget()
+        self.handover = None
+        if self.feed is None or self.feed_phase not in ("opening", "active"):
+            return None
+        was_active, self.feed_phase = self.feed_phase == "active", "closed"
+        durable, _ = self.feed.close(self.feed_close_seconds)
+        if not (confirm and was_active and durable):
+            return None
+        ok, crc = self.feed.confirm()
+        return crc if ok else None
+
     def _try_attach(self, program):
         pts, keyframe = self.unit
-        if not (self.segment and self.fps and keyframe and self.observer):
+        if not (
+            self.segment
+            and self.fps
+            and keyframe
+            and self.observer
+            and self.feed_phase == "active"
+        ):
             return
         self.attach_pending, self.tapping = False, True
         self.tap.clear()
-        self.tap_from = pts
+        self.tap_from = self.tap_high = pts
+        self.tap_exact = self.unit_known
         self.tap += program.tables(advance=False)
         self._epoch_message(pts)
         self.flush_tap()
@@ -389,7 +518,8 @@ class SessionWriter:
     def _tap(self, data: bytes):
         """Collect packets for the observer within a hard bound."""
         if not self.tap:
-            self.tap_from = self.unit[0]
+            self.tap_from = self.tap_high = self.unit[0]
+            self.tap_exact = self.unit_known
             self.tap_since = now_us()
         self.tap += data
         if self.fps:
@@ -405,77 +535,100 @@ class SessionWriter:
             self.observer = None
             self.tapping = self.attach_pending = False
             self.tap = bytearray()
-            self.tap_from = None
+            self._tap_forget()
 
-    def _observe(self, method, value):
+    def _observe(self, method, value, span=None):
         """Call the observer. An exception isolates it without a flush; a False
         from ``data`` means the block was not accepted and is recorded."""
         if not self.observer:
             return None
+        feed = self.feed if self.feed_phase == "active" else None
+        entered = feed.enter() if feed else False  # in flight until the event is noted
+        span = span or (self._span() if entered else None)  # fixed before the call
         try:
-            accepted = getattr(self.observer, method)(value)
-        except Exception:
-            log.exception("session %s: observer failed and was removed", self.id)
-            self._feed_event("unconfirmed", "observer_failed")
-            self.observer = None
-            self.tapping = self.attach_pending = False
-            self.tap.clear()
-            self.tap_from = None
-            return False
-        if method == "data" and accepted is False:
-            self._feed_event("unconfirmed", "offer_refused", merge=True)
-        return accepted
+            try:
+                accepted = getattr(self.observer, method)(value)
+            except Exception:
+                log.exception("session %s: observer failed and was removed", self.id)
+                self._feed_event(
+                    "unconfirmed", "observer_failed", span=span, admitted=entered
+                )
+                self.observer = None
+                self.tapping = self.attach_pending = False
+                self.tap.clear()
+                self._tap_forget()
+                return False
+            if method == "data" and accepted is False:
+                self._feed_event(
+                    "unconfirmed",
+                    "offer_refused",
+                    merge=True,
+                    span=span,
+                    admitted=entered,
+                )
+            return accepted
+        finally:
+            if entered:
+                feed.leave()
 
     def flush_tap(self):
-        """Hand over buffered packets; nothing is sent before the epoch."""
-        if self.observer and self.fps and self.tap:
-            data, self.tap = bytes(self.tap), bytearray()
-            self.tap_from = None
-            for offset in range(0, len(data), TAP_CHUNK_BYTES):
-                if not self.observer:  # failed on an earlier chunk: no more
-                    break
-                self._observe("data", data[offset : offset + TAP_CHUNK_BYTES])
+        """Hand over buffered packets; nothing is sent before the epoch.
 
-    def _feed_event(self, kind, reason, merge=False):
-        """What the proxy branch did not get, as a bounded, durable record."""
-        low = self.tap_from if self.tap_from is not None else self.unit[0]
-        high = self.unit[0]
+        What is owed if a chunk is refused, raises, or is never attempted is the
+        WHOLE block: its timeline and PTS span are fixed here, before the buffer
+        is reset, and every outcome that is not a full acceptance records that
+        span (several refused chunks merge into one range). The guard keeps the
+        fence open for the whole flush, so a concurrent finish waits for it."""
+        if not (self.observer and self.fps and self.tap):
+            return
+        feed = self.feed if self.feed_phase == "active" else None
+        held = feed.enter() if feed else False
+        span = self._span()  # (timeline, tap_from, last unit): before the reset
+        data, self.tap = bytes(self.tap), bytearray()
+        self._tap_forget()
+        last = None
         try:
-            with self.catalog.transaction():
-                last = self.catalog.one(
-                    "SELECT * FROM proxy_feed_events WHERE session_id=? "
-                    "ORDER BY id DESC LIMIT 1",
-                    self.id,
+            for offset in range(0, len(data), TAP_CHUNK_BYTES):
+                if not self.observer:
+                    # Removed meanwhile (a failure already recorded the span, or
+                    # a concurrent detach did not): the undelivered rest is owed.
+                    if last is not False:
+                        self._feed_event(
+                            "unconfirmed",
+                            "detached_before_announce",
+                            merge=True,
+                            span=span,
+                            admitted=held,
+                        )
+                    break
+                last = self._observe(
+                    "data", data[offset : offset + TAP_CHUNK_BYTES], span=span
                 )
-                if (
-                    merge
-                    and last
-                    and (last["kind"], last["reason"], last["timeline"])
-                    == (kind, reason, self.timeline)
-                ):
-                    self.catalog.db.execute(
-                        "UPDATE proxy_feed_events SET to_pts=MAX(to_pts,?) WHERE id=?",
-                        (high, last["id"]),
-                    )
-                    return
-                count = self.catalog.db.execute(
-                    "SELECT COUNT(*) FROM proxy_feed_events WHERE session_id=?",
-                    (self.id,),
-                ).fetchone()[0]
-                if count >= FEED_EVENTS_PER_SESSION and last:
-                    # Bounded: the newest event absorbs the range.
-                    self.catalog.db.execute(
-                        "UPDATE proxy_feed_events SET to_pts=MAX(to_pts,?) WHERE id=?",
-                        (high, last["id"]),
-                    )
-                    return
-                self.catalog.db.execute(
-                    "INSERT INTO proxy_feed_events (session_id,timeline,kind,reason,"
-                    "from_pts,to_pts,at_us) VALUES (?,?,?,?,?,?,?)",
-                    (self.id, self.timeline, kind, reason, low, high, now_us()),
-                )
-        except sqlite3.Error:
-            log.warning("session %s: feed event not stored", self.id)
+        finally:
+            if held:
+                feed.leave()
+
+    def _tap_forget(self):
+        self.tap_from = self.tap_high = None
+        self.tap_exact = True
+
+    def _span(self):
+        """(timeline, low, high, exact) of what is being offered now: the lowest and
+        highest PTS of the buffered units, whatever their decode order."""
+        if self.tap_from is None:
+            return self.timeline, self.unit[0], self.unit[0], self.unit_known
+        return self.timeline, self.tap_from, self.tap_high, self.tap_exact
+
+    def _feed_event(self, kind, reason, merge=False, span=None, admitted=False):
+        """What the proxy branch did not get: one in-memory append, no I/O.
+        ``admitted``: the caller is an in-flight producer; its result is kept
+        although the feed was closed meanwhile (``span`` is what it was offering)."""
+        if self.feed is None or self.feed_phase in ("off", "opening", "refused"):
+            return  # nothing was ever offered: nothing is owed
+        # "closed": the producer is behind the fence, the journal counts it
+        # (rejected_after_close / stale) - a loss is never dropped silently.
+        timeline, low, high, exact = span or self._span()
+        self.feed.note(timeline, kind, reason, low, high, merge, admitted, exact)
 
     def _end_epoch(self):
         if self.handover:  # the stream ends: the boundary is now
@@ -515,8 +668,19 @@ class SessionWriter:
         )
         if not self.fps:
             self._announce()
+        mark = (
+            self.feed_phase == "opening"
+            and self.feed is not None
+            and self.feed.open_durable
+        )
         try:
             with self.catalog.transaction():
+                if mark:  # S6 rides the segment's commit; no commit of its own
+                    try:
+                        self._feed_mark()
+                    except sqlite3.IntegrityError:
+                        mark = False
+                        self._feed_refuse("mark_not_committed")
                 self.catalog.db.execute(
                     "INSERT INTO segments VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (
@@ -545,6 +709,8 @@ class SessionWriter:
         except sqlite3.Error:
             self._fail("catalog_error")
             return
+        if mark:
+            self._feed_open()
         self.target = target
         self.pending_breaks.clear()
         self.next_seq += 1
@@ -569,7 +735,9 @@ class SessionWriter:
         """Publish the last segment and end the session."""
         self.close_segment()
         self._end_epoch()
+        crc = self.feed_finish(confirm=True)  # E1-E4; None unless CLOSED is durable
         state = "completed" if self.next_seq else "failed"
+        failpoint.hit("e5.before_commit")
         with self.catalog.transaction():
             self.catalog.db.execute(
                 "UPDATE sessions SET state=?, ended_us=?, error=? WHERE id=?",
@@ -580,6 +748,24 @@ class SessionWriter:
                     self.id,
                 ),
             )
+            if crc is not None:
+                # E5, decided again NOW and sealed: the write lock may have been
+                # awaited for seconds. This is the final fence (pure memory); the
+                # COMMIT below follows it and nothing later can change the verdict.
+                ok, crc = self.feed.confirm(seal=True)
+                if ok:
+                    self.catalog.db.execute(
+                        "UPDATE sessions SET feed_closed=1, feed_final_crc=? "
+                        "WHERE id=? AND feed_expected=1 AND feed_closed=0",
+                        (crc, self.id),
+                    )
             self.catalog.finish_operations(self.id, "start")
             self.catalog.finish_operations(self.id, "stop")
+        failpoint.hit("e5.committed")
         self.write_playlist()
+
+    def release_feed(self):
+        """The session goes on (recorder shutdown or hand-over to another writer):
+        close the journal without E5. The evidence then reads ``close_unconfirmed``
+        and never ``complete``: only ``finalize`` may confirm."""
+        self.feed_finish(confirm=False)
