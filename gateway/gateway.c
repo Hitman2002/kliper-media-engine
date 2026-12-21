@@ -1034,6 +1034,7 @@ static int run_listener(void) {
     int no = 0; srt_setsockflag(listener, SRTO_RCVSYN, &no, sizeof no);
     set_state("Listening", "bound"); health_write(SRT_INVALID_SOCK);
     unsigned reported_rejections = 0;
+    int options_fatal = 0;
     while (!stopping) {
         lock_budget.deadline_us = 0;
         const char *output_error = active_output_check();
@@ -1070,7 +1071,19 @@ static int run_listener(void) {
 #endif
         if (forced_option_fault || srt_setsockflag(peer, SRTO_RCVSYN, &yes, sizeof yes) ||
             srt_setsockflag(peer, SRTO_RCVTIMEO, &timeout, sizeof timeout)) {
-            srt_close(peer); owner_release(peer); set_state("Error", "socket_options_failed"); break;
+            /* Read the error first: later calls overwrite it. A client that vanished between accept and
+             * option setup leaves a broken socket (SRT_ECONNLOST); that is the same event as a stale
+             * accept and must not stop the listener. Any other failure on a live socket is fatal and
+             * is reported as an error, not as a clean stop. */
+            int option_error = forced_option_fault ? SRT_EINVPARAM : srt_getlasterror(NULL);
+            SRT_SOCKSTATUS peer_state = srt_getsockstate(peer);
+            int peer_gone = !forced_option_fault &&
+                            (option_error == SRT_ECONNLOST || peer_state == SRTS_BROKEN ||
+                             peer_state == SRTS_CLOSING || peer_state == SRTS_CLOSED ||
+                             peer_state == SRTS_NONEXIST);
+            srt_close(peer); owner_release(peer);
+            if (peer_gone) { log_event("rejected", "peer_gone"); continue; }
+            set_state("Error", "socket_options_failed"); options_fatal = 1; break;
         }
         int stream_result = receive_stream(peer);
         srt_close(peer);
@@ -1078,7 +1091,7 @@ static int run_listener(void) {
         if (stream_result) break;
         if (!stopping) { set_state("Listening", "source_lost"); health_write(SRT_INVALID_SOCK); }
     }
-    srt_close(listener); return output_fatal ? -1 : 0;
+    srt_close(listener); return (output_fatal || options_fatal) ? -1 : 0;
 }
 /* The attempt limit is spent. Dial nothing more, keep the local UDP port bound so the slot stays
  * one verifiable invocation, and wait for SIGTERM. The bind may lag the close of the last socket. */
