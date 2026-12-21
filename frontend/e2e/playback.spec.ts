@@ -168,6 +168,7 @@ test('a refused stream and an exhausted retry show no playback URL anywhere', as
 test('players closed during renewal churn leave no media resource behind', async ({ page }) => {
   test.setTimeout(120_000);
   await page.addInitScript(() => {
+    (window as unknown as { __kliperHls: object }).__kliperHls = { instances: [], log: [] };
     const live = new Set<string>();
     const create = URL.createObjectURL.bind(URL);
     const revoke = URL.revokeObjectURL.bind(URL);
@@ -185,10 +186,24 @@ test('players closed during renewal churn leave no media resource behind', async
   await openDetail(page, '?fixture-ttl=6');
   await expect.poll(() => phase(page), { timeout: 30_000 }).toBe('playing');
   await page.waitForTimeout(14_000); // several renewals
-  const before = await counters(page);
+  // A renewal that began before the player was disposed is legitimate and may still finish; one
+  // that begins after is a leak. React removes the element first and runs the cleanup (dispose)
+  // moments later, so the bound is the dispose itself: dispose() clears the renewal timers and
+  // only then destroys the HLS instance, so a request after `hlsDestroying` is after dispose.
   await page.getByRole('link', { name: 'System health' }).click();
   await expect(page.locator('video')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __blobs: () => number }).__blobs())).toBe(0);
+  const settled = await counters(page);
   await page.waitForTimeout(8_000); // a leaked timer would keep asking
-  expect((await counters(page)).issued).toBe(before.issued);
+  const after = await counters(page);
+  const late = await page.evaluate(() => {
+    const w = window as unknown as {
+      __kliperHls: { log: { t: number; event: string }[] };
+      __fixturePlayback: { log: { startedAt: number }[] };
+    };
+    const destroyed = Math.max(...w.__kliperHls.log.filter((e) => e.event === 'hlsDestroying').map((e) => e.t));
+    return w.__fixturePlayback.log.filter((r) => r.startedAt > destroyed).length;
+  });
+  expect(late).toBe(0); // no request began after the player was disposed
+  expect(after.issued).toBe(settled.issued); // and nothing finished late either
 });
