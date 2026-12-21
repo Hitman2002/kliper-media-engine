@@ -1,0 +1,69 @@
+== IDLE (load1 1.17)
+broadcast idle run 1: OK 
+broadcast idle run 2: OK 
+broadcast idle run 3: AssertionError: 183 != 0 : {'codecs': ['video', 'audio'], 'cpu_cores': 0.0427, 'decode_rc': 183, 'diagnostics': {'decode_all_errors': '[vist#0:0/h264 @ 0x75cdb65cfcc0] [dec:h264 @ 0x75cdb62a2fc0] corrupt decoded frame\n', 'decode_all_errors_rc': 0, 'decode_stderr': '[vist#0:0/h264 @ 0x706322786cc0] 
+broadcast idle run 4: OK 
+broadcast idle run 5: OK 
+broadcast idle run 6: OK 
+DONE
+aborted idle run 1: OK 
+aborted idle run 2: OK 
+aborted idle run 3: OK 
+aborted idle run 4: OK 
+aborted idle run 5: OK 
+aborted idle run 6: OK 
+aborted idle run 7: OK 
+aborted idle run 8: OK 
+aborted idle run 9: OK 
+aborted idle run 10: OK 
+aborted idle run 11: OK 
+aborted idle run 12: OK 
+aborted idle run 13: OK 
+aborted idle run 14: OK 
+aborted idle run 15: OK 
+aborted idle run 16: OK 
+aborted idle run 17: OK 
+aborted idle run 18: OK 
+aborted idle run 19: OK 
+aborted idle run 20: OK 
+DONE
+== LOAD 8 busy loops (load1 2.35)
+broadcast load run 1: OK 
+broadcast load run 2: OK 
+broadcast load run 3: OK 
+broadcast load run 4: OK 
+broadcast load run 5: OK 
+broadcast load run 6: OK 
+DONE
+aborted load run 1: OK 
+aborted load run 2: OK 
+aborted load run 3: OK 
+aborted load run 4: AssertionError: 10 != 0 : mode=disconnect attempt=9 image=kliper-srt-peer:diag24b EVIDENCE={"at": 15205.147, "attempt": 9, "gateway_log": "Error response from daemon: No such container: kliper-gateway-test-ee8e9994bd4b-gateway\n", "health": {"bind_failures": 0, "connect_attempt_limit": 0, "connect_attempts": 0, "continuity_ok": true, "heartbeat_epoch": 1797871028, "last_packet_epoch": 0, "last_rej
+aborted load run 5: OK 
+aborted load run 6: OK 
+aborted load run 7: OK 
+aborted load run 8: OK 
+aborted load run 9: OK 
+aborted load run 10: OK 
+aborted load run 11: OK 
+aborted load run 12: OK 
+aborted load run 13: OK 
+aborted load run 14: OK 
+aborted load run 15: OK 
+aborted load run 16: OK 
+aborted load run 17: OK 
+aborted load run 18: OK 
+aborted load run 19: OK 
+aborted load run 20: OK 
+aborted load run 21: OK 
+aborted load run 22: OK 
+aborted load run 23: OK 
+aborted load run 24: OK 
+aborted load run 25: OK 
+aborted load run 26: OK 
+aborted load run 27: OK 
+aborted load run 28: OK 
+aborted load run 29: OK 
+aborted load run 30: OK 
+DONE
+ALLDONE

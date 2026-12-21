@@ -240,3 +240,12 @@ Putanje, javni interfejsi i testovi po modulu su u [dokumentaciji panela](admin-
 
 [Rezultati i plan primene](phase1b2.10-recovery-guard-upgrade.md).
 
+
+## Gateway CI · dijagnostika pada (bez izmena produkcionog koda)
+
+| Putanja | Pozivalac, interfejs i rezultat | Zavisnosti, greške i test |
+|---|---|---|
+| gateway/tests/ci_diagnostics.py | `broadcast_probe.py` i `test_gateway.py` → `scrub`, `health_subset`, `ts_report`, `save_sample`, `save_json` samo pri padu; bez zapisa ako nema `KLIPER_DIAG_DIR` | Bez Docker-a i mreže. Tajne i putanje se ne kopiraju (allowlist). Test: test_ci_diagnostics.py |
+| gateway/tests/test_ci_diagnostics.py | unittest → redakcija, allowlist health-a, TS izveštaj (prekid brojača, gubitak sync-a, skraćenje), nema zapisa bez direktorijuma | 9 testova, bez Docker-a |
+| gateway/tests/broadcast_probe.py | `decode_rc != 0` → dodaje `diagnostics` (stderr dekodera, TS izveštaj, drugi prolaz bez `-xerror`, uzorak); uvek `host_load`, `sender_stderr` | `docker run … cat` čita fajl koji je upisao Gateway; greška prikupljanja ne skriva pad |
+| gateway/tests/test_gateway.py `failure_evidence` | pad u `test_aborted_and_rapid_disconnect_recovery` → health, izlazni kod i izlaz Gateway-a, vremenska linija poslednjih 6 pokušaja | Ne čeka, ne ponavlja, ne menja asercije. Test: Docker, peer slika |

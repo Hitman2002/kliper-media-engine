@@ -9,6 +9,8 @@ import tempfile
 import time
 import uuid
 
+import ci_diagnostics
+
 MEDIA = "bluenviron/mediamtx:1.21.2-ffmpeg@sha256:c0feb4acc548d5f410d57d9046f62dfa355e2abc4098f5243de9e86430c77a95"
 
 
@@ -72,6 +74,7 @@ def main():
                 return int(next(x.split()[1] for x in result.stdout.splitlines()
                                 if x.startswith("usage_usec ")))
 
+            load_before = ci_diagnostics.host_load()
             cpu_start = cpu_usec()
             start = time.monotonic()
             target = int(args.video_mbps * 1000000)
@@ -96,6 +99,7 @@ def main():
                          "-f", "mpegts", *mux_args, url,
                          timeout=args.duration + 30)
             elapsed = time.monotonic() - start
+            load_after = ci_diagnostics.host_load()
             cpu_end = cpu_usec() if gateway.poll() is None else cpu_start
             for _ in range(50):
                 if (root / "health.json").exists():
@@ -110,6 +114,7 @@ def main():
             size = (root / "pilot.ts").stat().st_size if (root / "pilot.ts").exists() else 0
             health = json.loads((root / "health.json").read_text())
             decode_rc = None
+            diagnostics = {}
             codecs = []
             vbr_stats = {}
             if args.decode and size:
@@ -123,6 +128,27 @@ def main():
                              "--entrypoint", "ffmpeg", MEDIA, "-v", "error", "-xerror",
                              "-i", "/media/pilot.ts", "-f", "null", "-", timeout=300)
                 decode_rc = decode.returncode
+                if decode_rc != 0:
+                    # Failure-only evidence; none of it feeds back into decode_rc or any assertion,
+                    # and a problem collecting it must never hide the failure it explains.
+                    diagnostics["decode_stderr"] = ci_diagnostics.scrub(decode.stderr, 4000)
+                    try:
+                        # The gateway writes pilot.ts as another user; read it through the same
+                        # read-only mount the decoder used.
+                        copy = root / "pilot-copy.ts"
+                        with open(copy, "wb") as sink:
+                            subprocess.run(["docker", "run", "--rm", "-v", f"{root}:/media:ro",
+                                            "--entrypoint", "cat", MEDIA, "/media/pilot.ts"],
+                                           stdout=sink, stderr=subprocess.DEVNULL, timeout=120)
+                        diagnostics["ts"] = ci_diagnostics.ts_report(copy)
+                        diagnostics["sample"] = ci_diagnostics.save_sample(copy, "pilot-decode-failed")
+                        full = run("docker", "run", "--rm", "-v", f"{root}:/media:ro",
+                                   "--entrypoint", "ffmpeg", MEDIA, "-v", "warning",
+                                   "-i", "/media/pilot.ts", "-f", "null", "-", timeout=300)
+                        diagnostics["decode_all_errors_rc"] = full.returncode
+                        diagnostics["decode_all_errors"] = ci_diagnostics.scrub(full.stderr, 4000)
+                    except Exception as error:
+                        diagnostics["collection_error"] = type(error).__name__
                 if args.vbr:
                     packets = run("docker", "run", "--rm", "-v", f"{root}:/media:ro",
                                   "--entrypoint", "ffprobe", MEDIA, "-v", "error",
@@ -150,7 +176,12 @@ def main():
                               "cpu_cores": round((cpu_end - cpu_start) / 1000000 / elapsed, 4),
                               "queue_mib": args.queue_mib, "codecs": codecs, "decode_rc": decode_rc,
                               "vbr": vbr_stats,
-                              "health": health}, sort_keys=True))
+                              "health": health,
+                              "host_load": {"before": load_before, "after": load_after},
+                              "sender_stderr": ci_diagnostics.scrub(sender.stderr, 600),
+                              "diagnostics": diagnostics}, sort_keys=True))
+            if diagnostics:
+                ci_diagnostics.save_json("broadcast-decode-failed", diagnostics)
             if gateway.poll() is not None:
                 out, err = gateway.communicate(timeout=5)
                 print("GATEWAY_STDOUT_TAIL", out[-2000:])

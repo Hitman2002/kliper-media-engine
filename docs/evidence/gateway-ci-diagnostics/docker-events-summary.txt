@@ -1,0 +1,3 @@
+     12 die sig=<no
+     11 kill sig=15
+     11 stop sig=<no
