@@ -1,0 +1,7 @@
+{"mode": "idle", "original_commits": 545, "p50_ms": 4.51, "p99_ms": 8.13, "max_ms": 12.33, "proxy_commits": 0}
+{"mode": "load", "original_commits": 534, "p50_ms": 4.63, "p99_ms": 9.71, "max_ms": 13.63, "proxy_commits": 5106}
+{"mode": "hold", "original_commits": 550, "p50_ms": 4.23, "p99_ms": 7.95, "max_ms": 13.31, "proxy_commits": 0}
+# prvo izvršavanje istog skripta (isti disk, ext4), zabeleženo pre ponovljenog:
+{"mode": "idle", "original_commits": 550, "p50_ms": 4.17, "p99_ms": 11.23, "max_ms": 12.32, "proxy_commits": 0}
+{"mode": "load", "original_commits": 523, "p50_ms": 4.61, "p99_ms": 12.48, "max_ms": 36.73, "proxy_commits": 4916}
+{"mode": "hold", "original_commits": 548, "p50_ms": 4.37, "p99_ms": 8.07, "max_ms": 12.28, "proxy_commits": 0}

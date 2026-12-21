@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_us INTEGER NOT NULL, started_us INTEGER, ended_us INTEGER,
   stop_requested INTEGER NOT NULL DEFAULT 0, target_duration INTEGER, error TEXT,
   archive_state TEXT NOT NULL DEFAULT 'none', archive_error TEXT, proxy_dvr_url TEXT,
-  bytes INTEGER NOT NULL DEFAULT 0);
+  bytes INTEGER NOT NULL DEFAULT 0, feed_expected INTEGER, feed_token BLOB,
+  feed_journal TEXT, feed_closed INTEGER NOT NULL DEFAULT 0, feed_final_crc INTEGER);
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_session ON sessions(channel_id)
   WHERE state IN ('pending','waiting_signal','recording','stopping');
 CREATE TABLE IF NOT EXISTS segments (
@@ -73,6 +74,33 @@ class Catalog:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=FULL")
         self.db.executescript(SCHEMA)
+        self._migrate()
+
+    # Columns added after the first release. Existing rows keep NULL in
+    # feed_expected, which means "legacy session" (no feed journal ever); only
+    # sessions created by this code are inserted with 0 or 1.
+    FEED_COLUMNS = (
+        ("feed_expected", "INTEGER"),
+        ("feed_token", "BLOB"),
+        ("feed_journal", "TEXT"),
+        ("feed_closed", "INTEGER NOT NULL DEFAULT 0"),
+        ("feed_final_crc", "INTEGER"),
+    )
+
+    def _migrate(self):
+        have = {r["name"] for r in self.db.execute("PRAGMA table_info(sessions)")}
+        for name, definition in self.FEED_COLUMNS:
+            if name not in have:
+                try:
+                    self.db.execute(
+                        f"ALTER TABLE sessions ADD COLUMN {name} {definition}"
+                    )
+                except sqlite3.OperationalError:  # another process added it first
+                    if name not in {
+                        r["name"]
+                        for r in self.db.execute("PRAGMA table_info(sessions)")
+                    }:
+                        raise
 
     def close(self):
         self.db.close()
@@ -175,7 +203,7 @@ class Catalog:
                     raise Conflict("recording_already_active")
                 self.db.execute(
                     "INSERT INTO sessions (id,channel_id,external_event_id,assignment_id,state,"
-                    "created_us) VALUES (?,?,?,?,'pending',?)",
+                    "created_us,feed_expected) VALUES (?,?,?,?,'pending',?,0)",
                     (
                         session_id,
                         channel_id,
