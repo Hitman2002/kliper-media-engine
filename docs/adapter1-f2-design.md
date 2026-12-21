@@ -1,6 +1,6 @@
 # ADAPTER-1 F2 — predlog dizajna (razdvajanje SQLite kataloga)
 
-**Status: PREDLOG za nezavisnu reviziju, ništa nije implementirano.** F2 se ne implementira do nezavisnog prihvatanja ovog dizajna. Osnova: [adapter1-corrected-design.md](adapter1-corrected-design.md) (prihvaćen na `dcbdd78`, odeljci 4, 6, 7, 8) i F1 spojen u `feature/local-media-pipeline` (`8427130`). Van opsega: F3 (retencija, zakup eksporta), produkcioni adapter, VM, ISO, deployment, radni server, `main`.
+**Status: PREDLOG za nezavisnu reviziju (dopunjen odlukama vlasnika, odeljak 11), ništa nije implementirano; implementacija F2 nije odobrena.** F2 se ne implementira do nezavisnog prihvatanja ovog dizajna. Osnova: [adapter1-corrected-design.md](adapter1-corrected-design.md) (prihvaćen na `dcbdd78`, odeljci 4, 6, 7, 8) i F1 spojen u `feature/local-media-pipeline` (`8427130`). Van opsega: F3 (retencija, zakup eksporta), produkcioni adapter, VM, ISO, deployment, radni server, `main`.
 
 ## 1. Zašto F2 (stanje u kodu, F1 spojen)
 
@@ -43,7 +43,9 @@ Koraci (svaki idempotentan, napredak se beleži u `LAYOUT.pending` sa kontrolnim
 6. **Uklanjanje `proxy_*` iz Originala** (`DROP TABLE` u jednoj transakciji, `foreign_keys` isključeni) tek posle koraka 5.
 7. **Marker:** `LAYOUT.pending` → `LAYOUT` (`rename` + `fsync` direktorijuma). Tek tada start radi u razdvojenom rasporedu.
 
-Pad posle koraka N: `--resume` nastavlja od N+1 (dokaz `kill -9` posle svakog koraka konvergira, uključujući pad usred koraka 6). Pad pre koraka 5: Original je netaknut, legacy raspored radi posle `--abort`. **Rollback `--merge-back`** (i posle novih upisa): `proxy_*` redovi vraćaju se u Original, `proxy_accounting` se odbacuje (bajtovi se sabiraju), dnevnici ostaju fajlovi; za legacy tabelu se piše konzervativan `unconfirmed/rolled_back` događaj po sesiji sa nečistim dnevnikom; odbija da prepiše noviji fajl bez `--discard-after-split`. `end_digest` se ne dira.
+Pad posle koraka N: `--resume` nastavlja od N+1 (dokaz `kill -9` posle svakog koraka konvergira, uključujući pad usred koraka 6). Pad pre koraka 5: Original je netaknut, legacy raspored radi posle `--abort`.
+
+**Rollback je `--merge-back` i obavezan je u prvom prihvaćenom F2 izdanju** (odluka vlasnika 3 i 4): `split_catalog` ne sme da izvrši korak 7 (marker `LAYOUT`, posle kog su dozvoljeni novi upisi u Proxy fajl) u izdanju u kome `--merge-back` nije implementiran, testiran i nezavisno prihvaćen. `--abort` važi samo **pre** koraka 5 (nema novih upisa). Destruktivan rollback nije standardna procedura: `--discard-after-split` **ne postoji** u prvom izdanju. Kriterijumi rollbacka su u odeljku 11.4.
 
 ## 5. Crash recovery i reconciliation
 
@@ -63,7 +65,7 @@ Pad Proxy procesa usred ingesta: transakcija jednog fajla je ili cela ili je nem
 
 ## 6. Kvote
 
-Original ima **rezervisan** kapacitet `Q − proxy_quota_bytes` i prioritet. Proxy ima sopstveni limit i **nezavisan** `proxy_accounting`. Recorder čita samo `proxy_usage`; ako je fajl star ili nedostaje, računa konzervativno (poslednja poznata vrednost + rezerva), nikad ne blokira. Dnevnik se računa u Original (F1). Ukupno je meko; tvrdu granicu daje `statvfs`. Mora se razlikovati: (a) Proxy kvota premašena → Proxy odbija prijem (`quota`), Original nastavlja; (b) greška Proxy baze → Proxy odbija prijem (`store_unavailable`), Original nastavlja; (c) stvarni `ENOSPC` → izolovani `tmpfs` test, ponašanje po F1 (dnevnik `PERSIST_FAILED`, bez lažnog ACK-a). Ne obećava se nastavak snimanja ako Original nema prostora.
+Osnovni model: Original ima **rezervisan** kapacitet `Q − P` i prioritet (`Q` = `quota_bytes`, `P` = `proxy_quota_bytes`); Proxy sprovodi sopstvenu kvotu `P` samostalno; recorder čita samo mali fajl `proxy_usage`; dnevnik se računa u Original (F1). Ukupno je meko, tvrdu granicu daje `statvfs`. Mora se razlikovati: (a) Proxy kvota premašena → Proxy odbija prijem (`quota_exceeded`), Original nastavlja; (b) greška Proxy baze → Proxy odbija prijem (`store_unavailable`), Original nastavlja; (c) stvarni `ENOSPC` → izolovani `tmpfs` test, ponašanje po F1 (dnevnik `PERSIST_FAILED`, bez lažnog ACK-a). Ne obećava se nastavak snimanja ako Original nema prostora. Ugovor vlasništva, validacije, zastarelih podataka i rollbacka je u odeljku 11.
 
 ## 7. Kompatibilnost
 
@@ -78,7 +80,10 @@ Contract v2.0 poruke i `proxy/contract-v2.schema.json` bez izmene; UTC/PTS mapir
 5. **Reconciliation:** svaki red tabele iz odeljka 5.
 6. **Kvote:** razlikovanje (a)/(b)/(c); `ENOSPC` u izolovanom `tmpfs`.
 7. **Kompatibilnost:** zlatno poređenje HLS/mape/API (bez novih polja bajt-za-bajt), šema ugovora, `dvr_loss_probe`, 271 postojeći DVR testovi, A1/A2 dnevnik (102 crash probe iz revizije F1.4) bez regresije, memorija ≤ 131.072 B.
-8. **CI:** `dvr`, `postgres`, `integration` zeleni na prihvaćenom SHA.
+8. **Ugovor kvote (odeljak 11.1–11.3):** validacija pragova odbija svaki nevažeći skup vrednosti pri učitavanju; test zastarelog/nedostajućeg/oštećenog `proxy_usage` (0 s / 30 s / 5 min / nema fajla / pokvaren sadržaj / `revision` unazad): Original nikad ispod rezerve `Q − P`, nijedna `record()` ne čeka zbog `proxy_usage`; Proxy sa nečitljivim Originalom odbija prijem, ne snimanje.
+9. **Rollback (odeljak 11.4):** svi kriterijumi 11.4 uključujući round-trip i pad (`kill -9`) posle svakog koraka `--merge-back`.
+10. **Bez novih REST ruta:** razlika skupa ruta pre/posle je prazna; Clipper ne dobija put do kataloga ni kvota.
+11. **CI:** `dvr`, `postgres`, `integration` zeleni na prihvaćenom SHA.
 
 ## 9. Rizici i otvorena pitanja
 
@@ -86,8 +91,73 @@ Contract v2.0 poruke i `proxy/contract-v2.schema.json` bez izmene; UTC/PTS mapir
 - **R2** Strane ključeve nema ko da proveri; reconciliation ih zamenjuje, ali dozvoljava kratak prozor siročadi (označava se, ne briše).
 - **R3** API čita dva fajla bez zajedničke transakcije: odgovor može videti Proxy red za sesiju koja se menja u međuvremenu; prihvatljivo jer su polja nezavisna (`proxy_media` ≠ `original_media`).
 - **R4** SQLite WAL na ciljnom fajl-sistemu (`flock`, `fsync` direktorijuma) nije izmeren na radnom serveru i ne sme se meriti tamo; merenje lokalno ili u našem Compose projektu.
-- **Pitanja za vlasnika:** da li je `--merge-back` obavezan u prvom izdanju ili samo `--abort`; ko je vlasnik pragova `proxy_quota_bytes`.
+- **Zatvorena pitanja:** ime Original fajla (D-F2-1), obaveznost `--merge-back` i vlasnik `proxy_quota_bytes` (odluke vlasnika, odeljak 11). **Otvoreno:** tačni podrazumevani brojevi iz 11.2 (podrazumevana vrednost `P`, minimalna rezerva Originala, rokovi svežine `proxy_usage`) predloženi su ovde i čekaju potvrdu pri reviziji.
 
 ## 10. Plan isporuke (posle prihvatanja dizajna)
 
-F2.1 šema i `ProxyStore` na posebnom fajlu iza `LAYOUT` (legacy ostaje podrazumevan) → F2.2 `split_catalog` + testovi pada → F2.3 API/archiver čitanje iz dva fajla + zlatno poređenje → F2.4 kvote i `proxy_usage` → F2.5 reconciliation i merenje izolacije. Svaka podfaza je zaseban draft PR sa pre/posle dokazom.
+F2.1 šema i `ProxyStore` na posebnom fajlu iza `LAYOUT` (legacy ostaje podrazumevan) → F2.2 `split_catalog` **sa `--merge-back`** (bez njega korak 7 se ne izvršava) + testovi pada → F2.3 API/archiver čitanje iz dva fajla + zlatno poređenje → F2.4 kvote i `proxy_usage` → F2.5 reconciliation i merenje izolacije. Svaka podfaza je zaseban draft PR sa pre/posle dokazom.
+
+## 11. Dopuna: odluke vlasnika i ugovori
+
+### 11.0 Odluke vlasnika (potvrđene)
+
+| # | Odluka |
+|---|---|
+| D-F2-1 | Original zadržava `catalog.sqlite3`; Proxy koristi zaseban `proxy.sqlite3` |
+| D-F2-2 | `--merge-back` je obavezan u prvom prihvaćenom F2 izdanju, pre odobravanja migracije koja dozvoljava nove upise |
+| D-F2-3 | Rollback čuva sve validne nove upise; destruktivni rollback nije standardna procedura |
+| D-F2-4 | Vlasnik konfiguracione politike `proxy_quota_bytes` je administrator Engine-a |
+| D-F2-5 | Proxy proces samostalno sprovodi svoju kvotu |
+| D-F2-6 | Original DVR ima rezervisani kapacitet i prioritet |
+| D-F2-7 | Clipper ne upravlja internim SQLite katalozima niti direktno menja kvote |
+| D-F2-8 | Bez novih REST ruta u okviru ove dopune (ni u F2 dizajnu) |
+
+### 11.1 Vlasništvo konfiguracije kvote
+
+- **Jedini izvor** je owner-only JSON fajl `Settings` (`dvr/settings.py`, `private_file`) koji uređuje administrator Engine-a. Novo polje `proxy_quota_bytes` (ceo broj bajtova). Ne postoji REST ruta, CLI zastavica ni Clipper poziv koji ga menja (D-F2-4, D-F2-7, D-F2-8).
+- Menja se samo izmenom fajla i **restartom** procesa; vruće ponovno učitavanje nije deo F2 (jedan trenutak važenja po procesu, manje stanja za proveru).
+- Recorder, API, archiver i Proxy učitavaju isti fajl. Proxy objavljuje vrednost koju koristi u `proxy_usage` (polje `proxy_quota_bytes`); recorder pri neslaganju upisuje upozorenje i **koristi svoju** vrednost za rezervu Originala (Original ne zavisi od tuđe konfiguracije).
+- Ako polje nedostaje, važi **zatečeno ponašanje**: `P = floor(0.95 · Q)` (postojeći `QUOTA_SHARE` u `proxy_store.py`), pa postojeće instalacije i testovi rade bez izmene konfiguracije.
+- Clipper ne vidi i ne menja kvote; kvota nije deo Contract v2.0 poruka.
+
+### 11.2 Validacija pragova (pri učitavanju; nevažeće vrednosti odbijaju start sa jasnom greškom)
+
+| Pravilo | Obrazloženje |
+|---|---|
+| `proxy_quota_bytes` je `int`, ne `bool`, `0 ≤ P < Q` | `P = Q` ukinuo bi rezervu Originala; `P = 0` znači da Proxy ne prima ništa (dozvoljeno, eksplicitno) |
+| rezerva Originala `Q − P ≥ max(min_free_bytes, 5% Q)` (predlog) | Original uvek ima prostor za svoj rad; dno 5% Q poklapa se sa zatečenim ponašanjem |
+| `min_free_bytes ≥ 0`, `Q > 0` (postojeće) | nepromenjeno |
+| `P` se ne sme smanjiti ispod trenutne Proxy upotrebe bez upozorenja | start je dozvoljen (Proxy samo odbija nove prijeme dok upotreba ne padne); upozorenje u dnevniku |
+| ostala polja i dalje prolaze postojeće provere | bez izmene |
+
+Predložene brojke (5% Q, rokovi u 11.3) su **predlog** za reviziju.
+
+### 11.3 Ponašanje pri zastarelim `proxy_usage` podacima
+
+Fajl `proxy_usage` (mali JSON, ≤ 4 KiB, upis `tmp` + `rename`, trajnost nije potrebna jer se izvodi iz `proxy_accounting`): `{schema, revision, proxy_bytes, proxy_quota_bytes, written_us}`. Proxy ga osvežava posle commit-a ingesta (najviše jednom u sekundi) i najmanje svakih 5 s u mirovanju. Recorder ga čita **neblokirajuće**, keširano, u već postojećoj periodičnoj proveri prostora (ne po paketu), nikad ne drži bravu i ne otvara bazu.
+
+| Stanje fajla | Tumačenje (recorder) | Efekat na Original |
+|---|---|---|
+| svež (`age ≤ 30 s`), `revision` ne opada | `proxy_bytes` je mera | Original sme da pozajmi neiskorišćeni deo `P` (do `Q − proxy_bytes`), nikad ispod `Q − P` |
+| zastareo (`age > 30 s`), nedostaje, nečitljiv, pokvaren, nepoznata `schema`, ili `revision` opada | **konzervativno**: pretpostavi se `proxy_bytes = P` | Original ima tačno rezervu `Q − P`; nema pozajmice, **ali ni blokade**: rezerva je uvek njegova |
+| Proxy proces ne radi | isto kao zastareo | isto |
+
+Pravila: (1) zastarelost **nikad** ne smanjuje Originalu kapacitet ispod `Q − P` i nikad ne zaustavlja `record()`; (2) čitanje nikad ne baca izuzetak ka recorder niti (greška = zastareo); (3) prelazak svež↔zastareo se beleži u dnevnik najviše jednom po prelazu; (4) **Proxy se ponaša suprotno (odbija pri sumnji):** pre prijema proverava `proxy_bytes + dolazni ≤ P`, ukupno `proxy_bytes + original_bytes (RO čitanje) + dolazni ≤ Q` i `statvfs`; ako Original nije čitljiv ili podatak o njegovoj upotrebi je stariji od 30 s, odbija `store_unavailable`. Time Original ima prioritet (D-F2-6), a Proxy sprovodi sopstvenu kvotu samostalno (D-F2-5).
+
+### 11.4 Kriterijumi rollbacka (`--merge-back`)
+
+Rollback je prihvatljiv samo ako ispunjava **sve**:
+1. **Bez gubitka:** svaki red `proxy_epochs`, `proxy_segments`, `proxy_generations`, `proxy_losses`, `proxy_drops`, `proxy_conflicts` upisan posle koraka 7 postoji u Originalu posle povratka; poređenje po heš-u reda po tabeli, broj redova i ključevi isti.
+2. **Bajtovi:** zbir `proxy_segments` (TS + mapa) jednak je `proxy_accounting.bytes` pre povratka i izračunatoj vrednosti posle.
+3. **Nevažeći redovi se ne gube tiho:** red bez sesije u Originalu (siroče) prelazi u karantin tabelu `proxy_orphans` u Originalu i prijavljuje se u izveštaju; ništa se ne briše.
+4. **Fajl se ne uništava:** `proxy.sqlite3` se premešta u `proxy.sqlite3.merged-<UTC>` i ostaje do ručnog brisanja administratora; alat ga nikad ne briše.
+5. **Pad-bezbedno i idempotentno:** `MERGE.pending` marker, svaki korak beleži napredak, `--resume` konvergira posle `kill -9` u svakom koraku; `LAYOUT` se uklanja tek posle verifikacije.
+6. **Isključivost:** radi samo dok nijedan proces ne drži katalog (`flock` na `catalog.lock`), inače odbija.
+7. **Round-trip:** razdvajanje → novi upisi → `--merge-back` → ponovno razdvajanje daje isto stanje (heš po tabeli) kao pre povratka.
+8. **Kompatibilnost posle povratka:** API odgovori i HLS izlaz za sesije sa Proxy podacima bajt-za-bajt isti pre i posle; legacy raspored radi.
+9. **Original DVR segmenti i feed dnevnici** (`feed-*.journal`) se ne diraju; za legacy tabelu `proxy_feed_events` ponašanje je kao u prihvaćenom dizajnu (konzervativan `unconfirmed/rolled_back`).
+10. **Bez destruktivnog puta:** nema `--discard-after-split`; jedini destruktivni korak celog toka je korak 6 migracije, koji ide posle verifikovane kopije (korak 2) i atomske zamene (korak 5).
+
+### 11.5 Bez novih REST ruta
+
+Ova dopuna i F2 uvode nula novih ruta. Postojeće rute i polja ostaju (zlatno poređenje); kvota i stanje kataloga se ne izlažu novim putem, a Clipper (D-F2-7) komunicira samo postojećim API-jem i Contract v2.0.
