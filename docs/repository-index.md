@@ -81,6 +81,10 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 
 [Digest bez gubitka](dvr-contract-v2.md#18-phase-2b34--digest-bez-gubitka-ispravka-odeljka-17) · [Testovi](../dvr/tests/test_phase233.py) · [Dokazi](evidence/phase2b34/README.md)
 
+### Phase 2B.3.5 i 2B.3.6
+
+[Rezultati](dvr-results.md#phase-2b35) · [Prihvatanje 2B.3.6](dvr-results.md#phase-2b36--accepted) · [Dokazi 2B.3.5](evidence/phase2b35/README.md) · [Dokazi 2B.3.6](evidence/phase2b36/README.md)
+
 ## Phase 2C
 
 [Proxy Video](proxy-video.md) · [Python modul i testovi](../proxy/) · lokalno proverena CPU grana, DVR adapter i NVIDIA merenja ostaju otvoreni.
