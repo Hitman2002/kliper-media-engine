@@ -188,6 +188,44 @@ sys.exit(1 if bad else 0)
 """
 
 
+PROBE_PROFILE = r"""
+import subprocess, sys
+listener, caller, caller_switch, restore, tool = sys.argv[1:6]
+subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
+bad = []
+
+def check(expect):
+    done = subprocess.run([sys.executable, "-I", tool, "--expect", expect, "--listener", listener, "--caller", caller],
+                          capture_output=True, text=True)
+    return done.returncode, done.stdout + done.stderr
+
+rc, out = check("listener")
+if rc != 2: bad.append(f"an empty namespace must be UNKNOWN (2), got {rc}: {out}")
+subprocess.run(["nft", "-f", listener], check=True)
+for expect, want in (("listener", 0), ("caller", 1)):
+    rc, out = check(expect)
+    if rc != want: bad.append(f"listener loaded, expect {expect}: rc={rc} {out}")
+if "matches=listener" not in check("caller")[1]: bad.append("the live profile was not named")
+subprocess.run(["nft", "-f", caller_switch], check=True)
+for expect, want in (("caller", 0), ("listener", 1)):
+    rc, out = check(expect)
+    if rc != want: bad.append(f"caller loaded, expect {expect}: rc={rc} {out}")
+subprocess.run(["nft", "-f", restore], check=True)
+rc, out = check("listener")
+if rc != 0: bad.append(f"after the restore the Listener profile must match again: rc={rc} {out}")
+# a leftover or edited rule is neither profile
+subprocess.run(["nft", "add", "rule", "inet", "kliper_slot", "input", "udp", "dport", "9", "accept"], check=True)
+rc, out = check("listener")
+if rc != 1 or "matches=neither" not in out: bad.append(f"an edited table must be neither: rc={rc} {out}")
+# the check changes nothing
+before = subprocess.run(["nft", "list", "ruleset"], capture_output=True, text=True).stdout
+check("caller")
+if subprocess.run(["nft", "list", "ruleset"], capture_output=True, text=True).stdout != before: bad.append("the check changed the ruleset")
+print("unexpected:", bad)
+sys.exit(1 if bad else 0)
+"""
+
+
 class ConntrackToolTests(unittest.TestCase):
     """The parser, on lines in the kernel's /proc/net/nf_conntrack format."""
 
@@ -441,6 +479,35 @@ class CallerRuleEnforcementTests(unittest.TestCase):
             )
             if done.returncode == 77:
                 self.skipTest(done.stdout.strip())
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_the_profile_check_tells_listener_caller_and_neither_apart(self):
+        """N-1: an independent proof of the loaded profile, with the real nft."""
+        with TemporaryDirectory() as temp:
+            subprocess.run(
+                [sys.executable, str(LAB / "render.py"), "scratch", "caller"],
+                cwd=temp,
+                check=True,
+            )
+            subprocess.run(
+                [sys.executable, str(LAB / "render.py"), "listener"],
+                cwd=temp,
+                check=True,
+            )
+            probe = Path(temp) / "probe.py"
+            probe.write_text(PROBE_PROFILE)
+            tool = TESTS.parents[1] / "lab" / "upgrade" / "caller" / "profile_check.py"
+            done = subprocess.run(
+                [
+                    *UNSHARE[MODE], sys.executable, "-I", str(probe),
+                    str(Path(temp) / "listener" / "gateway.nft"),
+                    str(Path(temp) / "scratch" / "gateway-caller.nft"),
+                    str(Path(temp) / "scratch" / "gateway-caller-switch.nft"),
+                    str(Path(temp) / "scratch" / "gateway-listener-restore.nft"),
+                    str(tool),
+                ],
+                capture_output=True, text=True, timeout=90,
+            )  # fmt: skip
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
 

@@ -117,6 +117,48 @@ class Rollback007(DatabaseFixture):
         self.assertEqual(len(self.versions()), 7)
         check_readiness(self.settings)
 
+    def test_n1_ready_is_200_on_006_even_with_a_leftover_caller_network_profile(self):
+        """N-1: API readiness proves neither the network profile nor a complete rollback.
+
+        The real 006 code on the real 006 database answers HTTP 200 on /health/ready. In the same state the
+        slot namespace still holds the Caller profile, and the independent profile gate refuses to continue.
+        """
+        import os
+        import sys
+        import tempfile
+
+        from test_caller_network import LAB, MODE, UNSHARE
+
+        if MODE not in UNSHARE:
+            self.skipTest("KLIPER_TEST_NETNS is not set")
+        self.addCleanup(self.restore)
+        self.sql(DOWN)
+        with only_006():
+            self.assertEqual(self.client.get("/health/ready").status_code, 200)
+            check_readiness(self.settings)
+            with tempfile.TemporaryDirectory() as temp:
+                for args in (("scratch", "caller"), ("listener",)):
+                    subprocess.run(
+                        [sys.executable, str(LAB / "render.py"), *args],
+                        cwd=temp,
+                        check=True,
+                    )
+                tool = REPO / "lab/upgrade/caller/profile_check.py"
+                script = (
+                    "ip link set lo up && nft -f scratch/gateway-caller.nft && "
+                    f"{sys.executable} -I {tool} --expect listener --listener listener/gateway.nft "
+                    "--caller scratch/gateway-caller.nft"
+                )
+                done = subprocess.run(
+                    [*UNSHARE[MODE], "sh", "-c", script], cwd=temp, capture_output=True, text=True, timeout=60
+                )  # fmt: skip
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertIn("matches=caller expected=listener", done.stdout)
+            self.assertEqual(
+                self.client.get("/health/ready").status_code, 200
+            )  # still READY
+        self.assertTrue(os.path.exists(tool))
+
     def test_rollback_is_not_a_migration(self):
         self.assertNotIn("rollback", " ".join(database.migration_files()))
 
@@ -401,6 +443,27 @@ class Concurrency007(DatabaseFixture):
         migrate(self.kl_migrator)
         check_readiness(self.settings)
 
+    def disabled_authority(self):
+        """An open Authority transaction whose activity is not tracked: pg_stat_activity says 'disabled'."""
+        with psycopg.connect(self.admin.dsn, autocommit=True) as db:
+            db.execute("ALTER ROLE kl_authority SET track_activities = off")
+        self.addCleanup(self.reset_track_activities)
+        session = psycopg.connect(self.kl_authority.dsn, autocommit=False)
+        self.addCleanup(session.close)
+        session.execute("SELECT 1")  # open transaction, nothing finished
+        with psycopg.connect(self.admin.dsn, autocommit=True) as db:
+            row = db.execute(
+                "SELECT state FROM pg_stat_activity WHERE usename = 'kl_authority' AND pid <> pg_backend_pid()"
+            ).fetchone()
+        self.assertEqual(
+            row[0], "disabled", "the reproduction needs the real disabled state"
+        )
+        return session
+
+    def reset_track_activities(self):
+        with psycopg.connect(self.admin.dsn, autocommit=True) as db:
+            db.execute("ALTER ROLE kl_authority RESET track_activities")
+
 
 class PsqlInvocation(Concurrency007):
     """F-3: the exact psql invocation of the procedure, run with the real psql inside the test container."""
@@ -436,6 +499,14 @@ class PsqlInvocation(Concurrency007):
         done = self.psql(QUIET, "SET kliper.quiet_mode='running'")
         self.assertEqual(done.returncode, 3)
         self.assertIn("operation is not finished", done.stderr)
+
+    def test_q1_the_same_through_psql_exits_non_zero_without_the_quiet_row(self):
+        self.disabled_authority()
+        for setting in (None, "SET kliper.quiet_mode='running'"):
+            done = self.psql(QUIET, setting) if setting else self.psql(QUIET)
+            self.assertNotEqual(done.returncode, 0)
+            self.assertIn("not reliably known", done.stderr)
+            self.assertNotIn("quiet", done.stdout)
 
     def test_without_on_error_stop_a_refusal_still_exits_zero(self):
         """Why the flag is mandatory: the status alone would hide the refusal."""
@@ -589,6 +660,64 @@ class QuietCheck(Concurrency007):
         api.execute("SELECT 1")
         with self.assertRaisesRegex(psycopg.Error, "idle in a transaction"):
             self.quiet(role="rv_probe")
+
+    # ---- Q-1: a session whose state PostgreSQL does not report ("disabled" and the like) ----
+
+    def test_q1_open_authority_transaction_with_disabled_state_is_refused_in_both_modes(
+        self,
+    ):
+        self.disabled_authority()
+        for mode in (None, "strict", "running"):
+            with (
+                self.subTest(mode=mode),
+                self.assertRaisesRegex(psycopg.Error, "not reliably known"),
+            ):
+                self.quiet(mode)
+
+    def test_q1_every_state_outside_the_known_good_set_is_refused(self):
+        """NULL, unknown and forbidden states, driven through a stand-in for pg_stat_activity."""
+        for state in (None, "disabled", "fastpath function call", "something new", ""):
+            with self.subTest(state=state):
+                self.assertIn("not reliably known", self.quiet_with_fake_state(state))
+        for state in ("idle", "active"):
+            with self.subTest(state=state):
+                self.assertEqual(self.quiet_with_fake_state(state), "quiet")
+
+    def quiet_with_fake_state(self, state):
+        """Run the real script with pg_stat_activity shadowed by the real rows plus one foreign session."""
+        literal = "NULL" if state is None else "'" + state + "'"
+        with psycopg.connect(self.admin.dsn, autocommit=True) as db:
+            db.execute(
+                "CREATE TEMP VIEW pg_stat_activity AS "
+                "SELECT datname, pid, usename, backend_type, state FROM pg_catalog.pg_stat_activity "
+                "UNION ALL SELECT current_database(), 999999, 'kl_authority'::name, 'client backend', "
+                + literal
+            )
+            db.execute("SET search_path = pg_temp, pg_catalog, public")
+            try:
+                cur = db.execute(QUIET)
+                while cur.description is None or cur.description[0].name != "result":
+                    cur.nextset()
+                return cur.fetchone()[0]
+            except psycopg.Error as error:
+                return str(error)
+
+    def test_q1_legitimate_authority_and_broker_sessions_are_still_accepted(self):
+        """Idle and active kl_authority sessions (the Authority and the Broker) are not writers."""
+        authority = connect(self.kl_authority)  # the Authority session is autocommit
+        self.addCleanup(authority.close)
+        authority.autocommit = True
+        authority.execute("SELECT 1")
+        self.assertEqual(self.quiet(), [("quiet",)])
+        self.assertEqual(self.quiet("running"), [("quiet",)])
+        self.register_host()
+        self.assertEqual(self.quiet("running"), [("quiet",)])
+
+    def test_q1_a_hidden_state_is_not_cleared_by_closing_the_other_checks(self):
+        session = self.disabled_authority()
+        session.rollback()
+        session.close()
+        self.assertEqual(self.quiet(), [("quiet",)])
 
     def drop_probe_role(self):
         with psycopg.connect(self.admin.dsn, autocommit=True) as db:

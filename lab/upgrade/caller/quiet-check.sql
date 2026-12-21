@@ -4,7 +4,9 @@
 -- (runuser -u postgres -- psql ... -h /run/kl-pg -p 55432 kliper), or as a role that is a member of
 -- pg_read_all_stats. kl_owner and the application roles are NOT suitable: PostgreSQL then hides the state of
 -- other users' sessions, so "idle in a transaction" would silently never be seen. The script refuses to run in
--- that case instead of passing. It changes nothing: the transaction is READ ONLY.
+-- that case instead of passing. It also refuses when any foreign session reports a state other than idle,
+-- active or idle in transaction (Q-1: 'disabled', NULL, unrecognised), because then an open transaction
+-- cannot be excluded. It changes nothing: the transaction is READ ONLY.
 --
 -- TWO MODES, so that the check never contradicts the state it is run in:
 --   SET kliper.quiet_mode = 'running';  -- BEFORE the writers are stopped (plan step 1, dry run).
@@ -30,9 +32,16 @@ BEGIN
  IF NOT pg_has_role(current_user, 'pg_read_all_stats', 'member') THEN
   RAISE EXCEPTION 'run as the PostgreSQL superuser or a pg_read_all_stats member, not as %: session states would be hidden', current_user;
  END IF;
+ -- Q-1: only two states prove anything about a foreign session: 'idle' and 'active' (and the two
+ -- "idle in transaction" forms, refused by their own check below). Everything else, in every database, is
+ -- refused: NULL (hidden), 'disabled' (track_activities is off for that session, so PostgreSQL does not say
+ -- whether a transaction is open), 'fastpath function call' and any state a later PostgreSQL release adds.
  SELECT count(*) INTO n FROM pg_stat_activity
-  WHERE backend_type = 'client backend' AND pid <> pg_backend_pid() AND state IS NULL;
- IF n > 0 THEN RAISE EXCEPTION '% session(s) hide their state: the check cannot prove anything', n; END IF;
+  WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()
+    AND (state IS NULL OR state NOT IN ('idle', 'active', 'idle in transaction', 'idle in transaction (aborted)'));
+ IF n > 0 THEN
+  RAISE EXCEPTION '% session(s) have a state that is not reliably known (NULL, disabled or unrecognised): the check cannot prove the slot is quiet', n;
+ END IF;
  IF qmode NOT IN ('strict', 'running') THEN
   RAISE EXCEPTION 'kliper.quiet_mode must be strict or running, not %', qmode;
  END IF;
