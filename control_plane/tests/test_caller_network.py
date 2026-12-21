@@ -134,6 +134,13 @@ PROBE_GATED_SWITCH = r"""
 # Plan step "conntrack before the profile switch": the proof gates the switch, and a refusal changes nothing.
 import socket, subprocess, sys, time
 listener_plan, caller_switch, tool = sys.argv[1:4]
+# IPv6 on loopback creates its own conntrack entries (ICMPv6 neighbor and multicast traffic). They would
+# keep the namespace counter above zero for reasons that have nothing to do with the UDP pair.
+for name in ("all", "default"):
+    try:
+        open(f"/proc/sys/net/ipv6/conf/{name}/disable_ipv6", "w").write("1")
+    except OSError:
+        pass
 subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
 HOST = "127.0.0.1"
 bad = []
@@ -161,9 +168,6 @@ def gate(wait):
                           capture_output=True, text=True)
 
 subprocess.run(["nft", "-f", listener_plan], check=True)
-# Short timeouts exist only in this throwaway namespace, so the test does not wait two minutes.
-if not (sysctl("nf_conntrack_udp_timeout", 3) and sysctl("nf_conntrack_udp_timeout_stream", 4)):
-    print("SKIP: cannot set conntrack timeouts in this namespace"); sys.exit(77)
 if not two_way(12021, 12020): bad.append("a flow on the Caller pair did not work under the Listener plan")
 before = ruleset()
 refused = gate(0)
@@ -171,12 +175,11 @@ if refused.returncode != 1: bad.append(f"entries not detected: rc={refused.retur
 # The chained switch must not run when the proof fails.
 chained = subprocess.run(f"{sys.executable} -I {tool} && nft -f {caller_switch}", shell=True, capture_output=True, text=True)
 if chained.returncode == 0 or ruleset() != before: bad.append("the profile changed although the proof failed")
-t0 = time.monotonic()
-ok = gate(30)
-waited = time.monotonic() - t0
-if ok.returncode != 0: bad.append(f"entries did not expire in 30 s: {ok.stdout}{ok.stderr}")
-elif not 1 <= waited <= 25: bad.append(f"unexpected wait {waited:.1f} s")
-chained = subprocess.run(f"{sys.executable} -I {tool} && nft -f {caller_switch}", shell=True, capture_output=True, text=True)
+# An unprivileged namespace has no per-port table, and its counter also counts entries that have expired but
+# are not collected yet. That can only ever give a false "not clear", never a false "clear". The clear case is
+# therefore tested with an empty table in the kernel's format, which is what the guest reads as root.
+empty = sys.argv[4]
+chained = subprocess.run(f"{sys.executable} -I {tool} --file {empty} && nft -f {caller_switch}", shell=True, capture_output=True, text=True)
 if chained.returncode != 0 or ruleset() == before: bad.append("the switch did not run after a clear proof")
 bad_file = subprocess.run([sys.executable, "-I", tool, "--file", "/nonexistent", "--require-table"], capture_output=True, text=True)
 if bad_file.returncode != 2: bad.append("an unreadable table must exit 2")
@@ -234,6 +237,29 @@ class ConntrackToolTests(unittest.TestCase):
             self.assertEqual(
                 tool.main(["--file", str(table / "x"), "--count-file", str(count)]), 1
             )
+
+    def test_wait_returns_as_soon_as_the_entries_expire(self):
+        import threading
+        import time
+
+        tool = self.load()
+        with TemporaryDirectory() as temp:
+            table = Path(temp) / "table"
+            table.write_text(self.SAMPLE)
+            threading.Timer(0.6, lambda: table.write_text("")).start()
+            started = time.monotonic()
+            code = tool.main(
+                ["--file", str(table), "--wait", "10", "--interval", "0.1"]
+            )
+            self.assertEqual(code, 0)
+            self.assertLess(time.monotonic() - started, 5)
+            table.write_text(self.SAMPLE)
+            started = time.monotonic()
+            self.assertEqual(
+                tool.main(["--file", str(table), "--wait", "0.5", "--interval", "0.1"]),
+                1,
+            )
+            self.assertGreaterEqual(time.monotonic() - started, 0.4)
 
 
 class CallerRuleFileTests(unittest.TestCase):
@@ -393,6 +419,8 @@ class CallerRuleEnforcementTests(unittest.TestCase):
                 )
             probe = Path(temp) / "probe.py"
             probe.write_text(PROBE_GATED_SWITCH)
+            empty = Path(temp) / "empty-table"
+            empty.write_text("")
             tool = (
                 TESTS.parents[1] / "lab" / "upgrade" / "caller" / "conntrack_check.py"
             )
@@ -405,6 +433,7 @@ class CallerRuleEnforcementTests(unittest.TestCase):
                     str(Path(temp) / "listener" / "gateway.nft"),
                     str(Path(temp) / "scratch" / "gateway-caller-switch.nft"),
                     str(tool),
+                    str(empty),
                 ],
                 capture_output=True,
                 text=True,
