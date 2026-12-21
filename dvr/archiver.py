@@ -13,6 +13,7 @@ from pathlib import Path
 import signal
 import time
 
+from . import feed_journal
 from .catalog import Catalog, Conflict
 from .playlist import render, render_proxy
 from .proxy_store import ProxyStore
@@ -72,6 +73,9 @@ class LocalArchive:
                     "drops": store.drops(session["id"]),
                     "losses": store.losses(session["id"]),
                     "feed_events": store.feed_events(session["id"]),
+                    "feed_evidence": feed_journal.evidence(
+                        session, store.storage.session_directory(session["id"])
+                    ),
                     "complete": store.complete(session["id"]),
                 },
                 indent=1,
@@ -103,6 +107,7 @@ class LocalArchive:
             json.dumps(
                 {"session": session, "segments": segments, "timelines": timelines},
                 indent=1,
+                default=lambda o: o.hex() if isinstance(o, bytes) else str(o),
             ),
         )
 
