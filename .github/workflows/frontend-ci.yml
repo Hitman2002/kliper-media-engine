@@ -1,7 +1,7 @@
 name: Admin frontend CI
 on:
   push:
-    branches: [feature/admin-frontend, feature/admin-playback-reliability]
+    branches: [feature/admin-frontend]
     paths: ['frontend/**', 'docs/openapi.json', '.github/workflows/frontend-ci.yml']
   pull_request:
     branches: [feature/local-media-pipeline]

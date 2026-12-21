@@ -260,3 +260,11 @@ Utvrđeno: zastoj je u elementu (seek posle preskoka rupe u baferu ne završava)
 Provera 2D.2.3: Vitest 502/502, `tsc -b`, Vite build; Playwright Chromium/Firefox/WebKit 96 prošlo, 6 preskočenih (3× `api.spec.ts` traži pravi API, 3× dijagnostička proba `stall.spec.ts` je isključena osim sa `KLIPER_STALL_PROBE=1`); zatim `api.spec.ts` na pravom API-ju sa privremenom bazom prošao (kontejner uklonjen, portovi slobodni). WebKit prekida iz prethodne faze u ovom punom izvršavanju nije bilo; poznati WebKit zastoj je gore opisan kao otvoren rizik.
 
 **CI nalaz posle b9bc915 (ispravljen testom, ne aplikacijom).** Stari test `playback.spec.ts › players closed during renewal churn` pao je u CI-ju jednom (očekivano 10, dobijeno 11) i pod opterećenjem lokalno 1 od 40: obnova započeta pre zatvaranja playera je legitimna i može da se završi posle merenja osnove. Prva ispravka (granica = uklanjanje iz DOM-a) pala je 1 od 40 jer React uklanja element pre cleanup-a, pa zahtev u tom razmaku nije curenje. Konačna granica je sam dispose (`dispose()` prvo briše tajmere, tek onda uništava HLS, pa je zahtev posle `hlsDestroying` zaista posle dispose-a), uz proveru da posle toga nijedan tiket ne stiže: 60 od 60 pod opterećenjem. Timeout i zaštita od curenja nisu menjani.
+
+### Phase 2D.2.4 · prihvaćena integracija frontenda
+
+- **Funkcionalno prihvatanje:** frontend PR #23 je nezavisno prihvaćen na `4d669fc342642c5fda1837e11775497421062724` (B-1, F-1 i churn test; B-2 i M-1 ostaju zatvoreni). Prihvatanje se odnosi na taj SHA; formalni merge traži posebno odobrenje vlasnika.
+- **Integracija:** običan merge `feature/local-media-pipeline` (`927b284`) u granu, bez force push-a. Izvršni frontend kod (`frontend/`) je posle merge-a bajt-identičan `4d669fc` (prazan `git diff 4d669fc HEAD -- frontend`); `gateway/` i `control_plane/` su identični bazi.
+- **CI:** uklonjen privremeni `push` trigger za ovu granu iz `frontend-ci.yml`; PR provere (`pull_request`) su nepromenjene.
+- **Otvoren rizik (WebKit):** zastoj na „Povezivanje…", 9 u 352 pokretanja (~2.6%), Chromium/Firefox 0/300, uzrok nije utvrđen — vidi odeljak iznad. Nije zatvoren ovim prihvatanjem.
+- **Gateway CI:** `test_aborted_and_rapid_disconnect_recovery` je pao 3/3 na `4d669fc` (SRT `error=1001`); uzrok nije utvrđen, kod/timeout-i nisu menjani. Rezultat na novom SHA-u je naveden u PR-u.
