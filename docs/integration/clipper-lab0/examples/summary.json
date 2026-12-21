@@ -1,0 +1,20 @@
+{
+  "channel_id8": "27e799cf",
+  "stable_before": "e2250dac18523e80",
+  "stable_after": "e2250dac18523e80",
+  "status": {
+    "desired_state": "stopped",
+    "observed_state": "unknown",
+    "process_health": "unknown",
+    "reliable": false,
+    "quarantined": false,
+    "exit_confirmed": false,
+    "age_seconds_rounded": null,
+    "verdict": "UNKNOWN"
+  },
+  "ok": true,
+  "failures": [],
+  "executed": 40,
+  "required": 40,
+  "missing": []
+}

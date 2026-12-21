@@ -1,52 +1,39 @@
-# 4. Tačan redosled LAB-0A testa, prihvatanje, prekid i čišćenje
+# 4. Izvršni plan LAB-0A: redosled, prihvatanje, prekid, čišćenje i preostale blokade
 
-Plan, nije izvršen. Svaka kapija traži posebno odobrenje vlasnika. Slot 01 je `stopped` tokom celog testa: **bez REST Start-a, bez izvora, bez markera.**
+Plan, nije izvršen. Slot 01 je `stopped` tokom celog testa: **bez REST Start-a, bez izvora, bez markera.** LAB-0A ne zavisi od F2, F3, PR #23 ni paketa 3: šest ruta postoji u kodu koji je već instaliran u VM-u (paket 2, `aed40df`).
 
-## Kapije pre testa (sve moraju biti zadovoljene)
+## Preostale blokade (sve moraju biti zatvorene, svaka posebnim odobrenjem)
 
-- G1 nezavisna revizija ovog PR-a i potvrda šest endpointa sa Clipper strane.
-- G2 SEC-INC-LAB-1: lozinka gosta rotirana lokalno preko konzole (nikad preko mreže).
-- G3 odobren mrežni paket ([02](02-mreza-i-identiteti.md#1-izolovana-laboratorijska-mreza)) sa `check/apply/rollback`, rollback kopijom diska i hashovima.
-- G4 odobren boot VM-a za LAB-0A.
-- G5 Clipper strana poslala SHA-256 digest tokena kanalom koji vlasnik odredi.
+| Blokada | Stanje |
+|---|---|
+| B1 nezavisna revizija PR #28 | otvoreno |
+| B2 SEC-INC-LAB-1: lozinka gosta rotirana lokalno preko konzole | otvoreno, obavezno pre bilo kog mrežnog pristupa |
+| B3 prihvaćen zaseban mrežni plan ([02](02-mreza-i-identiteti.md)) i odobren paket mrežne konfiguracije (kategorija C) sa `check/apply/rollback` | otvoreno, nema paketa |
+| B4 odobren boot VM-a za LAB-0A, uz kopiju diska i hash pre | otvoreno |
+| B5 Clipper strana poslala SHA-256 digest tokena kanalom koji vlasnik odredi | otvoreno |
+| B6 PR11-GW-1, B2-LAB-1, N-1, PR #18 | ostaju otvoreni i odvojeni, ne blokiraju LAB-0A čitanje |
+
+Dok je B3 otvorena, API ostaje na loopback-u i VM na `-nic none`.
 
 ## Redosled
 
-| Korak | Radnja | Prihvatanje |
-|---|---|---|
-| P1 | Host: provera slobodnih portova (TCP 18181, UDP 11020–11029), `qemu-img check`, kopija `lab01.qcow2`, hash pre | portovi slobodni, kopija i hash zapisani |
-| P2 | Boot gosta sa mrežnim argv-om. Preflight 60 s: 13 očitavanja na 5 s | hashovi iz [01](01-build-i-artefakti.md) jednaki, `AUTO_RECOVERY=False`, šest servisa active bez restarta, `ready`, `stopped`, zakup 0, 0 operacija, UDP 12020 slobodan, bez novog `evidence_unavailable` |
-| P3 | Konzola gosta: dodati `clipper-lab0` (monitor) u `tokens.json`, restart samo `kliper-api` | API `ready`, unos ima ulogu `monitor`, nijedan drugi unos nije menjan |
-| P4 | Mrežne provere: gost ne vidi domaćina, 18181 sluša samo na 127.0.0.1, ostali portovi gosta zatvoreni | sve tačno |
-| 1 | Identifikovati UUID slota 01 ([02 §3](02-mreza-i-identiteti.md#3-identifikacija-stvarnog-uuid-a-slota-01)) | UUID isti sa konzole i preko mreže |
-| 2 | Probe: šest GET + negativne ([03](03-api-ugovor.md)), jednom | sve provere OK, nijedna mutacija ne prolazi |
-| 3 | Polling 5 min na 5 s sa `monitor` tokenom | svih ~60 očitavanja 200, pouzdani `stopped`, `age_seconds` ≤ 15, `telemetry.available=false` |
-| 4 | Namerno zastarevanje: zaustaviti **samo** `kliper-supervisor` (jedinica koju smo mi pokrenuli) na ≥ 20 s | `reliable=false` i `observed_state=unknown`, Clipper prikazuje UNKNOWN/STALE, pa posle ponovnog pokretanja ponovo OK |
-| 5 | Namerno 401: pogrešan token | 401, Clipper prikazuje grešku čitanja, ne stanje kanala |
-| 6 | Posle testa: konzola gosta, provera da nije nastala operacija, zakup 0, `schema_migrations` isti, markeri odsutni | tačno |
-| 7 | Čišćenje (ispod) | tačno |
-
-Korak 4 je jedina radnja koja menja nešto u gostu i radi se tek ako vlasnik izričito odobri. Bez nje zastarelost se dokazuje samo jediničnim testom pravila.
+| Korak | Radnja | Vrsta | Prihvatanje |
+|---|---|---|---|
+| P1 | Domaćin: slobodni TCP 18181 i UDP 11020–11029, `qemu-img check`, kopija i hash `lab01.qcow2` | A | portovi slobodni, kopija i hash zapisani |
+| P2 | Boot gosta (odobren, sa mrežnim argv-om iz B3). Preflight 60 s, 13 očitavanja na 5 s, konzola | B | hashevi iz [01](01-build-i-artefakti.md), `AUTO_RECOVERY=False`, šest servisa active bez restarta, `ready`, `stopped`, zakup 0, 0 operacija, UDP 12020 slobodan |
+| P3 | Konzola: dodati `clipper-lab0` (`monitor`) u `tokens.json`, restart samo `kliper-api` | C | API `ready`, samo taj unos dodat |
+| P4 | Mrežne provere: gost ne vidi domaćina, 18181 sluša samo na 127.0.0.1, `ss -ltn` u gostu | B | sve tačno |
+| 1 | `probe` jednom: preflight 200/200, UUID slota 01 iz odgovora, 40 provera | A (domaćin → API) | izlaz 0, `summary.json` `ok=true`, `missing=[]` |
+| 2 | Polling 5 min na 5 s sa `monitor`: samo šest GET ruta | A | svi odgovori 200, verdikt stabilan, `age_seconds` ≤ 15 gde je `reliable`, `telemetry.available=false` |
+| 3 | Pogrešan token jednom | A | 401 i Clipper prikazuje grešku čitanja, ne stanje kanala |
+| 4 | Namerno zastarevanje: zaustaviti **samo** `kliper-supervisor` na ≥ 20 s | **C**, samo uz izričito odobrenje | `reliable=false`/`unknown`, Clipper prikazuje UNKNOWN/STALE, pa posle pokretanja ponovo OK. Bez odobrenja zastarelost se dokazuje samo testovima pravila |
+| 5 | Posle: konzola: nema nove operacije ni snimka, zakup 0, `schema_migrations` isti, markeri odsutni | B | tačno |
+| 6 | Zatvaranje pristupa po [kriterijumima 1.6](02-mreza-i-identiteti.md#16-kriterijumi-zatvaranja-laboratorijskog-pristupa) | C | sve (a) do (f) |
 
 ## Kriterijumi prekida (odmah, bez ponavljanja)
 
-- bilo koji hash ne odgovara, ili `AUTO_RECOVERY` nije `False`;
-- bilo koja mutacija prođe, ili se pojavi nova operacija, snimak ili zakup;
-- `monitor` dobije 403 na GET, ili dobije 200 na mutaciju;
-- token ili digest se pojavi u izlazu, logu ili poruci;
-- Gateway nije `stopped`, UDP 12020 zauzet, ili nastane `evidence_unavailable` koji traje preko dva prolaza;
-- bilo kakav pokušaj mreže izvan 127.0.0.1:18181.
-
-Posle prekida: ništa se ne ponavlja bez novog odobrenja. VM se gasi, izlaz se čuva.
-
-## Čišćenje
-
-1. Ukloniti unos `clipper-lab0` iz `tokens.json`, restart samo `kliper-api`, ponoviti zahtev starim tokenom: 401.
-2. Clipper strana uništava svoj token fajl.
-3. Ugasiti VM; izmeriti hash diska posle. Mrežni argv se ne ostavlja u podrazumevanom pokretanju (`-nic none` se vraća).
-4. Obrisati radne direktorijume probe. Sačuvati samo redigovan izlaz.
-5. Zapisnik: sve vrednosti izmerene, šta je izvršeno, šta nije.
+hash se ne poklapa ili `AUTO_RECOVERY` nije `False`; probe izlazi različito od 0; stabilni podaci se promene ili nastane operacija, snimak ili zakup; `monitor` dobije 403 na GET ili uspeh na mutaciju; token ili digest se nađe u izlazu, logu ili poruci; gateway nije `stopped` ili je UDP 12020 zauzet; pokušaj mreže izvan `127.0.0.1:18181`. Posle prekida: VM se gasi, izlaz se čuva, ništa se ne ponavlja bez novog odobrenja.
 
 ## Izvršeno ovde i planirano
 
-Izvršeno lokalno (bez VM-a): `test_clipper_lab0a.py` (matrica 36, pravila pouzdanosti, tajne, 503). Planirano, nije izvršeno: P1 do 7.
+Izvršeno lokalno (bez VM-a i gosta): `test_clipper_lab0a.py`, 23 testa nad pravom aplikacijom i PostgreSQL-om i nad skriptovanim Engine-om (zahtevi probe, neuspešni scenariji, tajne). Planirano, nije izvršeno: P1 do 6.

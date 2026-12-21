@@ -1,6 +1,6 @@
-# Phase 3A.1 · Clipper LAB-0A priprema · draft PR, čeka reviziju
+# Phase 3A.1.1 · Clipper LAB-0A korekcije spremnosti · draft PR #28, čeka nezavisnu reviziju
 
-Pripremljeni su dokumenti i alat za LAB-0A (samo čitanje, slot 01 `stopped`, bez Start-a i izvora) u [docs/integration/clipper-lab0/](docs/integration/clipper-lab0/README.md): build i hashovi, mreža (predlog `restrict=on` + jedan prosleđen port na loopback), UUID slota 01, `monitor` identitet i razmena digesta, šest GET ruta, pravila pouzdanosti, matrica 401/403/404/422/503, negativne probe, plan sa kriterijumima prekida i čišćenjem, predlog LAB-0B grant ugovora. Lokalno izvršeno: 5 testova, 36 provera. Nije izvršeno u laboratoriji ništa. LAB-0A ne zavisi od paketa 3, F1/F2 ni PR #23. Pretpostavka koju treba potvrditi: spisak šest endpointa.
+Potvrđeno šest GET endpointa, bez novih ruta. Probe zahteva preflight 200/200, slot 01 i UUID iz odgovora Engine-a, identitet po planu, izvršavanje svih 40 provera, i poredi samo stabilne podatke pre i posle (dinamičke samo po tipu). Beleže se samo dozvoljena polja. Mrežni predlog, razdvajanje čitanja od izmena gosta, LAB-0B (relativni TTL, monotono vreme, opoziv, razdvojena privilegija izdavanja) i izvršni plan sa blokadama su u [docs/integration/clipper-lab0/](docs/integration/clipper-lab0/README.md). Lokalno 23 testa. Gostu se ne pristupa, API ostaje na loopback-u, VM na `-nic none`. Ne zavisi od F2, F3, PR #23 ni paketa 3.
 
 # Phase 1B.2.12 · Caller lab profil pripremljen · draft PR, čeka nezavisnu reviziju
 

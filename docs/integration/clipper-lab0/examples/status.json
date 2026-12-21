@@ -1,1 +1,10 @@
-{"desired_state":"stopped","observed_state":"unknown","process_health":"unknown","source":"none","reliable":false,"age_seconds":null,"runtime_generation":null,"applied_revision":null,"last_confirmed_state":null,"last_confirmed_health":null,"confirmed_at":null,"confirmed_generation":null,"quarantined":false,"quarantine_reason":null,"quarantine_since":null,"quarantine_generation":null,"exit_confirmed":false}
+{
+  "desired_state": "stopped",
+  "observed_state": "unknown",
+  "process_health": "unknown",
+  "reliable": false,
+  "quarantined": false,
+  "exit_confirmed": false,
+  "age_seconds_rounded": null,
+  "verdict": "UNKNOWN"
+}

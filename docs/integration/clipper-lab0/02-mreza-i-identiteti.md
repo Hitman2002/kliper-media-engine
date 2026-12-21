@@ -1,56 +1,90 @@
 # 2. Mreža, identiteti i razmena kredencijala
 
+**Status: predlog za zaseban mrežni plan. Ništa nije realizovano, gostu se ne pristupa.** Gostujući API ostaje na `127.0.0.1:18081` u gostu (`kliper-api.service`, `IPAddressDeny=any`, `IPAddressAllow=localhost`) i VM ostaje na `-nic none` **dok zaseban mrežni plan (ovaj odeljak, posle revizije) ne bude prihvaćen**. Do tada Clipper ne može da stigne do API-ja i LAB-0A se ne izvršava.
+
 ## 1. Izolovana laboratorijska mreža
 
-Danas VM radi sa `-nic none` i API sluša samo `127.0.0.1:18081` u gostu (`kliper-api.service`, `IPAddressDeny=any`, `IPAddressAllow=localhost`). Clipper backend zato **ne može** da stigne do API-ja bez promene konfiguracije gosta. Ta promena nije deo paketa 3 (Caller) i traži zaseban odobren paket i mrežni nalog.
+### 1.1 Topologija
 
-**Predlog (opcija A, preporučena):** QEMU korisnička mreža sa zabranom izlaza i jednim prosleđenim TCP portom vezanim samo za loopback domaćina.
+```
+Clipper backend (isti domaćin) ──TCP──> 127.0.0.1:18181 (domaćin, samo loopback)
+        │ QEMU -netdev user,restrict=on,hostfwd=tcp:127.0.0.1:18181-:18082
+        ▼
+   gost 10.0.2.15:18082  (systemd-socket-proxyd, jedini slušalac na NIC-u)
+        │ prosleđuje samo na
+        ▼
+   gost 127.0.0.1:18081  (API, nepromenjen)
+```
 
-- QEMU: `-netdev user,id=lab0a,restrict=on,hostfwd=tcp:127.0.0.1:18181-:18082 -device virtio-net-pci,netdev=lab0a`. `restrict=on` zabranjuje gostu da ide ka domaćinu i spoljnom svetu. Nema mosta, nema tap-a, nema dostupnosti sa LAN-a. Host port **TCP 18181** (slobodan pri proveri, van UDP 11020–11029).
-- Gost: adresa `10.0.2.15`, bez rute i bez DNS-a. Mali proxy `systemd-socket-proxyd` sluša `10.0.2.15:18082` i prosleđuje na `127.0.0.1:18081`. API ostaje na loopback-u, bez izmene API jedinice i bez izmene `IPAddressDeny`.
-- Gost vatrozid (nft, input): dozvoljen samo TCP 18082 sa `10.0.2.2` (slirp domaćin), sve ostalo se odbacuje, izlaz je odbijen. SSH ne sluša ni na jednoj spoljnoj adresi.
-- Clipper backend pokrenut na istom domaćinu priključuje se na `http://127.0.0.1:18181`. Plain HTTP je prihvatljiv samo zato što nikad ne napušta loopback domaćina. Pre bilo kakvog drugog puta obavezan je TLS.
-- Ovo se ne primenjuje na zajedničkom serveru i ne menja njegov Docker, firewall ni mreže.
+- QEMU korisnička mreža sa `restrict=on`: gost ne može da ide ka domaćinu ni ka spoljnom svetu. Nema mosta, tap-a, deljenja, DNS-a ni podrazumevane rute. Jedina veza ka gostu je jedan prosleđen TCP port vezan za **127.0.0.1 domaćina** (nikad `0.0.0.0`).
+- Nova su samo dva elementa gosta: proxy jedinica i nft pravila. **API jedinica, `IPAddressDeny`, `IPAddressAllow` i API kod se ne menjaju.**
+- Port 18181 (TCP) je slobodan pri poslednjoj proveri i van UDP 11020–11029. Ponovo se proverava u preflight-u.
+- Samo Clipper backend na **istom domaćinu**. Clipper na drugoj mašini nije pokriven ovim planom i traži nov plan sa TLS-om.
 
-**Alternative (nisu preporučene):** vsock (traži učitavanje kernel modula na domaćinu, promena OS-a) i most/tap (L2 prema domaćinu, širi površinu).
+### 1.2 Ograničenja pristupa
 
-**Preduslovi za mrežu:** (a) rotacija lozinke gosta (SEC-INC-LAB-1) lokalno preko konzole **pre** prvog pokretanja sa NIC-om, (b) odobren paket mrežne konfiguracije (proxy jedinica, nft, nov QEMU argv) sa `check/apply/rollback` po obrascu paketa 1 i 2, (c) test da gost ne vidi domaćina (`restrict=on`) i da sa domaćinske strane port 18181 sluša samo na 127.0.0.1.
+- Gost nft (input): dozvoljen samo TCP 18082 sa `10.0.2.2` (slirp domaćin). Sve ostalo se odbacuje. Izlaz: dozvoljeni samo odgovori na uspostavljene veze ka `10.0.2.2`. Ni jedna druga adresa se ne inicira.
+- SSH i svaka druga usluga ne slušaju na `10.0.2.15`. Provera: `ss -ltn` u gostu mora pokazati samo `10.0.2.15:18082` i `127.0.0.1` slušaoce.
+- **Preostali rizik, izričito:** bilo koji lokalni proces na domaćinu može da otvori vezu ka `127.0.0.1:18181`. Zaštita je samo bearer token `monitor` uloge (i da je domaćin jednokorisnički radni računar). Zato prozor LAB-0A traje koliko je potrebno, a token je privremen.
+
+### 1.3 Transport
+
+Običan HTTP, dozvoljen **samo** zato što saobraćaj ne napušta loopback domaćina i ne prolazi kroz mrežu. Token ide u `Authorization` zaglavlju, ne u URL-u, ne u logu. Bilo koji drugi put (drugi domaćin, LAN, bridge) isključuje ovaj plan.
+
+### 1.4 Preflight pre otvaranja pristupa (samo čitanje)
+
+Domaćin: TCP 18181 slobodan i UDP 11020–11029 slobodni; `qemu-img check`; hash i kopija `lab01.qcow2`; potvrda da nijedan drugi VM ne koristi isti port. Gost (konzola, ne mreža): hashevi iz [01](01-build-i-artefakti.md); `AUTO_RECOVERY=False`; šest servisa active bez restarta; `kliper-api` `ready`; slot `stopped`, zakup 0; `nft list ruleset` sačuvan; `ss -ltn` pre promene.
+
+### 1.5 Rollback
+
+Povratak na `-nic none` argv; uklanjanje proxy jedinice i nft pravila paketom `rollback`; vraćanje diska iz kopije napravljene pre promene ako ispis `nft` ili `ss` ne odgovara sačuvanom; provera da `ss -ltn` u gostu ponovo pokazuje samo loopback. Kopije diskova i stare overlay kopije se ne brišu.
+
+### 1.6 Kriterijumi zatvaranja laboratorijskog pristupa
+
+Pristup je zatvoren tek kad su **svi** ispunjeni: (a) unos `clipper-lab0` uklonjen iz `tokens.json` i `kliper-api` restartovan, a zahtev starim tokenom daje 401; (b) QEMU ponovo sa `-nic none`, na domaćinu `ss -ltn` ne pokazuje 18181; (c) proxy jedinica i nft pravila uklonjena, `nft list ruleset` jednak sačuvanom; (d) Clipper strana potvrdila uništavanje token fajla; (e) disk hash posle zabeležen; (f) zapisnik sa vremenom zatvaranja.
+
+### 1.7 Šta je čisto čitanje, a šta menja stanje gosta
+
+| Vrsta | Radnje | Odobrenje |
+|---|---|---|
+| **A. Čisto čitanje, bez gosta** | lokalni testovi probe; provera slobodnih portova i `qemu-img check` na domaćinu; poređenje heševa dokumenata | nije potrebno posebno, ali nema pristupa gostu |
+| **B. Čitanje u gostu (konzola)** | hashevi, `ss -ltn`, `nft list ruleset`, status servisa, upit sa `monitor.curl` na `127.0.0.1:18081` | boot VM-a mora biti odobren, rotirana lozinka (SEC-INC-LAB-1) |
+| **C. Menjaju stanje gosta** | proxy jedinica, nft pravila, nov QEMU argv sa NIC-om, dodavanje unosa u `tokens.json`, restart `kliper-api`, zaustavljanje `kliper-supervisor` (stale proba) | **svaka stavka posebno odobrenje**, kopija diska pre, rollback spreman |
+
+Rotacija laboratorijske lozinke (SEC-INC-LAB-1) ostaje **obavezan preduslov pre omogućavanja mrežnog pristupa**, izvedena lokalno preko konzole, nikad preko mreže.
 
 ## 2. API adresa i port
 
-| Strana | Adresa |
-|---|---|
-| Gost, API | `127.0.0.1:18081` (nepromenjeno) |
-| Gost, proxy | `10.0.2.15:18082` |
-| Domaćin, Clipper klijent | `http://127.0.0.1:18181` |
+| Strana | Adresa | Status |
+|---|---|---|
+| Gost, API | `127.0.0.1:18081` | postojeće, nepromenjeno |
+| Gost, proxy | `10.0.2.15:18082` | samo u predlogu |
+| Domaćin, Clipper klijent | `http://127.0.0.1:18181` | samo u predlogu |
 
 ## 3. Identifikacija stvarnog UUID-a slota 01
 
-UUID kanala nije u dokumentaciji i ne sme se pogađati. Postupak (samo čitanje, `monitor` identitet):
+UUID se **čita iz odgovora Engine-a**, nikad ne izmišlja i ne pogađa. Probe to radi sama (`GET /api/v1/channels`, tačno jedan element sa `slot == 1`, ispravan UUID, jedinstven među kanalima). Neuspeh ili neslaganje je neuspeh probe:
 
-1. `GET /api/v1/channels` → izabrati element sa `slot == 1`. Njegov `id` je UUID.
-2. Kontrola identiteta: `configuration.name`, `mode=listener`, `bind_host=127.0.0.1`, `bind_port=12020`, `desired_state=stopped`, `revision` se upisuju u zapisnik.
-3. Nezavisna kontrola iz gosta (konzola, ne mreža): isti upit na `127.0.0.1:18081` sa `monitor.curl` mora dati isti `id`.
-4. Clipper konfiguracija čuva taj UUID kao fiksni. Svako čitanje proverava da kanal sa tim UUID-om i dalje ima `slot == 1`. Neslaganje je prekid, ne ponovni pokušaj.
-
-UUID nije tajna, ali se u izveštajima ipak upisuje samo prvih 8 znakova (`xxxxxxxx…`).
+1. nedostaje slot 01, ima ih više, ili `id` nije ispravan UUID → neuspeh;
+2. identitet kanala mora odgovarati planu (`mode=listener`, `bind_host=127.0.0.1`, `bind_port=12020`, podesivo parametrima `--expect-*`) → inače neuspeh;
+3. opcioni `--channel-id` (UUID dobijen sa konzole gosta) mora biti jednak → inače neuspeh;
+4. nezavisna kontrola iz gosta (konzola): isti upit na `127.0.0.1:18081` sa `monitor.curl` daje isti `id`;
+5. u zapisnik ide samo prvih 8 znakova UUID-a.
 
 ## 4. Namenski `monitor` identitet
 
-Engine ima samo dve uloge: `monitor` (čita) i `manage` (menja). U gostu već postoje `lab-monitor` i `lab-manage` (`/etc/kliper-lab/tokens.json`, `*.curl`). **Clipper ne dobija ni jedan od njih.** Pravi se novi unos:
+Engine ima samo dve uloge: `monitor` (čita) i `manage` (menja). U gostu već postoje `lab-monitor` i `lab-manage`. **Clipper ne dobija ni jedan od njih.** Pravi se novi unos: `actor` `clipper-lab0`, `role` `monitor`, jedan unos po korisniku, digest SHA-256 tokena.
 
-- `actor`: `clipper-lab0`, `role`: `monitor` (nikad `manage`). Skup uloga je zatvoren: ništa drugo ne postoji pa privilegije ne mogu da se prošire greškom konfiguracije.
-- Jedan unos po jednom korisniku. Digest je SHA-256 tokena, unos ne sadrži token.
-- `monitor` ne može: kreiranje, PUT/PATCH konfiguracije, start, stop, restart (403, dokaz u [matrici](03-api-ugovor.md#7-matrica-http-odgovora)).
-- `monitor` **vidi** punu konfiguraciju kanala (`remote_host`, portove, `stream_id`, `allowed_cidrs`), ali nikad passphrase (samo `passphrase_configured`). Clipper ne loguje i ne prosleđuje konfiguraciju dalje.
+- `monitor` ne može da kreira, menja konfiguraciju, startuje, zaustavlja ni restartuje (403, [matrica](03-api-ugovor.md#7-matrica-http-odgovora)).
+- **`monitor` NIJE ograničen na jedan kanal.** Server to ne sprovodi: svaki `monitor` token čita sve kanale (`GET /api/v1/channels` vraća sve slotove) i njihovu **punu konfiguraciju** (`remote_host`, portove, `allowed_cidrs`, `stream_id` polja, ime), nikad passphrase (samo `passphrase_configured`). Ograničenje na slot 01 je samo ponašanje Clipper klijenta i probe: nije bezbednosna granica. Clipper ne loguje i ne prosleđuje konfiguraciju dalje, i ne sme se pretpostaviti da token ne vidi druge slotove.
 
 ## 10. Bezbedna razmena privremenih kredencijala
 
 Token **ne putuje ka nama**. Obrnut tok:
 
-1. Clipper strana sama generiše token (npr. `python3 -c 'import secrets;print(secrets.token_hex(32))'`) i čuva ga u fajlu sa pravima 0600 na svom domaćinu.
-2. Nama šalje samo **SHA-256 digest** (64 heksadecimalna znaka). Digest nije tajna, ali se ne objavljuje u javnom repozitorijumu, PR-u ni komentaru, nego kanalom koji vlasnik odredi.
-3. Vlasnik u gostu (konzola) dodaje unos u `tokens.json`: `{"actor":"clipper-lab0","role":"monitor","digest":"<digest>"}`, proverava jedinstvenost digesta i restartuje samo `kliper-api` pod odobrenjem. Nijedan token ni digest ne ide u commit.
-4. Rok: token važi samo u prozoru LAB-0A. Posle testa: unos se briše iz `tokens.json`, `kliper-api` se restartuje, a Clipper strana uništava svoj fajl. Zapisnik beleži vreme brisanja.
-5. Probe se pokreće sa `--monitor-token-file` i nikada ne ispisuje token. Izlaz testa se proverava traženjem tokena i digesta pre objave.
-6. Ako se token pojavi u logu, poruci ili izlazu: odmah opoziv (korak 4), incident se evidentira posebno, kao SEC-INC-LAB-1.
+1. Clipper strana sama generiše token (`python3 -c 'import secrets;print(secrets.token_hex(32))'`) i čuva ga u fajlu sa pravima 0600 na svom domaćinu.
+2. Nama šalje samo **SHA-256 digest** (64 heksadecimalna znaka). Digest nije tajna, ali se ne objavljuje u repozitorijumu, PR-u ni komentaru, nego kanalom koji vlasnik odredi.
+3. Vlasnik u gostu (konzola) dodaje unos u `tokens.json`: `{"actor":"clipper-lab0","role":"monitor","digest":"<digest>"}`, proverava jedinstvenost digesta i restartuje samo `kliper-api` pod odobrenjem (kategorija C).
+4. Rok: token važi samo u prozoru LAB-0A. Posle testa: unos se briše, `kliper-api` se restartuje, Clipper strana uništava svoj fajl. Zapisnik beleži vreme.
+5. Probe se pokreće sa `--monitor-token-file` i ne ispisuje ni ne čuva token. Test dokazuje da token nije u izlazu. Pre objave se izlaz ipak pretražuje.
+6. Ako se token pojavi u logu, poruci ili izlazu: odmah opoziv (korak 4) i poseban incident, kao SEC-INC-LAB-1.

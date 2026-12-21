@@ -1,6 +1,6 @@
 [
   {
-    "case": "live",
+    "case": "preflight/live",
     "request": "GET /health/live",
     "identity": "none",
     "expected": 200,
@@ -8,18 +8,15 @@
     "ok": true
   },
   {
-    "case": "ready",
+    "case": "preflight/ready",
     "request": "GET /health/ready",
     "identity": "none",
-    "expected": [
-      200,
-      503
-    ],
+    "expected": 200,
     "got": 200,
     "ok": true
   },
   {
-    "case": "list/none",
+    "case": "auth/list none",
     "request": "GET /api/v1/channels",
     "identity": "none",
     "expected": 401,
@@ -27,7 +24,7 @@
     "ok": true
   },
   {
-    "case": "list/wrong",
+    "case": "auth/list wrong",
     "request": "GET /api/v1/channels",
     "identity": "wrong",
     "expected": 401,
@@ -43,48 +40,88 @@
     "ok": true
   },
   {
-    "case": "channel",
-    "request": "GET /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86",
+    "case": "slot01/identity",
+    "request": "GET /api/v1/channels",
+    "identity": "monitor",
+    "expected": "exactly one slot 01 with a valid UUID, expected identity, unique ids",
+    "got": "slots=1 uuid_ok=True unique=True identity_ok=True pinned_ok=True",
+    "ok": true
+  },
+  {
+    "case": "channel/monitor",
+    "request": "GET /api/v1/channels/27e799cf\u2026",
     "identity": "monitor",
     "expected": 200,
     "got": 200,
     "ok": true
   },
   {
-    "case": "status",
-    "request": "GET /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86/status",
+    "case": "stable/unchanged slot01",
+    "request": "GET /api/v1/channels/27e799cf\u2026",
+    "identity": "monitor",
+    "expected": "list and channel agree",
+    "got": true,
+    "ok": true
+  },
+  {
+    "case": "stable/etag",
+    "request": "GET /api/v1/channels/27e799cf\u2026",
+    "identity": "monitor",
+    "expected": "ETag \"1\"",
+    "got": "match",
+    "ok": true
+  },
+  {
+    "case": "status/monitor",
+    "request": "GET /api/v1/channels/27e799cf\u2026/status",
     "identity": "monitor",
     "expected": 200,
     "got": 200,
     "ok": true
   },
   {
-    "case": "telemetry",
-    "request": "GET /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86/telemetry",
+    "case": "status/shape",
+    "request": "GET /api/v1/channels/27e799cf\u2026/status",
+    "identity": "monitor",
+    "expected": "types only",
+    "got": "ok",
+    "ok": true
+  },
+  {
+    "case": "telemetry/monitor",
+    "request": "GET /api/v1/channels/27e799cf\u2026/telemetry",
     "identity": "monitor",
     "expected": 200,
     "got": 200,
     "ok": true
   },
   {
-    "case": "channel/none",
-    "request": "GET /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86",
+    "case": "telemetry/contract",
+    "request": "GET /api/v1/channels/27e799cf\u2026/telemetry",
+    "identity": "monitor",
+    "expected": "available=false, supervisor_not_connected (not Gateway metrics)",
+    "got": "ok",
+    "ok": true
+  },
+  {
+    "case": "auth/channel none",
+    "request": "GET /api/v1/channels/27e799cf\u2026",
     "identity": "none",
     "expected": 401,
     "got": 401,
     "ok": true
   },
   {
-    "case": "status/wrong",
-    "request": "GET /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86/status",
+    "case": "auth/status wrong",
+    "request": "GET /api/v1/channels/27e799cf\u2026/status",
     "identity": "wrong",
     "expected": 401,
     "got": 401,
     "ok": true
   },
   {
-    "case": "telemetry/none",
-    "request": "GET /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86/telemetry",
+    "case": "auth/telemetry none",
+    "request": "GET /api/v1/channels/27e799cf\u2026/telemetry",
     "identity": "none",
     "expected": 401,
     "got": 401,
@@ -92,7 +129,7 @@
   },
   {
     "case": "channel/unknown",
-    "request": "GET /api/v1/channels/00000000-0000-4000-8000-000000000000",
+    "request": "GET /api/v1/channels/00000000\u2026",
     "identity": "monitor",
     "expected": 404,
     "got": 404,
@@ -100,7 +137,7 @@
   },
   {
     "case": "status/unknown",
-    "request": "GET /api/v1/channels/00000000-0000-4000-8000-000000000000/status",
+    "request": "GET /api/v1/channels/00000000\u2026/status",
     "identity": "monitor",
     "expected": 404,
     "got": 404,
@@ -108,7 +145,7 @@
   },
   {
     "case": "telemetry/unknown",
-    "request": "GET /api/v1/channels/00000000-0000-4000-8000-000000000000/telemetry",
+    "request": "GET /api/v1/channels/00000000\u2026/telemetry",
     "identity": "monitor",
     "expected": 404,
     "got": 404,
@@ -148,7 +185,7 @@
   },
   {
     "case": "mutation/PUT monitor",
-    "request": "PUT /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86/configuration",
+    "request": "PUT /api/v1/channels/27e799cf\u2026/configuration",
     "identity": "monitor",
     "expected": 403,
     "got": 403,
@@ -156,7 +193,7 @@
   },
   {
     "case": "mutation/PUT none",
-    "request": "PUT /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86/configuration",
+    "request": "PUT /api/v1/channels/27e799cf\u2026/configuration",
     "identity": "none",
     "expected": 401,
     "got": 401,
@@ -164,7 +201,7 @@
   },
   {
     "case": "mutation/PUT wrong",
-    "request": "PUT /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86/configuration",
+    "request": "PUT /api/v1/channels/27e799cf\u2026/configuration",
     "identity": "wrong",
     "expected": 401,
     "got": 401,
@@ -172,7 +209,7 @@
   },
   {
     "case": "mutation/PATCH monitor",
-    "request": "PATCH /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86/configuration",
+    "request": "PATCH /api/v1/channels/27e799cf\u2026/configuration",
     "identity": "monitor",
     "expected": 403,
     "got": 403,
@@ -180,7 +217,7 @@
   },
   {
     "case": "mutation/PATCH none",
-    "request": "PATCH /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86/configuration",
+    "request": "PATCH /api/v1/channels/27e799cf\u2026/configuration",
     "identity": "none",
     "expected": 401,
     "got": 401,
@@ -188,79 +225,79 @@
   },
   {
     "case": "mutation/PATCH wrong",
-    "request": "PATCH /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86/configuration",
+    "request": "PATCH /api/v1/channels/27e799cf\u2026/configuration",
     "identity": "wrong",
     "expected": 401,
     "got": 401,
     "ok": true
   },
   {
-    "case": "mutation/POST monitor",
-    "request": "POST /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86/start",
+    "case": "mutation/start monitor",
+    "request": "POST /api/v1/channels/27e799cf\u2026/start",
     "identity": "monitor",
     "expected": 403,
     "got": 403,
     "ok": true
   },
   {
-    "case": "mutation/POST none",
-    "request": "POST /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86/start",
+    "case": "mutation/start none",
+    "request": "POST /api/v1/channels/27e799cf\u2026/start",
     "identity": "none",
     "expected": 401,
     "got": 401,
     "ok": true
   },
   {
-    "case": "mutation/POST wrong",
-    "request": "POST /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86/start",
+    "case": "mutation/start wrong",
+    "request": "POST /api/v1/channels/27e799cf\u2026/start",
     "identity": "wrong",
     "expected": 401,
     "got": 401,
     "ok": true
   },
   {
-    "case": "mutation/POST monitor",
-    "request": "POST /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86/stop",
+    "case": "mutation/stop monitor",
+    "request": "POST /api/v1/channels/27e799cf\u2026/stop",
     "identity": "monitor",
     "expected": 403,
     "got": 403,
     "ok": true
   },
   {
-    "case": "mutation/POST none",
-    "request": "POST /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86/stop",
+    "case": "mutation/stop none",
+    "request": "POST /api/v1/channels/27e799cf\u2026/stop",
     "identity": "none",
     "expected": 401,
     "got": 401,
     "ok": true
   },
   {
-    "case": "mutation/POST wrong",
-    "request": "POST /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86/stop",
+    "case": "mutation/stop wrong",
+    "request": "POST /api/v1/channels/27e799cf\u2026/stop",
     "identity": "wrong",
     "expected": 401,
     "got": 401,
     "ok": true
   },
   {
-    "case": "mutation/POST monitor",
-    "request": "POST /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86/restart",
+    "case": "mutation/restart monitor",
+    "request": "POST /api/v1/channels/27e799cf\u2026/restart",
     "identity": "monitor",
     "expected": 403,
     "got": 403,
     "ok": true
   },
   {
-    "case": "mutation/POST none",
-    "request": "POST /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86/restart",
+    "case": "mutation/restart none",
+    "request": "POST /api/v1/channels/27e799cf\u2026/restart",
     "identity": "none",
     "expected": 401,
     "got": 401,
     "ok": true
   },
   {
-    "case": "mutation/POST wrong",
-    "request": "POST /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86/restart",
+    "case": "mutation/restart wrong",
+    "request": "POST /api/v1/channels/27e799cf\u2026/restart",
     "identity": "wrong",
     "expected": 401,
     "got": 401,
@@ -268,7 +305,7 @@
   },
   {
     "case": "mutation/DELETE monitor",
-    "request": "DELETE /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86",
+    "request": "DELETE /api/v1/channels/27e799cf\u2026",
     "identity": "monitor",
     "expected": [
       403,
@@ -278,19 +315,11 @@
     "ok": true
   },
   {
-    "case": "unchanged/channel",
-    "request": "GET /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86",
+    "case": "stable/unchanged channels",
+    "request": "GET /api/v1/channels",
     "identity": "monitor",
-    "expected": "same",
-    "got": "same",
-    "ok": true
-  },
-  {
-    "case": "unchanged/status",
-    "request": "GET /api/v1/channels/9bde4586-54c6-4f9e-88be-36207dc5cc86/status",
-    "identity": "monitor",
-    "expected": "same",
-    "got": "same",
+    "expected": "all stable data identical",
+    "got": "identical",
     "ok": true
   }
 ]

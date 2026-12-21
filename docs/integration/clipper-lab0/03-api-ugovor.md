@@ -1,81 +1,75 @@
-# 3. API ugovor za LAB-0A: šest GET endpointa
+# 3. API ugovor za LAB-0A: šest potvrđenih GET endpointa
 
-Sve rute osim zdravlja traže `Authorization: Bearer <token>`. Uloga `monitor` je dovoljna za sve ovde.
+Skup je potvrđen. **Ne implementiraju se dodatne REST rute**, a probe nikad ne traži ni jednu drugu GET rutu (test `test_only_the_six_confirmed_get_routes_are_ever_read`).
 
-## 4. Šest endpointa (pretpostavljeni skup, vidi [README](README.md#pretpostavke-koje-treba-potvrditi))
+## 4. Endpointi
 
-| # | Ruta | Auth | Telo | Napomena |
-|---|---|---|---|---|
-| 1 | `GET /health/live` | ne | `{"status":"ok"}` | proces živ, ne dira bazu |
-| 2 | `GET /health/ready` | ne | `{"status":"ready"}` | proverava bazu i tačan skup migracija. 503 ako ne |
-| 3 | `GET /api/v1/channels` | monitor | lista `Channel` | slot 01 se bira po `slot == 1` |
-| 4 | `GET /api/v1/channels/{id}` | monitor | `Channel`, zaglavlje `ETag` | isti sadržaj vraća `/configuration` |
-| 5 | `GET /api/v1/channels/{id}/status` | monitor | `Status` | jedini izvor pouzdanosti |
-| 6 | `GET /api/v1/channels/{id}/telemetry` | monitor | `{"available":false,"reason":"supervisor_not_connected"}` | uvek ovako u ovoj verziji. **Ne znači nulu.** |
+| # | Ruta | Auth | Telo |
+|---|---|---|---|
+| 1 | `GET /health/live` | ne | `{"status":"ok"}` |
+| 2 | `GET /health/ready` | ne | `{"status":"ready"}`; 503 ako baza ili skup migracija nisu spremni |
+| 3 | `GET /api/v1/channels` | `monitor` | lista `Channel`, **svi** slotovi |
+| 4 | `GET /api/v1/channels/{channel_id}` | `monitor` | `Channel`, zaglavlje `ETag` = `"<revision>"` |
+| 5 | `GET /api/v1/channels/{channel_id}/status` | `monitor` | `Status` |
+| 6 | `GET /api/v1/channels/{channel_id}/telemetry` | `monitor` | `{"available":false,"reason":"supervisor_not_connected"}` |
 
-Izvan LAB-0A: `/configuration` (duplikat 4), `/api/v1/operations/{id}` (vraća 501 van laboratorijskog gosta), sve rute koje menjaju stanje.
+**Telemetry nisu metrike Gateway-a.** U ovoj verziji ruta uvek vraća gornji odgovor, jer supervisor ne dostavlja posmatranja (`Telemetry` je konstanta u kodu). `available=false` znači „nema telemetrije“, nikad nulu bitrate-a ili gubitaka, i ne sme se prikazati kao zdravlje kanala. Probe zahteva tačno taj odgovor; svaki drugi (npr. `available=true`) je neuspeh `telemetry/contract`, dok se ugovor ne revidira.
 
-## 5. Odgovori
+## 5. Odgovori i šta se beleži
 
-Fajlovi u [examples/](examples/) generisani su **stvarnim kodom aplikacije** (`control_plane.app`, pravi PostgreSQL 18.7 u privremenom kontejneru, lokalno, test `test_clipper_lab0a.py`), sa lažnim fixture-om: dva kanala, slot 1 i 2, bez izvora i bez gateway-a. To **nisu** odgovori iz laboratorijskog gosta. Oni se dobijaju tek u LAB-0A (korak 7 plana) istim alatom i objavljuju redigovano.
+Primeri u [examples/](examples/) su **izlaz probe** nad pravom aplikacijom i PostgreSQL-om (lokalno, fixture sa dva kanala, bez gateway-a i bez gosta), u obliku **dozvoljenih polja**: skraćen `id` (8 znakova), `slot`, `revision`, `desired_state`, `mode`, `bind_host`, `bind_port`, `passphrase_configured`, polja statusa i verdikt. Oni **nisu** odgovori iz laboratorijskog gosta; ti se dobijaju tek u LAB-0A.
 
-Redakcija: bilo koji `session=`, `token=`, `secret=`, `passphrase=` u tekstu se menja u `<redacted>`. UUID-ovi u primerima su fixture vrednosti.
+Ne beleži se: tokeni, passphrase, cela konfiguraciona tela (`name`, `remote_host`, `allowed_cidrs`, `*_stream_id`), playback URL-ovi i `session=` vrednosti. Test `test_nothing_secret_or_configuration_is_recorded` i `test_the_record_holds_only_allow_listed_fields` to proveravaju, a `test_the_token_never_appears_in_the_cli_outputs` proverava CLI izlaz.
 
-Stvarno stanje gosta, iz dokaza Listener testa (20.12.2026), potvrđuje oblik istog odgovora: stopped, pouzdan, bez zakupa:
+Oblik stvarnog odgovora gosta u stanju `stopped`, iz dokaza Listener testa (20.12.2026): `stopped reliable=True quar=False age=4.0 inactive pid=0 lease=0` i, tokom rada, `observed_state=listening reliable=True process_health=healthy`.
 
-```
-stopped reliable=True quar=False age=4.0 inactive pid=0 lease=0 ops=0 jobs=0 udp=0
-{'desired_state': 'running', 'observed_state': 'listening', 'reliable': True, 'quarantined': False, 'process_health': 'healthy', 'runtime_generation': 3}
-```
+## 6. Pravila OK, STALE i UNKNOWN
 
-Primer `status` bez posmatranja (kanal nikad nije posmatran): [examples/status.json](examples/status.json). Polja: `desired_state`, `observed_state`, `process_health`, `source`, `reliable`, `age_seconds`, `runtime_generation`, `applied_revision`, `last_confirmed_*`, `quarantined`, `quarantine_*`, `exit_confirmed`.
+Engine sam odlučuje o pouzdanosti: status je pouzdan samo ako je posmatranje sveže (15 s), iz trenutne generacije, bez karantina i uz živu Authority sesiju. Inače daje `reliable=false`, `observed_state="unknown"`, `process_health="unknown"`.
 
-## 6. Pravila pouzdanosti i zastarelosti
-
-Engine sam odlučuje i Clipper to ne pogađa. Status je **pouzdan** samo ako je posmatranje sveže (poslednjih 15 s), pripada trenutnoj generaciji i hostu, Authority sesija drži bravu i nema karantina. U suprotnom Engine vraća `reliable=false`, `observed_state="unknown"`, `process_health="unknown"`, `applied_revision=null`.
-
-Pravilo na strani Clipper-a (`classify` u probe-u, pokriveno testom):
-
-| Uslov | Prikaz |
+| Uslov | Verdikt |
 |---|---|
-| `reliable=false` | **UNKNOWN**. Prikazati samo „nepoznato“. `last_confirmed_*` je istorija, ne trenutno stanje |
-| `quarantined=true` | **UNKNOWN** (Engine već daje `observed_state="orphaned"`) |
+| `reliable=false` | **UNKNOWN**. Prikazati samo „nepoznato“. `last_confirmed_*` je istorija |
+| `quarantined=true` | **UNKNOWN** |
 | `age_seconds` je `null`, negativan ili > 15 | **STALE** |
-| `reliable=true`, nije karantin, `age_seconds` ≤ 15 | **OK**, prikazati `observed_state` i `process_health` |
+| `reliable=true`, nema karantina, `age_seconds` ≤ 15 | **OK** |
 
-Dodatna pravila:
+- Greške čitanja (401, 403, 5xx, prekid veze) nisu stanje kanala. Prikaz ostaje poslednji pouzdani sa starošću, pa posle 15 s postaje STALE.
+- Odsustvo dokaza nije dokaz zaustavljenosti: dva uzastopna STALE/UNKNOWN ne postaju „stopped“.
+- Čitanje na 5 s, nikad češće od 2 s. `exit_confirmed=true` je jedini dokaz da je proces završen.
 
-- Čitati najviše na 5 s i nikad češće od 2 s. Izmerena starost u Listener testu je bila 2 do 4 s, pa brže čitanje ne daje ništa novo (nije posebno merena učestalost osvežavanja).
-- Dva uzastopna `STALE`/`UNKNOWN` čitanja ne smeju se pretvoriti u „zaustavljeno“. Odsustvo dokaza nije dokaz zaustavljenosti.
-- 401, 403, 5xx i prekid veze su **greška čitanja**, nikad stanje kanala. Prikaz ostaje poslednji pouzdani sa oznakom starosti, pa posle 15 s postaje STALE.
-- `telemetry.available=false` se prikazuje kao „nema telemetrije“, nikad kao 0 bitrate ili 0 gubitaka.
-- `exit_confirmed=true` je jedini dokaz da je proces završen. `observed_state="stopped"` sam po sebi nije dovoljan za odluke o brisanju ili sličnom.
+## 6a. Stabilne naspram dinamičkih vrednosti u probi
+
+| Grupa | Polja | Šta probe radi |
+|---|---|---|
+| **Stabilno** | `id`, `slot`, `revision`, `passphrase_configured`, `desired_state`, cela `configuration`, `ETag` | poredi pre i posle svih proba, za **svaki** kanal; svaka razlika je neuspeh |
+| **Dinamičko** | `observed_state`, `process_health`, `source`, `reliable`, `quarantined`, `exit_confirmed`, `age_seconds`, `runtime_generation`, `applied_revision`, `confirmed_*`, `quarantine_*` | samo tip i opseg; nikad se ne porede, jer se legitimno menjaju između čitanja |
+
+Test `test_a_correct_engine_passes_with_changing_dynamic_values` to dokazuje (starost, stanje i vremena se menjaju, probe prolazi). **HTTP 200/403/401 nije dokaz nepromenjenog stanja:** testovi `test_a_refusal_that_still_changed_the_configuration_is_caught` i `..._bumped_the_revision_...` koriste server koji tačno odbija sa 403, a ipak menja stanje, i probe ga hvata. Na pravoj bazi se dodatno uporedi broj redova u `channels`, `lifecycle.operations` i `lifecycle.snapshots` pre i posle.
 
 ## 7. Matrica HTTP odgovora
 
-Izvršeno lokalno (36 provera, sve OK; ćelije označene sa † važe po konstrukciji koda, jer je `identify` prva zavisnost svake rute, i nisu posebno probane; [matrix.json](examples/matrix.json) i [log testa](evidence/test-clipper-lab0a.log)). 
+Izvršeno lokalno: svih 40 obaveznih provera, 40/40 izvršeno ([matrix.json](examples/matrix.json), [summary.json](examples/summary.json), [log](evidence/test-clipper-lab0a.log)). Ćelije sa † važe po kodu, jer je `identify` prva zavisnost svake rute, i nisu posebno probane.
 
 | Zahtev | Bez tokena | Pogrešan token | `monitor` |
 |---|---|---|---|
-| `GET /health/live` | 200 | 200 | 200 |
-| `GET /health/ready` | 200 (503 ako baza/šema nisu spremne) | isto | isto |
+| `GET /health/live` | **200 (obavezno)** | 200 | 200 |
+| `GET /health/ready` | **200 (obavezno za preflight)**; 503 je neuspeh preflight-a | isto | isto |
 | `GET /api/v1/channels` | 401 | 401 | 200 |
-| `GET /api/v1/channels/{id}` | 401 | 401 | 200 |
-| `GET .../status` | 401 | 401 | 200 |
-| `GET .../telemetry` | 401 | 401 | 200 |
+| `GET .../{id}`, `/status`, `/telemetry` | 401 | 401† (status) | 200 |
 | isti, nepoznat UUID | 401† | 401† | **404** |
-| isti, neispravan UUID (`not-a-uuid`) | 401† | 401† | **422** |
+| isti, neispravan UUID | 401† | 401† | **422** |
 | `POST /api/v1/channels` | 401 | 401 | **403** |
 | `PUT`/`PATCH .../configuration` | 401 | 401 | **403** |
 | `POST .../start`, `/stop`, `/restart` | 401 | 401 | **403** |
-| `DELETE .../{id}` | n/a | n/a | **405** (ruta ne postoji) |
+| `DELETE .../{id}` | n/a | n/a | **403 ili 405** |
 
-401 nosi `WWW-Authenticate: Bearer` (po kodu, nije posebno proveravano). Ne postoji 403 za GET sa `monitor` tokenom, jer `monitor` sme sve GET rute. 403 na GET nije predviđen i smatra se kvarom konfiguracije. 503 ima telo `{"detail": "..."}` bez internih podataka (baza nedostupna, sukob transakcija ili nečitljiva sačuvana konfiguracija). Test `test_ready_is_503_when_the_database_is_unreachable` dokazuje 503 za `/health/ready` i za čitanje liste, dok `/health/live` ostaje 200.
-
-Napomena (po kodu, nije posebno probano): mutacija na nepoznatom UUID-u sa `monitor` tokenom vraća isto 403, jer se uloga proverava pre pretrage.
+503 se ne računa kao „očekivani“ uspeh nikad: u probi je 503 za `ready` neuspeh preflight-a i run staje bez ijednog daljeg zahteva (`test_preflight_requires_200_for_live_and_ready_and_stops_there`). 503 se proverava samo posebnim negativnim testom sa nedostupnom bazom (`test_ready_is_503_when_the_database_is_unreachable_and_the_preflight_fails`), gde se dokazuje i da `live` ostaje 200 i da lista daje 503.
 
 ## 8. Negativne autorizacione probe mutacija
 
-Šest mutirajućih ruta × tri identiteta (monitor, bez tokena, pogrešan token) = 18 zahteva i DELETE. Očekivano: 403/401/401 i 405. **Ni jedna mutacija ne sme biti poslata tokenom koji sme da menja.** Probe koristi samo `monitor` token. Posle probe se `GET /channels/{id}` poredi sa stanjem pre probe: telo mora biti identično (revision, konfiguracija) i status čitljiv. Odstupanje je prekid LAB-0A i incident.
+Šest mutirajućih ruta × tri identiteta (`monitor`, bez tokena, pogrešan token) plus DELETE. Ni jedna mutacija se ne šalje tokenom koji sme da menja. Prolaz znači: ispravni kodovi **i** nepromenjeni stabilni podaci svih kanala **i** nepromenjen `ETag`. Na pravoj bazi još: isti broj kanala, operacija i snimaka.
 
-U LAB-0A se probe još dopunjuje čitanjem iz gosta: broj redova u `lifecycle.operations` ostaje isti (nema nove operacije), `schema_migrations` neizmenjen, zakup 0.
+## 9. Šta probe zahteva da bi bila uspešna
+
+1. preflight 200/200 (inače staje); 2. slot 01 tačno jednom, ispravan UUID, jedinstven, identitet po planu (i opcioni `--channel-id`); 3. svih 40 obaveznih provera **izvršeno** (neizvršena je neuspeh, ne preskakanje); 4. stabilni podaci identični pre i posle; 5. status samo po tipu; 6. telemetry tačan ugovor. Izlaz 0 samo ako su svi ispunjeni.

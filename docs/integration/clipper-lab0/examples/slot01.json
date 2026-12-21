@@ -1,0 +1,10 @@
+{
+  "id8": "27e799cf",
+  "slot": 1,
+  "revision": 1,
+  "desired_state": "stopped",
+  "passphrase_configured": false,
+  "mode": "listener",
+  "bind_host": "127.0.0.1",
+  "bind_port": 12020
+}

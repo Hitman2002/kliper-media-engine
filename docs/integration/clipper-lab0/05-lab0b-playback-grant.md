@@ -1,39 +1,68 @@
-# 5. Predlog LAB-0B: minimalni playback grant i zaštita HLS lanca
+# 5. Predlog LAB-0B: playback grant i zaštita HLS lanca
 
-**Predlog, nije implementiran i nije odobren.** U kodu postoji samo DVR/Proxy ugovor ([dvr-proxy-contract.md](../../dvr-proxy-contract.md) odeljak 3, „Browser player (predlog)“). Ovaj dokument sužava ga na najmanje potrebno za LAB-0B.
+**Samo predlog ugovora. Ništa nije implementirano, nijedna ruta nije dodata i LAB-0B nije odobren.** Polazište je [dvr-proxy-contract.md](../../dvr-proxy-contract.md) odeljak 3 („Browser player (predlog)“). Ovaj dokument ga sužava i ispravlja na tačkama koje je revizija otvorila.
 
-## Minimalni ugovor
+## 1. Razdvajanje privilegija
 
-1. Clipper backend (ne browser) sa svojim `monitor` tokenom traži `POST /api/v1/sessions/{id}/playback-grants`. Ova ruta **menja stanje** (izdaje grant). Zato mora imati posebnu ulogu ili posebnu privilegiju `playback`. Postojeći `monitor` je čitanje i ne sme dobiti pravo izdavanja.
-2. Odgovor: `{ "url": "/play/{expiry}.{hmac}/index.m3u8", "expires_at": "…" }`. `hmac = HMAC-SHA256(serverski ključ, session | proxy | expiry)`. Ključ je odvojen od ključa za Fernet i tokene i rotira se.
-3. Grant važi za **jednu sesiju** i **samo proxy** HLS. Original, mape (`/map`) i `resolve` se ne otvaraju grantom.
-4. Rok kratak (LAB-0B: 15 min, najviše 4 h iz ugovora). Grant se ne produžava, nego se izdaje novi.
-5. Opoziv: rotacija ključa (opoziva sve grantove) i lista opozvanih sesija. Pojedinačni opoziv nije potreban u LAB-0B.
+| Uloga | Pravo |
+|---|---|
+| `monitor` | samo čitanje (šest GET ruta LAB-0A). **Ne sme da izdaje grantove** |
+| `playback` (nova, posebna) | izdavanje i opoziv grantova za proxy HLS. Ne sme da čita konfiguraciju kanala ni da menja bilo šta |
+| `manage` | upravljanje kanalima. Nema pravo izdavanja grantova |
 
-## Zaštita HLS lanca
+Izdavanje grant-a **menja stanje** (zapis grant-a u memoriji servera), pa ga nikad ne dobija `monitor`. Jedan token jedne uloge: Clipper backend koristi poseban `playback` token za izdavanje i poseban `monitor` token za čitanje. Browser ne vidi ni jedan od njih, samo grant.
 
-- **Relativni URI-ji** segmenata nasleđuju grant iz putanje, pa hls.js i Safari ne trebaju zaglavlje. Zato je grant u **putanji**, a ne u upitu, i zato nikada ne ide u log.
-- **Bez prelaska grana:** segment je dostupan samo ako je njegova sesija ista kao u grantu. Putanja sa `..`, kodiranim kosim crtama, drugom sesijom ili drugim prefiksom daje 404 (ne 403, da se ne otkrije postojanje).
-- **Master i media lista** ne smeju vraćati apsolutne URL-ove, drugi host ni polja koja nose tajne. Vraćaju se samo relativni.
-- **Zaglavlja:** `Cache-Control: private, no-store` za liste, `Referrer-Policy: no-referrer`, CORS samo za jedan Clipper origin (ne `*`), bez `Set-Cookie`.
-- **Logovi:** redakcija putanje `/play/<…>/` u pristupnim logovima Engine-a, proxy-ja i Clipper-a. Zapisuje se samo broj sesije i MEDIA-SEQUENCE, nikada ceo URI. Isto pravilo kao u [proceduri](../../first-live-procedure.md).
-- **Transport:** TLS obavezan van jednog loopback domaćina. U LAB-0B isto domaćin-lokalno, zatvoreno.
-- **Ograničenja:** najviše N istovremenih grantova po sesiji i ograničenje brzine, da jedan grant ne pritisne Engine. Odbijanje daje 429.
-- **Bez admin tokena u browser-u:** browser nikada ne vidi `monitor` ni `manage` token.
+## 2. Vreme: relativni TTL i monotono merenje
 
-## Matrica odgovora (cilj)
+- Grant ima **relativni** `ttl_seconds` (LAB-0B: 900, gornja granica 14400). Odgovor vraća `ttl_seconds`, ne apsolutno vreme isteka na koje bi se klijent oslanjao.
+- Server meri istek **monotonim satom** (`time.monotonic()`) od trenutka izdavanja. Skok zidnog sata (NTP, ručna promena, suspend) ne produžava ni ne skraćuje grant.
+- Klijent takođe meri relativno, svojim monotonim satom, od prijema odgovora.
+- Grantovi žive u memoriji procesa. **Restart servera poništava sve grantove** (fail-closed); klijent traži nov. Zato nema stanja koje bi moralo da se čuva i ažurira posle rollback-a.
+- U putanji ne ide istek, nego neprozirni identifikator i HMAC: `/play/{grant_id}.{hmac}/index.m3u8`, gde je `hmac = HMAC-SHA256(serverski ključ, grant_id | session | proxy)`. Istek i opoziv se proveravaju iz zapisa na serveru, ne iz putanje.
+
+## 3. Obnova i opoziv
+
+- **Obnova** je izdavanje **novog** grant-a pre isteka (klijent počinje na polovini TTL-a). Stari ostaje važeći do svog isteka ili opoziva, pa nema prekida reprodukcije. Grant se nikad ne produžava.
+- **Opoziv:** po `grant_id` (jedan gledalac), po sesiji (svi grantovi te sesije) i globalno (rotacija serverskog ključa ili restart). Opozvan grant daje 404 odmah, i za već učitanu listu. Zapis opoziva živi u memoriji koliko i grant.
+- Ograničenja: najviše N istovremenih grantova po sesiji, ograničenje brzine izdavanja i čitanja; prekoračenje daje 429.
+
+## 4. Zaštita lanca
+
+**Liste (master i media):**
+- samo **relativni** URI-ji, bez apsolutnih URL-ova i drugih hostova; grant se nasleđuje iz putanje, pa hls.js i Safari ne trebaju zaglavlje;
+- `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, bez `Set-Cookie`, CORS samo za jedan Clipper origin (ne `*`);
+- ne sme da se pojavi `session=` ni bilo koji drugi upitni parametar koji nosi ovlašćenje.
+
+**Segmenti:**
+- važe samo za sesiju i proxy iz grant-a; original, mape (`/map`) i `resolve` se ne otvaraju grantom;
+- putanja sa `..`, kodiranim kosim crtama, drugom sesijom ili prefiksom daje 404 (ne 403), da se ne otkrije postojanje;
+- `Range` je dozvoljen samo unutar tog segmenta; isti `no-store`.
+
+**Preusmerenja:**
+- grant sme da završi samo na putanji **unutar** `/play/{grant_id}.{hmac}/`; nikad 30x ka drugom hostu ni ka putanji bez granta;
+- greške (401/403/404/429) ne vraćaju `Location` ni telo koje ponavlja grant.
+
+**Cache slojevi (browser, proxy, CDN):**
+- svaki odgovor `no-store`, uključujući 404 i greške; nijedan odgovor nije keširan zajednički. Ako se kasnije uvede CDN, ključ keša mora uključivati `grant_id`, ili se keš isključuje;
+- nema `ETag`/`Last-Modified` koji bi dopustili uslovne zahteve preko opozvanog grant-a.
+
+**Logovi i trag:** u pristupnim logovima Engine-a, proxy-ja i Clipper-a putanja `/play/<…>/` se redigje; zapisuju se samo skraćeni `grant_id` (8 znakova), sesija i MEDIA-SEQUENCE, nikad ceo URI. Isto pravilo kao u [proceduri](../../first-live-procedure.md).
+
+**Transport:** TLS obavezan van jednog loopback domaćina; u LAB-0B domaćin-lokalno i zatvoreno.
+
+## 5. Matrica odgovora (cilj, nije implementirano)
 
 | Zahtev | Odgovor |
 |---|---|
-| izdavanje, ispravna uloga | 201 |
-| izdavanje, `monitor` bez `playback` | 403 |
+| izdavanje, uloga `playback`, ispravna sesija | 201 `{url, ttl_seconds}` |
+| izdavanje, `monitor` ili `manage` | 403 |
 | izdavanje, nepoznata sesija | 404 |
-| lista/segment, ispravan grant | 200 |
-| istekao ili pogrešan HMAC | 404 |
-| segment druge sesije sa tuđim grantom | 404 |
-| original ili mapa sa grantom | 404 |
-| previše grantova | 429 |
+| izdavanje preko ograničenja | 429 |
+| lista ili segment, važeći grant | 200 |
+| istekao, opozvan ili pogrešan HMAC | 404 |
+| segment druge sesije, original ili mapa sa grantom | 404 |
+| bilo koji odgovor | `no-store`, bez `Location` van granta |
 
-## Šta LAB-0B ne uključuje
+## 6. Šta LAB-0B ne uključuje ovde
 
-Nijedna ruta i nijedan kod nisu dodati u ovom PR-u. LAB-0B traži posebno odobrenje, stvaran izvor i Start, što je izvan LAB-0A.
+Nijedan kod, ruta, migracija ni uloga nisu dodati. LAB-0B traži posebno odobrenje, stvaran izvor i Start, što je izvan LAB-0A.

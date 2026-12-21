@@ -7,18 +7,17 @@ LAB-0A je samo čitanje: Clipper backend sa `monitor` identitetom čita stanje s
 | Dokument | Sadržaj (tačke zadatka) |
 |---|---|
 | [01-build-i-artefakti.md](01-build-i-artefakti.md) | Potvrđen Engine build, SHA i hashovi (1) |
-| [02-mreza-i-identiteti.md](02-mreza-i-identiteti.md) | Izolovana mreža, adresa i port (2), UUID slota 01 (3), `monitor` identitet (4), razmena kredencijala (10) |
-| [03-api-ugovor.md](03-api-ugovor.md) | Šest GET endpointa i odgovori (5), pouzdanost i zastarelost (6), matrica HTTP odgovora (7), negativne probe (8) |
-| [04-lab0a-test-plan.md](04-lab0a-test-plan.md) | Redosled, prihvatanje, prekid, čišćenje (9) |
+| [02-mreza-i-identiteti.md](02-mreza-i-identiteti.md) | Izolovana mreža, adresa i port (2), UUID slota 01 (3), `monitor` identitet i njegova granica (4), razmena kredencijala (10) |
+| [03-api-ugovor.md](03-api-ugovor.md) | Šest GET endpointa i odgovori (5), pouzdanost i zastarelost (6), stabilno i dinamičko (6a), matrica HTTP odgovora (7), negativne probe (8) |
+| [04-lab0a-test-plan.md](04-lab0a-test-plan.md) | Izvršni plan, blokade, prekid, čišćenje (9) |
 | [05-lab0b-playback-grant.md](05-lab0b-playback-grant.md) | Predlog minimalnog ugovora i zaštite HLS lanca (11) |
-| [examples/](examples/) | Odgovori generisani stvarnim kodom ([šta jesu i šta nisu](03-api-ugovor.md#5-odgovori)) |
+| [examples/](examples/) | Izlaz probe: samo dozvoljena polja i redigovani rezultati ([šta jesu i šta nisu](03-api-ugovor.md#5-odgovori-i-šta-se-beleži)) |
 | [probe/clipper_lab0a_probe.py](probe/clipper_lab0a_probe.py) | Isti alat za lokalni test i za LAB-0A. Tokeni se čitaju iz fajla i nikad se ne ispisuju |
 | [evidence/](evidence/) | Izlaz testova |
 
-## Pretpostavke koje treba potvrditi
+## Potvrđen ugovor i preostale blokade
 
-1. **Šest dogovorenih GET endpointa.** Spisak sa Clipper strane nije u ovom repozitoriju. Pretpostavljeno je: `/health/live`, `/health/ready`, `/api/v1/channels`, `/api/v1/channels/{id}`, `/api/v1/channels/{id}/status`, `/api/v1/channels/{id}/telemetry`. Ako je dogovoren drugačiji skup, menja se samo [03-api-ugovor.md](03-api-ugovor.md) i `probe`.
-2. **Mrežni put do gosta** ne postoji danas (`-nic none`). Predlog je u [02](02-mreza-i-identiteti.md#1-izolovana-laboratorijska-mreza); traži odobrenje i zaseban paket koji nije paket 3.
+Potvrđen je skup od šest GET endpointa (`/health/live`, `/health/ready`, `/api/v1/channels`, `/api/v1/channels/{channel_id}`, `.../status`, `.../telemetry`). Ne dodaju se REST rute. Mrežni put do gosta ne postoji (`-nic none`, API na loopback-u gosta): predlog je u [02](02-mreza-i-identiteti.md) i traži zaseban plan, rotaciju lozinke (SEC-INC-LAB-1) i odobrenje. Sve blokade su u [04](04-lab0a-test-plan.md#preostale-blokade-sve-moraju-biti-zatvorene-svaka-posebnim-odobrenjem).
 
 ## Šta ostaje zabranjeno do novog odobrenja
 
