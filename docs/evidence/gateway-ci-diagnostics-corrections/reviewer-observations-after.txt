@@ -1,0 +1,5 @@
+# Isti sintetički primeri iz nezavisne revizije (diagnostics-edge.py), posle ispravke
+'authorization: Bearer SYNTHETIC_REVIEW_TOKEN' => 'authorization=[redacted]'
+'passphrase="SYNTHETIC_REVIEW_VALUE"' => 'passphrase=[redacted]'
+'token=SYNTHETIC_REVIEW_TOKEN' => 'token=[redacted]'
+save_json on invalid destination -> None last_error= FileExistsError

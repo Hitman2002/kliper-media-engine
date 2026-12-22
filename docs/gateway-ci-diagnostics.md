@@ -68,3 +68,12 @@ Ograničenja: mali uzorci; paralelne probe nisu strogo „bez opterećenja"; opt
 ## Šta ovaj PR očekuje od CI-ja
 
 Ako neki od dva testa padne, artefakt `gateway-failure-diagnostics` sadrži JSON izveštaj (i uzorak toka) za nezavisnu analizu. Uspešan CI na ovoj grani ne dokazuje uklanjanje uzroka.
+
+## Ispravke posle nezavisne revizije (D1, D2)
+
+Nezavisna revizija je našla dva blokirajuća nalaza; oba su ispravljena u istom obimu (samo dijagnostika, bez izmene Gateway koda, asercija, timeout-a ili kriterijuma dekodiranja).
+
+- **D1 — nepotpuna redakcija.** `scrub()` je propuštao `authorization: Bearer <token>` (redigovao samo reč „Bearer") i ceo citirani `passphrase="..."`. Regularni izraz sada obuhvata: ključ sa opcionim završnim navodnikom (JSON/Python rečnik), vrednost u dvostrukim ili jednostrukim navodnicima (sa razmacima), i par `<šema> <kredencijal>` (`Bearer`, `Basic`, `Digest`, `Token`). Nepovezani tekst ostaje netaknut (test `test_redaction_keeps_unrelated_text`).
+- **D2 — prikupljanje dokaza je moglo da promeni tip neuspeha.** `save_json()` i `save_sample()` su sada best-effort: svaki izuzetak (npr. `KLIPER_DIAG_DIR` je običan fajl, pun disk, neserijalizabilan sadržaj) vraća `None` i beleži samo ime greške u `ci_diagnostics.last_error`. Nepotpuna kopija uzorka se briše i ne prijavljuje kao sačuvan dokaz. U `broadcast_probe.py` kopija `pilot.ts` se prihvata samo ako je `cat` završio kodom 0 i veličina odgovara; inače se beleži `collection_error` umesto strukturnog izveštaja nad parcijalnom kopijom.
+
+Regresioni testovi (`gateway/tests/test_ci_diagnostics.py`, 15 umesto 9): redakcija svih nalaznih oblika, očuvanje nepovezanog teksta, neupotrebljiv direktorijum ne baca izuzetak, neserijalizabilan izveštaj, nepotpuna kopija se uklanja, i `failure_evidence()` sa neupotrebljivim direktorijumom vraća tekst dokaza umesto da prekine test pre njegove asercije. Dokazi pre/posle: `docs/evidence/gateway-ci-diagnostics-corrections/` (stari modul: 10 FAIL + 3 ERROR; ispravljeni: 15/15 OK).

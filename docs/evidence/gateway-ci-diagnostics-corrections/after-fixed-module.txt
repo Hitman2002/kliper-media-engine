@@ -1,0 +1,21 @@
+# POSLE (ispravljen modul): 2026-12-22T00:14:25Z
+test_failure_evidence_survives_an_unusable_directory (test_ci_diagnostics.FailureEvidencePreservesTheFailureTests.test_failure_evidence_survives_an_unusable_directory) ... ok
+test_missing_or_broken_health_is_reported_not_raised (test_ci_diagnostics.HealthTests.test_missing_or_broken_health_is_reported_not_raised) ... ok
+test_only_allowlisted_fields_are_copied (test_ci_diagnostics.HealthTests.test_only_allowlisted_fields_are_copied) ... ok
+test_incomplete_copy_is_removed_not_reported (test_ci_diagnostics.SampleTests.test_incomplete_copy_is_removed_not_reported) ... ok
+test_nothing_is_written_without_a_directory (test_ci_diagnostics.SampleTests.test_nothing_is_written_without_a_directory) ... ok
+test_sample_and_report_are_copied_when_configured (test_ci_diagnostics.SampleTests.test_sample_and_report_are_copied_when_configured) ... ok
+test_unserializable_report_never_raises (test_ci_diagnostics.SampleTests.test_unserializable_report_never_raises) ... ok
+test_unusable_destination_never_raises_and_saves_nothing (test_ci_diagnostics.SampleTests.test_unusable_destination_never_raises_and_saves_nothing) ... ok
+test_authorization_schemes_and_quoted_values_are_redacted (test_ci_diagnostics.ScrubTests.test_authorization_schemes_and_quoted_values_are_redacted) ... ok
+test_control_characters_and_length_are_bounded (test_ci_diagnostics.ScrubTests.test_control_characters_and_length_are_bounded) ... ok
+test_redaction_keeps_unrelated_text (test_ci_diagnostics.ScrubTests.test_redaction_keeps_unrelated_text) ... ok
+test_secret_assignments_are_redacted (test_ci_diagnostics.ScrubTests.test_secret_assignments_are_redacted) ... ok
+test_a_duplicate_packet_is_not_a_break (test_ci_diagnostics.TransportStreamTests.test_a_duplicate_packet_is_not_a_break) ... ok
+test_clean_stream_has_no_errors (test_ci_diagnostics.TransportStreamTests.test_clean_stream_has_no_errors) ... ok
+test_continuity_break_sync_loss_and_truncation_are_reported (test_ci_diagnostics.TransportStreamTests.test_continuity_break_sync_loss_and_truncation_are_reported) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.019s
+
+OK

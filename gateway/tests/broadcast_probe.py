@@ -137,9 +137,12 @@ def main():
                         # read-only mount the decoder used.
                         copy = root / "pilot-copy.ts"
                         with open(copy, "wb") as sink:
-                            subprocess.run(["docker", "run", "--rm", "-v", f"{root}:/media:ro",
-                                            "--entrypoint", "cat", MEDIA, "/media/pilot.ts"],
-                                           stdout=sink, stderr=subprocess.DEVNULL, timeout=120)
+                            copied = subprocess.run(["docker", "run", "--rm", "-v", f"{root}:/media:ro",
+                                                     "--entrypoint", "cat", MEDIA, "/media/pilot.ts"],
+                                                    stdout=sink, stderr=subprocess.DEVNULL, timeout=120)
+                        if copied.returncode != 0 or copy.stat().st_size != size:
+                            # A partial copy would give a misleading structure report; say so instead.
+                            raise OSError("incomplete sample copy")
                         diagnostics["ts"] = ci_diagnostics.ts_report(copy)
                         diagnostics["sample"] = ci_diagnostics.save_sample(copy, "pilot-decode-failed")
                         full = run("docker", "run", "--rm", "-v", f"{root}:/media:ro",
