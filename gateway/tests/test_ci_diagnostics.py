@@ -29,6 +29,30 @@ class ScrubTests(unittest.TestCase):
         self.assertLessEqual(len(cleaned), 101)
 
 
+    def test_authorization_schemes_and_quoted_values_are_redacted(self):
+        # D1: values the first version let through (synthetic placeholders only).
+        samples = {
+            "authorization: Bearer SYNTHETIC_REVIEW_TOKEN": "SYNTHETIC_REVIEW_TOKEN",
+            "Authorization: Basic U1lOVEhFVElD": "U1lOVEhFVElD",
+            'passphrase="SYNTHETIC_REVIEW_VALUE"': "SYNTHETIC_REVIEW_VALUE",
+            "password='synthetic two words'": "two words",
+            'passphrase="synthetic multi word value" next=1': "multi word value",
+            '{"token": "SYNTHETIC_JSON_TOKEN", "x": 1}': "SYNTHETIC_JSON_TOKEN",
+            "{'api_key': 'SYNTHETIC_PY_KEY'}": "SYNTHETIC_PY_KEY",
+            "srt://h:1?streamid=\"live/synthetic key\"&x=1": "synthetic key",
+        }
+        for text, leaked in samples.items():
+            with self.subTest(text=text):
+                cleaned = diag.scrub(text)
+                self.assertNotIn(leaked, cleaned)
+                self.assertIn("[redacted]", cleaned)
+
+    def test_redaction_keeps_unrelated_text(self):
+        cleaned = diag.scrub('passphrase="synthetic value" connect failed code=2001 host=10.0.0.1')
+        self.assertIn("connect failed code=2001 host=10.0.0.1", cleaned)
+        self.assertNotIn("synthetic value", cleaned)
+
+
 class HealthTests(unittest.TestCase):
     def test_only_allowlisted_fields_are_copied(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -97,6 +121,53 @@ class SampleTests(unittest.TestCase):
                 report = diag.save_json("rep", {"a": 1})
             self.assertEqual(Path(sample).read_bytes(), b"synthetic")
             self.assertEqual(json.loads(Path(report).read_text()), {"a": 1})
+
+    def test_unusable_destination_never_raises_and_saves_nothing(self):
+        # D2: an existing plain file as the diagnostics directory used to raise FileExistsError.
+        with tempfile.TemporaryDirectory() as tmp:
+            blocker = Path(tmp) / "existing-file"
+            blocker.touch()
+            source = Path(tmp) / "s.ts"
+            source.write_bytes(b"synthetic")
+            with mock.patch.dict(os.environ, {diag.DIAG_DIR_ENV: str(blocker)}):
+                self.assertIsNone(diag.save_json("j", {"a": 1}))
+                self.assertIsNone(diag.save_sample(source, "s"))
+            self.assertEqual(diag.last_error, "FileExistsError")
+
+    def test_unserializable_report_never_raises(self):
+        with tempfile.TemporaryDirectory() as out, mock.patch.dict(os.environ, {diag.DIAG_DIR_ENV: out}):
+            self.assertIsNotNone(diag.save_json("j", {"x": object()}))
+
+    def test_incomplete_copy_is_removed_not_reported(self):
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as out:
+            source = Path(tmp) / "s.ts"
+            source.write_bytes(b"synthetic")
+
+            def short_copy(src, dst):
+                Path(dst).write_bytes(b"syn")
+
+            with mock.patch.dict(os.environ, {diag.DIAG_DIR_ENV: out}), \
+                    mock.patch.object(diag.shutil, "copyfile", short_copy):
+                self.assertIsNone(diag.save_sample(source, "pilot"))
+            self.assertEqual(list(Path(out).iterdir()), [])
+
+
+class FailureEvidencePreservesTheFailureTests(unittest.TestCase):
+    """The test's own assertion must still be what fails, with a broken diagnostics destination."""
+
+    def test_failure_evidence_survives_an_unusable_directory(self):
+        import test_gateway
+        with tempfile.TemporaryDirectory() as tmp:
+            blocker = Path(tmp) / "existing-file"
+            blocker.touch()
+            fake = mock.Mock(spec=["path", "proc", "container_name"])
+            fake.path = Path(tmp)
+            fake.proc = None
+            fake.container_name = "synthetic"
+            with mock.patch.dict(os.environ, {diag.DIAG_DIR_ENV: str(blocker)}):
+                text = test_gateway.GatewayTest.failure_evidence(fake, "abort", 1, [])
+        self.assertIn("EVIDENCE=", text)
+        self.assertNotIn("saved=", text)
 
 
 if __name__ == "__main__":

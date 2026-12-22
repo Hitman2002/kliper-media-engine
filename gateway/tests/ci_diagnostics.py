@@ -34,8 +34,12 @@ SRT_KEYS = ("active", "connection_index", "connection_received_packets",
             "runtime_session_received_packets", "runtime_session_detected_loss_packets",
             "runtime_session_unrecoverable_drop_packets")
 
-_SECRET = re.compile(r"(?i)(pass(?:phrase|word)?|secret|token|authorization|api[_-]?key|streamid|stream_id)"
-                     r"\s*[=:]\s*[^\s&,;\"']+")
+# A key, an optional closing quote (JSON), a `=` or `:` separator, then the whole value: a quoted
+# string (spaces allowed), an `Authorization`-style `<scheme> <credential>` pair, or a bare word.
+_SECRET = re.compile(
+    r"(?i)(pass(?:phrase|word)?|secret|token|authorization|api[_-]?key|streamid|stream_id)"
+    r"[\"']?\s*[=:]\s*"
+    r"(?:\"[^\"]*\"|'[^']*'|(?:(?:bearer|basic|digest|token)\s+)?[^\s&,;\"']+)")
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 
 
@@ -105,6 +109,9 @@ def ts_report(path):
     return report
 
 
+last_error = None  # type name of the last failed save; evidence is best effort
+
+
 def diag_dir():
     value = os.environ.get(DIAG_DIR_ENV)
     if not value:
@@ -115,22 +122,45 @@ def diag_dir():
 
 
 def save_sample(source, stem):
-    """Copy a failed sample into the diagnostics directory, if one is configured."""
-    target_dir = diag_dir()
-    if target_dir is None or not Path(source).exists():
+    """Copy a failed sample into the diagnostics directory, if one is configured.
+
+    Best effort: any problem returns None and never raises, so collecting evidence cannot replace
+    the failure it explains. A partial copy is removed, never reported as a saved sample.
+    """
+    global last_error
+    target = None
+    try:
+        target_dir = diag_dir()
+        if target_dir is None or not Path(source).exists():
+            return None
+        target = target_dir / f"{stem}-{uuid.uuid4().hex[:8]}.ts"
+        shutil.copyfile(source, target)
+        if target.stat().st_size != Path(source).stat().st_size:
+            raise OSError("incomplete copy")
+        return str(target)
+    except Exception as error:
+        last_error = type(error).__name__
+        try:
+            if target is not None:
+                target.unlink(missing_ok=True)
+        except Exception:
+            pass
         return None
-    target = target_dir / f"{stem}-{uuid.uuid4().hex[:8]}.ts"
-    shutil.copyfile(source, target)
-    return str(target)
 
 
 def save_json(stem, data):
-    target_dir = diag_dir()
-    if target_dir is None:
+    """Write a JSON report into the diagnostics directory; best effort, never raises."""
+    global last_error
+    try:
+        target_dir = diag_dir()
+        if target_dir is None:
+            return None
+        target = target_dir / f"{stem}-{uuid.uuid4().hex[:8]}.json"
+        target.write_text(json.dumps(data, sort_keys=True, indent=1, default=str))
+        return str(target)
+    except Exception as error:
+        last_error = type(error).__name__
         return None
-    target = target_dir / f"{stem}-{uuid.uuid4().hex[:8]}.json"
-    target.write_text(json.dumps(data, sort_keys=True, indent=1))
-    return str(target)
 
 
 def now():
