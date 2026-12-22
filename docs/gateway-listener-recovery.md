@@ -43,7 +43,7 @@ Kriterijum dekodiranja nije menjan i poslednji kadar se ne ignoriše. Eksperimen
 - Granica kraja toka je **očekivana i postoji u svim runovima**: prijemnik uvek dobije tok koji je bit-identičan prefiks poslatog, ali bez poslednjih 18–19 video kadrova (~0,37 s). Nijedan raniji kadar (video ni audio) nije oštećen ni izgubljen; nema gubitka usred toka.
 - Jedini oblik oštećenja je **presečen poslednji kadar** (906 od 19 432 B): to je tačno ono što `-xerror` prijavljuje kao `corrupt decoded frame` / `corrupted macroblock` (isto je viđeno na lokalnom uzorku iz PR #29: poslednji video paket 7162 B naspram oko 19,8 KB).
 - Isti oblik pada nastaje i **bez Gateway-a** (običan FFmpeg prijemnik), a Gateway je 0/60 u ovoj seriji. Gateway ne dodaje ni gubitak ni oštećenje u ovim merenjima.
-- Sa `linger=5` na **pošiljaocu** gubitak završetka nestaje (0 kadrova, 0 padova u 18 runova). Rep dakle ne stiže zato što pošiljalac zatvara SRT soket pre pražnjenja svog bafera, ne zbog prijemnika.
+- Sa `linger=5` na **pošiljaocu** gubitak završetka nestaje (0 kadrova, 0 padova u 18 runova). Rep se dakle u ovim probama gubi pre prijemnika, najverovatnije jer pošiljalac zatvara SRT soket pre pražnjenja svog bafera; mehanizam nije potvrđen.
 
 **Nije dokazano:** da li je gubitak završetka očekivano ponašanje libsrt/FFmpeg zatvaranja ili nedostatak harness-a (verovatno ovo drugo, jer `linger` ga uklanja); mali uzorci (jedan presečen kadar u 96 runova); CI pad (`67 270 348 B`) nije imao uzorak, pa nije direktno potvrđen isti mehanizam.
 
@@ -52,3 +52,9 @@ Kriterijum dekodiranja nije menjan i poslednji kadar se ne ignoriše. Eksperimen
 ## 4. CI i ograničenja
 
 CI (`5b4d89f`): `integration` prošao (ceo skup, uključujući nove regresije, ASan/UBSan, Caller, writer lock, remediation, systemd stop), `postgres` prošao. `dvr` pao u `test_the_shared_lock_stalls_both_observers_alike_F2_remains` (`70,5 ms` naspram praga 50 ms; DVR kod nije menjan u ovom PR-u, a pokrenuo se jer je promenjen `gateway/**`); to je zasebno merenje vremena u DVR testu, nije povezano sa ovom izmenom i nije ponavljano. Ostaje: prirodna trka je retka, a produkcioni Listener nije testiran sa pravim izvorima.
+
+## Korekcija posle nezavisne revizije
+
+- Konkretan CI `decode_rc=183` **nije nezavisno reprodukovan**; njegov tačan uzrok ostaje **nepotvrđen**. Gore opisani gubitak završetka je izmeren i reproduktivan, ali nije dokazano da je isti mehanizam uzrok tog CI pada.
+- Predlog `linger` je odobren (GO) i implementiran u zasebnom draft PR-u #32 (samo sintetički pošiljalac; kriterijumi dekodiranja nepromenjeni). SHA-256 celog 60 s toka: identičan sa `linger=5` (3/3), različit bez (1/1).
+- PR #29 je ispravljen (D1 redakcija, D2 best-effort dokazi); ova grana je usklađena običnim merge-om, bez force push-a. Funkcionalna korekcija `5b4d89f` nije menjana.
