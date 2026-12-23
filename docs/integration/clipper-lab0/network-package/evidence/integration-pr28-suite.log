@@ -1,0 +1,9 @@
+.......event=control_database_unavailable
+..................../home/stankovic/Projects/kliper-wt-caller/control_plane/tests/test_clipper_lab0a.py:1946: ResourceWarning: unclosed file <_io.TextIOWrapper name='/home/stankovic/Projects/kliper-wt-caller/docs/integration/clipper-lab0/probe/clipper_lab0a_probe.py' mode='r' encoding='UTF-8'>
+  and "fixture_call" in open(probe.__file__).read().split("def main")[1]
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+....................................................................
+----------------------------------------------------------------------
+Ran 95 tests in 59.405s
+
+OK

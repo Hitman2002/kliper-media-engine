@@ -2,7 +2,7 @@
 
 Stvarni LAB-0A: **NO-GO**. Primena mrežnog paketa: **nije odobrena** (odobrena je samo izrada).
 
-1. Integracija PR #28: PR #35 je spojen; PR #28 još nije spojen (osnova se menja, ponovo proveriti HEAD). PR #36 ostaje draft i zavisi od PR #28.
+1. Integracija PR #28: PR #35 i PR #28 su spojeni (integracija `414c4d4`); PR #36 je usklađen sa novom osnovom i ostaje draft, bez odobrenja za merge ili primenu.
 2. **B2** rotacija lozinke gosta preko konzole, pre mreže.
 3. **B3** nezavisan pregled ovog mrežnog paketa i pisano odobrenje primene (`LAB0A_APPROVAL_REF`).
 4. **B4** odobren boot VM-a, kopija diska, hash.

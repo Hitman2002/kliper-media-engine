@@ -6,7 +6,7 @@
 
 Zdravo,
 
-PR #28 (Clipper LAB-0A: dokumentacija, probe, testovi) je nezavisno prihvaćen i čeka integraciju. Pripremili smo i zaseban nacrt mrežnog paketa za prvi zajednički termin. **Ništa još nije primenjeno i stvarni LAB-0A nije odobren**; čekamo zatvaranje preduslova B2–B6.
+PR #28 (Clipper LAB-0A: dokumentacija, probe, testovi) je nezavisno prihvaćen i je integrisan u `feature/local-media-pipeline`. Pripremili smo i zaseban nacrt mrežnog paketa za prvi zajednički termin. **Ništa još nije primenjeno i stvarni LAB-0A nije odobren**; čekamo zatvaranje preduslova B2–B6.
 
 Šta je dogovoreno i fiksno:
 - samo `http://127.0.0.1:18181` na istom domaćinu, samo GET, samo šest ruta (`/health/live`, `/health/ready`, `/api/v1/channels`, `/api/v1/channels/{id}`, `.../status`, `.../telemetry`), bez preusmerenja i proksija;

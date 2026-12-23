@@ -1,0 +1,9 @@
+.......event=control_database_unavailable
+..................../tmp/claude-1000/s/804113175577/scratchpad/frozen/control_plane/tests/test_clipper_lab0a.py:1946: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/claude-1000/s/804113175577/scratchpad/frozen/docs/integration/clipper-lab0/probe/clipper_lab0a_probe.py' mode='r' encoding='UTF-8'>
+  and "fixture_call" in open(probe.__file__).read().split("def main")[1]
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+....................................................................
+----------------------------------------------------------------------
+Ran 95 tests in 58.650s
+
+OK
