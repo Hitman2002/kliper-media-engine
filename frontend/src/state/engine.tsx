@@ -18,7 +18,7 @@ import { HttpControlApi } from '../api/http';
 import { MockControlApi } from '../api/mock/control';
 import { MockExtrasApi } from '../api/mock/extras';
 import { MockMonitoringApi } from '../api/mock/monitoring';
-import { MockPlaybackApi } from '../api/mock/playback';
+import { MockPlaybackApi, type FixtureFaults } from '../api/mock/playback';
 import type { Channel, ControlApi, LifecycleAction } from '../api/types';
 import * as lifecycle from '../domain/lifecycle';
 import type { Session } from './session';
@@ -26,11 +26,28 @@ import { usePoll, type Poll } from './usePoll';
 
 const CHANNEL_POLL_MS = 4000;
 
-/** `?fixture-ttl=<seconds>` shortens fixture URL lifetime so renewal can be watched (5–600). */
-function fixtureTtl(): number | undefined {
-  const raw = new URLSearchParams(window.location.search).get('fixture-ttl');
-  const value = raw === null ? NaN : Number(raw);
-  return Number.isFinite(value) ? Math.min(600, Math.max(5, value)) : undefined;
+/**
+ * Fixture tuning from the address bar, so renewal and failure can be watched in a real browser:
+ * `?fixture-ttl=<s>` (1–600; under 5 the player refuses the ticket as too short),
+ * `?fixture-fail-after=<n>` (every request after the n-th fails), `?fixture-delay=<ms>`.
+ */
+function fixtureOptions(): { ttl?: number; faults: FixtureFaults } {
+  const query = new URLSearchParams(window.location.search);
+  const number = (name: string) => {
+    const raw = query.get(name);
+    const value = raw === null ? NaN : Number(raw);
+    return Number.isFinite(value) ? value : undefined;
+  };
+  const ttl = number('fixture-ttl');
+  const failAfter = number('fixture-fail-after');
+  const delayMs = number('fixture-delay');
+  return {
+    ttl: ttl === undefined ? undefined : Math.min(600, Math.max(1, ttl)),
+    faults: {
+      failAfter: failAfter === undefined ? undefined : Math.max(0, Math.floor(failAfter)),
+      delayMs: delayMs === undefined ? undefined : Math.min(30_000, Math.max(0, delayMs)),
+    },
+  };
 }
 const OPERATION_POLL_MS = 1500;
 
@@ -69,7 +86,8 @@ type Operations = Record<string, lifecycle.Tracked>;
 
 function restore(key: string): Operations {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(key) ?? '{}') as Operations;
+    // Storage may hold a snapshot written by an older build: rebuild it from known fields only.
+    const saved = lifecycle.sanitizeOperations(JSON.parse(sessionStorage.getItem(key) ?? '{}'), 'api');
     // A request still in flight when the page closed has no known outcome.
     for (const item of Object.values(saved)) {
       if (item.phase === 'submitting') {
@@ -105,7 +123,26 @@ export function EngineProvider({
       (session.mode === 'demo' ? new MockControlApi() : new HttpControlApi(session.token)),
   );
   const [mock] = useState(() => new MockExtrasApi());
-  const [fixtures] = useState<PlaybackApi>(() => injectedFixtures ?? new MockPlaybackApi(fixtureTtl()));
+  const [fixtures] = useState<PlaybackApi>(() => {
+    if (injectedFixtures) return injectedFixtures;
+    // Fault injection is an explicit demo/test facility: API mode ignores the address-bar
+    // parameters and exposes no test hook, so a real session can never be made to fail by a link.
+    if (!demo) return new MockPlaybackApi();
+    const { ttl, faults } = fixtureOptions();
+    return new MockPlaybackApi(ttl, Date.now, faults);
+  });
+  // The test hook and the armed faults live exactly as long as the demo session: leaving demo
+  // mode (sign-out, switching to a real API) removes the global and switches the adapter off.
+  useEffect(() => {
+    if (!demo || !(fixtures instanceof MockPlaybackApi)) return;
+    const hooks = window as unknown as { __fixturePlayback?: MockPlaybackApi };
+    fixtures.activate();
+    hooks.__fixturePlayback = fixtures;
+    return () => {
+      fixtures.deactivate();
+      if (hooks.__fixturePlayback === fixtures) delete hooks.__fixturePlayback;
+    };
+  }, [demo, fixtures]);
   const [playback] = useState<PlaybackApi>(
     () => injectedPlayback ?? (demo ? fixtures : new UnavailablePlaybackApi()),
   );
@@ -131,6 +168,7 @@ export function EngineProvider({
   );
   const metrics = usePoll(loadMetrics, demo ? CHANNEL_POLL_MS : 10_000).data;
 
+  const policy: lifecycle.IdPolicy = demo ? 'demo' : 'api';
   const storageKey = `kliper.operations.${session.mode}`;
   const [operations, setOperations] = useState<Operations>(() =>
     demo ? {} : restore(storageKey),
@@ -138,7 +176,7 @@ export function EngineProvider({
   const current = useRef(operations);
   current.current = operations;
   useEffect(() => {
-    if (!demo) sessionStorage.setItem(storageKey, JSON.stringify(operations));
+    if (!demo) sessionStorage.setItem(storageKey, JSON.stringify(lifecycle.sanitizeOperations(operations, policy)));
   }, [demo, operations, storageKey]);
 
   const put = useCallback((id: string, value: lifecycle.Tracked | undefined) => {
@@ -152,12 +190,12 @@ export function EngineProvider({
   const send = useCallback(
     async (id: string, item: Pick<lifecycle.Tracked, 'action' | 'key' | 'revision'>) => {
       put(id, { ...item, phase: 'submitting' });
-      const result = await lifecycle.submit(api, id, item);
+      const result = await lifecycle.submit(api, id, item, policy);
       // A newer request (Stop over a queued Start) must not be overwritten by an older answer.
       if (current.current[id]?.key === item.key) put(id, result);
       channels.refresh();
     },
-    [api, put, channels.refresh],
+    [api, put, channels.refresh, policy],
   );
 
   const request = useCallback(
@@ -183,7 +221,7 @@ export function EngineProvider({
     let timer: number;
     const run = async () => {
       for (const [id, item] of Object.entries(current.current)) {
-        const updated = await lifecycle.poll(api, item);
+        const updated = await lifecycle.poll(api, item, policy);
         if (cancelled) return;
         if (updated !== item && current.current[id]?.key === item.key) {
           put(id, updated);
@@ -197,7 +235,7 @@ export function EngineProvider({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [api, pending, put, channels.refresh]);
+  }, [api, pending, put, channels.refresh, policy]);
 
   const adopt = useCallback(
     (saved: Channel) => {
