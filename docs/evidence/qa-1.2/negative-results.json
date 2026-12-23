@@ -1,0 +1,62 @@
+[
+  {
+    "case": "swap",
+    "status": "rejected",
+    "reason": "audio track 0: wrong tone at sample 0 (energy fraction 0.0000)"
+  },
+  {
+    "case": "black",
+    "status": "rejected",
+    "reason": "Proxy reference picture at ordinal 0, Y: MAE 106.778, tile 194.000"
+  },
+  {
+    "case": "frozen",
+    "status": "rejected",
+    "reason": "Proxy motion at ordinal 1: 0.000"
+  },
+  {
+    "case": "missing-frame",
+    "status": "rejected",
+    "reason": "Proxy frame count (presentation)"
+  },
+  {
+    "case": "retimed",
+    "status": "rejected",
+    "reason": "Proxy exact frame map"
+  },
+  {
+    "case": "wrong-channel",
+    "status": "rejected",
+    "reason": "Proxy channel marker"
+  },
+  {
+    "case": "missing-segment",
+    "status": "rejected",
+    "reason": "missing Proxy segment"
+  },
+  {
+    "case": "original-pts",
+    "status": "rejected",
+    "reason": "Proxy exact frame map"
+  },
+  {
+    "case": "proxy-pts",
+    "status": "rejected",
+    "reason": "Proxy exact frame map"
+  },
+  {
+    "case": "missing-map-frame",
+    "status": "rejected",
+    "reason": "Proxy exact frame map"
+  },
+  {
+    "case": "wrong-utc",
+    "status": "rejected",
+    "reason": "Proxy UTC/duration map"
+  },
+  {
+    "case": "wrong-playlist-pdt",
+    "status": "rejected",
+    "reason": "Proxy playlist PDT"
+  }
+]

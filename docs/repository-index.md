@@ -110,3 +110,7 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 ## DVR-TAIL-1
 
 [Kraj poslednjeg segmenta na Stop-u](dvr-tail-1.md) · [Kod](../dvr/segmenter.py) · [Testovi](../dvr/tests/test_tail.py) · [Provera](../dvr/tests/tailcheck.py) · [Dokazi](evidence/dvr-tail-1/).
+
+## QA-1.2 · Proxy referentni sadržaj
+
+[QA vodič i rezultati](qa-1.2-proxy-content.md) · [Harness](../dev/qa_proxy.py) · [Testovi](../dev/test_qa_proxy.py) · [Dokazi](evidence/qa-1.2/).
