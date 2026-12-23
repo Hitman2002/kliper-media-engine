@@ -230,7 +230,7 @@ Tri ponavljanja, maksimum posle: **118 953 B** (limit 131 072; rezerva ≥ 12 KB
 - **Post-merge CI na `8427130` (svi `success`):** Native gateway isolated CI (push, run 50849309875), Channel Manager CI (push, run 50849310209), Channel Manager CI (`workflow_dispatch`, run 50849552453) i DVR CI (`workflow_dispatch`, run 50849545228; `dvr-ci.yml` ne reaguje na push u ovu granu, pa je pokrenut ručno).
 
 **Preostala ograničenja (F1 NE zatvara ADAPTER-1 u celini):**
-1. **Zajednička SQLite brava** između Originala i `ProxyStore` ostaje do F2 (dizajn: [adapter1-f2-design.md](adapter1-f2-design.md), predlog, nije prihvaćen ni implementiran).
+1. **Zajednička SQLite brava** između Originala i `ProxyStore` ostaje do F2 (dizajn: [adapter1-f2-design.md](adapter1-f2-design.md), verzija 2 posle NO-GO revizije B1–B7, predlog, nije prihvaćen ni implementiran).
 2. Kompatibilnost sa Clipper-om nije proverena.
 3. `SIGKILL` ne simulira nestanak struje; trajnost se oslanja na `fdatasync`/`fsync` direktorijuma.
 4. Produkcioni adapter, F3 (retencija, zakup eksporta) i raspoređivanje nisu odobreni.

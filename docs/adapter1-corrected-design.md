@@ -59,7 +59,7 @@ Prema zahtevu: **nove funkcije (retencija, zakup eksporta) su zasebna faza.** Do
 | Faza | Sadržaj | Napomena |
 |---|---|---|
 | **F1** | dnevnik + red + oznaka u Originalu + kapija + API polja | **uklanja blokiranje evidencijom feed događaja** (recorder nit više ne čeka zbog nje) i Proxy-vezano pisanje iz Original kataloga. **Ne zatvara ADAPTER-1 u celini**: dok `ProxyStore` deli fajl sa Originalom, njegove transakcije još mogu da drže bravu i zaustave recorder (merena kontrola `healthy`); potpuno zatvaranje zahteva **F2** |
-| **F2** | razdvajanje kataloga, `proxy_accounting`, `proxy_usage`, kvota, migracija/rollback/reconciliation | pre produkcionog adaptera |
+| **F2** | razdvajanje kataloga, `proxy_accounting`, `proxy_usage`, kvota, migracija/rollback/reconciliation | pre produkcionog adaptera Detaljan dizajn (predlog, nije prihvaćen): [adapter1-f2-design.md](adapter1-f2-design.md). |
 | **F3** | retencija + zakup eksporta | nova funkcija, posebna odluka i testovi |
 
 ## 8. Kriterijumi prihvatanja
