@@ -339,6 +339,101 @@ class Lab0A(DatabaseFixture):
             self.assertFalse(result.ok)
             self.assertEqual(len(seen), 3)
 
+    def test_l3c_over_real_http_a_failed_run_or_monitoring_closes_its_session_and_the_database_is_unchanged(
+        self,
+    ):
+        self.seed()
+        cid = self.slot1()
+        before = self.content()
+        cases = {
+            "empty live": ("/health/live", 1, {"body": b""}),
+            "empty ready": ("/health/ready", 1, {"body": b""}),
+            "wrong 403 with empty body": (API, 1, {"status": 403, "body": b""}),
+            "wrong ETag": (f"{API}/{cid}", 2, {"etag": b'"999"'}),
+            "invalid telemetry": (f"{API}/{cid}/telemetry", 1, {"body": b'{"available":0,"reason":"supervisor_not_connected"}'}),
+        }  # fmt: skip
+        for name, (target, nth, change) in cases.items():
+            for mode in ("run", "poll"):
+                if mode == "poll" and name == "wrong 403 with empty body":
+                    continue  # the monitoring has no negative probes
+                with self.subTest(case=name, mode=mode):
+                    seen = []
+
+                    def wrap(app, target=target, nth=nth, change=change, seen=seen):
+                        async def inner(scope, receive, send):
+                            authorised = any(
+                                k == b"authorization"
+                                for k, _ in scope.get("headers", [])
+                            )
+                            seen.append(scope["path"])
+                            hit = scope["path"] == target and (nth == 1 or authorised)
+                            if hit:
+                                seen_hits = sum(1 for x in seen if x == target)
+                                hit = seen_hits >= nth
+
+                            async def respond(event):
+                                if hit and event["type"] == "http.response.start":
+                                    headers = [
+                                        (k, v)
+                                        for k, v in event["headers"]
+                                        if k not in (b"content-length",)
+                                    ]
+                                    if "etag" in change:
+                                        headers = [
+                                            (k, change["etag"] if k == b"etag" else v)
+                                            for k, v in headers
+                                        ]
+                                    if "body" in change:
+                                        headers.append(
+                                            (
+                                                b"content-length",
+                                                str(len(change["body"])).encode(),
+                                            )
+                                        )
+                                    event = {
+                                        "type": "http.response.start",
+                                        "status": change.get("status", event["status"]),
+                                        "headers": headers,
+                                    }
+                                elif (
+                                    hit
+                                    and event["type"] == "http.response.body"
+                                    and "body" in change
+                                ):
+                                    event = {
+                                        "type": "http.response.body",
+                                        "body": change["body"],
+                                    }
+                                await send(event)
+
+                            await app(scope, receive, respond)
+
+                        return inner
+
+                    transport = probe.fixture_call(self.serve_app(wrap=wrap))
+                    if mode == "run":
+                        result = probe.run(transport, MONITOR, channel_id=cid)
+                    else:
+                        result = probe.poll(
+                            transport,
+                            MONITOR,
+                            duration=4.0,
+                            interval=2.0,
+                            channel_id=cid,
+                        )
+                    self.assertFalse(result.ok)
+                    self.assertTrue(
+                        result.session.closed,
+                        "the failed execution left its session open",
+                    )
+                    count = len(seen)
+                    with self.assertRaises(probe.Halt):
+                        result.session.request("GET", "/health/live", None)
+                    self.assertEqual(
+                        len(seen), count, "the explicit request reached the server"
+                    )
+                    self.assertEqual(self.content(), before)
+
     def test_the_real_http_transport_never_sends_a_mutation(self):
         self.seed()
         base = self.serve_app()
@@ -1537,6 +1632,132 @@ class ProbeContract(unittest.TestCase):
             result = probe.run(call, "monitor-token")
             self.assertFalse(result.ok)
             self.assertEqual(len(seen), 3)
+
+    # ---- Phase 3A.1.10: a failed execution closes the session for good, without the test closing it
+
+    def assertSessionClosedForGood(self, engine, result):
+        """The result's own session is closed, and an explicit extra GET never reaches the transport."""
+        self.assertFalse(result.ok)
+        self.assertTrue(
+            result.session.closed, "the failed execution left its session open"
+        )
+        before = len(engine.requests)
+        for path in ("/health/live", "/health/ready", API):
+            with self.assertRaises(probe.Halt):
+                result.session.request("GET", path, None)
+            with self.assertRaises(probe.Halt):
+                result.session.read(path, "monitor-token")
+        self.assertEqual(
+            len(engine.requests),
+            before,
+            "a request reached the transport after the failure",
+        )
+
+    def test_l3c_every_failed_execution_leaves_a_closed_session_in_run_and_poll(self):
+        for mode in ("live", "fixture", "poll"):
+            clean = self.trace(mode)
+            for index in range(len(clean)):
+                for got, body in [(200, b) for b in self.BODIES.values()] + [
+                    (c, self.DOC.get(c, ""))
+                    for c in (401, 403, 404, 405, 422, 500, 302, 0)
+                ]:
+                    count = {"n": 0}
+
+                    def hook(
+                        engine,
+                        method,
+                        path,
+                        code,
+                        text,
+                        headers,
+                        count=count,
+                        index=index,
+                        got=got,
+                        body=body,
+                    ):
+                        count["n"] += 1
+                        if count["n"] == index + 1:
+                            return got, body.replace("%s", "x"), headers
+
+                    engine, result = self.drive(mode, hook)
+                    if result.ok:
+                        continue  # a replacement that equals the valid answer; nothing to close
+                    with self.subTest(mode=mode, read=index, got=got, body=body[:20]):
+                        self.assertSessionClosedForGood(engine, result)
+
+    def test_l3c_the_named_failures_of_the_review_close_the_session(self):
+        def empty(path_end):
+            def fault(engine, method, path, code, text, headers, state):
+                if path == path_end and code == 200:
+                    return 200, "", headers
+
+            return fault
+
+        def etag(engine, method, path, code, text, headers, state):
+            tail = path[len(API) + 1 :]
+            if path.startswith(API + "/") and "/" not in tail and code == 200:
+                state["etag_reads"] = state.get("etag_reads", 0) + 1
+                if state["etag_reads"] == 2:
+                    return 200, text, {**headers, "ETag": '"999"'}
+
+        cases = {
+            "empty live": empty("/health/live"),
+            "empty ready": empty("/health/ready"),
+            "wrong ETag": etag,
+            "invalid telemetry": self.telemetry_fault(lambda t: {**t, "available": 0}),
+            "503": lambda e, m, p, c, t, h, st: (
+                (503, "", {}) if p.endswith("/status") else None
+            ),
+            "transport error": lambda e, m, p, c, t, h, st: (
+                (0, "", {}) if p.endswith("/status") else None
+            ),
+            "no JSON": lambda e, m, p, c, t, h, st: (
+                (200, "{", h) if p.endswith("/status") else None
+            ),
+        }
+        for name, fault in cases.items():
+            for mode in ("run", "poll"):
+                with self.subTest(fault=name, mode=mode):
+                    state = {"n": 0, "fault_at": None}
+                    holder = {}
+
+                    def hook(engine, method, path, code, text, headers):
+                        holder["engine"] = engine
+                        state["n"] += 1
+                        answer = fault(engine, method, path, code, text, headers, state)
+                        if answer is not None and state["fault_at"] is None:
+                            state["fault_at"] = state["n"]
+                            return answer
+
+                    engine, result = self.drive(
+                        "live" if mode == "run" else "poll", hook
+                    )
+                    self.assertIsNotNone(state["fault_at"])
+                    self.assertEqual(len(engine.requests) - state["fault_at"], 0)
+                    self.assertSessionClosedForGood(engine, result)
+
+    def test_l3c_a_transport_that_raises_or_refuses_closes_the_session_and_a_valid_run_keeps_working(
+        self,
+    ):
+        for exc in (RuntimeError("boom"), probe.TransportRefused("no")):
+
+            def call(*a, exc=exc):
+                raise exc
+
+            for runner in (
+                lambda c: probe.run(c, "monitor-token"),
+                lambda c: probe.poll(
+                    c, "monitor-token", 10.0, 5.0, now=lambda: 0.0, sleep=lambda n: None
+                ),
+            ):
+                result = runner(call)
+                self.assertFalse(result.ok)
+                self.assertTrue(result.session.closed)
+        engine, result = self.run_probe(via="fixture")
+        self.assertEqual(result.failures, [])
+        self.assertTrue(
+            result.ok
+        )  # valid negative answers keep the run going to the end
 
     def test_l3_a_session_that_is_closed_sends_nothing_even_if_asked(self):
         seen = []

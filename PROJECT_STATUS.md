@@ -1,3 +1,7 @@
+# Phase 3A.1.10 · Clipper LAB-0A trajno zatvaranje sesije · draft PR #28, čeka završnu nezavisnu reviziju
+
+`run()` i `poll()` na jednom mestu zatvaraju sesiju kad izvršenje nije uspešno (svaka semantička provera, transport, neočekivan odgovor, neočekivana greška); `result.session.closed` je tačno, a eksplicitan naknadni zahtev podiže `Halt` bez poziva transporta. Regresije ne zatvaraju sesiju ručno. 95 testova, matrica 40/40, zamrznuti paket 2 95/95, sadržaj 15 tabela nepromenjen. Dokazi: [evidence/phase3a110](docs/integration/clipper-lab0/evidence/phase3a110/README.md). Bez komunikacije sa gostom, mreže, VM-a, merge-a.
+
 # Phase 3A.1.8 · Clipper LAB-0A završna fail-closed korekcija L-3b · draft PR #28, čeka završnu nezavisnu reviziju
 
 `Run.http` je fail-closed za svaku kombinaciju: jedini izlaz koji dozvoljava nastavak je očekivan kod sa tačnim dokumentovanim telom; svaki drugi odgovor (drugi kod sa praznim, nečitljivim, nevalidnim, pogrešnog tipa ili strukture tela, pa i sa ispravnim telom tog drugog koda) beleži neuspeh, zatvara sesiju i staje bez daljeg zahteva. Sistematska matrica za run (live, fixture) i poll. Minimalna reprodukcija LAB317: 3 zahteva ukupno, 0 posle. HTTP 405 u fixture-u dokumentovan kao očekivanje zaključanih FastAPI 0.128.0 / Starlette 0.50.0, ne garancija produkcionog ugovora. 91 test, matrica 40/40, sadržaj 15 tabela nepromenjen. Dokazi: [evidence/phase3a18](docs/integration/clipper-lab0/evidence/phase3a18/README.md). Bez komunikacije sa gostom, mreže, VM-a, merge-a.

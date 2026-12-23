@@ -504,13 +504,16 @@ def run(call, monitor, wrong="wrong-token-for-negative-probe", expect=None, chan
     except TransportRefused as stop:
         r.failures.append(f"transport refused: {stop}")
     except (KeyError, TypeError, ValueError, AttributeError):
-        session.close()
         r.failures.append("a response did not have the documented shape, the run is stopped")
+    except BaseException:
+        session.close()  # an unforeseen error must not leave a usable session behind
+        raise
     missing = [c for c in MODES[mode] if c not in r.executed]
     for case in missing:
         r.failures.append(f"{case}: required check was not executed")
     r.ok = not r.failures
     if not r.ok:  # nothing unvalidated or half-proven is published
+        session.close()  # a failed execution ends the session for good, whatever path led here
         r.examples.clear()
         r.summary.pop("status", None)
     r.summary.update(
@@ -635,6 +638,7 @@ class Poll:
         self.final_verified = False
         self.ok = False  # TECHNICAL execution only. Acceptance is a separate result: acceptance().
         self.requests = 0
+        self.session = None  # set by poll(); closed for good after any failed or aborted monitoring
 
     def acceptance(self):
         """The PROPOSED quality criteria, evaluated separately from the execution. Not formally accepted."""
@@ -752,8 +756,14 @@ def poll(call, monitor, duration=1200.0, interval=5.0, expect=None, channel_id=N
     except TransportRefused as stop:
         result.failures.append(f"transport refused: {stop}")
         result.aborted = True
+    except BaseException:
+        session.close()  # an unforeseen error must not leave a usable session behind
+        raise
     result.requests = session.requests
     result.ok = not result.failures and result.final_verified and result.polls > 0
+    if not result.ok:
+        session.close()  # a failed or aborted monitoring ends the session for good, whatever path led here
+    result.session = session
     return result
 
 
