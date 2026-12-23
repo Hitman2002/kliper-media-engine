@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -675,22 +676,147 @@ def read_npm_lock(path: str, body: bytes) -> list[dict]:
     return found
 
 
-def read_dockerfile_apk(path: str, body: bytes) -> list[dict]:
+APK_WORD = re.compile(r"(?<![\w.-])apk(?![\w./-])")
+APK_INSTALL = re.compile(APK_WORD.pattern + r".*(?<![\w./-])add(?![\w./-])")
+APK_PACKAGE = re.compile(
+    r"(?P<name>[A-Za-z0-9][A-Za-z0-9._+-]*(?:@[A-Za-z0-9_-]+)?)"
+    r"(?:=(?P<version>[A-Za-z0-9][A-Za-z0-9._+~-]*))?"
+)
+APK_FLAGS = frozenset(
+    "--no-cache -U --update-cache --update -u --upgrade -q --quiet -v --verbose --no-progress "
+    "--no-interactive --no-network --purge --no-scripts --latest -l".split()
+)
+APK_VALUE_OPTIONS = frozenset(
+    "-t --virtual -X --repository --repositories-file --arch".split()
+)
+APK_WITHOUT_INSTALL = frozenset(
+    "audit cache del info list policy search update version".split()
+)
+SHELL_PREFIXES = frozenset(
+    "! { command do elif else exec if then time until while".split()
+)
+
+
+def docker_instructions(text: str) -> list[tuple[int, str]]:
+    """``(line, instruction)`` joined as BuildKit joins them.
+
+    Comment lines and empty lines disappear, also inside a continuation; a comment never continues.
+    The number counts logical lines: physical lines minus the continuations before them.
+    """
+    result, pending, start, joined = [], "", 0, 0
+    for number, line in enumerate(text.split("\n"), 1):
+        line = line.removesuffix("\r")
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        start = start or number - joined
+        body = re.sub(r"\\[ \t]*$", "", line)
+        pending += body
+        if body == line:
+            result.append((start, pending.strip()))
+            pending, start = "", 0
+        else:
+            joined += 1
+    if pending.strip():
+        result.append((start, pending.strip()))
+    return result
+
+
+def apk_packages(command: str) -> list[tuple[str, str | None]]:
+    """The packages one shell command line installs. Raises ValueError if that is not certain."""
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|()<>")
+    lexer.whitespace_split, lexer.commenters = True, ""
+    commands: list[list[str]] = [[]]
+    redirect = False
+    for token in lexer:
+        punctuation = bool(token) and not set(token) - set(";&|()<>")
+        if redirect:
+            if punctuation:
+                raise ValueError("redirection without target")
+            redirect = False
+        elif punctuation and set(token) & set("<>"):
+            if commands[-1] and commands[-1][-1].isdigit():
+                commands[-1].pop()  # the file descriptor of 2>file
+            redirect = True
+        elif punctuation:
+            commands.append([])
+        elif token.startswith("#") or "`" in token:
+            raise ValueError("shell comment or backquote")
+        else:
+            commands[-1].append(token)
+
     found = []
-    lines = _source_text(path, body).replace("\\\n", " ").splitlines()
-    for number, line in enumerate(lines, 1):
-        for command in re.findall(r"\bapk add([^&;|]*)", line):
-            for word in command.split():
-                if word.startswith("-"):
-                    continue
-                name, _, version = word.partition("=")
-                if not name:
-                    raise Failure(EXIT_INPUT, "apk_name:" + path)
-                locator = f"stage-line-{number}"
-                found.append(
-                    _dependency("apk", path, name, locator, version=version or None)
-                )
+    for words in commands:
+        for index, word in enumerate(words):
+            if APK_WORD.search(word) and word.rsplit("/", 1)[-1] != "apk":
+                raise ValueError("apk inside another word")
+            if word.rsplit("/", 1)[-1] != "apk":
+                continue
+            if all(
+                w in SHELL_PREFIXES or re.match(r"[A-Za-z_]\w*=", w)
+                for w in words[:index]
+            ):
+                break
+            if "add" in words[index + 1 :]:
+                raise ValueError("apk run through another program")
+        else:
+            continue
+        subcommand, packages, arguments = None, [], iter(words[index + 1 :])
+        for argument in arguments:
+            option, assigned, _ = argument.partition("=")
+            if argument in APK_FLAGS or (assigned and option in APK_VALUE_OPTIONS):
+                continue
+            if argument in APK_VALUE_OPTIONS:
+                next(arguments, None)  # a virtual group or a repository, not a package
+            elif argument.startswith("-"):
+                raise ValueError("unknown apk option")
+            elif subcommand is None:
+                subcommand = argument
+            else:
+                packages.append(argument)
+        if subcommand in APK_WITHOUT_INSTALL:
+            continue
+        if subcommand != "add":
+            raise ValueError("unsupported apk subcommand")
+        for package in packages:
+            match = APK_PACKAGE.fullmatch(package)
+            if not match:
+                raise ValueError("package is not a literal name or name=version")
+            found.append((match["name"], match["version"]))
     return found
+
+
+def read_dockerfile_apk(path: str, body: bytes) -> list[dict]:
+    """Every package installed by ``apk add`` in a shell-form RUN; anything unclear refuses."""
+
+    def refuse():
+        raise Failure(EXIT_INPUT, "dockerfile_apk:" + path)
+
+    text = _source_text(path, body)
+    if re.search(r"(?im)^\s*#\s*escape\s*=\s*(?!\\\s*$)", text):
+        refuse()  # another continuation character
+    found = {}
+    for number, instruction in docker_instructions(text):
+        run = re.match(r"(?i)(?:ONBUILD\s+)?RUN\s+(?:--\S+\s+)*(.*)", instruction)
+        if not run:
+            # Heredoc bodies, CMD and ENTRYPOINT lines that install are not inventoried.
+            if APK_INSTALL.search(instruction):
+                refuse()
+            continue
+        command = run[1]
+        if "apk" not in re.sub("[\"'\\\\]", "", command):
+            continue
+        if command.startswith("["):
+            refuse()
+        try:
+            packages = apk_packages(command)
+        except ValueError:
+            refuse()
+        for name, version in packages:
+            locator = f"stage-line-{number}"
+            found[(name, version, locator)] = _dependency(
+                "apk", path, name, locator, version=version
+            )
+    return list(found.values())
 
 
 PARSERS = {

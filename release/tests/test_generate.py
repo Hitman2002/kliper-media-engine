@@ -388,6 +388,96 @@ class PipLock(RepositoryTest):
                         self.fail("accepted an invalid marker: " + text)
 
 
+class DockerfileApk(RepositoryTest):
+    """The apk inventory is complete or nothing is generated."""
+
+    DOCKERFILE = "gateway/Dockerfile"
+
+    def dockerfile(self, body):
+        return {self.DOCKERFILE: f"FROM {PIN}\n{body}\n"}
+
+    def packages(self, body):
+        repository, head = self.variant(self.dockerfile(body))
+        code, document, path = self.generate(repository, head)
+        self.assertEqual(code, 0)
+        self.assertEqual(run("verify", path, "--repo", repository), 0)
+        return sorted(
+            (d["name"], d.get("version"))
+            for d in document["dependencies"]
+            if d["ecosystem"] == "apk"
+        )
+
+    def test_nothing_is_lost(self):
+        ab = [("a", "1-r0"), ("b", "2-r0")]
+        cases = {
+            "reported: comment inside RUN": "RUN apk add a=1-r0 \\\n# note\n    b=2-r0",
+            "comment ending in backslash": "RUN apk add a=1-r0 \\\n # n \\\n b=2-r0",
+            "comment before RUN": "# c \\\nRUN apk add a=1-r0 b=2-r0",
+            "empty line inside": "RUN apk add a=1-r0 \\\n\n b=2-r0",
+            "space after backslash": "RUN apk add a=1-r0 \\  \n b=2-r0",
+            "CRLF": "RUN apk add a=1-r0 \\\r\n b=2-r0\r",
+            "option before add": "RUN apk --no-cache add a=1-r0 b=2-r0",
+            "two spaces and path": "RUN  /sbin/apk  -U  add a=1-r0 b=2-r0",
+            "lower case": "run apk add a=1-r0 b=2-r0",
+            "chained": "RUN apk update && apk add a=1-r0; apk add b=2-r0",
+            "virtual group": "RUN apk add --virtual .deps a=1-r0 b=2-r0 && apk del .deps",
+            "repository": "RUN apk add -X http://x/main --repository=y a=1-r0 b=2-r0",
+            "redirections": "RUN apk add a=1-r0 b=2-r0 >/dev/null 2>&1",
+            "shell condition": "RUN if true; then X=1 apk add a=1-r0 b=2-r0; fi",
+            "run flag": "RUN --network=default apk add a=1-r0 b=2-r0",
+            "onbuild": "ONBUILD RUN apk add a=1-r0 b=2-r0",
+        }
+        for name, body in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.packages(body), ab)
+
+    def test_word_split_by_continuation(self):
+        self.assertEqual(self.packages("RUN apk add ab\\\ncd"), [("abcd", None)])
+
+    def test_nothing_is_invented(self):
+        cases = {
+            "commented out": "# RUN apk add ghost\nRUN true",
+            "comment inside": "RUN true \\\n# apk add ghost\n && true",
+            "other subcommands": "RUN apk update && apk del ghost && apk info ghost",
+            "paths": "RUN rm -rf /var/cache/apk/* && ls /etc/apk",
+            "echo of add": "RUN echo add > /etc/apk/world",
+        }
+        for name, body in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.packages(body), [])
+
+    def test_unclear_installs_are_refused(self):
+        cases = {
+            "variable": "RUN apk add $PKGS",
+            "quoted letters": 'RUN ap"k" add $PKGS',
+            "substitution": "RUN apk add $(cat list)",
+            "backquote": "RUN x=`apk add a`",
+            "nested shell": 'RUN sh -c "apk add a"',
+            "other program": "RUN xargs apk add < list",
+            "indirect": 'RUN A="apk add"; $A a',
+            "exec form": 'RUN ["apk", "add", "a"]',
+            "heredoc": "RUN <<EOF\napk add a\nEOF",
+            "runtime install": "CMD apk add a",
+            "range": 'RUN apk add "a>=1"',
+            "empty name": "RUN apk add =1",
+            "unknown option": "RUN apk add --mystery a",
+            "upgrade": "RUN apk upgrade",
+            "shell comment": "RUN apk add a # b",
+            "unterminated quote": "RUN apk add 'a",
+            "escape directive": None,
+        }
+        for name, body in cases.items():
+            with self.subTest(name):
+                files = self.dockerfile(body)
+                if body is None:
+                    text = f"# escape=`\nFROM {PIN}\nRUN apk add a\n"
+                    files = {self.DOCKERFILE: text}
+                repository, head = self.variant(files)
+                for extra in ((), ("--strict",)):
+                    code, _, path = self.generate(repository, head, *extra)
+                    self.assertEqual((code, list(path.parent.iterdir())), (2, []))
+
+
 class Completeness(RepositoryTest):
     def gaps_of(self, files, code=5):
         repository, head = self.variant(files)

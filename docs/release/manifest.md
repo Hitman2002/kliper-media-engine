@@ -70,7 +70,15 @@ exactly those bytes. `product.version` exists only if the target commit holds `r
     depends on its release. The tests compare the grammar with `packaging` and with pip 24.0
     and 25.3, the supported releases.
   - npm: lockfile version 3; `integrity`, when present, must be a well formed SRI value.
-  - apk: `apk add` in the gateway Dockerfile. A version pin without a content hash is a warning.
+  - apk: `apk add` in shell-form `RUN` of the gateway Dockerfile. Lines are joined as BuildKit
+    joins them (comment and empty lines vanish inside a continuation). Recorded are literal
+    `name` or `name=version` words; `stage-line-N` counts logical lines. A version pin without a
+    content hash is a warning. Refused (exit 2), because the list could be incomplete or wrong:
+    variables, substitutions, backquotes, shell comments, `apk` inside a quoted word or run
+    through another program, exec form, installs in heredocs or `CMD`/`ENTRYPOINT`, version
+    ranges, unknown options, subcommands that may install (`upgrade`, `fix`, …), another escape
+    character. **Not covered:** installs made by scripts the Dockerfile calls, a program name taken
+    from a variable defined in another instruction, and other package managers.
 - **Images.** `FROM` lines, YAML `image:` and `repo:<digit…>` tokens of known repositories outside
   `docs/`. References assembled in code are not detected.
 - **Attestations.** The attested value must name a commit object. `stale` means one of the seven
