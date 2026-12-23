@@ -313,3 +313,12 @@ Phase 2D.2.3: `api/validate.ts` (strogi parseri odgovora: UUID identifikatori, p
 | release/requirements-pip24.lock, release/requirements-pip25.lock | CI → posebna okruženja za poređenje sa pip 24.0 i 25.3 | Hash-pinovani; upisani u `components.json` |
 | release/tests/test_pip_reference.py | gramatika lock reda naspram pip i packaging | Koristi pip interne funkcije bez indeksa; alat ne sme prihvatiti više ni zabeležiti manje |
 | .github/workflows/release-ci.yml | PR i push na integracionu granu | Testovi, ruff, dva klona, izveštaj blocker-a; `contents: read` |
+
+## QA-1.2 · Proxy semantička provera
+
+| Putanja | Odgovornost i interfejs | Zavisnosti i provera |
+|---|---|---|
+| [qa_proxy.py](../dev/qa_proxy.py) | `run`, `verified_input`, `produce`, `validate_case`, `picture`, `validate_playlist` — stvaran CPU Proxy 2.0, nezavisno mapiranje PTS, semantički video i audio copy | QA-1.1, Proxy Generation, FFmpeg/FFprobe |
+| [test_qa_proxy.py](../dev/test_qa_proxy.py) | Pozitivna matrica 10 kanala × 2 profila i negativni sadržaj, mape, HLS PDT i kontinuitet | unittest, lokalni sintetički TS |
+
+[Vodič i izmereni rezultati](qa-1.2-proxy-content.md).

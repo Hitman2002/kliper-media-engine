@@ -1,0 +1,14 @@
+test_all_channels_both_fps_policies (dev.test_qa_proxy.ProxyReferenceTests.test_all_channels_both_fps_policies) ... ok
+test_frozen_visual_content (dev.test_qa_proxy.ProxyReferenceTests.test_frozen_visual_content) ... ok
+test_missing_segment_and_frame (dev.test_qa_proxy.ProxyReferenceTests.test_missing_segment_and_frame) ... ok
+test_retimed_media (dev.test_qa_proxy.ProxyReferenceTests.test_retimed_media) ... ok
+test_swapped_audio (dev.test_qa_proxy.ProxyReferenceTests.test_swapped_audio) ... ok
+test_wrong_channel (dev.test_qa_proxy.ProxyReferenceTests.test_wrong_channel) ... ok
+test_wrong_frame_map (dev.test_qa_proxy.ProxyReferenceTests.test_wrong_frame_map) ... ok
+test_wrong_utc_and_playlist (dev.test_qa_proxy.ProxyReferenceTests.test_wrong_utc_and_playlist) ... ok
+test_wrong_visual_content (dev.test_qa_proxy.ProxyReferenceTests.test_wrong_visual_content) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 31.923s
+
+OK

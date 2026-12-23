@@ -1,0 +1,689 @@
+{
+  "manifest_sha256": "b21d5a11c6c7fc13612ec0b8d4c18dde0f4f5b923c573d6f9c99040486b166db",
+  "tools": {
+    "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+    "ffprobe": "ffprobe version 6.1.1-3ubuntu5 Copyright (c) 2007-2023 the FFmpeg developers"
+  },
+  "profiles": {
+    "source": {
+      "height": 144,
+      "kbps": 3500,
+      "gop": 25,
+      "fps": "source",
+      "codec": "h264",
+      "audio": "copy",
+      "backend": "cpu",
+      "cpu_preset": "medium",
+      "gpu_preset": "p4",
+      "nvdec": false
+    },
+    "half": {
+      "height": 144,
+      "kbps": 3500,
+      "gop": 25,
+      "fps": "half",
+      "codec": "h264",
+      "audio": "copy",
+      "backend": "cpu",
+      "cpu_preset": "medium",
+      "gpu_preset": "p4",
+      "nvdec": false
+    }
+  },
+  "source": {
+    "channels": 10,
+    "frames": 320,
+    "audio_tracks": 20,
+    "audio_pts": 1220,
+    "max_plane_mae": 1.4728338068181819,
+    "max_tile_mae": 5.75,
+    "motion_ratio_min": 0.9827976750149585,
+    "motion_ratio_max": 1.1302198259711063,
+    "minimum_tone_fraction": 0.9845869834878612,
+    "minimum_rms": 2632.0651371989893,
+    "mux_offsets": [
+      0
+    ],
+    "changed_decoded_video": 10,
+    "cases": [
+      {
+        "channel": "ch01",
+        "session": "qa12-ch01-source",
+        "segment_sha256": "fccecb7ed2ce5892645fe547ecd2ba41d1aa9a485a195dddc0ea007dea014232",
+        "decoded_video_sha256": "6e56ba0e5a967ac597f9f6cf3fa09b2e988993f757645d51ea6642b64dcdf710",
+        "selected_original_video_sha256": "e6941abde1636be5df5643b87af8c3be7e5837c539e4d445561afa3604fc4396",
+        "original_ticks": [
+          900000,
+          1015200
+        ],
+        "proxy_ticks": [
+          900000,
+          1015200
+        ],
+        "frames": 32,
+        "audio": [
+          {
+            "track": 0,
+            "pts": 61,
+            "aac_sha256": "44d91af1228955748e8cef256b8abba69c4817363f7580675620e8e4c1203ad5",
+            "decoded_sha256": "e5fc95a9b94ba59fc2b5dd643887b268e3030d4513a450240b57b00dce9663b1"
+          },
+          {
+            "track": 1,
+            "pts": 61,
+            "aac_sha256": "c90c956a6c62c208a99c5ee82f9bc022b2199a3869c552caf56153c720f1de3a",
+            "decoded_sha256": "193df25a1bccec51925fd27468beb058373980c28b850b8ef62b2c5ccd35c370"
+          }
+        ],
+        "completion": "COMPLETED"
+      },
+      {
+        "channel": "ch02",
+        "session": "qa12-ch02-source",
+        "segment_sha256": "ea42c157039aff414168e8e7954803ac380ee820ad8b96a0ff745c84a9d6e159",
+        "decoded_video_sha256": "1e3206596cf815ac8f807df912254025faab3855d9ec325c5416d111ac91b3d2",
+        "selected_original_video_sha256": "03687c21d96eae676e3ed34c71837d55b7405c4fb75ffd32805aeb872ed5e748",
+        "original_ticks": [
+          900000,
+          1015200
+        ],
+        "proxy_ticks": [
+          900000,
+          1015200
+        ],
+        "frames": 32,
+        "audio": [
+          {
+            "track": 0,
+            "pts": 61,
+            "aac_sha256": "71964c4cc7ced1aa63e442e4d98954537fb320479ecaa24e68713da2cf884ff8",
+            "decoded_sha256": "634895479066be0ac132cf3904e87ef039e4089a99bbeb3f0182225fb1b672f4"
+          },
+          {
+            "track": 1,
+            "pts": 61,
+            "aac_sha256": "08f17fde6f6b06bce2119563f1d0a3a9b9e73dc2bc366dfe923db2f41473bfaf",
+            "decoded_sha256": "421bfeb5ce173b3e81ab21a635122e573c9f19514b330e0821a77ff2a57dd51f"
+          }
+        ],
+        "completion": "COMPLETED"
+      },
+      {
+        "channel": "ch03",
+        "session": "qa12-ch03-source",
+        "segment_sha256": "4e8babdf8ca764c2f416cec71b430ec5b0a03ed491bcc2d2b9957ab69eb69438",
+        "decoded_video_sha256": "f3da2906df4846caa48fd7c7c4fa6792ca07ab61ab1c2beb2c0c03dbbc117a92",
+        "selected_original_video_sha256": "45c05363460c8a7b710b44a488420bd69b24711420ab8b7290ef4dc782732f09",
+        "original_ticks": [
+          900000,
+          1015200
+        ],
+        "proxy_ticks": [
+          900000,
+          1015200
+        ],
+        "frames": 32,
+        "audio": [
+          {
+            "track": 0,
+            "pts": 61,
+            "aac_sha256": "c43be59901401060ccf7fb1c03cfdb79d9e4181d4bf0adbb86aee2fd79f23338",
+            "decoded_sha256": "3dd0cef8bda284f344cafa20ed2786710f4239997d6c66ecb0399faf6b665906"
+          },
+          {
+            "track": 1,
+            "pts": 61,
+            "aac_sha256": "8b7539dd37014a107eaa89c160602e5af0c613b4f58e31696f0dd7fe0fbe9aa9",
+            "decoded_sha256": "8ec8c577fe21c26580630154e84fcc9e1779538e55b75cf92b4473c64b009be6"
+          }
+        ],
+        "completion": "COMPLETED"
+      },
+      {
+        "channel": "ch04",
+        "session": "qa12-ch04-source",
+        "segment_sha256": "9af282fce20db49efc365422ed1617db633916b0af9c1ebb9627b25ebdf613e4",
+        "decoded_video_sha256": "e875e1742e3c1d8d2227d9da13ac62806a63b83c3cf6f3f81f5b55afbc02c9e5",
+        "selected_original_video_sha256": "291b514ec779887b5ad863163c86dc4d44d27c4431c801660029c57effd3f228",
+        "original_ticks": [
+          900000,
+          1015200
+        ],
+        "proxy_ticks": [
+          900000,
+          1015200
+        ],
+        "frames": 32,
+        "audio": [
+          {
+            "track": 0,
+            "pts": 61,
+            "aac_sha256": "48d636b1fd610922deddac6c21c233e024ff3acc6e87aa6f7a5486fe41887bf9",
+            "decoded_sha256": "d51b2e79ef06192d1451912439dc1193225dcb0edcc107e2ea653c96121f9d52"
+          },
+          {
+            "track": 1,
+            "pts": 61,
+            "aac_sha256": "8d1e7d8c9f5cb70234766150d360930dc14cb2d7979acb294ca579ce6b977f91",
+            "decoded_sha256": "09a500e6e443ce61c07b4bea1811065b6c0cc7478e4c7f810fe88a624efb5722"
+          }
+        ],
+        "completion": "COMPLETED"
+      },
+      {
+        "channel": "ch05",
+        "session": "qa12-ch05-source",
+        "segment_sha256": "8a3679afc618e8555e53038a10721ac59de877d8d755cb160557860be19c2f14",
+        "decoded_video_sha256": "c48023f6a6122e6415f28945ff691e7c334c151d7333f320d1e75420e2e4eb5a",
+        "selected_original_video_sha256": "c5f8dc6cb5cebe4b06204f5d8529f630beb6dc8afa6fc5d2c00396318422bbf7",
+        "original_ticks": [
+          900000,
+          1015200
+        ],
+        "proxy_ticks": [
+          900000,
+          1015200
+        ],
+        "frames": 32,
+        "audio": [
+          {
+            "track": 0,
+            "pts": 61,
+            "aac_sha256": "dc7b579b841e3b8d97a3c66c2a7a8dd622c43be69e834a1ac0f9390e17d690df",
+            "decoded_sha256": "93e78abb5a407bb623a1f31ea3193888db7363c8829aa53d7e043bc19ff07acf"
+          },
+          {
+            "track": 1,
+            "pts": 61,
+            "aac_sha256": "0ed66997c575b9cd4819a65e9a2462eca923c2a96a44ab50c7cb62c8b80b8494",
+            "decoded_sha256": "084fde8610eebbd799e7eefbcafc83a613105ccdae42f80888f1340ce77025f6"
+          }
+        ],
+        "completion": "COMPLETED"
+      },
+      {
+        "channel": "ch06",
+        "session": "qa12-ch06-source",
+        "segment_sha256": "3c45435377db211552eb31079adf4f16f101392e493d984f8fae94a738b94983",
+        "decoded_video_sha256": "c68353dfab809a8099b852f7b3137bf9a771df8d3455d2293771d865a298acbf",
+        "selected_original_video_sha256": "c3e5b86d9a109fe980c0456d9246ec467c11a7031487513cd4a8b613768ddb90",
+        "original_ticks": [
+          900000,
+          1015200
+        ],
+        "proxy_ticks": [
+          900000,
+          1015200
+        ],
+        "frames": 32,
+        "audio": [
+          {
+            "track": 0,
+            "pts": 61,
+            "aac_sha256": "fa793c0d589b6170be9e35b784f8f823b4ca6e5918de537916d5833d3ce3cfff",
+            "decoded_sha256": "a0c1a97d54807e930566fc0a193221a989710c75e330b1c96c78f5d9c31d1950"
+          },
+          {
+            "track": 1,
+            "pts": 61,
+            "aac_sha256": "686bc4285e11c81fd81960be177465eadfb8dd283e5f96b131608e6cfb3d47ae",
+            "decoded_sha256": "8d0d674b028c0ebafbb8d3d8839b763577a47b06304c94ade71de777c596b92c"
+          }
+        ],
+        "completion": "COMPLETED"
+      },
+      {
+        "channel": "ch07",
+        "session": "qa12-ch07-source",
+        "segment_sha256": "aa5d57066736f3bf1ca9608104e4a7245c97b3c0296b0e6afe11af8c5453abc5",
+        "decoded_video_sha256": "f8598804b9832a70a3a63395bfc1660f08b94affbff09fa29d4412c66e156a24",
+        "selected_original_video_sha256": "e6effb00a0fb4dd196911b068d24cc4e39152081d2cabbc51f5caf49e205e3f7",
+        "original_ticks": [
+          900000,
+          1015200
+        ],
+        "proxy_ticks": [
+          900000,
+          1015200
+        ],
+        "frames": 32,
+        "audio": [
+          {
+            "track": 0,
+            "pts": 61,
+            "aac_sha256": "8def2146ca6e4647d6a9d4fbdaada9a30fd068d3072aeef2f98000cd61a03712",
+            "decoded_sha256": "46d198b524d5b9087ca90e5dfc524ee4627123ba5fb7bd4aaac3f5bc93acdc92"
+          },
+          {
+            "track": 1,
+            "pts": 61,
+            "aac_sha256": "5b94e1c34420cc236c8bdba1937e8f1e6fe988764fdf63c08f82b8b6285213b7",
+            "decoded_sha256": "d08ce95232a421076ccf8b9bdc1e7ab6c1728b8fbcc0c2ecdbb24de1c5a1e241"
+          }
+        ],
+        "completion": "COMPLETED"
+      },
+      {
+        "channel": "ch08",
+        "session": "qa12-ch08-source",
+        "segment_sha256": "9a224f2cfc2c5e12b241b9aa8e881070478a36ed0e61170d3b1789954588414f",
+        "decoded_video_sha256": "7ed9198645dfe7bf005638c163a0a140379d46df919d2e6d8141e6eb76c0ab97",
+        "selected_original_video_sha256": "8b07144824fa9fc298b80d7755767cf66b23a36d41321736335107167c2b4469",
+        "original_ticks": [
+          900000,
+          1015200
+        ],
+        "proxy_ticks": [
+          900000,
+          1015200
+        ],
+        "frames": 32,
+        "audio": [
+          {
+            "track": 0,
+            "pts": 61,
+            "aac_sha256": "bf6a6f54db4f02a7ca25ceabdd9d39b1c3dcf6184c769e2e2d1b77d3f26c58d3",
+            "decoded_sha256": "590566d82c98d4211f1f8ba9fd73a19d8dc0d6ec0ab27687f4b80c87e9fbf52f"
+          },
+          {
+            "track": 1,
+            "pts": 61,
+            "aac_sha256": "ea0a25c8112ac9094b9d0d3a4e8e844b97780850a50363bf14a986ff0317ab32",
+            "decoded_sha256": "132d5dd12b58cb02ca38bc626a6dae59d052f0376478d7702aea434f24908918"
+          }
+        ],
+        "completion": "COMPLETED"
+      },
+      {
+        "channel": "ch09",
+        "session": "qa12-ch09-source",
+        "segment_sha256": "4eb8b015a6b8279d903f4305a26362842780f88aad55b6287c72e56fa86f37cf",
+        "decoded_video_sha256": "d85e442230b2b45f9cfbfc60dfa9a3effcc087ef9cf42d5964b655b0c0017da5",
+        "selected_original_video_sha256": "f365333c97ab53e87b03bdfc4d447ebfb8f9c10db057c00164be133506177116",
+        "original_ticks": [
+          900000,
+          1015200
+        ],
+        "proxy_ticks": [
+          900000,
+          1015200
+        ],
+        "frames": 32,
+        "audio": [
+          {
+            "track": 0,
+            "pts": 61,
+            "aac_sha256": "f8bff4f99c88ccb847a6a31dbed15b7bd27e67fbd5f98d9a3652c9fe01e199c5",
+            "decoded_sha256": "06dad9fc344431009f9d908d70adc1ffe60e37a138aa8be0f3967bf729a79846"
+          },
+          {
+            "track": 1,
+            "pts": 61,
+            "aac_sha256": "ab69c695fc2a04b11b3bd60c42a28df77288125e5afb92277d3ea7946fd06adf",
+            "decoded_sha256": "916b317399830d01389b3b883d254905ec292cb11bf33878a1a08844be34492f"
+          }
+        ],
+        "completion": "COMPLETED"
+      },
+      {
+        "channel": "ch10",
+        "session": "qa12-ch10-source",
+        "segment_sha256": "6f6ca5a7b69ee9d3bf8ae7a1932b1e4eee48a5a48f85c0be502ee126cb11d1e8",
+        "decoded_video_sha256": "171d7461773aefd28f49668b5fb695e7c0ba6e76e930870f201bc61bbc12f4fe",
+        "selected_original_video_sha256": "2b99b732d60bc229ca2dcd5e218ba9477613209944176999877a854b0098fcd3",
+        "original_ticks": [
+          900000,
+          1015200
+        ],
+        "proxy_ticks": [
+          900000,
+          1015200
+        ],
+        "frames": 32,
+        "audio": [
+          {
+            "track": 0,
+            "pts": 61,
+            "aac_sha256": "842095d3b194a67a6042dafac3dc47792140db620e28e9c3e084db419c0b5792",
+            "decoded_sha256": "ff95cd205d86360c4832d43508c0f2cfa316cefcde59c21e1053bc07a7ceb7c9"
+          },
+          {
+            "track": 1,
+            "pts": 61,
+            "aac_sha256": "332a1a6f291a0aa753b0aea0068ce2dcdfe5f3e0d3f47e8bb5fbcab4a71e6447",
+            "decoded_sha256": "4ff797cd9f2b0c58cd3215f313aeea7d659f30e2ff0652ced526049681c98855"
+          }
+        ],
+        "completion": "COMPLETED"
+      }
+    ]
+  },
+  "half": {
+    "channels": 10,
+    "frames": 160,
+    "audio_tracks": 20,
+    "audio_pts": 1220,
+    "max_plane_mae": 1.4676846590909092,
+    "max_tile_mae": 5.8125,
+    "motion_ratio_min": 0.9901051403260184,
+    "motion_ratio_max": 1.065421965100772,
+    "minimum_tone_fraction": 0.9845869834878612,
+    "minimum_rms": 2632.0651371989893,
+    "mux_offsets": [
+      0
+    ],
+    "changed_decoded_video": 10,
+    "cases": [
+      {
+        "channel": "ch01",
+        "session": "qa12-ch01-half",
+        "segment_sha256": "82ec0b44f000ebeb096c0d9ff5c315232310e5a6965ebbe749e7299fd01859bf",
+        "decoded_video_sha256": "447b2c282a485593a5d175faa2062ac9fad0bd68e9c495f614242d6c2da4623b",
+        "selected_original_video_sha256": "06e8930c429f3beeb15e77de31f23475db32e31ab2b8a4a0f02c164d80beca53",
+        "original_ticks": [
+          900000,
+          1015200
+        ],
+        "proxy_ticks": [
+          900000,
+          1015200
+        ],
+        "frames": 16,
+        "audio": [
+          {
+            "track": 0,
+            "pts": 61,
+            "aac_sha256": "44d91af1228955748e8cef256b8abba69c4817363f7580675620e8e4c1203ad5",
+            "decoded_sha256": "e5fc95a9b94ba59fc2b5dd643887b268e3030d4513a450240b57b00dce9663b1"
+          },
+          {
+            "track": 1,
+            "pts": 61,
+            "aac_sha256": "c90c956a6c62c208a99c5ee82f9bc022b2199a3869c552caf56153c720f1de3a",
+            "decoded_sha256": "193df25a1bccec51925fd27468beb058373980c28b850b8ef62b2c5ccd35c370"
+          }
+        ],
+        "completion": "COMPLETED"
+      },
+      {
+        "channel": "ch02",
+        "session": "qa12-ch02-half",
+        "segment_sha256": "f75ed0982de9c6e98d052c9dddd82ad146f617a2330a3ce23bc0088f50d012a1",
+        "decoded_video_sha256": "bfe3bc7d44bf6ea3f78660779f58e3a237749966a57c8c238ab4315acbe9e8fc",
+        "selected_original_video_sha256": "24155b9a66e875552061babcf38828e18ce303346970ec3f1010513ece91b4f8",
+        "original_ticks": [
+          900000,
+          1015200
+        ],
+        "proxy_ticks": [
+          900000,
+          1015200
+        ],
+        "frames": 16,
+        "audio": [
+          {
+            "track": 0,
+            "pts": 61,
+            "aac_sha256": "71964c4cc7ced1aa63e442e4d98954537fb320479ecaa24e68713da2cf884ff8",
+            "decoded_sha256": "634895479066be0ac132cf3904e87ef039e4089a99bbeb3f0182225fb1b672f4"
+          },
+          {
+            "track": 1,
+            "pts": 61,
+            "aac_sha256": "08f17fde6f6b06bce2119563f1d0a3a9b9e73dc2bc366dfe923db2f41473bfaf",
+            "decoded_sha256": "421bfeb5ce173b3e81ab21a635122e573c9f19514b330e0821a77ff2a57dd51f"
+          }
+        ],
+        "completion": "COMPLETED"
+      },
+      {
+        "channel": "ch03",
+        "session": "qa12-ch03-half",
+        "segment_sha256": "ccd0ab28a9e07007101c91fa49efd198ee399430e2be1646f8e84526feb3f5db",
+        "decoded_video_sha256": "d04eee2286bb0746b399e4c5390db17071dc97d038931965fdef404cc044a127",
+        "selected_original_video_sha256": "3ea6483741d35659430a5d09bc40c90ad606c7188e4439d0a6429fb6fec28c5f",
+        "original_ticks": [
+          900000,
+          1015200
+        ],
+        "proxy_ticks": [
+          900000,
+          1015200
+        ],
+        "frames": 16,
+        "audio": [
+          {
+            "track": 0,
+            "pts": 61,
+            "aac_sha256": "c43be59901401060ccf7fb1c03cfdb79d9e4181d4bf0adbb86aee2fd79f23338",
+            "decoded_sha256": "3dd0cef8bda284f344cafa20ed2786710f4239997d6c66ecb0399faf6b665906"
+          },
+          {
+            "track": 1,
+            "pts": 61,
+            "aac_sha256": "8b7539dd37014a107eaa89c160602e5af0c613b4f58e31696f0dd7fe0fbe9aa9",
+            "decoded_sha256": "8ec8c577fe21c26580630154e84fcc9e1779538e55b75cf92b4473c64b009be6"
+          }
+        ],
+        "completion": "COMPLETED"
+      },
+      {
+        "channel": "ch04",
+        "session": "qa12-ch04-half",
+        "segment_sha256": "b69b48224055967e41563ca0928f5ec3bf107efc9701fa70bf39df79757ebf8d",
+        "decoded_video_sha256": "afc62e98ac15d4ef9bbce7a888c831098535a3e3dafb06c6a9d0516f7e915d10",
+        "selected_original_video_sha256": "a61e0e08c5db47b7d059ca9ad39ac4a8b294848ab2d6bd9aec237e190782c39a",
+        "original_ticks": [
+          900000,
+          1015200
+        ],
+        "proxy_ticks": [
+          900000,
+          1015200
+        ],
+        "frames": 16,
+        "audio": [
+          {
+            "track": 0,
+            "pts": 61,
+            "aac_sha256": "48d636b1fd610922deddac6c21c233e024ff3acc6e87aa6f7a5486fe41887bf9",
+            "decoded_sha256": "d51b2e79ef06192d1451912439dc1193225dcb0edcc107e2ea653c96121f9d52"
+          },
+          {
+            "track": 1,
+            "pts": 61,
+            "aac_sha256": "8d1e7d8c9f5cb70234766150d360930dc14cb2d7979acb294ca579ce6b977f91",
+            "decoded_sha256": "09a500e6e443ce61c07b4bea1811065b6c0cc7478e4c7f810fe88a624efb5722"
+          }
+        ],
+        "completion": "COMPLETED"
+      },
+      {
+        "channel": "ch05",
+        "session": "qa12-ch05-half",
+        "segment_sha256": "a538ffb7ed1529a397c09fb98dd1399fe388786bcd05e87510cc422e4de39735",
+        "decoded_video_sha256": "aec4118b5126f00e5efdb4dcbd8aa1ed35c7e9881b4d4d836ae4cb4506f15f8f",
+        "selected_original_video_sha256": "ae14a1668c9bc0fbdcbef527dc2f78acb79c252a7d63273bb899cfec3cbf6d45",
+        "original_ticks": [
+          900000,
+          1015200
+        ],
+        "proxy_ticks": [
+          900000,
+          1015200
+        ],
+        "frames": 16,
+        "audio": [
+          {
+            "track": 0,
+            "pts": 61,
+            "aac_sha256": "dc7b579b841e3b8d97a3c66c2a7a8dd622c43be69e834a1ac0f9390e17d690df",
+            "decoded_sha256": "93e78abb5a407bb623a1f31ea3193888db7363c8829aa53d7e043bc19ff07acf"
+          },
+          {
+            "track": 1,
+            "pts": 61,
+            "aac_sha256": "0ed66997c575b9cd4819a65e9a2462eca923c2a96a44ab50c7cb62c8b80b8494",
+            "decoded_sha256": "084fde8610eebbd799e7eefbcafc83a613105ccdae42f80888f1340ce77025f6"
+          }
+        ],
+        "completion": "COMPLETED"
+      },
+      {
+        "channel": "ch06",
+        "session": "qa12-ch06-half",
+        "segment_sha256": "f8749108f3e0b5746e41d2731ce0e341ed0294a51b12c92e006d4f60065b0841",
+        "decoded_video_sha256": "3f95cc4ff2cff8621be79f4ef32eaa84426319a49855f3a7b861e89a48948a32",
+        "selected_original_video_sha256": "947d192cdf4f7a5dd7a1c0ccf9fb76f97535249411c7e649880a233b74a911b4",
+        "original_ticks": [
+          900000,
+          1015200
+        ],
+        "proxy_ticks": [
+          900000,
+          1015200
+        ],
+        "frames": 16,
+        "audio": [
+          {
+            "track": 0,
+            "pts": 61,
+            "aac_sha256": "fa793c0d589b6170be9e35b784f8f823b4ca6e5918de537916d5833d3ce3cfff",
+            "decoded_sha256": "a0c1a97d54807e930566fc0a193221a989710c75e330b1c96c78f5d9c31d1950"
+          },
+          {
+            "track": 1,
+            "pts": 61,
+            "aac_sha256": "686bc4285e11c81fd81960be177465eadfb8dd283e5f96b131608e6cfb3d47ae",
+            "decoded_sha256": "8d0d674b028c0ebafbb8d3d8839b763577a47b06304c94ade71de777c596b92c"
+          }
+        ],
+        "completion": "COMPLETED"
+      },
+      {
+        "channel": "ch07",
+        "session": "qa12-ch07-half",
+        "segment_sha256": "ab32d7f72bcc7d2b60ad3c2a58c71965d1ee6c1c6dd078e3017e4717317f7ac9",
+        "decoded_video_sha256": "7bcf6040fe02f6121fa6f2ec31bc98c5b4b45ea47f537d39b5b1c15018f663b2",
+        "selected_original_video_sha256": "4084a721c79d2413f0b52a2bcbc3890f0c6324fbd167ae4315755d0a0d2819cb",
+        "original_ticks": [
+          900000,
+          1015200
+        ],
+        "proxy_ticks": [
+          900000,
+          1015200
+        ],
+        "frames": 16,
+        "audio": [
+          {
+            "track": 0,
+            "pts": 61,
+            "aac_sha256": "8def2146ca6e4647d6a9d4fbdaada9a30fd068d3072aeef2f98000cd61a03712",
+            "decoded_sha256": "46d198b524d5b9087ca90e5dfc524ee4627123ba5fb7bd4aaac3f5bc93acdc92"
+          },
+          {
+            "track": 1,
+            "pts": 61,
+            "aac_sha256": "5b94e1c34420cc236c8bdba1937e8f1e6fe988764fdf63c08f82b8b6285213b7",
+            "decoded_sha256": "d08ce95232a421076ccf8b9bdc1e7ab6c1728b8fbcc0c2ecdbb24de1c5a1e241"
+          }
+        ],
+        "completion": "COMPLETED"
+      },
+      {
+        "channel": "ch08",
+        "session": "qa12-ch08-half",
+        "segment_sha256": "73c06b30a6113564e6f64dd693de219dcc430544d3480f558404e48e74966854",
+        "decoded_video_sha256": "7aff95f0c52de9004754689884f8867e9d0902d0642caa84602708868d00ed44",
+        "selected_original_video_sha256": "d79306fe74918e70323b71bcef9f9692afed885f58dcf718ee40c166cd950d81",
+        "original_ticks": [
+          900000,
+          1015200
+        ],
+        "proxy_ticks": [
+          900000,
+          1015200
+        ],
+        "frames": 16,
+        "audio": [
+          {
+            "track": 0,
+            "pts": 61,
+            "aac_sha256": "bf6a6f54db4f02a7ca25ceabdd9d39b1c3dcf6184c769e2e2d1b77d3f26c58d3",
+            "decoded_sha256": "590566d82c98d4211f1f8ba9fd73a19d8dc0d6ec0ab27687f4b80c87e9fbf52f"
+          },
+          {
+            "track": 1,
+            "pts": 61,
+            "aac_sha256": "ea0a25c8112ac9094b9d0d3a4e8e844b97780850a50363bf14a986ff0317ab32",
+            "decoded_sha256": "132d5dd12b58cb02ca38bc626a6dae59d052f0376478d7702aea434f24908918"
+          }
+        ],
+        "completion": "COMPLETED"
+      },
+      {
+        "channel": "ch09",
+        "session": "qa12-ch09-half",
+        "segment_sha256": "c94ea10d8797644ccc92e3b0d4ecf7d915c1adc92be9eb39f4ff9306561da172",
+        "decoded_video_sha256": "1b81cbde6cf84436d309626f045c1913eecbf14c34100ff4da6548dfdc2749e0",
+        "selected_original_video_sha256": "cd9fd98aab41e718d13f8cd4d26421d935a63c42e73128a477a10679b0a73e60",
+        "original_ticks": [
+          900000,
+          1015200
+        ],
+        "proxy_ticks": [
+          900000,
+          1015200
+        ],
+        "frames": 16,
+        "audio": [
+          {
+            "track": 0,
+            "pts": 61,
+            "aac_sha256": "f8bff4f99c88ccb847a6a31dbed15b7bd27e67fbd5f98d9a3652c9fe01e199c5",
+            "decoded_sha256": "06dad9fc344431009f9d908d70adc1ffe60e37a138aa8be0f3967bf729a79846"
+          },
+          {
+            "track": 1,
+            "pts": 61,
+            "aac_sha256": "ab69c695fc2a04b11b3bd60c42a28df77288125e5afb92277d3ea7946fd06adf",
+            "decoded_sha256": "916b317399830d01389b3b883d254905ec292cb11bf33878a1a08844be34492f"
+          }
+        ],
+        "completion": "COMPLETED"
+      },
+      {
+        "channel": "ch10",
+        "session": "qa12-ch10-half",
+        "segment_sha256": "6de2ce030bc2fb3887cb74873a9373ee859b409d07b451c899d2c41fdead6c07",
+        "decoded_video_sha256": "3ee11981e8ecf57ed75785c26961264a4ce612b60e93f2ff5898f2b55adf228f",
+        "selected_original_video_sha256": "09783562041660d7cf4a214b3a25d5381ba67243c56b0fa5d597b4cc410cf524",
+        "original_ticks": [
+          900000,
+          1015200
+        ],
+        "proxy_ticks": [
+          900000,
+          1015200
+        ],
+        "frames": 16,
+        "audio": [
+          {
+            "track": 0,
+            "pts": 61,
+            "aac_sha256": "842095d3b194a67a6042dafac3dc47792140db620e28e9c3e084db419c0b5792",
+            "decoded_sha256": "ff95cd205d86360c4832d43508c0f2cfa316cefcde59c21e1053bc07a7ceb7c9"
+          },
+          {
+            "track": 1,
+            "pts": 61,
+            "aac_sha256": "332a1a6f291a0aa753b0aea0068ce2dcdfe5f3e0d3f47e8bb5fbcab4a71e6447",
+            "decoded_sha256": "4ff797cd9f2b0c58cd3215f313aeea7d659f30e2ff0652ced526049681c98855"
+          }
+        ],
+        "completion": "COMPLETED"
+      }
+    ]
+  }
+}
