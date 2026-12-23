@@ -38,12 +38,20 @@ Engine sam odlučuje o pouzdanosti: status je pouzdan samo ako je posmatranje sv
 - Odsustvo dokaza nije dokaz zaustavljenosti: dva uzastopna STALE/UNKNOWN ne postaju „stopped“.
 - Čitanje na 5 s, nikad češće od 2 s. `exit_confirmed=true` je jedini dokaz da je proces završen.
 
+## 5a. Stroga provera statusa (L-3)
+
+`validate_status` traži **sva** polja `Status` (17) i nijedno dodatno; tačne tipove (`reliable`, `quarantined`, `exit_confirmed` su boolean; brojači nenegativni celi brojevi ili `null`; `age_seconds` konačan nenegativan broj ili `null`; vremena ISO oznaka ili `null`; `observed_state` i `process_health` mala slova); `desired_state` `stopped` ili `running`; `source` `simulation`, `systemd` ili `none`. Uz to unutrašnju doslednost, onako kako Engine gradi status (`runtime_status`): `reliable` zahteva nema karantina, svežu starost (≤ 15 s) i poznato stanje i zdravlje; nepouzdan status ima `process_health=unknown`, `observed_state` `unknown` (ili `orphaned` pod karantinom), bez `exit_confirmed` i bez `applied_revision`; karantin traži razlog. Vrednosti se i dalje ne porede između očitavanja. Proverava se i status ugrađen u listu i u kanal, ne samo ruta `/status`.
+
+**Neočekivan odgovor prekida odmah.** U probi i u monitoringu bilo koji kod osim očekivanog **200** (prvo 503), 30x, greška veze ili prazan odgovor prekida run bez ijednog daljeg zahteva i daje neuspeh. U probi se obične neslaganja statusnih kodova (npr. 401 umesto 403) i dalje beleže i nastavljaju; 0, 3xx i 5xx nikad.
+
 ## 6a. Stabilne naspram dinamičkih vrednosti u probi
 
 | Grupa | Polja | Šta probe radi |
 |---|---|---|
 | **Stabilno** | `id`, `slot`, `revision`, `passphrase_configured`, `desired_state`, cela `configuration`, `ETag` | poredi pre i posle svih proba, za **svaki** kanal; svaka razlika je neuspeh |
 | **Dinamičko** | `observed_state`, `process_health`, `source`, `reliable`, `quarantined`, `exit_confirmed`, `age_seconds`, `runtime_generation`, `applied_revision`, `confirmed_*`, `quarantine_*` | samo tip i opseg; nikad se ne porede, jer se legitimno menjaju između čitanja |
+
+**Monitoring zatvara u slučaju greške (L-2).** Stabilni podaci svih kanala (lista i po `id`), ETag koji imenuje reviziju, stroga ispravnost svakog statusa te `live` i `ready` 200 dokazuju se na početku, najmanje svakih 60 s i **još jednom na samom kraju**. Run je prolaz samo ako je završni dokaz napravljen (`final_verified`). Promena stabilnih podataka ili ETag-a, odgovor liste koji se ne slaže sa kanalom, ili nemogućnost završne provere (veza pukla) prekida run odmah i daje neuspeh. Promena u poslednjim sekundama, posle poslednje minutne provere, hvata se završnom proverom.
 
 Test `test_a_correct_engine_passes_with_changing_dynamic_values` to dokazuje (starost, stanje i vremena se menjaju, probe prolazi). **HTTP 200/403/401 nije dokaz nepromenjenog stanja:** testovi `test_a_refusal_that_still_changed_the_configuration_is_caught` i `..._bumped_the_revision_...` koriste server koji tačno odbija sa 403, a ipak menja stanje, i probe ga hvata. Na pravoj bazi se dodatno uporedi broj redova u `channels`, `lifecycle.operations` i `lifecycle.snapshots` pre i posle.
 

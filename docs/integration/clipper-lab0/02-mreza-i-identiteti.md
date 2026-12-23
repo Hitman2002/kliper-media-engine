@@ -27,9 +27,15 @@ Clipper backend (isti domaćin) ──TCP──> 127.0.0.1:18181 (domaćin, samo
 - SSH i svaka druga usluga ne slušaju na `10.0.2.15`. Provera: `ss -ltn` u gostu mora pokazati samo `10.0.2.15:18082` i `127.0.0.1` slušaoce.
 - **Preostali rizik, izričito:** bilo koji lokalni proces na domaćinu može da otvori vezu ka `127.0.0.1:18181`. Zaštita je samo bearer token `monitor` uloge (i da je domaćin jednokorisnički radni računar). Zato prozor LAB-0A traje koliko je potrebno, a token je privremen.
 
-### 1.3 Transport
+### 1.3 Transport (L-1)
 
-Običan HTTP, dozvoljen **samo** zato što saobraćaj ne napušta loopback domaćina i ne prolazi kroz mrežu. Token ide u `Authorization` zaglavlju, ne u URL-u, ne u logu. Bilo koji drugi put (drugi domaćin, LAN, bridge) isključuje ovaj plan.
+Običan HTTP, dozvoljen **samo** zato što saobraćaj ne napušta loopback domaćina i ne prolazi kroz mrežu. Token ide u `Authorization` zaglavlju, ne u URL-u, ne u logu. Bilo koji drugi put (drugi domaćin, LAN, bridge) isključuje ovaj plan. Probe to sprovodi kodom, ne samo dokumentom (`http_call`):
+
+- **Adresa:** samo `http://` i samo loopback (`127.0.0.1`, `[::1]`, `localhost`). Odbija se `https`, bilo koji drugi host ili IP, `0.0.0.0`, korisničko ime ili lozinka u URL-u, putanja, upit ili fragment u osnovi. Odbijanje je izlaz 2 pre ijednog zahteva (`REFUSED`).
+- **Zahtevi:** samo `GET` i samo putanje šest potvrđenih ruta (`/health/live`, `/health/ready`, `/api/v1/channels`, `.../{id}`, `.../{id}/status`, `.../{id}/telemetry`). Svako drugo (metod, putanja, `//host`, apsolutni URL, upit, `..`) baca `TransportRefused` pre slanja.
+- **Nema automatskih preusmerenja:** 30x se vraća kao neočekivan odgovor i **ne prati se**, pa token ne može da stigne na drugi host. Run staje i pada.
+- **Nema proksija:** promenljive okruženja (`http_proxy` i slične) se ignorišu, da token ne ode posrednicima.
+- **Ograničenja:** odgovor najviše 1 MiB, vremensko ograničenje po zahtevu 10 s; bez odgovora, prekoračenje ili greška veze daju kod 0, što nikad nije prolaz.
 
 ### 1.4 Preflight pre otvaranja pristupa (samo čitanje)
 

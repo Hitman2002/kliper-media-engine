@@ -26,7 +26,7 @@ Prekoračenje faze nije razlog za produženje: ostatak se zatvara (zatvaranje im
 
 ## 3. Prihvatanje faze monitoringa
 
-Svih 20 min: svi odgovori 200, stabilni podaci i `id` slota 01 nepromenjeni, telemetry tačno `available=false`, `supervisor_not_connected` (ovo **nisu** metrike Gateway-a). Verdikti OK, STALE i UNKNOWN se **broje i ne porede**; predlog kriterijuma za potvrdu sa Clipper timom: najmanje 95 % OK i nikad tri uzastopna ne-OK. Probe upisuje `poll-summary.json`.
+Svih 20 min: svi odgovori 200 (bilo koji drugi kod, prvo 503, prekida monitoring odmah), svaki status strogo ispravan, stabilni podaci i ETag svih kanala dokazani na početku, najmanje svakih 60 s i **završnim dokazom** (bez njega run nije prolaz), `id` slota 01 nepromenjen, telemetry tačno `available=false`, `supervisor_not_connected` (ovo **nisu** metrike Gateway-a). Transport: samo loopback `http://`, samo GET šest ruta, bez preusmerenja i proksija ([02, 1.3](02-mreza-i-identiteti.md#13-transport-l-1)). Verdikti OK, STALE i UNKNOWN se **broje i ne porede**; predlog kriterijuma za potvrdu sa Clipper timom: najmanje 95 % OK i nikad tri uzastopna ne-OK. Probe upisuje `poll-summary.json`.
 
 ## 4. Zajednički manifest
 
@@ -71,4 +71,4 @@ Ostaju otvoreni i vode se odvojeno: PR11-GW-1 i B2-LAB-1 (Start i produkcija), N
 
 ## 10. Izvršeno ovde i planirano
 
-Izvršeno lokalno, bez VM-a i gosta: `test_clipper_lab0a.py`, 31 test nad pravom aplikacijom i PostgreSQL-om i skriptovanim Engine-om (fixture matrica 40/40, `live` 21/21, 20 min monitoringa na simuliranom satu). Planirano, nije izvršeno: sve iz odeljaka 2 i 5.
+Izvršeno lokalno, bez VM-a i gosta: `test_clipper_lab0a.py`, 55 testova nad pravom aplikacijom i PostgreSQL-om i skriptovanim Engine-om (fixture matrica 40/40, `live` 21/21, 20 min monitoringa na simuliranom satu, pravi HTTP transport prema pravom Engine-u, reprodukcije L-1 do L-3). Planirano, nije izvršeno: sve iz odeljaka 2 i 5.

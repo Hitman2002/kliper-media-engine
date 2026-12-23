@@ -9,6 +9,7 @@ LAB-0A je samo čitanje: Clipper backend sa `monitor` identitetom čita stanje s
 | [01-build-i-artefakti.md](01-build-i-artefakti.md) | Potvrđen Engine build, SHA i hashovi (1) |
 | [02-mreza-i-identiteti.md](02-mreza-i-identiteti.md) | Izolovana mreža, adresa i port (2), UUID slota 01 (3), `monitor` identitet i njegova granica (4), razmena kredencijala (10) |
 | [03-api-ugovor.md](03-api-ugovor.md) | Šest GET endpointa i odgovori (5), pouzdanost i zastarelost (6), stabilno i dinamičko (6a), matrica HTTP odgovora (7), negativne probe (8) |
+| [evidence/l1-l3-before-after.txt](evidence/l1-l3-before-after.txt) | Reprodukcije L-1, L-2, L-3 pre i posle |
 | [manifest.template.json](manifest.template.json) | Zajednički manifest verzija i hasheva |
 | [04-lab0a-test-plan.md](04-lab0a-test-plan.md) | Izvršni plan, blokade, prekid, čišćenje (9) |
 | [05-lab0b-playback-grant.md](05-lab0b-playback-grant.md) | Predlog minimalnog ugovora i zaštite HLS lanca (11) |

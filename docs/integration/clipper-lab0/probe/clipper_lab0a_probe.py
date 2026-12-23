@@ -26,11 +26,15 @@ no names, hosts, stream ids, CIDRs, no URLs, no tokens). Full response bodies ne
 
 import argparse
 import hashlib
+import http.client
+import ipaddress
 import json
+import math
 import re
 from pathlib import Path
 from urllib import request as urlrequest
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 
 API = "/api/v1/channels"
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
@@ -38,22 +42,27 @@ ABSENT = "00000000-0000-4000-8000-000000000000"
 FRESH_SECONDS = 15.0  # the Engine's own freshness window (migration 005)
 TELEMETRY = {"available": False, "reason": "supervisor_not_connected"}
 EXPECTED_IDENTITY = {"mode": "listener", "bind_host": "127.0.0.1", "bind_port": 12020}
+MAX_RESPONSE_BYTES = 1 << 20  # 1 MiB: far above any real answer, far below a memory problem
+VERIFY_EVERY_SECONDS = 60.0  # stable data and ETags are re-proven at least this often while monitoring
+# Exactly the six confirmed routes, as GET paths. Nothing else can leave this process.
+ALLOWED_PATH = re.compile(r"/(health/(live|ready)|api/v1/channels(/[0-9A-Za-z-]{1,40}(/(status|telemetry))?)?)")
+TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})")
+STATE_WORD = re.compile(r"[a-z][a-z0-9_-]*")
 
-STATUS_FIELDS = {
-    "desired_state": str,
-    "observed_state": str,
-    "process_health": str,
-    "source": str,
-    "reliable": bool,
-    "quarantined": bool,
-    "exit_confirmed": bool,
-}
-STATUS_NULLABLE_NUMBERS = ("age_seconds", "runtime_generation", "applied_revision", "confirmed_generation")
-# Dynamic fields: type only. Never compared between reads.
-DYNAMIC = set(STATUS_FIELDS) - {"desired_state"} | set(STATUS_NULLABLE_NUMBERS) | {
-    "last_confirmed_state", "last_confirmed_health", "confirmed_at",
-    "quarantine_reason", "quarantine_since", "quarantine_generation",
-}  # fmt: skip
+# The Engine's Status model: every key is always present, no key is ever added. Dynamic values (state, health,
+# ages, timestamps) are validated for type and internal consistency, never compared between reads.
+STATUS_KEYS = (
+    "desired_state", "observed_state", "process_health", "source", "reliable", "age_seconds",
+    "runtime_generation", "applied_revision", "last_confirmed_state", "last_confirmed_health", "confirmed_at",
+    "confirmed_generation", "quarantined", "quarantine_reason", "quarantine_since", "quarantine_generation",
+    "exit_confirmed",
+)  # fmt: skip
+STATUS_BOOLS = ("reliable", "quarantined", "exit_confirmed")
+STATUS_COUNTERS = ("runtime_generation", "applied_revision", "confirmed_generation", "quarantine_generation")
+STATUS_WORDS = ("observed_state", "process_health")
+STATUS_OPTIONAL_WORDS = ("last_confirmed_state", "last_confirmed_health")
+STATUS_TIMES = ("confirmed_at", "quarantine_since")
+DYNAMIC = set(STATUS_KEYS) - {"desired_state"}
 
 REQUIRED = (
     "preflight/live", "preflight/ready",
@@ -129,18 +138,72 @@ def project_status(status):
     }
 
 
+def _number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
 def validate_status(status):
-    """Types and ranges only. Returns a list of problems."""
+    """Strict shape and internal consistency of one Status. Returns a list of problems (empty = valid)."""
+    if not isinstance(status, dict):
+        return ["not an object"]
     problems = []
-    for key, kind in STATUS_FIELDS.items():
-        if not isinstance(status.get(key), kind):
-            problems.append(f"{key} is not {kind.__name__}")
-    for key in STATUS_NULLABLE_NUMBERS:
-        value = status.get(key)
-        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0):
-            problems.append(f"{key} is not a non-negative number or null")
-    if status.get("source") not in ("simulation", "systemd", "none"):
+    missing = [k for k in STATUS_KEYS if k not in status]
+    extra = [k for k in status if k not in STATUS_KEYS]
+    if missing:
+        problems.append("missing: " + ", ".join(missing))
+    if extra:
+        problems.append("unexpected: " + ", ".join(sorted(map(str, extra))))
+    if problems:
+        return problems
+    if status["desired_state"] not in ("stopped", "running"):
+        problems.append("desired_state is not stopped or running")
+    if status["source"] not in ("simulation", "systemd", "none"):
         problems.append("source is not one of simulation, systemd, none")
+    for key in STATUS_BOOLS:
+        if not isinstance(status[key], bool):
+            problems.append(f"{key} is not a boolean")
+    for key in STATUS_COUNTERS:
+        value = status[key]
+        if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 0):
+            problems.append(f"{key} is not a non-negative integer or null")
+    age = status["age_seconds"]
+    if age is not None and (not _number(age) or age < 0):
+        problems.append("age_seconds is not a non-negative finite number or null")
+    for key in STATUS_WORDS:
+        if not (isinstance(status[key], str) and STATE_WORD.fullmatch(status[key])):
+            problems.append(f"{key} is not a lowercase state word")
+    for key in STATUS_OPTIONAL_WORDS:
+        value = status[key]
+        if value is not None and not (isinstance(value, str) and STATE_WORD.fullmatch(value)):
+            problems.append(f"{key} is not a lowercase state word or null")
+    for key in STATUS_TIMES:
+        value = status[key]
+        if value is not None and not (isinstance(value, str) and TIMESTAMP.fullmatch(value)):
+            problems.append(f"{key} is not an ISO timestamp or null")
+    if status["quarantine_reason"] is not None and not isinstance(status["quarantine_reason"], str):
+        problems.append("quarantine_reason is not a string or null")
+    if problems:
+        return problems
+    # Internal consistency, exactly as the Engine builds a Status (database.runtime_status).
+    if status["reliable"]:
+        if status["quarantined"]:
+            problems.append("reliable but quarantined")
+        if age is None or age > FRESH_SECONDS:
+            problems.append("reliable without a fresh age")
+        if "unknown" in (status["observed_state"], status["process_health"]):
+            problems.append("reliable with an unknown state or health")
+    else:
+        if status["exit_confirmed"]:
+            problems.append("exit_confirmed without a reliable status")
+        if status["applied_revision"] is not None:
+            problems.append("applied_revision without a reliable status")
+        if status["process_health"] != "unknown":
+            problems.append("process_health is known although the status is not reliable")
+        expected = "orphaned" if status["quarantined"] else "unknown"
+        if status["observed_state"] != expected:
+            problems.append(f"observed_state is not {expected} for an unreliable status")
+    if status["quarantined"] and status["quarantine_reason"] in (None, ""):
+        problems.append("quarantined without a reason")
     return problems
 
 
@@ -165,6 +228,11 @@ class Run:
         code, text, headers = self.call(method, path, token, body)
         ok = code in expected if isinstance(expected, tuple) else code == expected
         self.record(case, ok, f"{method} {path}", self.names.get(token, "other"), expected, code)
+        wanted = expected if isinstance(expected, tuple) else (expected,)
+        if not ok and (code == 0 or 300 <= code < 400 or code >= 500) and code not in wanted:
+            # L-3: no answer, a redirect or a server error is never "one more mismatch": nothing else is asked.
+            self.failures.append(f"{case}: unexpected HTTP {code}, the run is stopped")
+            raise _Stop
         return code, text, headers
 
     def json(self, case, text):
@@ -184,6 +252,8 @@ def run(call, monitor, wrong="wrong-token-for-negative-probe", expect=None, chan
         _run(r)
     except _Stop:
         pass
+    except (KeyError, TypeError, ValueError, AttributeError):
+        r.failures.append("a response did not have the documented shape, the run is stopped")
     missing = [c for c in MODES[mode] if c not in r.executed]
     for case in missing:
         r.failures.append(f"{case}: required check was not executed")
@@ -241,8 +311,12 @@ def _run(r):
 
     code, text, _ = r.http("status/monitor", "GET", f"{API}/{cid}/status", r.monitor, 200)
     status = r.json("status/monitor", text) if code == 200 else None
-    problems = validate_status(status) if isinstance(status, dict) else ["not an object"]
-    r.record("status/shape", not problems, f"GET {API}/{cid}/status", "monitor", "types only", "; ".join(problems) or "ok")
+    problems = validate_status(status)
+    embedded = [validate_status(c.get("status")) for c in channels] + [
+        validate_status((channel or {}).get("status"))
+    ]
+    problems += [f"embedded status: {p}" for found in embedded for p in found]
+    r.record("status/shape", not problems, f"GET {API}/{cid}/status", "monitor", "strict shape", "; ".join(problems) or "ok")
     code, text, _ = r.http("telemetry/monitor", "GET", f"{API}/{cid}/telemetry", r.monitor, 200)
     telemetry = r.json("telemetry/monitor", text) if code == 200 else None
     r.record(
@@ -300,27 +374,38 @@ def _run(r):
 class Poll:
     def __init__(self):
         self.polls = 0
+        self.verifications = 0
         self.verdicts = {"OK": 0, "STALE": 0, "UNKNOWN": 0}
         self.max_age = None
         self.longest_non_ok = 0
         self.failures = []
+        self.aborted = False
+        self.final_verified = False
         self.ok = False
 
     def summary(self):
         return {
-            "polls": self.polls, "verdicts": self.verdicts, "max_age_seconds_rounded": self.max_age,
-            "longest_non_ok_run": self.longest_non_ok, "failures": self.failures, "ok": self.ok,
+            "polls": self.polls, "verifications": self.verifications, "verdicts": self.verdicts,
+            "max_age_seconds_rounded": self.max_age, "longest_non_ok_run": self.longest_non_ok,
+            "final_verified": self.final_verified, "aborted": self.aborted,
+            "failures": self.failures, "ok": self.ok,
         }  # fmt: skip
 
 
-def poll(call, monitor, duration=1200.0, interval=5.0, expect=None, channel_id=None, now=None, sleep=None):
-    """Continuous monitoring for the joint test. GET only, the six confirmed routes only.
+class _Abort(Exception):
+    pass
 
-    Every `interval` seconds: /status and /telemetry of slot 01. Once a minute: /health/live, /health/ready,
-    the channel list and the channel itself. Success needs HTTP 200 everywhere, the status types, the
-    telemetry contract, the same slot 01 id, and stable data identical to the first reading. OK, STALE and
-    UNKNOWN are recorded as verdicts; they are dynamic values and never compared. Acceptance of the verdicts
-    (at least 95 % OK and never three non-OK in a row) is judged by the plan, from the summary.
+
+def poll(call, monitor, duration=1200.0, interval=5.0, expect=None, channel_id=None, now=None, sleep=None):
+    """Continuous monitoring for the joint test. GET only, the six confirmed routes only. Fails closed.
+
+    Every `interval` seconds: /status and /telemetry of slot 01. Stable data is proven at the start, at least
+    every VERIFY_EVERY_SECONDS, and ONCE MORE AT THE END: all channels (list and by id) unchanged against the
+    first reading, the ETag naming the revision, every Status strictly valid, live and ready 200.
+    Anything unexpected ends the run at once and makes it fail, with no further request: any HTTP code other
+    than 200 (a 503 first of all), no answer, a redirect, a malformed or inconsistent answer, a change of stable
+    data or ETag. A run is a pass only if the final proof was made. OK, STALE and UNKNOWN are counted as
+    verdicts; they are dynamic and never compared. Judging them is the plan's job (section 3 of the test plan).
     """
     import time
 
@@ -328,104 +413,162 @@ def poll(call, monitor, duration=1200.0, interval=5.0, expect=None, channel_id=N
     if interval < 2:
         raise ValueError("never poll faster than every 2 s")
     result = Poll()
-
-    def fail(message):
-        result.failures.append(message)
+    wanted = expect or EXPECTED_IDENTITY
+    baseline = {}
+    cid = None
+    last_verified = None
 
     def get(path):
-        code, text, headers = call("GET", path, monitor, None)
-        return code, text, headers
-
-    def discover():
-        code, text, _ = get(API)
-        if code != 200:
-            return fail(f"list: HTTP {code}") or None
         try:
-            channels = json.loads(text)
-            slot1 = [c for c in channels if c.get("slot") == 1]
-            cid = slot1[0]["id"]
-        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-            return fail("list: slot 01 not found") or None
-        config = slot1[0].get("configuration", {})
-        wanted = expect or EXPECTED_IDENTITY
-        if len(slot1) != 1 or not UUID_RE.fullmatch(str(cid)):
-            return fail("list: slot 01 is not unique or its id is not a UUID") or None
-        if any(config.get(k) != v for k, v in wanted.items()):
-            return fail("list: slot 01 identity does not match the plan") or None
-        if channel_id is not None and cid != channel_id:
-            return fail("list: slot 01 id differs from the pinned id") or None
-        return cid, {c["id"]: stable(c) for c in channels}
+            code, text, headers = call("GET", path, monitor, None)
+        except TransportRefused:
+            raise
+        except Exception as error:  # a transport that raises is a transport that did not answer
+            raise _Abort(f"{short(path)}: no answer ({type(error).__name__})") from error
+        if code != 200:
+            raise _Abort(f"{short(path)}: unexpected HTTP {code}, monitoring stopped")
+        return text, headers
 
-    found = discover()
-    if found is None:
-        result.ok = False
-        return result
-    cid, first = found
-    started, cycle, run_length = now(), 0, 0
-    while True:
-        if cycle % 12 == 0:
-            for path in ("/health/live", "/health/ready"):
-                code, _, _ = get(path)
-                if code != 200:
-                    fail(f"{path}: HTTP {code}")
-            again = discover()
-            if again is None:
-                break
-            if again[0] != cid or again[1] != first:
-                fail("stable data or the slot 01 id changed during monitoring")
-            code, text, headers = get(f"{API}/{cid}")
-            etag = headers.get("etag", headers.get("ETag"))
-            if code != 200 or etag != f'"{first[cid]["revision"]}"':
-                fail("channel: HTTP or ETag does not match the revision")
-        code, text, _ = get(f"{API}/{cid}/status")
-        status = None
-        if code == 200:
+    def parse(text, what):
+        try:
+            return json.loads(text)
+        except ValueError as error:
+            raise _Abort(f"{what}: not JSON") from error
+
+    def verify():
+        nonlocal cid, last_verified
+        for path in ("/health/live", "/health/ready"):
+            get(path)
+        text, _ = get(API)
+        channels = parse(text, "list")
+        if not isinstance(channels, list) or not all(isinstance(c, dict) for c in channels):
+            raise _Abort("list: not a list of channels")
+        try:
+            now_stable = {c["id"]: stable(c) for c in channels}
+            problems = [p for c in channels for p in validate_status(c["status"])]
+        except (KeyError, TypeError) as error:
+            raise _Abort("list: a channel does not have the documented shape") from error
+        if problems:
+            raise _Abort("list: a status is not valid: " + problems[0])
+        if cid is None:
+            slot1 = [c for c in channels if c.get("slot") == 1]
+            if len(slot1) != 1 or not UUID_RE.fullmatch(str(slot1[0].get("id"))):
+                raise _Abort("list: slot 01 is not unique or its id is not a UUID")
+            config = slot1[0].get("configuration", {})
+            if any(config.get(k) != v for k, v in wanted.items()):
+                raise _Abort("list: slot 01 identity does not match the plan")
+            if channel_id is not None and slot1[0]["id"] != channel_id:
+                raise _Abort("list: slot 01 id differs from the pinned id")
+            cid = slot1[0]["id"]
+            baseline.update(now_stable)
+        elif now_stable != baseline:
+            raise _Abort("stable data of a channel changed during monitoring")
+        for channel_id_, before in baseline.items():
+            text, headers = get(f"{API}/{channel_id_}")
+            channel = parse(text, "channel")
             try:
-                status = json.loads(text)
-            except ValueError:
-                pass
-        if not isinstance(status, dict) or validate_status(status):
-            fail(f"status: HTTP {code} or malformed")
-        else:
+                same = stable(channel) == before and not validate_status(channel["status"])
+            except (KeyError, TypeError) as error:
+                raise _Abort("channel: not the documented shape") from error
+            if not same:
+                raise _Abort("stable data of a channel changed during monitoring")
+            etag = headers.get("ETag", headers.get("etag"))
+            if etag != f'"{before["revision"]}"':
+                raise _Abort("ETag does not name the revision")
+        result.verifications += 1
+        last_verified = now()
+
+    started = now()
+    try:
+        verify()
+        run_length = 0
+        while True:
+            text, _ = get(f"{API}/{cid}/status")
+            status = parse(text, "status")
+            problems = validate_status(status)
+            if problems:
+                raise _Abort("status: " + problems[0])
             verdict = classify(status)[0]
             result.verdicts[verdict] += 1
             run_length = 0 if verdict == "OK" else run_length + 1
             result.longest_non_ok = max(result.longest_non_ok, run_length)
-            age = status.get("age_seconds")
-            if age is not None:
-                result.max_age = max(result.max_age or 0, round(age))
-        code, text, _ = get(f"{API}/{cid}/telemetry")
-        try:
-            contract = code == 200 and json.loads(text) == TELEMETRY
-        except ValueError:
-            contract = False
-        if not contract:
-            fail(f"telemetry: HTTP {code} or the contract changed")
-        result.polls += 1
-        cycle += 1
-        if now() - started + interval > duration:
-            break
-        sleep(interval)
-    total = sum(result.verdicts.values())
-    result.ok = not result.failures and total > 0
+            if status["age_seconds"] is not None:
+                result.max_age = max(result.max_age or 0, round(status["age_seconds"]))
+            text, _ = get(f"{API}/{cid}/telemetry")
+            if parse(text, "telemetry") != TELEMETRY:
+                raise _Abort("telemetry: the contract changed")
+            result.polls += 1
+            if now() - last_verified >= VERIFY_EVERY_SECONDS:
+                verify()
+            if now() - started + interval > duration:
+                break
+            sleep(interval)
+        verify()  # the final proof: whatever happened in the last minute is covered
+        result.final_verified = True
+    except _Abort as stop:
+        result.failures.append(str(stop))
+        result.aborted = True
+    except TransportRefused as stop:
+        result.failures.append(f"transport refused: {stop}")
+        result.aborted = True
+    result.ok = not result.failures and result.final_verified and result.polls > 0
     return result
 
 
+class TransportRefused(ValueError):
+    """The base URL or a request is outside what this probe may ever send."""
+
+
+class _NoRedirect(urlrequest.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None  # a 3xx is reported as it is, never followed, so the token cannot go anywhere else
+
 
 def http_call(base, timeout=10):
+    """The only transport. Plain HTTP to a loopback address, GET on the six routes, no redirects, no proxy.
+
+    The token travels in one header to exactly the host named in `base`. A redirect is returned to the caller
+    as an unexpected answer (and fails the run); it is never followed. Environment proxies are ignored.
+    Answers larger than MAX_RESPONSE_BYTES and any failure to answer are reported as code 0, which is never a pass.
+    """
+    parts = urlsplit(base)
+    try:
+        host, port = parts.hostname, parts.port
+    except ValueError as error:
+        raise TransportRefused("the base URL is malformed") from error
+    if parts.scheme != "http" or host is None:
+        raise TransportRefused("the base URL must be plain http://host[:port]")
+    if parts.username or parts.password or parts.path not in ("", "/") or parts.query or parts.fragment:
+        raise TransportRefused("the base URL must not carry credentials, a path, a query or a fragment")
+    try:
+        loopback = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        loopback = host == "localhost"
+    if not loopback:
+        raise TransportRefused("the base URL must name a loopback address: the LAB-0A plan never leaves the host")
+    root = f"http://{parts.netloc}"
+    opener = urlrequest.build_opener(urlrequest.ProxyHandler({}), _NoRedirect)
+
     def call(method, path, token, body=None):
+        if method != "GET" or body is not None or not ALLOWED_PATH.fullmatch(path):
+            raise TransportRefused("only GET on the six confirmed routes can be sent")
         headers = {"Accept": "application/json"}
         if token:
             headers["Authorization"] = f"Bearer {token}"
-        data = None
-        if body is not None:
-            data, headers["Content-Type"] = json.dumps(body).encode(), "application/json"
-        req = urlrequest.Request(base + path, data=data, method=method, headers=headers)
+        req = urlrequest.Request(root + path, method="GET", headers=headers)
         try:
-            with urlrequest.urlopen(req, timeout=timeout) as response:
-                return response.status, response.read().decode(), dict(response.headers)
+            with opener.open(req, timeout=timeout) as response:
+                data = response.read(MAX_RESPONSE_BYTES + 1)
+                if len(data) > MAX_RESPONSE_BYTES:
+                    return 0, "", {}
+                return response.status, data.decode("utf-8", "replace"), dict(response.headers)
         except HTTPError as error:
-            return error.code, error.read().decode(), dict(error.headers)
+            data = error.read(MAX_RESPONSE_BYTES + 1)
+            if len(data) > MAX_RESPONSE_BYTES:
+                return 0, "", {}
+            return error.code, data.decode("utf-8", "replace"), dict(error.headers)
+        except (URLError, OSError, http.client.HTTPException, ValueError):
+            return 0, "", {}
 
     return call
 
@@ -444,16 +587,24 @@ def main():
     args = parser.parse_args()
     monitor = Path(args.monitor_token_file).read_text().strip()
     expect = {"mode": args.expect_mode, "bind_host": args.expect_bind_host, "bind_port": args.expect_bind_port}
+    try:
+        transport = http_call(args.base)
+    except TransportRefused as error:
+        print(f"REFUSED: {error}")
+        raise SystemExit(2)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     if args.poll_seconds:
-        watched = poll(http_call(args.base.rstrip("/")), monitor, args.poll_seconds, args.interval, expect, args.channel_id)
+        watched = poll(transport, monitor, args.poll_seconds, args.interval, expect, args.channel_id)
         (out / "poll-summary.json").write_text(json.dumps(watched.summary(), indent=2) + "\n")
-        print(f"{'PASS' if watched.ok else 'FAIL'}: {watched.polls} polls, verdicts {watched.verdicts}")
+        print(
+            f"{'PASS' if watched.ok else 'FAIL'}: {watched.polls} polls, {watched.verifications} verifications, "
+            f"final proof {'made' if watched.final_verified else 'NOT made'}, verdicts {watched.verdicts}"
+        )
         for failure in watched.failures[:20]:
             print("FAILED", short(failure))
         raise SystemExit(0 if watched.ok else 1)
-    result = run(http_call(args.base.rstrip("/")), monitor, expect=expect, channel_id=args.channel_id)
+    result = run(transport, monitor, expect=expect, channel_id=args.channel_id)
     (out / "matrix.json").write_text(json.dumps(result.rows, indent=2) + "\n")
     (out / "summary.json").write_text(json.dumps(result.summary, indent=2, default=str) + "\n")
     for name, value in result.examples.items():

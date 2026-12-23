@@ -1,0 +1,15 @@
+{
+  "polls": 241,
+  "verifications": 22,
+  "verdicts": {
+    "OK": 121,
+    "STALE": 0,
+    "UNKNOWN": 120
+  },
+  "max_age_seconds_rounded": 3,
+  "longest_non_ok_run": 12,
+  "final_verified": true,
+  "aborted": false,
+  "failures": [],
+  "ok": true
+}
