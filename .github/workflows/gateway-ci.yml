@@ -19,7 +19,7 @@ jobs:
         run: |
           bash -n dev/kliper-dev.sh
           bash -n dev/soak/launch.sh
-          for script in dev/netem-send.sh gateway/*.sh; do sh -n "$script"; done
+          for script in dev/netem-send.sh gateway/*.sh gateway/libsrt/*.sh; do sh -n "$script"; done
       - name: Run development guard and budget tests
         run: python3 -m unittest discover -s dev -v
       - name: Check the bounded queue lock deadline deterministically
@@ -27,7 +27,7 @@ jobs:
       - name: Build pinned native gateway image
         run: docker build -t kliper-gateway:phase1a1-test gateway
       - name: Build test-only libsrt peer
-        run: docker build -f gateway/tests/Dockerfile.peer -t kliper-srt-peer:phase1a1-test gateway/tests
+        run: docker build -f gateway/tests/Dockerfile.peer -t kliper-srt-peer:phase1a1-test gateway
       - name: Build isolated output-hook image
         run: docker build --build-arg ENABLE_TEST_HOOKS=1 -t kliper-gateway:output-hooks-test gateway
       - name: Check pinned FFmpeg SRT capability
@@ -52,6 +52,8 @@ jobs:
         run: KLIPER_TEST_HOOKS=1 KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:asan-ubsan-hooks-test python3 -m unittest discover -s gateway/tests -p test_writer_lock.py -v
       - name: Run byte accounting and disk reserve under ASan and UBSan
         run: KLIPER_TEST_HOOKS=1 KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:asan-ubsan-hooks-test python3 -m unittest discover -s gateway/tests -p test_remediation.py -v
+      - name: Verify the libsrt the sanitizer image really loads (GATEWAY-SEC-1)
+        run: KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:phase1a1-test KLIPER_TEST_SANITIZER_IMAGE=kliper-gateway:asan-ubsan-test python3 -m unittest discover -s gateway/tests -p test_libsrt_version.py -v
       - name: Run listener recovery under ASan and UBSan
         run: KLIPER_TEST_HOOKS=1 KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:asan-ubsan-hooks-test python3 -m unittest discover -s gateway/tests -p test_gateway.py -k test_peer_gone -k test_fatal_option -v
       - name: Run targeted sanitizer regressions

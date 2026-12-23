@@ -1,0 +1,11 @@
+test_the_gateway_binary_resolves_libsrt_to_that_file_and_no_distribution_copy_exists (test_libsrt_version.LibsrtVersionTest.test_the_gateway_binary_resolves_libsrt_to_that_file_and_no_distribution_copy_exists) ... ok
+test_the_gateway_image_declares_the_version_it_contains (test_libsrt_version.LibsrtVersionTest.test_the_gateway_image_declares_the_version_it_contains) ... ok
+test_the_gateway_image_loads_the_patched_library_it_was_built_with (test_libsrt_version.LibsrtVersionTest.test_the_gateway_image_loads_the_patched_library_it_was_built_with) ... ok
+test_the_pin_is_at_least_the_first_patched_release (test_libsrt_version.LibsrtVersionTest.test_the_pin_is_at_least_the_first_patched_release) ... ok
+test_the_sanitizer_image_links_the_patched_library (test_libsrt_version.LibsrtVersionTest.test_the_sanitizer_image_links_the_patched_library) ... ok
+test_the_test_peer_uses_the_same_patched_library (test_libsrt_version.LibsrtVersionTest.test_the_test_peer_uses_the_same_patched_library) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 3.278s
+
+OK

@@ -1,0 +1,142 @@
+test_capacity_configuration_bounds (test_acceptance.AcceptanceTest.test_capacity_configuration_bounds) ... ok
+test_clean_stream_is_confirmed_and_drains_on_shutdown (test_acceptance.AcceptanceTest.test_clean_stream_is_confirmed_and_drains_on_shutdown) ... ok
+test_file_limit_keeps_ingest_and_media (test_acceptance.AcceptanceTest.test_file_limit_keeps_ingest_and_media) ... ok
+test_file_sink_writes_past_two_gib (test_acceptance.AcceptanceTest.test_file_sink_writes_past_two_gib) ... ok
+test_media_writer_killed_while_connected (test_acceptance.AcceptanceTest.test_media_writer_killed_while_connected) ... ok
+test_media_writer_killed_while_listening (test_acceptance.AcceptanceTest.test_media_writer_killed_while_listening) ... ok
+test_missing_free_space_keeps_ingest_and_media (test_acceptance.AcceptanceTest.test_missing_free_space_keeps_ingest_and_media) ... ok
+test_paused_media_server_reports_sender_drops (test_acceptance.AcceptanceTest.test_paused_media_server_reports_sender_drops) ... ok
+test_release_image_has_no_fault_injection (test_acceptance.AcceptanceTest.test_release_image_has_no_fault_injection) ... ok
+test_stall_persists_after_source_is_lost (test_acceptance.AcceptanceTest.test_stall_persists_after_source_is_lost) ... ok
+test_writers_do_not_outlive_a_killed_parent (test_acceptance.AcceptanceTest.test_writers_do_not_outlive_a_killed_parent) ... ok
+test_720p50_eight_mbps_sixty_seconds (test_broadcast.BroadcastRegression.test_720p50_eight_mbps_sixty_seconds) ... ok
+test_sender_lingers_five_seconds_and_keeps_the_existing_parameters (test_broadcast_sender_url.SenderUrlTest.test_sender_lingers_five_seconds_and_keeps_the_existing_parameters) ... ok
+test_the_probe_uses_the_helper_and_keeps_strict_decoding (test_broadcast_sender_url.SenderUrlTest.test_the_probe_uses_the_helper_and_keeps_strict_decoding) ... /home/stankovic/Projects/kliper-wt-sec1/gateway/tests/test_broadcast_sender_url.py:16: ResourceWarning: unclosed file <_io.TextIOWrapper name='/home/stankovic/Projects/kliper-wt-sec1/gateway/tests/broadcast_probe.py' mode='r' encoding='UTF-8'>
+  source = open(broadcast_probe.__file__).read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_busy_local_port_is_a_bind_failure_not_an_attempt (test_caller_attempt_limit.CallerAttemptLimit.test_busy_local_port_is_a_bind_failure_not_an_attempt)
+B-2: no srt_connect() is made, so it must not be reported or accepted as a dial. ... ok
+test_exhausted_gateway_stops_cleanly_on_sigterm (test_caller_attempt_limit.CallerAttemptLimit.test_exhausted_gateway_stops_cleanly_on_sigterm) ... ok
+test_invalid_limits_are_refused_at_load (test_caller_attempt_limit.CallerAttemptLimit.test_invalid_limits_are_refused_at_load) ... ok
+test_one_connection_then_source_lost_then_no_second_dial (test_caller_attempt_limit.CallerAttemptLimit.test_one_connection_then_source_lost_then_no_second_dial) ... ok
+test_one_dial_without_peer_then_exhausted_and_idle (test_caller_attempt_limit.CallerAttemptLimit.test_one_dial_without_peer_then_exhausted_and_idle) ... ok
+test_unlimited_default_is_unchanged (test_caller_attempt_limit.CallerAttemptLimit.test_unlimited_default_is_unchanged) ... ok
+test_failure_evidence_survives_an_unusable_directory (test_ci_diagnostics.FailureEvidencePreservesTheFailureTests.test_failure_evidence_survives_an_unusable_directory) ... ok
+test_missing_or_broken_health_is_reported_not_raised (test_ci_diagnostics.HealthTests.test_missing_or_broken_health_is_reported_not_raised) ... ok
+test_only_allowlisted_fields_are_copied (test_ci_diagnostics.HealthTests.test_only_allowlisted_fields_are_copied) ... ok
+test_incomplete_copy_is_removed_not_reported (test_ci_diagnostics.SampleTests.test_incomplete_copy_is_removed_not_reported) ... ok
+test_nothing_is_written_without_a_directory (test_ci_diagnostics.SampleTests.test_nothing_is_written_without_a_directory) ... ok
+test_sample_and_report_are_copied_when_configured (test_ci_diagnostics.SampleTests.test_sample_and_report_are_copied_when_configured) ... ok
+test_unserializable_report_never_raises (test_ci_diagnostics.SampleTests.test_unserializable_report_never_raises) ... ok
+test_unusable_destination_never_raises_and_saves_nothing (test_ci_diagnostics.SampleTests.test_unusable_destination_never_raises_and_saves_nothing) ... ok
+test_authorization_schemes_and_quoted_values_are_redacted (test_ci_diagnostics.ScrubTests.test_authorization_schemes_and_quoted_values_are_redacted) ... ok
+test_control_characters_and_length_are_bounded (test_ci_diagnostics.ScrubTests.test_control_characters_and_length_are_bounded) ... ok
+test_redaction_keeps_unrelated_text (test_ci_diagnostics.ScrubTests.test_redaction_keeps_unrelated_text) ... ok
+test_secret_assignments_are_redacted (test_ci_diagnostics.ScrubTests.test_secret_assignments_are_redacted) ... ok
+test_a_duplicate_packet_is_not_a_break (test_ci_diagnostics.TransportStreamTests.test_a_duplicate_packet_is_not_a_break) ... ok
+test_clean_stream_has_no_errors (test_ci_diagnostics.TransportStreamTests.test_clean_stream_has_no_errors) ... ok
+test_continuity_break_sync_loss_and_truncation_are_reported (test_ci_diagnostics.TransportStreamTests.test_continuity_break_sync_loss_and_truncation_are_reported) ... ok
+test_absent_recorder_does_not_affect_ingest (test_dvr_sink.DvrSinkTest.test_absent_recorder_does_not_affect_ingest) ... ok
+test_invalid_dvr_configuration_is_rejected (test_dvr_sink.DvrSinkTest.test_invalid_dvr_configuration_is_rejected) ... ok
+test_original_bytes_reach_the_recorder (test_dvr_sink.DvrSinkTest.test_original_bytes_reach_the_recorder) ... ok
+test_stalled_recorder_drops_only_its_own_branch (test_dvr_sink.DvrSinkTest.test_stalled_recorder_drops_only_its_own_branch) ... ok
+test_100_synchronized_handshakes_no_payload_mixing (test_gateway.GatewayTest.test_100_synchronized_handshakes_no_payload_mixing) ... ok
+test_200ms_writer_pause_preserves_stream (test_gateway.GatewayTest.test_200ms_writer_pause_preserves_stream) ... ok
+test_aborted_and_rapid_disconnect_recovery (test_gateway.GatewayTest.test_aborted_and_rapid_disconnect_recovery) ... ok
+test_bridge_peer_address_matches_allowlist (test_gateway.GatewayTest.test_bridge_peer_address_matches_allowlist) ... ok
+test_caller_heartbeat_during_sixty_second_backoff (test_gateway.GatewayTest.test_caller_heartbeat_during_sixty_second_backoff) ... ok
+test_caller_with_and_without_id (test_gateway.GatewayTest.test_caller_with_and_without_id) ... ok
+test_cidr_denial (test_gateway.GatewayTest.test_cidr_denial) ... ok
+test_fatal_option_failure_is_not_reported_as_a_clean_stop (test_gateway.GatewayTest.test_fatal_option_failure_is_not_reported_as_a_clean_stop)
+An option failure on a live socket is fatal and must say so: Error state, non-zero exit. ... skipped 'requires test-only image'
+test_file_sink_can_be_disabled_without_disabling_ingest (test_gateway.GatewayTest.test_file_sink_can_be_disabled_without_disabling_ingest) ... ok
+test_full_disk_stops_only_file_sink (test_gateway.GatewayTest.test_full_disk_stops_only_file_sink) ... ok
+test_invalid_config (test_gateway.GatewayTest.test_invalid_config) ... ok
+test_listener_id_matrix (test_gateway.GatewayTest.test_listener_id_matrix) ... ok
+test_output_directory_unavailable (test_gateway.GatewayTest.test_output_directory_unavailable) ... ok
+test_output_limit_survives_restart (test_gateway.GatewayTest.test_output_limit_survives_restart) ... ok
+test_partial_disk_writes_preserve_media (test_gateway.GatewayTest.test_partial_disk_writes_preserve_media) ... skipped 'requires test-only image'
+test_peer_gone_after_accept_keeps_the_listener (test_gateway.GatewayTest.test_peer_gone_after_accept_keeps_the_listener)
+A client that breaks while the accepted socket is being set up is only a stale accept. ... skipped 'requires test-only image'
+test_r4_stalled_required_writer_fails_health (test_gateway.GatewayTest.test_r4_stalled_required_writer_fails_health) ... ok
+test_r5_active_transport_stats_separate_from_sink_drop (test_gateway.GatewayTest.test_r5_active_transport_stats_separate_from_sink_drop) ... ok
+test_race_rejects_hostname_and_reports_failed_connect (test_gateway.GatewayTest.test_race_rejects_hostname_and_reports_failed_connect) ... ok
+test_reconnect_port_and_shutdown (test_gateway.GatewayTest.test_reconnect_port_and_shutdown) ... ok
+test_second_caller_rejected (test_gateway.GatewayTest.test_second_caller_rejected) ... ok
+test_shutdown_accounts_for_stalled_writer (test_gateway.GatewayTest.test_shutdown_accounts_for_stalled_writer) ... ok
+test_slow_disk_has_bounded_queue (test_gateway.GatewayTest.test_slow_disk_has_bounded_queue) ... ok
+test_stale_health_rejected (test_gateway.GatewayTest.test_stale_health_rejected) ... ok
+test_writer_crash_during_signal (test_gateway.GatewayTest.test_writer_crash_during_signal) ... /usr/lib/python3.12/unittest/case.py:589: ResourceWarning: unclosed file <_io.TextIOWrapper name=4 encoding='UTF-8'>
+  if method() is not None:
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/usr/lib/python3.12/unittest/case.py:589: ResourceWarning: unclosed file <_io.TextIOWrapper name=7 encoding='UTF-8'>
+  if method() is not None:
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_writer_crash_while_listening (test_gateway.GatewayTest.test_writer_crash_while_listening) ... ok
+test_wrong_passphrase_and_secret_redaction (test_gateway.GatewayTest.test_wrong_passphrase_and_secret_redaction) ... ok
+test_inspect_identity_and_address (test_gateway.RaceAddressTest.test_inspect_identity_and_address) ... ok
+test_the_gateway_binary_resolves_libsrt_to_that_file_and_no_distribution_copy_exists (test_libsrt_version.LibsrtVersionTest.test_the_gateway_binary_resolves_libsrt_to_that_file_and_no_distribution_copy_exists) ... ok
+test_the_gateway_image_declares_the_version_it_contains (test_libsrt_version.LibsrtVersionTest.test_the_gateway_image_declares_the_version_it_contains) ... ok
+test_the_gateway_image_loads_the_patched_library_it_was_built_with (test_libsrt_version.LibsrtVersionTest.test_the_gateway_image_loads_the_patched_library_it_was_built_with) ... ok
+test_the_pin_is_at_least_the_first_patched_release (test_libsrt_version.LibsrtVersionTest.test_the_pin_is_at_least_the_first_patched_release) ... ok
+test_the_sanitizer_image_links_the_patched_library (test_libsrt_version.LibsrtVersionTest.test_the_sanitizer_image_links_the_patched_library) ... skipped 'KLIPER_TEST_SANITIZER_IMAGE not set'
+test_the_test_peer_uses_the_same_patched_library (test_libsrt_version.LibsrtVersionTest.test_the_test_peer_uses_the_same_patched_library) ... ok
+test_pilot_operations_preserve_staging_fixture (test_pilot_isolation.PilotIsolation.test_pilot_operations_preserve_staging_fixture) ... FAIL
+test_block_in_flight_at_a_kill_is_unknown_not_dropped (test_remediation.AccountingTest.test_block_in_flight_at_a_kill_is_unknown_not_dropped) ... skipped 'requires test-only image'
+test_killed_file_writer_backlog_is_accounted_while_running (test_remediation.AccountingTest.test_killed_file_writer_backlog_is_accounted_while_running) ... ok
+test_killed_media_writer_backlog_is_accounted_while_running (test_remediation.AccountingTest.test_killed_media_writer_backlog_is_accounted_while_running) ... ok
+test_output_limit_is_accounted_while_running (test_remediation.AccountingTest.test_output_limit_is_accounted_while_running) ... ok
+test_publisher_outage_is_accounted_while_running (test_remediation.AccountingTest.test_publisher_outage_is_accounted_while_running) ... ok
+test_reserve_holds_from_the_first_write (test_remediation.DiskReserveTest.test_reserve_holds_from_the_first_write) ... ok
+test_reserve_holds_when_free_space_shrinks (test_remediation.DiskReserveTest.test_reserve_holds_when_free_space_shrinks) ... ok
+test_two_writers_sharing_a_filesystem_keep_the_reserve (test_remediation.DiskReserveTest.test_two_writers_sharing_a_filesystem_keep_the_reserve) ... ok
+test_down_with_an_active_auto_remove_sender_then_again (test_safe_stop.SafeStopEngineTest.test_down_with_an_active_auto_remove_sender_then_again) ... ok
+test_empty_network_of_another_checkout_is_left (test_safe_stop.SafeStopEngineTest.test_empty_network_of_another_checkout_is_left) ... Left untouched: network kliper-safestop-fixture-c92b8ac0d5_dev (50b8cf1391b3) has no ownership label of this checkout; see docs/local-media-pipeline.md.
+ok
+test_foreign_container_on_the_network_stops_everything (test_safe_stop.SafeStopEngineTest.test_foreign_container_on_the_network_stops_everything) ... ok
+test_network_without_identity_is_left_but_own_containers_go (test_safe_stop.SafeStopEngineTest.test_network_without_identity_is_left_but_own_containers_go) ... Left untouched: network kliper-safestop-fixture-c63e673562_dev (22efdd285439) has no ownership label of this checkout; see docs/local-media-pipeline.md.
+ok
+test_one_foreign_container_leaves_everything_running (test_safe_stop.SafeStopEngineTest.test_one_foreign_container_leaves_everything_running) ... ok
+test_own_empty_network_is_removed (test_safe_stop.SafeStopEngineTest.test_own_empty_network_is_removed) ... ok
+test_real_docker_error_stays_visible (test_safe_stop.SafeStopEngineTest.test_real_docker_error_stays_visible) ... ok
+test_sender_disappears_between_inspection_and_removal (test_safe_stop.SafeStopEngineTest.test_sender_disappears_between_inspection_and_removal) ... ok
+test_stop_keeps_standard_containers_then_down (test_safe_stop.SafeStopEngineTest.test_stop_keeps_standard_containers_then_down) ... ok
+test_stalled_writer_is_killed_and_reported (test_systemd_stop.SystemdStopTest.test_stalled_writer_is_killed_and_reported) ... skipped 'needs a running systemd, set KLIPER_TEST_SYSTEMD'
+test_stop_during_transfer (test_systemd_stop.SystemdStopTest.test_stop_during_transfer) ... skipped 'needs a running systemd, set KLIPER_TEST_SYSTEMD'
+test_stop_without_input (test_systemd_stop.SystemdStopTest.test_stop_without_input) ... skipped 'needs a running systemd, set KLIPER_TEST_SYSTEMD'
+test_unexpected_writer_exit_stays_an_error (test_systemd_stop.SystemdStopTest.test_unexpected_writer_exit_stays_an_error) ... skipped 'needs a running systemd, set KLIPER_TEST_SYSTEMD'
+test_a_gateway_that_stays_connected_still_fails_with_its_state (test_wait_state.WaitStateTest.test_a_gateway_that_stays_connected_still_fails_with_its_state) ... ok
+test_a_state_published_late_is_accepted (test_wait_state.WaitStateTest.test_a_state_published_late_is_accepted) ... ok
+test_already_listening_needs_one_read (test_wait_state.WaitStateTest.test_already_listening_needs_one_read) ... ok
+test_an_error_state_is_not_mistaken_for_listening (test_wait_state.WaitStateTest.test_an_error_state_is_not_mistaken_for_listening) ... ok
+test_both_writers_stopped_holding_lock (test_writer_lock.WriterLockTest.test_both_writers_stopped_holding_lock) ... skipped 'requires test-only image'
+test_file_writer_stopped_holding_lock (test_writer_lock.WriterLockTest.test_file_writer_stopped_holding_lock) ... skipped 'requires test-only image'
+test_media_writer_killed_holding_lock (test_writer_lock.WriterLockTest.test_media_writer_killed_holding_lock) ... skipped 'requires test-only image'
+test_media_writer_stopped_holding_lock (test_writer_lock.WriterLockTest.test_media_writer_stopped_holding_lock) ... skipped 'requires test-only image'
+test_optional_file_writer_killed_holding_lock (test_writer_lock.WriterLockTest.test_optional_file_writer_killed_holding_lock) ... skipped 'requires test-only image'
+test_required_file_writer_killed_holding_lock_stops_gateway (test_writer_lock.WriterLockTest.test_required_file_writer_killed_holding_lock_stops_gateway) ... skipped 'requires test-only image'
+test_shutdown_while_both_queues_are_locked (test_writer_lock.WriterLockTest.test_shutdown_while_both_queues_are_locked) ... skipped 'requires test-only image'
+test_source_reconnects_while_both_queues_are_locked (test_writer_lock.WriterLockTest.test_source_reconnects_while_both_queues_are_locked) ... skipped 'requires test-only image'
+
+======================================================================
+FAIL: test_pilot_operations_preserve_staging_fixture (test_pilot_isolation.PilotIsolation.test_pilot_operations_preserve_staging_fixture)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/stankovic/Projects/kliper-wt-sec1/gateway/tests/test_pilot_isolation.py", line 36, in test_pilot_operations_preserve_staging_fixture
+    self.fail("isolation test requires local Docker Desktop or GitHub runner")
+AssertionError: isolation test requires local Docker Desktop or GitHub runner
+
+----------------------------------------------------------------------
+Ran 107 tests in 1010.395s
+
+FAILED (failures=1, skipped=17)
+Removed: kliper-safestop-fixture-04a488b6de-gateway-1, kliper-safestop-fixture-04a488b6de-mediamtx-1, kliper-safestop-fixture-04a488b6de-sender-run-d828fa60bf48, kliper-safestop-fixture-04a488b6de_dev
+Nothing of the development stack to stop.
+Nothing of the development stack to stop.
+Removed: kliper-safestop-fixture-c63e673562-gateway-1
+Removed: kliper-safestop-fixture-6c021a66b9_dev
+Removed: kliper-safestop-fixture-de6524e398-gateway-1, kliper-safestop-fixture-de6524e398-mediamtx-1, kliper-safestop-fixture-de6524e398-sender-run-5f268df76b95, kliper-safestop-fixture-de6524e398_dev
+Stopped: kliper-safestop-fixture-ea8c24c008-gateway-1, kliper-safestop-fixture-ea8c24c008-mediamtx-1, kliper-safestop-fixture-ea8c24c008-sender-run-4935838b35eb
+Removed: kliper-safestop-fixture-ea8c24c008-gateway-1, kliper-safestop-fixture-ea8c24c008-mediamtx-1, kliper-safestop-fixture-ea8c24c008_dev
