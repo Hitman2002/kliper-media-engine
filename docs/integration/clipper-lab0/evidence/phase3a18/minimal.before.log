@@ -1,0 +1,6 @@
+# LAB317 minimal.py (before)
+    assert not result.ok and len(seen)==3,'unexpected requests after invalid negative response'
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: unexpected requests after invalid negative response
+ok False requests 20 additional 17
+exit-info above

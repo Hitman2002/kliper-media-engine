@@ -232,6 +232,8 @@ Phase 2D.2.1 dodaje `frontend/src/api/sanitize.ts` (`safeText`, `safeDetail`, `s
 | control_plane/systemd_backend.py `CALLER_PROFILE`, `same` | `_validate_caller` poredi ceo instalacioni šablon sa fiksnim profilom (tip i vrednost), osim `channel_id`, `configuration_revision`, `latency_ms` | ValueError za svaku izmenu, dodati ili uklonjeni ključ. test_caller_profile |
 | lab/upgrade/caller/rollback-007.sql | DB vlasnik → vraća `authority_state` na 005 i briše red 007 u jednoj transakciji. Odbija zakup, nezavršenu operaciju, noviju migraciju i Caller snimke bez `kliper.rollback_007_ack` sa tačnim brojem | Nije migracija (van `migrations/`). test_caller_rollback |
 | control_plane/tests/test_caller_rollback.py | unittest → 006 kod na 007 bazi je NOT READY, rollback daje 006/006 READY, roll-forward, odbijanja | PostgreSQL |
+| docs/integration/clipper-lab0/probe/clipper_lab0a_probe.py | URL + `monitor` token iz fajla → `live` (21 provera, samo šest GET ruta, jedini režim komandne linije, transport samo `http://127.0.0.1:18181`; `--poll-seconds` za 20 min monitoringa koji zatvara u slučaju greške, sa završnim dokazom i odvojenim, nepotvrđenim kriterijumima prihvatanja; jedna sesija za sve zahteve; `strict_equal` bez `bool == int`; tela odbijanja iz `NEGATIVE_BODIES`) ili `fixture` (40, sa negativnim mutacijama, samo lokalni testovi); preflight 200/200, UUID slota 01 iz odgovora, stabilno nasuprot dinamičkom, zapis samo dozvoljenih polja. Izlaz 0 samo ako je sve izvršeno i uspešno. `run(call)` radi i nad TestClient-om | HTTP |
+| control_plane/tests/test_clipper_lab0a.py | unittest → probe nad pravom aplikacijom i PostgreSQL-om, pravi HTTP transport (loopback, bez preusmerenja i proksija) i skriptovani Engine koji pogrešno radi (L-1 do L-3, preflight 503, nema slota 01, loš UUID, identitet, tihe promene stanja, drift, telemetry ugovor, tajne) | PostgreSQL |
 | control_plane/migrations/007_caller_profile.sql | migrate → `authority_state.eligible` za Listener ili tačno taj Caller | 005, 006. test_caller_profile, test_systemd |
 | lab/review/caller/ | šablon `gateway-01-caller.json`, `gateway.nft.in` (par portova po smeru), `kliper-source-listener.service` (FFmpeg Listener, jedan prolaz) | Nije instalirano. test_caller_network |
 | lab/review/render.py `render_caller` | `render.py NAME caller` → zaseban paket Caller datoteka (uključujući `gateway-caller-switch.nft` i `gateway-listener-restore.nft` za atomsku zamenu tabele) sa inventarom; podrazumevani paket nepromenjen | test_caller_network |
@@ -283,3 +285,24 @@ Phase 2D.2.3: `api/validate.ts` (strogi parseri odgovora: UUID identifikatori, p
 | gateway/gateway.c `run_listener` (petlja prihvatanja) | `srt_accept` → posle neuspeha `srt_setsockflag`: `SRT_ECONNLOST` ili stanje BROKEN/CLOSING/CLOSED/NONEXIST = `peer_gone` (zatvori, oslobodi rezervaciju, `rejected/peer_gone`, nastavi); druga greška = `Error/socket_options_failed`, `options_fatal`, povratak −1 | `main` upisuje `Error` i izlazi sa 3. Autorizacija i rezervacija vlasnika nepromenjeni. Test: test_peer_gone_after_accept_keeps_the_listener, test_fatal_option_failure_is_not_reported_as_a_clean_stop |
 | gateway/gateway.c `test_accept_delay_ms`, `test_accept_option_fault` | samo `KLIPER_TEST_HOOKS` image → zadržava prvi prihvaćeni soket, odnosno simulira grešku opcija | Release image odbija ključeve (kod 2). Test: test_invalid_config |
 | gateway/tests/race.c režim `linger` | peer → poveže se, drži 250 ms, zatvori, kod 0 | Koristi `run_race_peer` u test_gateway.py |
+
+## QA-1.1 · Medijski fixture-i
+
+| Putanja | Odgovornost i interfejs | Zavisnosti i provera |
+|---|---|---|
+| [sources.json](../dev/qa_media/sources.json) | Zajednički referentni manifest 10 izvora, identitet, PTS, FPS, video i audio broj uzoraka | Fiksni ugovor, QA testovi |
+| [generate.py](../dev/qa_media/generate.py) | `encode` — sekvencijalna lokalna H.264/AAC generacija i binarne oznake | FFmpeg, libx264, soak clock |
+| [validate.py](../dev/qa_media/validate.py) | `video`, `audio`, `timing`, `validate` — nezavisne provere i hash-evi | FFmpeg, FFprobe, standardna biblioteka |
+| [__main__.py](../dev/qa_media/__main__.py) | CLI za generaciju, postojeće izvore i integritet; `compare` za dva dokazna rezultata | QA generator i oracle |
+| [test_qa_media.py](../dev/test_qa_media.py) | Lokalni pozitivni i negativni testovi, ponovljivost i prethodni DVR 2C.1 artefakti | unittest, FFmpeg, FFprobe |
+
+[Vodič i rezultati](qa-1.1-media-fixtures.md).
+
+## QA-1.2 · Proxy semantička provera
+
+| Putanja | Odgovornost i interfejs | Zavisnosti i provera |
+|---|---|---|
+| [qa_proxy.py](../dev/qa_proxy.py) | `run`, `verified_input`, `produce`, `validate_case`, `picture`, `validate_playlist` — stvaran CPU Proxy 2.0, nezavisno mapiranje PTS, semantički video i audio copy | QA-1.1, Proxy Generation, FFmpeg/FFprobe |
+| [test_qa_proxy.py](../dev/test_qa_proxy.py) | Pozitivna matrica 10 kanala × 2 profila i negativni sadržaj, mape, HLS PDT i kontinuitet | unittest, lokalni sintetički TS |
+
+[Vodič i izmereni rezultati](qa-1.2-proxy-content.md).

@@ -57,5 +57,11 @@ jobs:
           KLIPER_TEST_NETNS: sudo
           KLIPER_TEST_SYSTEMD: sudo
         run: python -m unittest discover -s control_plane/tests -v
+      - name: Install QA media test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -version
+          ffprobe -version
       - name: Existing development and soak guard regressions
         run: python -m unittest discover -s dev -v

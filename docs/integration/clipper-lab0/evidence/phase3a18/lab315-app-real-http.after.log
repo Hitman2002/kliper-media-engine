@@ -1,0 +1,10 @@
+{"mode": "run", "case": "normal", "ok": true, "requests": 20, "injected_at": [], "after": null, "original_200_tags": ["\"1\"", "\"1\""], "failures": []}
+{"mode": "run", "case": "tag", "ok": false, "requests": 19, "injected_at": [19], "after": 0, "original_200_tags": ["\"1\"", "\"1\""], "failures": ["stable/unchanged channels: expected stable data and ETags identical, got ETag does not name the revision"]}
+{"mode": "run", "case": "zero", "ok": false, "requests": 8, "injected_at": [8], "after": 0, "original_200_tags": ["\"1\""], "failures": ["telemetry/contract: expected available=false, supervisor_not_connected (not Gateway metrics), got contract changed"]}
+{"mode": "run", "case": "401", "ok": false, "requests": 3, "injected_at": [3], "after": 0, "original_200_tags": [], "failures": ["auth/list none (body): expected documented HTTP 401 body, got empty or different body"]}
+{"mode": "run", "case": "404", "ok": false, "requests": 12, "injected_at": [12], "after": 0, "original_200_tags": ["\"1\""], "failures": ["channel/unknown (body): expected documented HTTP 404 body, got empty or different body"]}
+{"mode": "run", "case": "422", "ok": false, "requests": 15, "injected_at": [15], "after": 0, "original_200_tags": ["\"1\""], "failures": ["channel/malformed (body): expected documented HTTP 422 body, got empty or different body"]}
+{"mode": "poll", "case": "normal", "ok": true, "requests": 14, "injected_at": [], "after": null, "original_200_tags": ["\"1\"", "\"1\""], "failures": []}
+{"mode": "poll", "case": "tag", "ok": false, "requests": 13, "injected_at": [13], "after": 0, "original_200_tags": ["\"1\"", "\"1\""], "failures": ["ETag does not name the revision"]}
+{"mode": "poll", "case": "zero", "ok": false, "requests": 7, "injected_at": [7], "after": 0, "original_200_tags": ["\"1\""], "failures": ["telemetry: the contract changed"]}
+{"unchanged": {"channels": 2, "lifecycle.operations": 0, "lifecycle.snapshots": 0}}

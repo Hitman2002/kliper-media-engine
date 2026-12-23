@@ -1,0 +1,3 @@
+# AFTER: same tests, probe of this change (full suite with DB)
+Ran 95 tests in 48.781s
+OK

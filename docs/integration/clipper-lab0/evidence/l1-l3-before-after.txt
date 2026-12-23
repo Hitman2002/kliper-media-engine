@@ -1,0 +1,29 @@
+# BEFORE: probe at e4f7b25 (Phase 3A.1.2) against the final L-1/L-2/L-3 regression tests (no DB), 2026-12-23T12:17:30Z
+      1 Ran 46 tests in 3.157s
+      1 FAILED (failures=32, errors=30)
+      1 FAIL: test_l1_a_redirect_fails_the_probe_and_the_monitoring
+      1 FAIL: test_l1_a_redirect_is_not_followed_and_the_token_is_not_forwarded
+      1 ERROR: test_l1_no_answer_is_code_zero_never_a_pass
+     14 ERROR: test_l1_only_plain_http_to_a_loopback_address_is_accepted
+     11 ERROR: test_l1_only_the_six_get_routes_can_be_requested
+      1 FAIL: test_l1_the_response_size_is_bounded
+      1 FAIL: test_l2_a_change_in_the_last_seconds_is_caught_by_the_final_check
+      1 FAIL: test_l2_a_change_mid_run_stops_the_monitoring_at_once
+      1 ERROR: test_l2_a_run_that_cannot_reach_the_final_check_is_not_a_pass
+      1 FAIL: test_l2_a_wrong_etag_from_the_start_fails_before_any_poll_counts
+      1 FAIL: test_l2_a_wrong_etag_in_the_last_seconds_is_caught_by_the_final_check
+      1 ERROR: test_l2_the_final_check_is_part_of_success
+      1 FAIL: test_l3_a_malformed_status_ends_the_monitoring_at_once
+      1 ERROR: test_l3_an_unexpected_503_ends_the_monitoring_with_no_further_request
+      6 FAIL: test_l3_any_unexpected_code_ends_it_at_once_too
+      1 FAIL: test_l3_a_status_that_turns_malformed_late_is_caught_where_it_happens
+     15 FAIL: test_l3_strict_status_validation
+      1 ERROR: test_l3_strict_status_validation
+      1 FAIL: test_l3_the_embedded_channel_status_is_validated_as_strictly
+      1 FAIL: test_l3_the_single_run_stops_at_the_first_unexpected_503_after_preflight
+
+# AFTER: probe at this commit, same tests (no DB classes) and the whole LAB-0A suite
+Ran 46 tests in 5.738s
+OK
+Ran 55 tests in 37.711s
+OK

@@ -1,0 +1,22 @@
+{
+  "channel_id8": "b6c0d063",
+  "stable_before": "0399a259f1748dfa",
+  "stable_after": "0399a259f1748dfa",
+  "status": {
+    "desired_state": "stopped",
+    "observed_state": "unknown",
+    "process_health": "unknown",
+    "reliable": false,
+    "quarantined": false,
+    "exit_confirmed": false,
+    "age_seconds_rounded": null,
+    "verdict": "UNKNOWN"
+  },
+  "mode": "fixture",
+  "ok": true,
+  "failures": [],
+  "executed": 40,
+  "required": 40,
+  "missing": [],
+  "requests": 39
+}
