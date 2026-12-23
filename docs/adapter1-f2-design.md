@@ -15,7 +15,7 @@ Nezavisni izveštaj (NO-GO, PR #30 `cc066f9`): `/home/stankovic/Documents/Codex/
 | B7 API kompatibilnost i fazne kapije | [10](#10-b7--kompatibilnost-i-fazne-kapije) |
 | reconciliation (dopune B3/B5/B6) | [8](#8-reconciliation) |
 
-Potvrđene odluke vlasnika koje ostaju na snazi: **D-F2-1** Original `catalog.sqlite3`; **D-F2-2** Proxy `proxy.sqlite3`; **D-F2-3** `--merge-back` obavezan pre migracije koja dozvoljava nove upise; **D-F2-4** administrator Engine-a određuje politiku `proxy_quota_bytes`; **D-F2-5** Proxy proces samostalno sprovodi svoju kvotu; **D-F2-6** Original ima prioritet i rezervisan kapacitet; **D-F2-7** Clipper ne upravlja internim katalozima ni kvotama; **D-F2-8** bez novih REST ruta; F1 ostaje prihvaćen.
+Potvrđene odluke vlasnika koje ostaju na snazi: **D-F2-1** Original `catalog.sqlite3`; **D-F2-2** Proxy `proxy.sqlite3`; **D-F2-3** `--merge-back` obavezan pre migracije koja dozvoljava nove upise; **D-F2-4** administrator Engine-a određuje politiku `proxy_quota_bytes`; **D-F2-5** Proxy proces samostalno sprovodi svoju kvotu; **D-F2-6** Original ima prioritet i rezervisan kapacitet; **D-F2-7** Clipper ne upravlja internim katalozima ni kvotama; **D-F2-8** bez novih REST ruta; **D-F2-9** (nova) postojeći model ukupne kvote 0,95 Q ostaje podrazumevano ponašanje u legacy režimu radi kompatibilnosti, a aktiviranje split režima zahteva eksplicitno validiranu politiku Proxy kvote i garantovanu Original rezervu (odeljak 9.1 i 10.7); F1 ostaje prihvaćen.
 
 ## 1. Zašto F2 i stanje u kodu
 
@@ -232,7 +232,7 @@ Problem: danas `_commit` vraća `archive_state` iz `archived` u `requested` u is
 
 Svaki korak je **idempotentan**, počinje **proverom stvarnih artefakata** (ne samo markera), i beleži napredak tek posle trajnog efekta.
 
-- **M0 preduslovi:** `LOCK_EX` na `catalog.lock`; potvrda zaustavljenosti (6.1); `PRAGMA wal_checkpoint(TRUNCATE)` mora vratiti `busy=0` (inače izlaz); `PRAGMA integrity_check`; upis `LAYOUT.pending` sa `step=M0` (`fsync` fajla i direktorijuma) **pre** bilo koje vidljive ili destruktivne promene.
+- **M0 preduslovi:** svi uslovi aktivacije iz 10.7 (validiran `proxy_quota_bytes`, rezerva `R ≥ M`, `config_epoch`, prihvaćene podfaze, prostor); `LOCK_EX` na `catalog.lock`; potvrda zaustavljenosti (6.1); `PRAGMA wal_checkpoint(TRUNCATE)` mora vratiti `busy=0` (inače izlaz); `PRAGMA integrity_check`; upis `LAYOUT.pending` sa `step=M0` (`fsync` fajla i direktorijuma) **pre** bilo koje vidljive ili destruktivne promene.
 - **M1 rezervna kopija:** `VACUUM INTO catalog.pre-split.<id>.sqlite3`; `fsync` kopije i direktorijuma; SHA-256 u marker (`step=M1`). Kopija se ne briše automatski.
 - **M2 izgradnja:** kreira `proxy.sqlite3.building.<id>` sa ciljnom šemom, kopira `proxy_*` redove (`ATTACH` samo ovde, jedan proces, pod `LOCK_EX`), računa `proxy_accounting`, `recording_refs`, `proxy_conflicts.bytes` (3.3); `wal_checkpoint(TRUNCATE)` i `journal_mode=DELETE` na novom fajlu da ne postoje `-wal/-shm` pri imenovanju; `fsync` fajla (`step=M2`).
 - **M3 verifikacija:** puna provera ključeva i vrednosti po tabeli (heš nad poretkom po PK sa **svim** kolonama), I-B1.1 za svaku sesiju (3.3), referentna provera koja je danas implicitna (svaki `proxy_*` red sa postojećom sesijom ili u karantinu, 3.5), `integrity_check` oba fajla; `NEEDS_ACK` ako postoji odstupanje (3.3). Rezultat u marker (`step=M3`).
@@ -350,28 +350,39 @@ Merge-back čuva: nove Original redove (F je već autoritativan, G3 ništa ne br
 
 - `Q = quota_bytes` (postojeće, meka ukupna granica), `P = proxy_quota_bytes` (novo, gornja granica Proxy bajtova), `R = Q − P` **garantovana rezerva Originala**. `M = min_free_bytes` (podrazumevano 2 GiB) ostaje **fizički** prag `statvfs` (K5), nezavisan od logičke kvote.
 - **Jedini izvor** `proxy_quota_bytes` je owner-only JSON `Settings` koji uređuje administrator Engine-a (D-F2-4); nema REST rute, CLI zastavice ni Clipper poziva (D-F2-7, D-F2-8). Menja se izmenom fajla i **restartom**; nema vrućeg učitavanja.
-- **Bez `proxy_quota_bytes` (podrazumevano) važi legacy model, bajt-za-bajt kao K5:** Proxy odbija kad `Q_o + Q_p + dolazni > 0,95 · Q`; Original odbija kad `Q_o + Q_p ≥ Q`; ukupne vrednosti se računaju iz oba fajla (`Q_o` iz F, `Q_p` iz `proxy_accounting`/snimka po pravilima 9.3–9.4). Time se zatečeno ponašanje (uključujući Proxy 0,95 Q kao **ukupno**) čuva do eksplicitne vlasničke odluke.
-- **Model sa `P` (administrator ga postavlja):** Proxy odbija kad `Q_p + dolazni > P` ili `Q_o + Q_p + dolazni > Q`; Original koristi 9.3. Ovo **jeste** promena naspram K5 (Proxy limit je zasebno `P`) i zato je vlasnička politika (D-F2-4), ne prikrivena promena. Primer Q=100, Original=60, Proxy=35: legacy model odbija Proxy rast (ukupno 95); model sa `P=40` prihvata rast do 40 dok je ukupno ≤ 100. Obe odluke su testirane.
+- **Dva režima, strogo odvojena (D-F2-9):**
 
-### 9.2 Validacija (pri učitavanju; nevažeće = odbij start sa jasnom greškom)
+| | **Legacy režim** (bez `LAYOUT`, jedan fajl) | **Split režim** (`LAYOUT`, dva fajla) |
+|---|---|---|
+| kvota | postojeći model **ukupne** kvote: Proxy odbija kad `Q_o + Q_p + dolazni > 0,95 · Q`, Original kad `Q_o + Q_p ≥ Q` (K5, danas) | zasebni limit Proxy-ja `P` i garantovana rezerva Originala `R = Q − P` |
+| `proxy_quota_bytes` | **ignoriše se** (ako je zadat u konfiguraciji, legacy ga ne koristi i loguje jedno upozorenje pri startu) | **obavezan, eksplicitan i validiran** (9.2); bez njega split se ne aktivira i ne startuje |
+| podrazumevana vrednost | da (0,95 Q ukupno), kod se **ne menja** | **ne postoji** (nema implicitnog `P`) |
+| kod koji odlučuje | postojeća putanja (`Catalog.used_bytes()` = zbir, `storage.refusal`, `QUOTA_SHARE`) **bez izmene** | `original_admission()` (9.3) i `admission` Proxy-ja (9.4) |
+| garancije F2 (izolacija brava, rezerva, prioritet Originala) | **ne važe**: jedan fajl, jedna pisarska brava (opis problema u odeljku 1) | važe (odeljci 4, 9.3, 9.4) |
+| kompatibilnost | zlatno poređenje odluka iz K5 pre i posle isporuke F2 koda: **identične** | nove F2 garancije; poređenje sa legacy samo gde je ugovor isti (odeljak 10) |
+
+Legacy režim ostaje podrazumevan do eksplicitne odluke administratora i zadovoljenih preduslova (10.7); isporuka F2 koda bez `LAYOUT` ne menja nijednu odluku o kvoti. Povratak iz split-a (`--merge-back`) vraća kvotu na legacy model (0,95 Q ukupno) i taj prelaz je deo kriterijuma 7.8.
+- **Primer razlike (Q=100, Original=60, Proxy=35):** legacy odbija Proxy rast (ukupno 95); split sa `P=40` prihvata rast do 40 dok je ukupno ≤ 100. To je namerna vlasnička politika split režima, ne tiha promena legacy ponašanja; obe odluke su testirane.
+
+### 9.2 Validacija politike Proxy kvote (uslov aktiviranja split-a; u split režimu nevažeće = odbij start sa jasnom greškom)
 
 | Pravilo | Napomena |
 |---|---|
-| `proxy_quota_bytes` je `int` (ne `bool`), `0 ≤ P < Q` | `P=0`: Proxy ne prima (`quota_exceeded`) |
+| `proxy_quota_bytes` **mora postojati** i biti `int` (ne `bool`), `0 ≤ P < Q` | `P=0`: Proxy ne prima (`quota_exceeded`); odsustvo polja u split režimu = odbijen start/aktiviranje |
 | fizička rezerva: `Q − P ≥ M` | logička rezerva ne sme biti manja od fizičkog praga (primer Izvestaja: Q=10 GiB, M=2 GiB → `P ≤ 8 GiB`); implicitno `0,95·Q` se u modelu sa `P` **ne** primenjuje, pa nema kršenja |
 | `Q > 0`, `M ≥ 0` (postojeće) | nepromenjeno |
-| `Q ≤ M` (danas moguće) | dozvoljeno samo bez `proxy_quota_bytes` (legacy); sa `P` se odbija |
+| `Q ≤ M` (danas moguće) | dozvoljeno samo u legacy režimu; split se ne aktivira |
 | smanjenje `P` ispod `Q_p` | start dozvoljen; Proxy odbija nove prijeme (`quota_exceeded`) dok upotreba ne padne; upozorenje; podaci se ne brišu |
 
 ### 9.3 Admission Originala (jedna funkcija: recorder, `…/recording/start`, status)
 
-`original_admission()` koriste `Segmenter._open`, `POST …/recording/start` i `GET /api/v1/storage` (`accepting`, `refusal`), tako da ne mogu dati različite odgovore. Ulazi: `Q_o` (Original katalog), `Q`, `P`, `M`, `statvfs`, **poslednji validan snimak** `Q_p_poznato` (4.2). Model sa `P`:
+`original_admission()` koriste `Segmenter._open`, `POST …/recording/start` i `GET /api/v1/storage` (`accepting`, `refusal`), tako da ne mogu dati različite odgovore. Ulazi: `Q_o` (Original katalog), `Q`, `P`, `M`, `statvfs`, **poslednji validan snimak** `Q_p_poznato` (4.2). Važi samo u split režimu:
 1. `Q_o < R` → **uvek dopušteno po kvoti** (garantovana rezerva); odbija se samo fizički (`low_disk_space`/`ENOSPC`).
 2. u suprotnom dopušteno dok `Q_o < Q − min(Q_p_poznato, P)`; kad nikad nije primljen validan snimak, `Q_p_poznato = P` (granica je tačno rezerva `R`).
 3. **Zastarelost nikad ne pooštrava granicu.** Snimak koji stari ostaje poslednji poznat; starost služi samo dijagnostici. Zato „zastarelost ne zaustavlja `record()`“ važi doslovno: odbijanje je moguće samo ako je poslednja poznata vrednost (kad je primljena) to zahtevala, ili fizički prostor nije dostupan.
 4. **Bez dinamičkog pozajmljivanja na osnovu nepouzdanih podataka:** pozajmica (iznad `R`) postoji samo do `Q − min(Q_p_poznato, P)` i samo iz validnog snimka; drugog oblika pozajmljivanja u početnom izdanju nema.
 
-Legacy model (bez `P`): Original je dopušten dok `Q_o + Q_p_poznato < Q`, uz isto pravilo „zastarelost ne pooštrava“; ako snimka nikad nije bilo, `Q_p_poznato` je poslednja izmerena vrednost iz **RO čitanja pri startu procesa (van recorder niti)**, a ako ni ona nije dostupna, `Q_p_poznato = floor(0,95·Q)` (Originalu ostaje 5% Q, kao u K5).
+**Legacy režim ne koristi `original_admission()`**: njegova putanja ostaje postojeća (K3, K5) i nepromenjena; nikakav „podrazumevani `P`“ u split režimu ne postoji (D-F2-9).
 
 Primer iz Izvestaja (Q=100, P=95, svež `proxy_bytes=10`, Original do 60, snimak zastari): granica ostaje `100 − 10 = 90`, naredni `record()` **nije** odbijen zbog zastarelosti. Ako Proxy zaista poraste, Proxy admission (9.4) odbija prijem kad `Q_o + Q_p + dolazni > Q`, pa Original ne gubi prostor koji već koristi. Prekoračenje `Q` je meko i ograničeno obimom upisanim između dva snimka (≤ 5 s) uz fizičku zaštitu `statvfs`.
 
@@ -398,7 +409,7 @@ Novi kodovi se **ne uvode** (nema proširenja ugovora). Ranije korišćeni naziv
 
 ### 9.7 Kriterijumi i testovi B6
 
-- **Testovi:** (1) validacija 9.2 (uključujući `P=0`, `Q ≤ M`, `Q=10 GiB`/`M=2 GiB`, `bool`); (2) legacy konfiguracija bez `P` daje iste odluke kao K5 za skup kombinacija `Q_o/Q_p` (uključujući 100/60/35); (3) paralelni prijem različitih `sid` (P=100, Q_p=90, dva para po 8): ukupno ≤ 100, tačno jedan prihvaćen; (4) rezervacija pa pad Proxy-ja → posle reconciliation brojači tačni; (5) snimak: svež/zastareo/nedostaje/pokvaren/`revision` unazad/`epoch` promena/skok sata/budući `written_us`/neslaganje `config_epoch`; (6) zastareo posle pozajmljenog prostora (primer Izvestaja): `record()` nije odbijen; (7) blokirano čitanje `proxy_usage` ne utiče na `record()` (4.6); (8) tri uzroka odbijanja razlikovana, `ENOSPC` u `tmpfs`; (9) `…/recording/start` i recorder daju isti odgovor za isti ulaz.
+- **Testovi:** (1) validacija 9.2 (uključujući `P=0`, `Q ≤ M`, `Q=10 GiB`/`M=2 GiB`, `bool`); (2) legacy konfiguracija bez `P` daje iste odluke kao K5 za skup kombinacija `Q_o/Q_p` (uključujući 100/60/35); (3) paralelni prijem različitih `sid` (P=100, Q_p=90, dva para po 8): ukupno ≤ 100, tačno jedan prihvaćen; (4) rezervacija pa pad Proxy-ja → posle reconciliation brojači tačni; (5) snimak: svež/zastareo/nedostaje/pokvaren/`revision` unazad/`epoch` promena/skok sata/budući `written_us`/neslaganje `config_epoch`; (6) zastareo posle pozajmljenog prostora (primer Izvestaja): `record()` nije odbijen; (7) blokirano čitanje `proxy_usage` ne utiče na `record()` (4.6); (8) tri uzroka odbijanja razlikovana, `ENOSPC` u `tmpfs`; (9) `…/recording/start` i recorder daju isti odgovor za isti ulaz; (10) **legacy bez promene:** zlatna tabela odluka K5 (kombinacije `Q_o/Q_p`, uključujući 100/60/35, `Q ≤ M`) daje identične odluke pre i posle isporuke F2 koda kad nema `LAYOUT`; (11) **aktivacija split-a bez preduslova se odbija:** po jedan test za svaki preduslov iz 10.7 (nedostaje `P`, nevažeći `P`, `R < M`, nepodudarna `config_epoch`, nedostaje `layout_split_enabled`, nema prostora za rezervne kopije, nedovršena podfaza) — migracija se zaustavlja u M0 bez ikakve izmene fajlova; (12) split start bez validnog `P` (ručno postavljen `LAYOUT`) → fail closed; (13) povratak merge-back-om vraća odluke na legacy tabelu K5.
 - **Merljivo:** broj odbijanja `record()` isključivo zbog starosti snimka = 0; Proxy upotreba posle N paralelnih prijema ≤ `P` (0 prekoračenja); odluke `original_admission()` i `…/recording/start` jednake u 100% kombinacija testa.
 - **Reference nalaza:** Izvestaj §7 (B6). Kod: K3, K5, K6, K7, K12, `settings.py`, `storage.py`.
 
@@ -451,6 +462,20 @@ Poruke, `proxy/contract-v2.schema.json`, PTS/UTC i HLS su bajt-za-bajt isti. ACK
 
 Svaka podfaza je zaseban draft PR sa pre/posle dokazom; nijedna se ne aktivira bez nezavisnog prihvatanja prethodne.
 
+### 10.7 Preduslovi aktivacije split režima (D-F2-9)
+
+Korak M0 (6.3) i svaki naredni start u split režimu **proveravaju sve** sledeće uslove; ako ijedan nije ispunjen, migracija se ne počinje (ništa se ne menja na disku, izlaz sa nenultim kodom i imenom neispunjenog uslova), a postojeći `LAYOUT` odbija start (fail closed):
+
+1. **Politika Proxy kvote:** `proxy_quota_bytes` je eksplicitno zadat i prolazi validaciju 9.2 (nema podrazumevane vrednosti).
+2. **Garantovana Original rezerva:** `R = Q − P ≥ M` i vrednosti `(Q, P, M)` zapisane u `LAYOUT.pending` (`config_epoch`); svi procesi koji se pokreću posle migracije moraju računati isti `config_epoch`, inače odbijaju start.
+3. **Prihvaćen dizajn i podfaze:** nezavisno prihvaćene F2.1–F2.5 i `--merge-back` (10.6); zastavica `layout_split_enabled` postavljena u konfiguraciji.
+4. **Potvrđene pretpostavke iz odeljka 12:** jedan Proxy writer proces, inventar potrošača `bytes` iz arhivskog manifesta, podrška `renameat2(RENAME_NOREPLACE)` i `flock` (provera sposobnosti izvršena alatom, ne pretpostavkom).
+5. **Prostor za rezervne kopije:** slobodno mesto ≥ 2 × veličina `catalog.sqlite3` plus rezerva `M` (merenje `statvfs`).
+6. **Zaustavljeni procesi** i prazan WAL (6.1, M0).
+7. **Odsustvo nerešenih stanja:** nema `LAYOUT.pending`/`MERGE.pending` iz ranije migracije; nema neprihvaćenog `split_report` (`NEEDS_ACK`).
+
+Legacy režim ne zahteva nijedan od ovih uslova i ostaje potpuno podržan.
+
 ## 11. Invarijante koje implementacija mora očuvati (zbirno)
 
 | ID | Invarijanta |
@@ -464,6 +489,8 @@ Svaka podfaza je zaseban draft PR sa pre/posle dokazom; nijedna se ne aktivira b
 | I-B5.1 | merge-back ne gubi validan red i ne obračunava bajtove dvaput |
 | I-B6.1 | Original rezerva `R = Q − P` je uvek dostupna; zastarelost ne pooštrava granicu |
 | I-B6.2 | zbir Proxy prijema ≤ `P` pod konkurentnim `sid` |
+| I-B6.3 | legacy režim: odluke o kvoti identične zatečenim (K5), bez obzira na isporučeni F2 kod |
+| I-B6.4 | split režim nikad nije aktivan bez validiranog `P` i rezerve `R ≥ M`; nema podrazumevanog `P` |
 | I-B7.1 | postojeća API polja zadržavaju ključ, tip i vrednost; 0 novih ruta; Contract v2.0, PTS/UTC, HLS i Original segmenti bajt-za-bajt isti |
 
 ## 12. Ograničenja i otvorena pitanja
@@ -473,4 +500,5 @@ Svaka podfaza je zaseban draft PR sa pre/posle dokazom; nijedna se ne aktivira b
 - **Clipper:** nije proveren sa stvarnim klijentom (10.5).
 - **Pretpostavke za potvrdu pre F2.1:** jedan Proxy writer proces (5.1); nijedan potrošač ne čita `bytes` iz arhivskog manifesta (10.4); `renameat2(RENAME_NOREPLACE)` ili ekvivalent i `flock` na ciljnom fajl-sistemu (nije mereno, ne meriti na radnom serveru).
 - **Zatvoreno odlukama vlasnika:** ime Original fajla, obaveznost `--merge-back`, vlasnik `proxy_quota_bytes`, Proxy samostalno sprovodi kvotu, Original prioritet, bez novih ruta.
-- **Otvoreno za vlasnika:** da li legacy model bez `proxy_quota_bytes` (ukupno 0,95 Q) ostaje podrazumevan do eksplicitne odluke o `P` (ovde predloženo: **da**, radi očuvanja zatečenog ponašanja).
+- **Zatvoreno (D-F2-9):** legacy režim zadržava ukupnu kvotu 0,95 Q kao podrazumevano ponašanje; split režim zahteva eksplicitno validiran `proxy_quota_bytes` i garantovanu rezervu `R`, bez podrazumevane vrednosti (9.1, 10.7).
+- **Otvoreno za vlasnika:** nema; preostale su samo pretpostavke i predložene brojke iz ovog odeljka koje potvrđuje nezavisna revizija.
