@@ -163,3 +163,7 @@ gh run list --branch feature/local-media-pipeline --event push --limit 5 --json 
 [Phase 2C.2 · P1](docs/proxy-contract-v2.md) · Proxy ograničava istoriju gubitaka na 128 opsega. Zajednički test sa DVR 5df1335 potvrđuje prijem završetka sa 1026 prvobitnih opsega i očuvanje stvarnih rupa.
 
 [Proxy P1 · watchdog](docs/proxy-contract-v2.md) · Usklađeno sa osnovom a188032 posle PR #13 i #17. Rok od 50 ms proveren pri zadržavanju ostatka poruke 600 ms. Lokalno prošla 22 postojeća testa i dve nove regresije.
+
+## QA-1.1 · Deterministic Media Fixtures
+
+Na zasebnoj QA grani implementiran i lokalno proveren referentni skup deset kratkih izvora sa dve audio trake, nezavisnim validatorima i PTS ugovorom. 12 QA testova i 30 ciljanih postojećih regresija prolazi. [Vodič, ograničenja i dokazi](docs/qa-1.1-media-fixtures.md). Predmet je nezavisne revizije draft PR-a.

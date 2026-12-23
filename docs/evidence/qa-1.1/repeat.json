@@ -1,0 +1,102 @@
+[
+  {
+    "channel": "ch01",
+    "semantic_match": true,
+    "artifact_bit_identical": true,
+    "decoded_video_bit_identical": true,
+    "decoded_audio_bit_identical": [
+      true,
+      true
+    ]
+  },
+  {
+    "channel": "ch02",
+    "semantic_match": true,
+    "artifact_bit_identical": true,
+    "decoded_video_bit_identical": true,
+    "decoded_audio_bit_identical": [
+      true,
+      true
+    ]
+  },
+  {
+    "channel": "ch03",
+    "semantic_match": true,
+    "artifact_bit_identical": true,
+    "decoded_video_bit_identical": true,
+    "decoded_audio_bit_identical": [
+      true,
+      true
+    ]
+  },
+  {
+    "channel": "ch04",
+    "semantic_match": true,
+    "artifact_bit_identical": true,
+    "decoded_video_bit_identical": true,
+    "decoded_audio_bit_identical": [
+      true,
+      true
+    ]
+  },
+  {
+    "channel": "ch05",
+    "semantic_match": true,
+    "artifact_bit_identical": true,
+    "decoded_video_bit_identical": true,
+    "decoded_audio_bit_identical": [
+      true,
+      true
+    ]
+  },
+  {
+    "channel": "ch06",
+    "semantic_match": true,
+    "artifact_bit_identical": true,
+    "decoded_video_bit_identical": true,
+    "decoded_audio_bit_identical": [
+      true,
+      true
+    ]
+  },
+  {
+    "channel": "ch07",
+    "semantic_match": true,
+    "artifact_bit_identical": true,
+    "decoded_video_bit_identical": true,
+    "decoded_audio_bit_identical": [
+      true,
+      true
+    ]
+  },
+  {
+    "channel": "ch08",
+    "semantic_match": true,
+    "artifact_bit_identical": true,
+    "decoded_video_bit_identical": true,
+    "decoded_audio_bit_identical": [
+      true,
+      true
+    ]
+  },
+  {
+    "channel": "ch09",
+    "semantic_match": true,
+    "artifact_bit_identical": true,
+    "decoded_video_bit_identical": true,
+    "decoded_audio_bit_identical": [
+      true,
+      true
+    ]
+  },
+  {
+    "channel": "ch10",
+    "semantic_match": true,
+    "artifact_bit_identical": true,
+    "decoded_video_bit_identical": true,
+    "decoded_audio_bit_identical": [
+      true,
+      true
+    ]
+  }
+]
