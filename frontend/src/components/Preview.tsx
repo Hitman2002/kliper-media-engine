@@ -16,14 +16,17 @@ export function Preview({ channel, compact = false }: { channel: Channel; compac
 
   if (test) return <Player request={request} playback={fixtures} title={title} compact={compact} />;
   if (playback.integrated) {
-    if (demo && !(signal?.ok && signal.value === 'present')) {
+    if (signal?.ok && signal.value === 'present') {
+      return <Player request={request} playback={playback} title={title} compact={compact} />;
+    }
+    if (demo || signal?.ok) {
       return (
         <div className="no-video">
           <strong>{signal ? 'Nema signala' : 'Učitavanje…'}</strong>
         </div>
       );
     }
-    return <Player request={request} playback={playback} title={title} compact={compact} />;
+    // A reading that is unavailable is not "no signal": say that no preview can be offered, and why.
   }
   return (
     <div className="no-video">
