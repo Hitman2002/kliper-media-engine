@@ -343,8 +343,8 @@ paths:
         return master
 
     def player_probe(self, url, label, network=None):
-        """Play `url` with the panel's own player build (hls.js light) in the pinned Playwright Chromium."""
-        if not (REPO / "frontend/node_modules/hls.js/dist/hls.light.min.js").exists():
+        """Play `url` with the panel's own player build (hls.js, full build) in the pinned Playwright Chromium."""
+        if not (REPO / "frontend/node_modules/hls.js/dist/hls.min.js").exists():
             return validate.observation(False, label, "frontend/node_modules missing: run with --frontend once or npm ci")
         result = sh("docker", "run", "--rm", "--network", network or f"{PROJECT}_lab", "--ipc", "host", "--user",
                     f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp", "-e", f"PROBE_URL={url}", "-e", "PROBE_SECONDS=12",
@@ -432,10 +432,15 @@ paths:
             tones = probe_result["audible_distinct_hz"]
             self.check(validate.observation(probe_result["video"]["width"] > 0 and probe_result["video"]["currentTime"] > 3,
                                             "panel_player_plays_live_video", probe_result["video"]))
-            self.check(validate.observation(any(abs(t - 440) <= 40 for t in tones) and any(abs(t - 880) <= 40 for t in tones),
-                                            "panel_player_both_audio_tracks_audible",
-                                            {"audible_hz": tones, "player_audio_tracks": probe_result["player_audio_tracks"],
-                                             "element_audio_tracks": probe_result["element_audio_tracks"], "errors": probe_result["errors"][:5]}))
+            per_track = {t["name"]: t["audible_hz"] for t in probe_result["tracks"]}
+            distinct = [next((h for h in t["audible_hz"] if min(abs(h - 440), abs(h - 880)) <= 40), None)
+                        for t in probe_result["tracks"]]
+            ok = (probe_result["player_audio_tracks"] >= 2 and len(distinct) >= 2 and None not in distinct
+                  and any(abs(h - 440) <= 40 for h in distinct) and any(abs(h - 880) <= 40 for h in distinct))
+            # Decided by the owner: Live must offer both tracks through the full hls.js and an operator choice.
+            self.check(validate.observation(ok, "panel_player_each_audio_track_selectable_and_audible",
+                                            {"player_audio_tracks": probe_result["player_audio_tracks"], "per_track_hz": per_track,
+                                             "errors": probe_result["errors"][:5]}))
         else:
             self.check(validate.observation(False, "panel_player_plays_live_video", probe_result))
         self.audio_identity(session, "audio_track_identity_live_original_proxy")
