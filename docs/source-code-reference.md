@@ -282,6 +282,18 @@ Phase 2D.2.3: `api/validate.ts` (strogi parseri odgovora: UUID identifikatori, p
 | gateway/gateway.c `test_accept_delay_ms`, `test_accept_option_fault` | samo `KLIPER_TEST_HOOKS` image → zadržava prvi prihvaćeni soket, odnosno simulira grešku opcija | Release image odbija ključeve (kod 2). Test: test_invalid_config |
 | gateway/tests/race.c režim `linger` | peer → poveže se, drži 250 ms, zatvori, kod 0 | Koristi `run_race_peer` u test_gateway.py |
 
+## QA-1.1 · Medijski fixture-i
+
+| Putanja | Odgovornost i interfejs | Zavisnosti i provera |
+|---|---|---|
+| [sources.json](../dev/qa_media/sources.json) | Zajednički referentni manifest 10 izvora, identitet, PTS, FPS, video i audio broj uzoraka | Fiksni ugovor, QA testovi |
+| [generate.py](../dev/qa_media/generate.py) | `encode` — sekvencijalna lokalna H.264/AAC generacija i binarne oznake | FFmpeg, libx264, soak clock |
+| [validate.py](../dev/qa_media/validate.py) | `video`, `audio`, `timing`, `validate` — nezavisne provere i hash-evi | FFmpeg, FFprobe, standardna biblioteka |
+| [__main__.py](../dev/qa_media/__main__.py) | CLI za generaciju, postojeće izvore i integritet; `compare` za dva dokazna rezultata | QA generator i oracle |
+| [test_qa_media.py](../dev/test_qa_media.py) | Lokalni pozitivni i negativni testovi, ponovljivost i prethodni DVR 2C.1 artefakti | unittest, FFmpeg, FFprobe |
+
+[Vodič i rezultati](qa-1.1-media-fixtures.md).
+
 ## RE-1.1 · Release manifest
 
 | Putanja | Pozivalac, interfejs i rezultat | Zavisnosti, greške i test |
