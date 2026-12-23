@@ -209,6 +209,22 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
         return result.stdout
 
+    def wait_state(self, expected, attempts=100):
+        """Bounded wait for the published state: 100 x 0.1 s = 10 s, the budget that
+        `test_acceptance.py` and `test_writer_lock.py` already allow for "source did not end".
+
+        health.json is written by the gateway after it has already logged a transition, so a read
+        taken right after the sender has gone can still show the previous state. A gateway that
+        really stays in another state still fails here, with the state it was stuck in.
+        """
+        state = None
+        for _ in range(attempts):
+            state = self.health()["state"]
+            if state == expected:
+                return
+            time.sleep(.1)
+        self.assertEqual(state, expected, f"gateway still reports {state!r} after {attempts * .1:.1f} s")
+
     def wait_rejected(self):
         for _ in range(30):
             if self.health()["rejected"]:
@@ -413,7 +429,7 @@ class GatewayTest(unittest.TestCase):
         # The reservation was released: the next valid client connects and its media arrives.
         self.assertEqual(ffmpeg_sender(self.port, self.network, seconds=1, host=host).returncode, 0)
         self.assert_received()
-        self.assertEqual(self.health()["state"], "Listening")
+        self.wait_state("Listening")
 
     @unittest.skipUnless(os.environ.get("KLIPER_TEST_HOOKS") == "1", "requires test-only image")
     def test_fatal_option_failure_is_not_reported_as_a_clean_stop(self):
