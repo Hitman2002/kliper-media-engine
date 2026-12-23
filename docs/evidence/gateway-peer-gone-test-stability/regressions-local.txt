@@ -1,0 +1,24 @@
+## unit (wait_state + diagnostics; test_broadcast_sender_url is part of PR #32, not on this base)
+Ran 19 tests in 0.013s
+
+OK
+## hooks: peer_gone + fatal_option
+Ran 2 tests in 4.628s
+
+OK
+## ASan/UBSan hooks: peer_gone + fatal_option
+Ran 2 tests in 4.683s
+
+OK
+## release group
+test_100_synchronized_handshakes_no_payload_mixing (test_gateway.GatewayTest.test_100_synchronized_handshakes_no_payload_mixing) ... ok
+test_aborted_and_rapid_disconnect_recovery (test_gateway.GatewayTest.test_aborted_and_rapid_disconnect_recovery) ... ok
+test_caller_heartbeat_during_sixty_second_backoff (test_gateway.GatewayTest.test_caller_heartbeat_during_sixty_second_backoff) ... ok
+test_caller_with_and_without_id (test_gateway.GatewayTest.test_caller_with_and_without_id) ... ok
+test_invalid_config (test_gateway.GatewayTest.test_invalid_config) ... ok
+test_second_caller_rejected (test_gateway.GatewayTest.test_second_caller_rejected) ... ok
+Ran 6 tests in 341.464s
+OK
+test_720p50_eight_mbps_sixty_seconds (test_broadcast.BroadcastRegression.test_720p50_eight_mbps_sixty_seconds) ... ok
+Ran 1 test in 62.017s
+OK

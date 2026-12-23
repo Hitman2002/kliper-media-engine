@@ -88,6 +88,7 @@ Putanje su od korena repozitorijuma. RT označava control_plane/tests/test_runti
 ## GW-FLAKE-1 · Adresa testnog peer-a
 
 - [gateway/tests/test_gateway.py](../gateway/tests/test_gateway.py) · GatewayTest.setUp čuva ID novog internog bridge-a. start_race_gateway poziva start_gateway sa privatnim Docker cidfile van mount-a, proverava puni ID i čita jedan docker inspect zapis. race_ipv4 proverava ID, ime, Running, status i NetworkID na traženoj mreži. Vraća numeričku adresu preko ipaddress.IPv4Address. Nedostajući ili nevažeći podaci prekidaju test. RaceAddressTest proverava i drugi interfejs, pogrešan identitet, zamenjenu mrežu i neaktivan proces.
+- [gateway/tests/test_wait_state.py](../gateway/tests/test_wait_state.py) · unit test za `GatewayTest.wait_state` (ograničeno čekanje na objavljeno stanje, 100 × 0,1 s): kasno stanje se prihvata, zaglavljeno stanje pada. Dokaz: [gateway-peer-gone-test-stability.md](gateway-peer-gone-test-stability.md); bez Docker-a.
 - test_aborted_and_rapid_disconnect_recovery prosleđuje istu adresu za abort, disconnect i završni ffmpeg_sender → ffmpeg_sender_cmd. Ostali pozivaoci zadržavaju podrazumevani host gateway. test_100_synchronized_handshakes_no_payload_mixing daje istu adresu obema stranama trke A/B. Provera je trenutni snimak posle pokretanja. Promena endpoint-a kasnije ne pokreće novu pretragu.
 - [gateway/tests/race.c](../gateway/tests/race.c) · main prima port, marker, putanju barijere, IPv4 i opcioni režim. strtol i inet_pton formiraju sockaddr_in za libsrt. Neispravan unos daje 2 pre ready, inicijalizacija 3, barijera 4, neuspešno povezivanje u send/disconnect 10, slanje 11. Abort i dalje odmah zatvara socket. test_race_rejects_hostname_and_reports_failed_connect proverava odbijanje pogrešnih argumenata i stvarni kod 10 na portu bez Listener-a.
 
@@ -258,3 +259,11 @@ Putanje, javni interfejsi i testovi po modulu su u [dokumentaciji panela](admin-
 | gateway/tests/test_ci_diagnostics.py | unittest → redakcija, allowlist health-a, TS izveštaj (prekid brojača, gubitak sync-a, skraćenje), nema zapisa bez direktorijuma | 15 testova (uključuje regresije D1/D2), bez Docker-a |
 | gateway/tests/broadcast_probe.py | `decode_rc != 0` → dodaje `diagnostics` (stderr dekodera, TS izveštaj, drugi prolaz bez `-xerror`, uzorak); uvek `host_load`, `sender_stderr` | `docker run … cat` čita fajl koji je upisao Gateway; greška prikupljanja ne skriva pad |
 | gateway/tests/test_gateway.py `failure_evidence` | pad u `test_aborted_and_rapid_disconnect_recovery` → health, izlazni kod i izlaz Gateway-a, vremenska linija poslednjih 6 pokušaja | Ne čeka, ne ponavlja, ne menja asercije. Test: Docker, peer slika |
+
+## Gateway Listener · oporavak posle nestalog klijenta (PR #31)
+
+| Putanja | Pozivalac, interfejs i rezultat | Zavisnosti, greške i test |
+|---|---|---|
+| gateway/gateway.c `run_listener` (petlja prihvatanja) | `srt_accept` → posle neuspeha `srt_setsockflag`: `SRT_ECONNLOST` ili stanje BROKEN/CLOSING/CLOSED/NONEXIST = `peer_gone` (zatvori, oslobodi rezervaciju, `rejected/peer_gone`, nastavi); druga greška = `Error/socket_options_failed`, `options_fatal`, povratak −1 | `main` upisuje `Error` i izlazi sa 3. Autorizacija i rezervacija vlasnika nepromenjeni. Test: test_peer_gone_after_accept_keeps_the_listener, test_fatal_option_failure_is_not_reported_as_a_clean_stop |
+| gateway/gateway.c `test_accept_delay_ms`, `test_accept_option_fault` | samo `KLIPER_TEST_HOOKS` image → zadržava prvi prihvaćeni soket, odnosno simulira grešku opcija | Release image odbija ključeve (kod 2). Test: test_invalid_config |
+| gateway/tests/race.c režim `linger` | peer → poveže se, drži 250 ms, zatvori, kod 0 | Koristi `run_race_peer` u test_gateway.py |

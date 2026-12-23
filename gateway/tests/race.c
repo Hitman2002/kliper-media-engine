@@ -15,7 +15,7 @@ static int startup_error(const char *stage) {
 int main(int argc, char **argv) {
     if ((argc != 5 && argc != 6) || strlen(argv[2]) != 1) return 2;
     const char *mode = argc == 6 ? argv[5] : "send";
-    if (strcmp(mode, "send") && strcmp(mode, "disconnect") && strcmp(mode, "abort")) return 2;
+    if (strcmp(mode, "send") && strcmp(mode, "disconnect") && strcmp(mode, "abort") && strcmp(mode, "linger")) return 2;
     char *end;
     long port = strtol(argv[1], &end, 10);
     struct sockaddr_in address = {.sin_family = AF_INET};
@@ -48,6 +48,10 @@ int main(int argc, char **argv) {
     }
     if (!strcmp(mode, "abort")) { srt_close(sock); srt_cleanup(); return 0; }
     if (connected) { srt_close(sock); srt_cleanup(); return 10; }
+    if (!strcmp(mode, "linger")) { /* Stay connected long enough to be accepted, then vanish. */
+        struct timespec hold = {0, 250000000}; nanosleep(&hold, NULL);
+        srt_close(sock); srt_cleanup(); return 0;
+    }
     if (!strcmp(mode, "disconnect")) { srt_close(sock); srt_cleanup(); return 0; }
     char packet[1316];
     for (int i = 0; i < 7; ++i) {

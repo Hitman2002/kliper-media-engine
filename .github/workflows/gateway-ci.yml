@@ -38,6 +38,8 @@ jobs:
         run: KLIPER_TEST_SYSTEMD=sudo python3 -m unittest discover -s gateway/tests -p test_systemd_stop.py -v
       - name: Verify partial-write path in test-only image
         run: KLIPER_TEST_HOOKS=1 KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:output-hooks-test python3 -m unittest discover -s gateway/tests -p test_gateway.py -k partial_disk_writes -v
+      - name: Verify listener recovery when a client vanishes after accept
+        run: KLIPER_TEST_HOOKS=1 KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:output-hooks-test python3 -m unittest discover -s gateway/tests -p test_gateway.py -k test_peer_gone -k test_fatal_option -v
       - name: Verify writer lock isolation with test-only fault injection
         run: KLIPER_TEST_HOOKS=1 KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:output-hooks-test python3 -m unittest discover -s gateway/tests -p test_writer_lock.py -v
       - name: Verify in-flight byte accounting with test-only fault injection
@@ -50,6 +52,8 @@ jobs:
         run: KLIPER_TEST_HOOKS=1 KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:asan-ubsan-hooks-test python3 -m unittest discover -s gateway/tests -p test_writer_lock.py -v
       - name: Run byte accounting and disk reserve under ASan and UBSan
         run: KLIPER_TEST_HOOKS=1 KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:asan-ubsan-hooks-test python3 -m unittest discover -s gateway/tests -p test_remediation.py -v
+      - name: Run listener recovery under ASan and UBSan
+        run: KLIPER_TEST_HOOKS=1 KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:asan-ubsan-hooks-test python3 -m unittest discover -s gateway/tests -p test_gateway.py -k test_peer_gone -k test_fatal_option -v
       - name: Run targeted sanitizer regressions
         run: |
           KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:asan-ubsan-test python3 -m unittest discover -s gateway/tests -p test_gateway.py -k r4_stalled_required_writer -v
