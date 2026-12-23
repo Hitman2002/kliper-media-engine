@@ -102,3 +102,8 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 ## Phase 3A.1 · Clipper LAB-0A
 
 [Pregled](integration/clipper-lab0/README.md) · [Build i hashovi](integration/clipper-lab0/01-build-i-artefakti.md) · [Mreža i identiteti](integration/clipper-lab0/02-mreza-i-identiteti.md) · [API ugovor](integration/clipper-lab0/03-api-ugovor.md) · [Plan testa](integration/clipper-lab0/04-lab0a-test-plan.md) · [LAB-0B predlog](integration/clipper-lab0/05-lab0b-playback-grant.md) · [Probe](integration/clipper-lab0/probe/clipper_lab0a_probe.py) · [Test](../control_plane/tests/test_clipper_lab0a.py)
+
+## RE-1.1 · Release manifest
+
+[Ugovor i upotreba](release/manifest.md) · [Alat](../release/manifest.py) · [Pravila komponenti](../release/components.json) · [Šema](../release/schema/manifest-v1.schema.json) · [Testovi](../release/tests/) · [CI](../.github/workflows/release-ci.yml) · [Izvorni kod](source-code-reference.md#re-11--release-manifest)
+

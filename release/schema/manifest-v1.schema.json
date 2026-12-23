@@ -1,0 +1,452 @@
+{
+  "$defs": {
+    "basename": {
+      "pattern": "^(?!\\.\\.?(?![\\s\\S]))[^/\\\\\\u0000-\\u001f\\u007f]+(?![\\s\\S])",
+      "type": "string"
+    },
+    "git": {
+      "maxLength": 40,
+      "minLength": 40,
+      "pattern": "^[0-9a-f]{40}(?![\\s\\S])",
+      "type": "string"
+    },
+    "migration": {
+      "pattern": "^[^/\\\\\\u0000-\\u001f\\u007f]*\\.sql(?![\\s\\S])",
+      "type": "string"
+    },
+    "named": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/path"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "name",
+        "sha256"
+      ],
+      "type": "object"
+    },
+    "path": {
+      "pattern": "^(?!(.*/)?(\\.\\.?)?(/|(?![\\s\\S])))[^\\\\\\u0000-\\u001f\\u007f]+(?![\\s\\S])",
+      "type": "string"
+    },
+    "plain": {
+      "pattern": "^[^\\u0000-\\u001f\\u007f]*(?![\\s\\S])",
+      "type": "string"
+    },
+    "semver": {
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-rc\\.[1-9][0-9]*)?(?![\\s\\S])",
+      "type": "string"
+    },
+    "sha256": {
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+      "type": "string"
+    },
+    "text": {
+      "minLength": 1,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]+(?![\\s\\S])",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "artifacts": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/basename"
+          },
+          "provenance": {
+            "const": "unattested"
+          },
+          "sha256": {
+            "$ref": "#/$defs/sha256"
+          },
+          "size": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "provenance",
+          "sha256",
+          "size"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "attestations": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "changed_inputs": {
+            "items": {
+              "$ref": "#/$defs/path"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "decision": {
+            "$ref": "#/$defs/text"
+          },
+          "name": {
+            "$ref": "#/$defs/basename"
+          },
+          "signed_off": {
+            "type": "boolean"
+          },
+          "source_commit": {
+            "$ref": "#/$defs/git"
+          },
+          "stale": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "changed_inputs",
+          "decision",
+          "name",
+          "signed_off",
+          "source_commit",
+          "stale"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "components": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "$ref": "#/$defs/sha256"
+          },
+          "files": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "mode": {
+                  "enum": [
+                    "100644",
+                    "100755"
+                  ]
+                },
+                "path": {
+                  "$ref": "#/$defs/path"
+                },
+                "sha256": {
+                  "$ref": "#/$defs/sha256"
+                }
+              },
+              "required": [
+                "mode",
+                "path",
+                "sha256"
+              ],
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "name": {
+            "$ref": "#/$defs/text"
+          },
+          "role": {
+            "enum": [
+              "ci",
+              "dev",
+              "docs",
+              "lab",
+              "product",
+              "test",
+              "unclassified"
+            ]
+          }
+        },
+        "required": [
+          "digest",
+          "files",
+          "name",
+          "role"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "contracts": {
+      "items": {
+        "$ref": "#/$defs/named"
+      },
+      "type": "array"
+    },
+    "databases": {
+      "additionalProperties": false,
+      "properties": {
+        "postgresql": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/migration"
+              },
+              "sha256": {
+                "$ref": "#/$defs/sha256"
+              }
+            },
+            "required": [
+              "name",
+              "sha256"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "sqlite": {
+          "additionalProperties": false,
+          "properties": {
+            "definitions": {
+              "items": {
+                "$ref": "#/$defs/named"
+              },
+              "type": "array"
+            },
+            "versioned": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "definitions",
+            "versioned"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "postgresql",
+        "sqlite"
+      ],
+      "type": "object"
+    },
+    "dependencies": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "dev": {
+            "type": "boolean"
+          },
+          "ecosystem": {
+            "enum": [
+              "apk",
+              "npm",
+              "pypi"
+            ]
+          },
+          "hashes": {
+            "items": {
+              "$ref": "#/$defs/text"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "license": {
+            "$ref": "#/$defs/text"
+          },
+          "locator": {
+            "$ref": "#/$defs/plain"
+          },
+          "name": {
+            "$ref": "#/$defs/text"
+          },
+          "source_file": {
+            "$ref": "#/$defs/path"
+          },
+          "version": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "required": [
+          "ecosystem",
+          "hashes",
+          "locator",
+          "name",
+          "source_file"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "gaps": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "apt_closure_not_defined",
+              "attestation_not_approved",
+              "hashless_dependency",
+              "missing_contract",
+              "missing_license",
+              "missing_lock",
+              "stale_attestation",
+              "unclassified_file",
+              "undeclared_module_dependencies",
+              "unlisted_lock",
+              "unpinned_nonproduct_image",
+              "unpinned_product_image",
+              "unversioned_sqlite"
+            ]
+          },
+          "severity": {
+            "enum": [
+              "blocker",
+              "warning"
+            ]
+          },
+          "subject": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "subject"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "generator": {
+      "additionalProperties": false,
+      "properties": {
+        "rules_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "schema_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "tool_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "rules_sha256",
+        "schema_sha256",
+        "tool_sha256"
+      ],
+      "type": "object"
+    },
+    "images": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "$ref": "#/$defs/path"
+          },
+          "line": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "reference": {
+            "$ref": "#/$defs/text"
+          },
+          "role": {
+            "enum": [
+              "ci",
+              "dev",
+              "docs",
+              "lab",
+              "product",
+              "test",
+              "unclassified"
+            ]
+          }
+        },
+        "required": [
+          "file",
+          "line",
+          "pinned",
+          "reference",
+          "role"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "product": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "const": "kliper-media-engine"
+        },
+        "platform": {
+          "const": "ubuntu-24.04-amd64"
+        },
+        "version": {
+          "$ref": "#/$defs/semver"
+        }
+      },
+      "required": [
+        "name",
+        "platform"
+      ],
+      "type": "object"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "source": {
+      "additionalProperties": false,
+      "properties": {
+        "commit": {
+          "$ref": "#/$defs/git"
+        },
+        "file_count": {
+          "maximum": 1000000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "tree": {
+          "$ref": "#/$defs/git"
+        }
+      },
+      "required": [
+        "commit",
+        "file_count",
+        "tree"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "artifacts",
+    "attestations",
+    "components",
+    "contracts",
+    "databases",
+    "dependencies",
+    "gaps",
+    "generator",
+    "images",
+    "product",
+    "schema_version",
+    "source"
+  ],
+  "title": "Kliper source inventory manifest v1",
+  "type": "object"
+}

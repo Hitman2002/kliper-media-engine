@@ -1,0 +1,1114 @@
+"""Release manifest: a deterministic inventory of one Git commit (RE-1.1).
+
+The manifest is a function of the target commit, the three generator files (this module,
+``components.json`` and the schema) and, optionally, a directory of artifacts. Sources are read
+from Git objects only; the working tree, the index and replace refs are never consulted.
+
+It records what would ship and what blocks shipping. It does not build, sign or approve anything.
+Contract and exit codes: docs/release/manifest.md.
+"""
+
+import argparse
+import base64
+import binascii
+import contextlib
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+RULES_FILE = HERE / "components.json"
+SCHEMA_FILE = HERE / "schema" / "manifest-v1.schema.json"
+
+EXIT_OK, EXIT_INPUT, EXIT_INVALID, EXIT_MISMATCH, EXIT_BLOCKED, EXIT_INTERNAL = (
+    0,
+    2,
+    3,
+    4,
+    5,
+    70,
+)
+
+MANIFEST_NAME = "manifest.json"
+SIDECAR_NAME = "manifest.json.sha256"
+MAX_BYTES = 16 * 1024 * 1024
+MAX_INTEGER = 2**53 - 1
+END = r"(?![\s\S])"  # true end of string; "$" would also match before a final LF
+
+WARNING_CODES = frozenset(
+    {
+        "apt_closure_not_defined",
+        "hashless_dependency",
+        "missing_license",
+        "undeclared_module_dependencies",
+        "unpinned_nonproduct_image",
+        "unversioned_sqlite",
+    }
+)
+FIXED_SUBJECTS = {
+    "apt_closure_not_defined": {"product"},
+    "missing_license": {"product"},
+    "undeclared_module_dependencies": {"dvr", "proxy"},
+    "unversioned_sqlite": {"dvr"},
+}
+KEYWORDS = frozenset(
+    "$schema $defs $ref title type required properties additionalProperties items minItems "
+    "uniqueItems enum const pattern minimum maximum minLength maxLength".split()
+)
+TYPES = {"object": dict, "array": list, "string": str, "boolean": bool, "integer": int}
+SRI_BYTES = {"sha1": 20, "sha256": 32, "sha384": 48, "sha512": 64}
+
+
+class Failure(Exception):
+    """A refusal with its exit code."""
+
+    def __init__(self, code: int, reason: str):
+        super().__init__(f"{code}:{reason}")
+        self.code, self.reason = code, reason
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def canonical(document) -> bytes:
+    """The only accepted serialization of a manifest and of a component file list."""
+    text = json.dumps(
+        document,
+        ensure_ascii=False,
+        sort_keys=True,
+        indent=2,
+        separators=(",", ": "),
+        allow_nan=False,
+    )
+    return (text + "\n").encode("utf-8")
+
+
+def sidecar(data: bytes) -> bytes:
+    return f"{sha256(data)}  {MANIFEST_NAME}\n".encode("ascii")
+
+
+def parse_json(data: bytes, code: int = EXIT_INVALID):
+    """Strict JSON: UTF-8 without BOM, unique keys, integers only and within 53 bits."""
+
+    def pairs(items):
+        result = dict(items)
+        if len(result) != len(items):
+            raise Failure(code, "duplicate_key")
+        return result
+
+    def refuse(_):
+        raise Failure(code, "non_integer_number")
+
+    def integer(text):
+        if len(text) > 17 or abs(int(text)) > MAX_INTEGER:
+            raise Failure(code, "integer_range")
+        return int(text)
+
+    if len(data) > MAX_BYTES:
+        raise Failure(code, "too_large")
+    try:
+        return json.loads(
+            data.decode("utf-8"),
+            object_pairs_hook=pairs,
+            parse_float=refuse,
+            parse_constant=refuse,
+            parse_int=integer,
+        )
+    except (ValueError, RecursionError):
+        raise Failure(code, "not_json") from None
+
+
+# ---------------------------------------------------------------------------------------------
+# Schema (a closed subset of JSON Schema Draft 2020-12) and semantic rules
+# ---------------------------------------------------------------------------------------------
+
+
+def check_dialect(node) -> None:
+    """Refuse any schema construct this validator would silently ignore."""
+    unknown = set(node) - KEYWORDS
+    if unknown:
+        raise Failure(EXIT_INPUT, "unknown_schema_keyword:" + ",".join(sorted(unknown)))
+    if node.get("additionalProperties", False) is not False:
+        raise Failure(EXIT_INPUT, "open_object")
+    if "$ref" in node and not node["$ref"].startswith("#/$defs/"):
+        raise Failure(EXIT_INPUT, "remote_ref")
+    pattern = node.get("pattern")
+    if pattern is not None and not (pattern.startswith("^") and pattern.endswith(END)):
+        raise Failure(EXIT_INPUT, "unanchored_pattern")
+    if node.get("type") == "integer" and not {"minimum", "maximum"} <= set(node):
+        raise Failure(EXIT_INPUT, "unbounded_integer")
+    for key in ("properties", "$defs"):
+        for child in node.get(key, {}).values():
+            check_dialect(child)
+    if "items" in node:
+        check_dialect(node["items"])
+
+
+def load_schema() -> dict:
+    schema = parse_json(_read(SCHEMA_FILE), EXIT_INPUT)
+    check_dialect(schema)
+    return schema
+
+
+def check_structure(value, node: dict, definitions: dict, at: str = "$") -> None:
+    if "$ref" in node:
+        check_structure(
+            value, definitions[node["$ref"][len("#/$defs/") :]], definitions, at
+        )
+        return
+
+    def refuse(rule):
+        raise Failure(EXIT_INVALID, f"{rule}@{at}")
+
+    # type() on purpose: bool must not pass as integer.
+    if "type" in node and type(value) is not TYPES[node["type"]]:
+        refuse("type")
+    if "const" in node and (
+        type(value) is not type(node["const"]) or value != node["const"]
+    ):
+        refuse("const")
+    if "enum" in node and not any(
+        type(value) is type(e) and value == e for e in node["enum"]
+    ):
+        refuse("enum")
+    if type(value) is str:
+        if (
+            not node.get("minLength", 0)
+            <= len(value)
+            <= node.get("maxLength", MAX_BYTES)
+        ):
+            refuse("length")
+        if "pattern" in node and not re.search(node["pattern"], value):
+            refuse("pattern")
+    if type(value) is int and not node.get("minimum", value) <= value <= node.get(
+        "maximum", value
+    ):
+        refuse("range")
+    if type(value) is list:
+        if len(value) < node.get("minItems", 0):
+            refuse("minItems")
+        if node.get("uniqueItems"):
+            if len({json.dumps(item, sort_keys=True) for item in value}) != len(value):
+                refuse("uniqueItems")
+        for index, item in enumerate(value):
+            check_structure(item, node["items"], definitions, f"{at}[{index}]")
+    if type(value) is dict:
+        properties = node.get("properties", {})
+        if set(node.get("required", [])) - set(value):
+            refuse("missing_field")
+        if set(value) - set(properties):
+            refuse("unknown_field")
+        for key, item in value.items():
+            check_structure(item, properties[key], definitions, f"{at}.{key}")
+
+
+def is_relative_path(path: str) -> bool:
+    return (
+        "\\" not in path
+        and not any(ord(c) < 32 or ord(c) == 127 for c in path)
+        and all(part not in ("", ".", "..") for part in path.split("/"))
+    )
+
+
+def is_base_name(name: str) -> bool:
+    return is_relative_path(name) and "/" not in name
+
+
+def is_gap_subject(code: str, subject: str) -> bool:
+    if code in FIXED_SUBJECTS:
+        return subject in FIXED_SUBJECTS[code]
+    if code in (
+        "unclassified_file",
+        "missing_lock",
+        "unlisted_lock",
+        "missing_contract",
+    ):
+        return is_relative_path(subject)
+    if code in ("unpinned_product_image", "unpinned_nonproduct_image"):
+        path, _, line = subject.rpartition(":")
+        return is_relative_path(path) and bool(re.search(r"^[1-9][0-9]*" + END, line))
+    if code == "hashless_dependency":
+        path, _, name = subject.partition(":")
+        return is_relative_path(path) and bool(name)
+    return is_base_name(subject)  # name of an attestation
+
+
+def _dependency_key(item: dict):
+    return (
+        item["ecosystem"],
+        item["source_file"],
+        item["name"],
+        item.get("version", ""),
+        item["locator"],
+    )
+
+
+def check_semantics(manifest: dict) -> None:
+    """Rules the schema cannot express. They only narrow what the schema accepts."""
+
+    def refuse(rule):
+        raise Failure(EXIT_INVALID, rule)
+
+    def ordered(items, key, label):
+        keys = [key(item) for item in items]
+        if keys != sorted(keys):
+            refuse("unsorted:" + label)
+        if len(keys) != len(set(keys)):
+            refuse("duplicate:" + label)
+
+    def name(item):
+        return item["name"]
+
+    components = manifest["components"]
+    databases = manifest["databases"]
+    attestations = manifest["attestations"]
+
+    ordered(components, name, "components")
+    paths = []
+    for component in components:
+        ordered(component["files"], lambda f: f["path"], "files")
+        if sha256(canonical(component["files"])) != component["digest"]:
+            refuse("component_digest")
+        paths += [f["path"] for f in component["files"]]
+    if len(paths) != len(set(paths)):
+        refuse("duplicate:path")
+    if len(paths) != manifest["source"]["file_count"]:
+        refuse("file_count")
+
+    ordered(
+        manifest["images"], lambda i: (i["file"], i["line"], i["reference"]), "images"
+    )
+    ordered(manifest["dependencies"], _dependency_key, "dependencies")
+    ordered(databases["postgresql"], name, "postgresql")
+    ordered(databases["sqlite"]["definitions"], name, "sqlite")
+    ordered(manifest["contracts"], name, "contracts")
+    ordered(attestations, name, "attestations")
+    ordered(manifest["artifacts"], name, "artifacts")
+    ordered(manifest["gaps"], lambda g: (g["code"], g["subject"]), "gaps")
+    for dependency in manifest["dependencies"]:
+        ordered(dependency["hashes"], str, "hashes")
+    for attestation in attestations:
+        ordered(attestation["changed_inputs"], str, "changed_inputs")
+
+    relative = (
+        paths
+        + [i["file"] for i in manifest["images"]]
+        + [d["source_file"] for d in manifest["dependencies"]]
+        + [
+            x["name"]
+            for x in manifest["contracts"] + databases["sqlite"]["definitions"]
+        ]
+        + [p for a in attestations for p in a["changed_inputs"]]
+    )
+    if not all(map(is_relative_path, relative)):
+        refuse("path")
+    for item in manifest["artifacts"] + databases["postgresql"] + attestations:
+        if not is_base_name(item["name"]):
+            refuse("basename")
+    if any(not x["name"].endswith(".sql") for x in databases["postgresql"]):
+        refuse("migration_name")
+
+    for image in manifest["images"]:
+        pinned = bool(re.search(r"@sha256:[0-9a-f]{64}" + END, image["reference"]))
+        if image["pinned"] != pinned:
+            refuse("pinned_incoherent")
+    for dependency in manifest["dependencies"]:
+        locator = dependency["locator"]
+        if dependency["ecosystem"] == "pypi":
+            valid = locator == ""
+        elif dependency["ecosystem"] == "npm":
+            valid = is_relative_path(locator)
+        else:
+            valid = bool(re.search(r"^stage-line-[1-9][0-9]*" + END, locator))
+        if not valid:
+            refuse("locator")
+
+    for gap in manifest["gaps"]:
+        if not is_gap_subject(gap["code"], gap["subject"]):
+            refuse("gap_subject")
+        if gap["severity"] != (
+            "warning" if gap["code"] in WARNING_CODES else "blocker"
+        ):
+            refuse("gap_severity")
+    gaps = {(g["code"], g["subject"]) for g in manifest["gaps"]}
+    for attestation in attestations:
+        subject, stale = attestation["name"], attestation["stale"]
+        if stale != bool(attestation["changed_inputs"]):
+            refuse("stale_incoherent")
+        if stale != (("stale_attestation", subject) in gaps):
+            refuse("stale_gap_incoherent")
+        unapproved = attestation["decision"] != "GO" or not attestation["signed_off"]
+        if unapproved != (("attestation_not_approved", subject) in gaps):
+            refuse("approval_gap_incoherent")
+
+
+def validate(data: bytes) -> dict:
+    """Structural and semantic validation of manifest bytes. Does not use Git."""
+    manifest = parse_json(data)
+    schema = load_schema()
+    check_structure(manifest, schema, schema["$defs"])
+    try:
+        again = canonical(manifest)
+    except UnicodeEncodeError:
+        raise Failure(EXIT_INVALID, "surrogate") from None
+    if again != data:
+        raise Failure(EXIT_INVALID, "not_canonical")
+    check_semantics(manifest)
+    return manifest
+
+
+# ---------------------------------------------------------------------------------------------
+# Git objects
+# ---------------------------------------------------------------------------------------------
+
+
+def _read(path: Path) -> bytes:
+    try:
+        return path.read_bytes()
+    except OSError:
+        raise Failure(EXIT_INPUT, f"unreadable:{path.name}") from None
+
+
+def git(repository: Path, *arguments: str, stdin: bytes | None = None) -> bytes:
+    """Run Git with user configuration, GIT_* variables and replace refs out of the picture."""
+    environment = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    environment.update(
+        GIT_NO_REPLACE_OBJECTS="1",
+        GIT_CONFIG_GLOBAL=os.devnull,
+        GIT_CONFIG_NOSYSTEM="1",
+        LC_ALL="C",
+    )
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(repository), *arguments],
+            input=stdin,
+            capture_output=True,
+            env=environment,
+            check=False,
+        )
+    except OSError:
+        raise Failure(EXIT_INPUT, "git_unavailable") from None
+    if done.returncode:
+        raise Failure(EXIT_INPUT, "git:" + arguments[0])
+    return done.stdout
+
+
+def commit_tree(repository: Path, commit: str) -> dict[str, tuple[str, str]]:
+    """``{path: (mode, object id)}`` of a commit. Anything but a commit object is refused."""
+    if git(repository, "cat-file", "-t", commit).strip() != b"commit":
+        raise Failure(EXIT_INPUT, "not_a_commit")
+    entries = {}
+    listing = git(repository, "ls-tree", "-r", "-z", "--full-tree", commit)
+    for record in filter(None, listing.split(b"\0")):
+        meta, raw = record.split(b"\t", 1)
+        mode, kind, object_id = meta.decode("ascii").split()
+        try:
+            path = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            raise Failure(EXIT_INPUT, "path_not_utf8") from None
+        if mode not in ("100644", "100755") or kind != "blob":
+            raise Failure(EXIT_INPUT, "unsupported_entry:" + mode)
+        if not is_relative_path(path):
+            raise Failure(EXIT_INPUT, "invalid_path")
+        entries[path] = (mode, object_id)
+    return entries
+
+
+def read_blobs(repository: Path, object_ids) -> dict[str, bytes]:
+    wanted = sorted(set(object_ids))
+    request = "".join(o + "\n" for o in wanted).encode("ascii")
+    output = git(repository, "cat-file", "--batch", stdin=request)
+    blobs, offset = {}, 0
+    for object_id in wanted:
+        newline = output.index(b"\n", offset)
+        header = output[offset:newline].split()
+        if len(header) != 3:
+            raise Failure(EXIT_INPUT, "missing_object")
+        size = int(header[2])
+        blobs[object_id] = output[newline + 1 : newline + 1 + size]
+        offset = newline + size + 2
+    return blobs
+
+
+# ---------------------------------------------------------------------------------------------
+# Sources: dependency locks, images, attestations
+# ---------------------------------------------------------------------------------------------
+
+MARKER_TOKEN = re.compile(
+    r"""[ \t]*(?:
+        (?P<open>\() | (?P<close>\))
+      | (?P<operator><=|>=|===|==|!=|~=|<|>)
+      | (?P<string>'[^'\x00-\x1f]*'|"[^"\x00-\x1f]*")
+      | (?P<word>[A-Za-z_][A-Za-z0-9_]*)
+    )""",
+    re.VERBOSE,
+)
+MARKER_VARIABLES = frozenset(
+    "python_version python_full_version os_name sys_platform platform_release platform_system "
+    "platform_version platform_machine platform_python_implementation implementation_name "
+    "implementation_version extra".split()
+)
+
+
+def is_marker(text: str) -> bool:
+    """Whether ``text`` is exactly one complete PEP 508 environment marker."""
+    tokens, position, text = [], 0, text.strip(" \t")
+    while position < len(text):
+        match = MARKER_TOKEN.match(text, position)
+        if not match:
+            return False
+        tokens.append((match.lastgroup, match[match.lastgroup]))
+        position = match.end()
+    tokens.append(("end", ""))
+    index = 0
+
+    def take(kind=None, value=None) -> bool:
+        nonlocal index
+        found_kind, found_value = tokens[index]
+        if (kind and found_kind != kind) or (value and found_value != value):
+            return False
+        index += 1
+        return True
+
+    def operand() -> bool:
+        kind, value = tokens[index]
+        return (
+            kind == "string" or (kind == "word" and value in MARKER_VARIABLES)
+        ) and take()
+
+    def operator() -> bool:
+        if take("operator") or take("word", "in"):
+            return True
+        return take("word", "not") and take("word", "in")
+
+    def atom(depth: int) -> bool:
+        if take("open"):
+            return depth < 32 and either(depth + 1) and take("close")
+        return operand() and operator() and operand()
+
+    def both(depth: int) -> bool:
+        if not atom(depth):
+            return False
+        while take("word", "and"):
+            if not atom(depth):
+                return False
+        return True
+
+    def either(depth: int) -> bool:
+        if not both(depth):
+            return False
+        while take("word", "or"):
+            if not both(depth):
+                return False
+        return True
+
+    return either(0) and take("end")
+
+
+REQUIREMENT = re.compile(
+    r"(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)(\[[A-Za-z0-9._,-]+\])?=="
+    r"(?P<version>[A-Za-z0-9.+!_-]+)"
+    r"(?P<before>[ \t]*;.*?)??"  # marker ahead of the hashes: what pip-compile writes
+    r"(?P<hashes>([ \t]+--hash=sha256:[0-9a-f]{64})+)"
+    r"(?P<after>[ \t]*;.*)?"
+)
+
+
+def parse_requirement(line: str):
+    """Return ``(name, version, hashes)`` of one logical lock line, or None if it is not exact.
+
+    Every requirement is pinned with ``==`` and carries at least one SHA-256. At most one
+    environment marker may stand before or after the hashes, and it must be complete.
+    """
+    match = REQUIREMENT.fullmatch(line)
+    if not match:
+        return None
+    markers = [m for m in (match["before"], match["after"]) if m is not None]
+    if len(markers) > 1 or not all(is_marker(m.lstrip(" \t")[1:]) for m in markers):
+        return None
+    hashes = re.findall(r"sha256:[0-9a-f]{64}", match["hashes"])
+    return match["name"].lower(), match["version"], hashes
+
+
+def is_integrity(value) -> bool:
+    """A well formed Subresource Integrity string, as npm writes it."""
+    if type(value) is not str or not value:
+        return False
+    for part in value.split(" "):
+        algorithm, _, digest = part.partition("-")
+        try:
+            raw = base64.b64decode(digest, validate=True)
+        except (binascii.Error, ValueError):
+            return False
+        if len(raw) != SRI_BYTES.get(algorithm):
+            return False
+    return True
+
+
+def _dependency(ecosystem, source, name, locator="", hashes=(), **optional) -> dict:
+    record = {
+        "ecosystem": ecosystem,
+        "source_file": source,
+        "name": name,
+        "locator": locator,
+        "hashes": sorted(set(hashes)),
+    }
+    record.update({k: v for k, v in optional.items() if v not in (None, "")})
+    return record
+
+
+def _source_text(path: str, body: bytes) -> str:
+    try:
+        return body.decode("utf-8")
+    except UnicodeDecodeError:
+        raise Failure(EXIT_INPUT, "source_not_utf8:" + path) from None
+
+
+def read_pip_lock(path: str, body: bytes) -> list[dict]:
+    found = {}
+    for line in _source_text(path, body).replace("\\\n", " ").split("\n"):
+        line = re.sub(r"(^|[ \t]+)#.*", "", line).strip(
+            " \t"
+        )  # comments as pip strips them
+        if not line:
+            continue
+        parsed = parse_requirement(line)
+        if not parsed:
+            raise Failure(EXIT_INPUT, "pip_lock_line:" + path)
+        name, version, hashes = parsed
+        found.setdefault((name, version), set()).update(hashes)
+    return [
+        _dependency("pypi", path, name, hashes=hashes, version=version)
+        for (name, version), hashes in found.items()
+    ]
+
+
+def read_npm_lock(path: str, body: bytes) -> list[dict]:
+    def refuse(reason):
+        raise Failure(EXIT_INPUT, f"{reason}:{path}")
+
+    lock = parse_json(body, EXIT_INPUT)
+    if type(lock) is not dict or type(lock.get("lockfileVersion")) is not int:
+        refuse("npm_lock_version")
+    if lock["lockfileVersion"] != 3:
+        refuse("npm_lock_version")
+    if type(lock.get("packages")) is not dict:
+        refuse("npm_packages")
+    found = []
+    for key, entry in lock["packages"].items():
+        if type(entry) is not dict:
+            refuse("npm_entry")
+        if not key:
+            continue
+        if not is_relative_path(key):
+            refuse("npm_key")
+        if "version" in entry and (
+            type(entry["version"]) is not str or not entry["version"]
+        ):
+            refuse("npm_entry_version")
+        if "integrity" in entry and not is_integrity(entry["integrity"]):
+            refuse("npm_integrity")
+        licence = entry.get("license")
+        found.append(
+            _dependency(
+                "npm",
+                path,
+                key.split("node_modules/")[-1],
+                key,
+                [entry["integrity"]] if "integrity" in entry else [],
+                version=entry.get("version"),
+                license=licence if type(licence) is str else None,
+                dev=True if entry.get("dev") else None,
+            )
+        )
+    return found
+
+
+def read_dockerfile_apk(path: str, body: bytes) -> list[dict]:
+    found = []
+    lines = _source_text(path, body).replace("\\\n", " ").splitlines()
+    for number, line in enumerate(lines, 1):
+        for command in re.findall(r"\bapk add([^&;|]*)", line):
+            for word in command.split():
+                if word.startswith("-"):
+                    continue
+                name, _, version = word.partition("=")
+                if not name:
+                    raise Failure(EXIT_INPUT, "apk_name:" + path)
+                locator = f"stage-line-{number}"
+                found.append(
+                    _dependency("apk", path, name, locator, version=version or None)
+                )
+    return found
+
+
+PARSERS = {
+    "pip-lock": read_pip_lock,
+    "npm-lock-v3": read_npm_lock,
+    "dockerfile-apk": read_dockerfile_apk,
+}
+
+
+def find_images(path: str, role: str, text: str, repositories: list[str]) -> list[dict]:
+    """Image references of one file: FROM, YAML ``image:``, elsewhere ``repo:<digit>`` tokens."""
+    name = path.rsplit("/", 1)[-1]
+    anywhere = re.compile(
+        r"(?<![\w./-])((?:%s):v?[0-9][\w.-]*(?:@sha256:[0-9a-f]{64})?)"
+        % "|".join(map(re.escape, repositories))
+    )
+    found, stages = [], set()
+    for number, line in enumerate(text.splitlines(), 1):
+        references = []
+        if name.startswith("Dockerfile"):
+            match = re.match(
+                r"^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?", line, re.I
+            )
+            if match:
+                if match[1] not in stages:
+                    references = [match[1]]
+                if match[2]:
+                    stages.add(match[2])
+        elif name.endswith((".yml", ".yaml")) and re.match(
+            r"^\s*(-\s+)?image:\s*\S", line
+        ):
+            references = [
+                line.split("image:", 1)[1].split(" #")[0].strip().strip("'\"")
+            ]
+        else:
+            references = anywhere.findall(line)
+        for reference in references:
+            found.append(
+                {
+                    "file": path,
+                    "line": number,
+                    "reference": reference,
+                    "role": role,
+                    "pinned": bool(re.search(r"@sha256:[0-9a-f]{64}$", reference)),
+                }
+            )
+    return found
+
+
+def read_attestation(body: bytes) -> tuple[str, str, bool]:
+    """``(accepted commit, decision, signed off)``. Anything ambiguous is refused."""
+
+    def refuse(reason):
+        raise Failure(EXIT_INPUT, "attestation_" + reason)
+
+    document = parse_json(body, EXIT_INPUT)
+    if type(document) is not dict or type(document.get("candidate")) is not dict:
+        refuse("shape")
+    accepted = document["candidate"].get("accepted_source_sha")
+    if type(accepted) is not str or not re.fullmatch("[0-9a-f]{40}", accepted):
+        refuse("source_invalid")
+    decision, signoff = document.get("decision"), document.get("signoff")
+    if decision is not None and type(decision) is not str:
+        refuse("decision_type")
+    if signoff is not None and not (type(signoff) in (str, dict) and signoff):
+        refuse("signoff_type")
+    return accepted, decision or "absent", signoff is not None
+
+
+# ---------------------------------------------------------------------------------------------
+# Generation and verification
+# ---------------------------------------------------------------------------------------------
+
+
+def read_artifacts(directory: Path) -> list[dict]:
+    """Hash every regular file directly inside ``directory``; anything else is refused."""
+    try:
+        if directory.is_symlink() or not directory.is_dir():
+            raise Failure(EXIT_INPUT, "artifacts_not_directory")
+        found = []
+        with os.scandir(directory) as entries:
+            for entry in sorted(entries, key=lambda e: e.name):
+                if not entry.is_file(follow_symlinks=False):
+                    raise Failure(EXIT_INPUT, "artifact_not_regular")
+                entry.name.encode("utf-8")
+                if not is_base_name(entry.name):
+                    raise Failure(EXIT_INPUT, "artifact_name")
+                descriptor = os.open(entry.path, os.O_RDONLY | os.O_NOFOLLOW)
+                digest, size = hashlib.sha256(), 0
+                with os.fdopen(descriptor, "rb") as handle:
+                    while block := handle.read(1 << 20):
+                        digest.update(block)
+                        size += len(block)
+                found.append(
+                    {
+                        "name": entry.name,
+                        "size": size,
+                        "sha256": digest.hexdigest(),
+                        "provenance": "unattested",
+                    }
+                )
+    except (OSError, UnicodeError):
+        raise Failure(EXIT_INPUT, "artifact_read") from None
+    if not found:
+        raise Failure(EXIT_INPUT, "artifacts_empty")
+    return found
+
+
+def generator_identity() -> dict:
+    return {
+        "tool_sha256": sha256(_read(Path(__file__))),
+        "rules_sha256": sha256(_read(RULES_FILE)),
+        "schema_sha256": sha256(_read(SCHEMA_FILE)),
+    }
+
+
+def _matches(rule: dict, path: str) -> bool:
+    if path in rule["files"]:
+        return True
+    if any(path.startswith(p) for p in rule["except_prefix"]):
+        return False
+    return any(path.startswith(p) for p in rule["prefix"])
+
+
+class _Inventory:
+    """One commit's files with their roles and the gaps found while reading them."""
+
+    def __init__(self, repository: Path, commit: str, rules: dict):
+        self.repository, self.commit, self.rules = repository, commit, rules
+        self.tree = commit_tree(repository, commit)
+        if not self.tree:
+            raise Failure(EXIT_INPUT, "empty_tree")
+        self.content = read_blobs(repository, [o for _, o in self.tree.values()])
+        self.gaps: set[tuple[str, str]] = set()
+        self.roles: dict[str, str] = {}
+
+    def body(self, path: str) -> bytes:
+        return self.content[self.tree[path][1]]
+
+    def gap(self, code: str, subject: str) -> None:
+        self.gaps.add((code, subject))
+
+    def named(self, paths) -> list[dict]:
+        return [{"name": p, "sha256": sha256(self.body(p))} for p in sorted(paths)]
+
+    def components(self) -> list[dict]:
+        grouped: dict[tuple[str, str], list] = {}
+        for path, (mode, _) in self.tree.items():
+            rules = [r for r in self.rules["components"] if _matches(r, path)]
+            if len(rules) > 1:
+                raise Failure(EXIT_INPUT, "ambiguous_rules:" + path)
+            name, role = "_unclassified", "unclassified"
+            if rules:
+                name, role = rules[0]["name"], rules[0]["role"]
+            else:
+                self.gap("unclassified_file", path)
+            self.roles[path] = role
+            entry = {"path": path, "mode": mode, "sha256": sha256(self.body(path))}
+            grouped.setdefault((name, role), []).append(entry)
+        result = []
+        for (name, role), files in sorted(grouped.items()):
+            files.sort(key=lambda f: f["path"])
+            digest = sha256(canonical(files))
+            result.append(
+                {"name": name, "role": role, "digest": digest, "files": files}
+            )
+        return result
+
+    def dependencies(self) -> list[dict]:
+        found, listed = [], set()
+        for source in self.rules["dependency_sources"]:
+            path = source["path"]
+            listed.add(path)
+            if path not in self.tree:
+                self.gap("missing_lock", path)
+                continue
+            found += PARSERS[source["parser"]](path, self.body(path))
+        for path in self.tree:
+            base = path.rsplit("/", 1)[-1]
+            if path not in listed and (
+                base == "package-lock.json"
+                or re.fullmatch(r"requirements.*\.lock", base)
+            ):
+                self.gap("unlisted_lock", path)
+        for item in found:
+            if not item["hashes"]:
+                self.gap("hashless_dependency", f"{item['source_file']}:{item['name']}")
+        return sorted(found, key=_dependency_key)
+
+    def images(self) -> list[dict]:
+        found = {}
+        for path in self.tree:
+            if self.roles[path] == "docs":
+                continue
+            try:
+                text = self.body(path).decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            repositories = self.rules["image_repositories"]
+            for image in find_images(path, self.roles[path], text, repositories):
+                found[(image["file"], image["line"], image["reference"])] = image
+        for image in found.values():
+            if not image["pinned"]:
+                kind = "product" if image["role"] == "product" else "nonproduct"
+                self.gap(f"unpinned_{kind}_image", f"{image['file']}:{image['line']}")
+        return [found[key] for key in sorted(found)]
+
+    def migrations(self) -> list[dict]:
+        """Exactly what ``control_plane.database.migration_files`` globs: direct ``*.sql``."""
+        prefix = self.rules["migrations_prefix"]
+        below = [p[len(prefix) :] for p in self.tree if p.startswith(prefix)]
+        if any("/" in r and r.split("/")[0].endswith(".sql") for r in below):
+            raise Failure(EXIT_INPUT, "migration_is_directory")
+        names = sorted(r for r in below if "/" not in r and r.endswith(".sql"))
+        for item in names:
+            _source_text(prefix + item, self.body(prefix + item))
+        return [{"name": n, "sha256": sha256(self.body(prefix + n))} for n in names]
+
+    def contracts(self) -> list[dict]:
+        for path in self.rules["contracts"]:
+            if path not in self.tree:
+                self.gap("missing_contract", path)
+        return self.named(p for p in self.rules["contracts"] if p in self.tree)
+
+    def attestations(self) -> list[dict]:
+        result = []
+        for rule in self.rules["attestations"]:
+            name = rule["name"]
+            if rule["file"] not in self.tree:
+                self.gap("attestation_not_approved", name)
+                continue
+            accepted, decision, signed = read_attestation(self.body(rule["file"]))
+            # A missing or non-commit object refuses; it never yields a different manifest.
+            before = commit_tree(self.repository, accepted)
+            changed = sorted(
+                p for p in rule["inputs"] if before.get(p) != self.tree.get(p)
+            )
+            if changed:
+                self.gap("stale_attestation", name)
+            if decision != "GO" or not signed:
+                self.gap("attestation_not_approved", name)
+            result.append(
+                {
+                    "name": name,
+                    "decision": decision,
+                    "signed_off": signed,
+                    "source_commit": accepted,
+                    "stale": bool(changed),
+                    "changed_inputs": changed,
+                }
+            )
+        return sorted(result, key=lambda a: a["name"])
+
+    def product(self) -> dict:
+        product = {"name": "kliper-media-engine", "platform": "ubuntu-24.04-amd64"}
+        version_file = self.rules["version_file"]
+        if version_file in self.tree:
+            raw = self.body(version_file)
+            if not raw.endswith(b"\n") or raw.count(b"\n") != 1:
+                raise Failure(EXIT_INPUT, "version_file_format")
+            version = raw[:-1].decode("ascii", "replace")
+            if not re.search(load_schema()["$defs"]["semver"]["pattern"], version):
+                raise Failure(EXIT_INPUT, "version_not_semver")
+            product["version"] = version
+        return product
+
+
+def generate(
+    repository: Path, commit: str, artifact_directory: Path | None = None
+) -> bytes:
+    """Return the canonical manifest of ``commit``. Sources that cannot be read refuse (2)."""
+    if not re.fullmatch("[0-9a-f]{40}", commit):
+        raise Failure(EXIT_INPUT, "full_commit_sha_required")
+    artifacts = [] if artifact_directory is None else read_artifacts(artifact_directory)
+    rules = parse_json(_read(RULES_FILE), EXIT_INPUT)
+    inventory = _Inventory(repository, commit, rules)
+    components = inventory.components()  # assigns the roles the other readers use
+    dependencies = inventory.dependencies()
+    images = inventory.images()
+    attestations = inventory.attestations()
+    contracts = inventory.contracts()
+    migrations = inventory.migrations()
+    definitions = inventory.named(
+        p for p in rules["sqlite_definitions"] if p in inventory.tree
+    )
+    for module in rules["undeclared_dependency_modules"]:
+        inventory.gap("undeclared_module_dependencies", module)
+    inventory.gap("unversioned_sqlite", "dvr")
+    inventory.gap("apt_closure_not_defined", "product")
+    if "LICENSE" not in inventory.tree:
+        inventory.gap("missing_license", "product")
+
+    tree_id = git(repository, "rev-parse", commit + "^{tree}").decode("ascii").strip()
+    manifest = {
+        "schema_version": 1,
+        "generator": generator_identity(),
+        "source": {
+            "commit": commit,
+            "tree": tree_id,
+            "file_count": len(inventory.tree),
+        },
+        "product": inventory.product(),
+        "components": components,
+        "images": images,
+        "dependencies": dependencies,
+        "databases": {
+            "postgresql": migrations,
+            "sqlite": {"versioned": False, "definitions": definitions},
+        },
+        "contracts": contracts,
+        "attestations": attestations,
+        "artifacts": artifacts,
+        "gaps": [
+            {
+                "code": code,
+                "severity": "warning" if code in WARNING_CODES else "blocker",
+                "subject": subject,
+            }
+            for code, subject in sorted(inventory.gaps)
+        ],
+    }
+    try:
+        data = canonical(manifest)
+        validate(data)
+    except UnicodeEncodeError:
+        raise Failure(EXIT_INPUT, "source_not_encodable") from None
+    except Failure as failure:
+        if failure.code != EXIT_INVALID:
+            raise
+        # The sources are at fault here, not a manifest somebody handed in.
+        reason = "source_yields_invalid_manifest:" + failure.reason
+        raise Failure(EXIT_INPUT, reason) from None
+    return data
+
+
+def has_blocker(data: bytes) -> bool:
+    return any(g["severity"] == "blocker" for g in json.loads(data)["gaps"])
+
+
+def _replace_atomically(target: Path, data: bytes) -> None:
+    """Publish a complete file or nothing: temporary file, fsync, rename, directory fsync."""
+    descriptor, temporary = tempfile.mkstemp(
+        dir=target.parent, prefix=f".{target.name}.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            os.fchmod(handle.fileno(), 0o644)
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, target)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(temporary)
+        raise
+    directory = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def check_output(output: Path, artifact_directory: Path | None) -> None:
+    if artifact_directory is not None:
+        if output.resolve().is_relative_to(artifact_directory.resolve()):
+            raise Failure(EXIT_INPUT, "output_inside_artifacts")
+    if not output.is_dir():
+        raise Failure(EXIT_INPUT, "output_not_directory")
+    for name in (MANIFEST_NAME, SIDECAR_NAME):
+        target = output / name
+        if target.is_symlink() or (target.exists() and not target.is_file()):
+            raise Failure(EXIT_INPUT, "output_unusable")
+
+
+def write_output(output: Path, data: bytes) -> None:
+    """Each file is atomic; the pair is not a transaction.
+
+    An interruption between the two leaves a pair that ``verify`` rejects. Generate again.
+    """
+    try:
+        _replace_atomically(output / MANIFEST_NAME, data)
+        _replace_atomically(output / SIDECAR_NAME, sidecar(data))
+    except OSError:
+        raise Failure(EXIT_INPUT, "output_write") from None
+
+
+def verify(
+    repository: Path, manifest_path: Path, artifact_directory: Path | None = None
+) -> None:
+    """Four stages; the first that fails decides the exit code (2, 3, 2, 4)."""
+    # A: everything named on the command line can be read.
+    data = _read(manifest_path)
+    claimed_sidecar = _read(manifest_path.with_name(manifest_path.name + ".sha256"))
+    present = None if artifact_directory is None else read_artifacts(artifact_directory)
+    git(repository, "rev-parse", "--git-dir")
+    # B: the document itself.
+    manifest = validate(data)
+    # C: preconditions that only a valid document can state.
+    if manifest["artifacts"] and present is None:
+        raise Failure(EXIT_INPUT, "artifacts_dir_required")
+    expected = json.loads(generate(repository, manifest["source"]["commit"]))
+    # D: facts. Report every mismatch.
+    wrong = []
+    if claimed_sidecar != sidecar(data):
+        wrong.append("sidecar")
+    if manifest["generator"] != generator_identity():
+        wrong.append("generator_differs")
+    expected.update(artifacts=manifest["artifacts"], generator=manifest["generator"])
+    if canonical(expected) != data:
+        wrong.append("source_mismatch")
+    if (present or []) != manifest["artifacts"]:
+        wrong.append("artifact_mismatch")
+    if wrong:
+        raise Failure(EXIT_MISMATCH, ",".join(wrong))
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="manifest.py", description=__doc__, allow_abbrev=False
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    make = commands.add_parser("generate", help="write manifest.json and its checksum")
+    make.add_argument("commit", help="full 40 character commit SHA")
+    make.add_argument("--output", type=Path, required=True)
+    make.add_argument(
+        "--strict", action="store_true", help="exit 5 if the commit has blockers"
+    )
+    check = commands.add_parser("validate", help="check a manifest without Git")
+    check.add_argument("manifest", type=Path)
+    prove = commands.add_parser(
+        "verify", help="compare a manifest with its commit and artifacts"
+    )
+    prove.add_argument("manifest", type=Path)
+    for command in (make, prove):
+        command.add_argument("--artifacts", type=Path)
+        command.add_argument("--repo", type=Path, default=HERE.parent)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        arguments = _parser().parse_args(argv)
+    except SystemExit as stop:  # argparse: 0 for --help, 2 for a usage error
+        return int(stop.code or 0)
+    try:
+        if arguments.command == "validate":
+            validate(_read(arguments.manifest))
+        elif arguments.command == "verify":
+            verify(arguments.repo, arguments.manifest, arguments.artifacts)
+        else:
+            check_output(arguments.output, arguments.artifacts)
+            data = generate(arguments.repo, arguments.commit, arguments.artifacts)
+            write_output(arguments.output, data)
+            if arguments.strict and has_blocker(data):
+                return EXIT_BLOCKED
+        return EXIT_OK
+    except Failure as failure:
+        print(failure, file=sys.stderr)
+        return failure.code
+    except Exception as error:  # noqa: BLE001 - CI must tell a tool fault from a refusal
+        print("internal:" + type(error).__name__, file=sys.stderr)
+        return EXIT_INTERNAL
+
+
+if __name__ == "__main__":
+    sys.exit(main())

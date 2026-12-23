@@ -281,3 +281,18 @@ Phase 2D.2.3: `api/validate.ts` (strogi parseri odgovora: UUID identifikatori, p
 | gateway/gateway.c `run_listener` (petlja prihvatanja) | `srt_accept` → posle neuspeha `srt_setsockflag`: `SRT_ECONNLOST` ili stanje BROKEN/CLOSING/CLOSED/NONEXIST = `peer_gone` (zatvori, oslobodi rezervaciju, `rejected/peer_gone`, nastavi); druga greška = `Error/socket_options_failed`, `options_fatal`, povratak −1 | `main` upisuje `Error` i izlazi sa 3. Autorizacija i rezervacija vlasnika nepromenjeni. Test: test_peer_gone_after_accept_keeps_the_listener, test_fatal_option_failure_is_not_reported_as_a_clean_stop |
 | gateway/gateway.c `test_accept_delay_ms`, `test_accept_option_fault` | samo `KLIPER_TEST_HOOKS` image → zadržava prvi prihvaćeni soket, odnosno simulira grešku opcija | Release image odbija ključeve (kod 2). Test: test_invalid_config |
 | gateway/tests/race.c režim `linger` | peer → poveže se, drži 250 ms, zatvori, kod 0 | Koristi `run_race_peer` u test_gateway.py |
+
+## RE-1.1 · Release manifest
+
+| Putanja | Pozivalac, interfejs i rezultat | Zavisnosti, greške i test |
+|---|---|---|
+| release/manifest.py | operater i CI → `generate`, `validate`, `verify`; funkcije `generate`, `validate`, `verify`, `write_output`, `parse_requirement`, `is_marker` | Samo standardna biblioteka i `git`; čita samo git objekte. Izlazni kodovi 0/2/3/4/5/70. [Ugovor](release/manifest.md) |
+| release/components.json | alat → klasifikacija svakog fajla, izvori zavisnosti, atestacije, ugovori, migracije | Preklapanje pravila je greška 2; neklasifikovan fajl je blocker |
+| release/schema/manifest-v1.schema.json | `validate` → zatvoren podskup JSON Schema 2020-12 | Nepoznata ključna reč je greška 2; test slaganja sa `jsonschema` |
+| release/tests/support.py | testovi → sintetički repozitorijumi sa fiksnim datumima | git; commit-i samo u privremenim direktorijumima |
+| release/tests/test_generate.py | determinizam, poreklo, potpunost, odbijanje izvora, stvarno stablo | Stvarno stablo traži punu istoriju |
+| release/tests/test_validate.py | parser, šema, semantika, slaganje sa nezavisnim validatorom | `jsonschema` iz release lock-a; bez njega se slaganje preskače |
+| release/tests/test_verify.py | verify, artefakti, prioritet kodova, atomski upis | Prekid procesa oko svakog rename-a; greška drugog upisa |
+| release/requirements-test.lock | CI i razvoj → `pip --require-hashes` | ruff i jsonschema; CPython 3.12 Linux x86_64 |
+| .github/workflows/release-ci.yml | PR i push na integracionu granu | Testovi, ruff, dva klona, izveštaj blocker-a; `contents: read` |
+
