@@ -1,0 +1,7 @@
+# real http_call constructor, no request is sent (after)
+http://127.0.0.1:18181 accepted
+http://127.0.0.1:18282 REFUSED: the real LAB-0A transport accepts only http://127.0.0.1:18181
+http://127.0.0.2:18181 REFUSED: the real LAB-0A transport accepts only http://127.0.0.1:18181
+http://[::1]:18181 REFUSED: the real LAB-0A transport accepts only http://127.0.0.1:18181
+http://localhost:18181 REFUSED: the real LAB-0A transport accepts only http://127.0.0.1:18181
+https://127.0.0.1:18181 REFUSED: the base URL must be plain http://host[:port]

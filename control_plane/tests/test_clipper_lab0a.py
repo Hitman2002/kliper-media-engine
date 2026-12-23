@@ -8,6 +8,7 @@ Start, no media source, no guest.
 import contextlib
 import importlib.util
 import json
+import re
 import os
 from pathlib import Path
 import unittest
@@ -22,6 +23,16 @@ PROBE = (
 spec = importlib.util.spec_from_file_location("clipper_lab0a_probe", PROBE)
 probe = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(probe)
+
+
+def setUpModule():
+    """The fixture transport exists only inside this declared, isolated local test environment."""
+    os.environ[probe.FIXTURE_ENV] = probe.FIXTURE_ENV_VALUE
+
+
+def tearDownModule():
+    os.environ.pop(probe.FIXTURE_ENV, None)
+
 
 FORBIDDEN_KEYS = (
     "remote_host",
@@ -90,7 +101,16 @@ class Lab0A(DatabaseFixture):
         inner = self.call
 
         def spy(method, path, token, body=None):
-            seen.add((method, path.replace(self.slot1(), "{id}")))
+            seen.add(
+                (
+                    method,
+                    re.sub(
+                        r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+                        lambda m: m.group() if m.group() == probe.ABSENT else "{id}",
+                        path,
+                    ),
+                )
+            )
             return inner(method, path, token, body)
 
         result = probe.run(spy, MONITOR)  # live is the default
@@ -119,7 +139,7 @@ class Lab0A(DatabaseFixture):
         probe.run(spy, MONITOR, mode="fixture")
         self.assertEqual(methods, {"GET", "POST", "PUT", "PATCH", "DELETE"})
 
-    def serve_app(self):
+    def serve_app(self, port=0, wrap=None):
         import threading
         import time
 
@@ -129,7 +149,10 @@ class Lab0A(DatabaseFixture):
 
         server = uvicorn.Server(
             uvicorn.Config(
-                create_app(self.settings), host="127.0.0.1", port=0, log_level="error"
+                wrap(create_app(self.settings)) if wrap else create_app(self.settings),
+                host="127.0.0.1",
+                port=port,
+                log_level="error",
             )
         )
         thread = threading.Thread(target=server.run, daemon=True)
@@ -138,6 +161,8 @@ class Lab0A(DatabaseFixture):
             if server.started:
                 break
             time.sleep(0.1)
+        if not server.started and port:
+            self.skipTest(f"127.0.0.1:{port} is in use on this machine")
         self.assertTrue(server.started)
         self.addCleanup(thread.join, 10)
         self.addCleanup(setattr, server, "should_exit", True)
@@ -149,7 +174,7 @@ class Lab0A(DatabaseFixture):
         self.seed()
         before = self.counts()
         base = self.serve_app()
-        transport = probe.http_call(base)
+        transport = probe.fixture_call(base)
         result = probe.run(transport, MONITOR)
         self.assertEqual(result.failures, [])
         self.assertEqual(len(result.executed), len(probe.MODES["live"]))
@@ -160,10 +185,75 @@ class Lab0A(DatabaseFixture):
         self.assertGreaterEqual(watched.verifications, 2)
         self.assertEqual(self.counts(), before)
 
+    def test_the_real_transport_against_the_exact_agreed_endpoint(self):
+        """http_call itself, not the fixture transport, on exactly 127.0.0.1:18181, with the real Engine."""
+        self.seed()
+        before = self.counts()
+        self.serve_app(port=18181)
+        transport = probe.http_call(probe.LAB_ENDPOINT)
+        result = probe.run(transport, MONITOR)
+        self.assertEqual(result.failures, [])
+        self.assertEqual(len(result.executed), len(probe.MODES["live"]))
+        watched = probe.poll(transport, MONITOR, duration=4.0, interval=2.0)
+        self.assertTrue(watched.ok, watched.failures)
+        self.assertTrue(watched.final_verified)
+        self.assertEqual(self.counts(), before)
+
+    def test_a_changed_final_etag_over_real_http_fails_the_run_and_the_monitoring(self):
+        """The ETag header of the second AUTHORISED read of slot 01 is changed; the body stays identical."""
+        self.seed()
+        cid = self.slot1()
+        for mode in ("run", "poll"):
+            seen = {"n": 0}
+
+            def wrap(app, seen=seen):
+                async def inner(scope, receive, send):
+                    authorised = any(
+                        k == b"authorization" for k, _ in scope.get("headers", [])
+                    )
+                    hit = (
+                        scope["type"] == "http"
+                        and scope["path"] == f"{API}/{cid}"
+                        and authorised
+                    )
+                    if hit:
+                        seen["n"] += 1
+
+                    async def respond(event):
+                        if (
+                            hit
+                            and seen["n"] >= 2
+                            and event["type"] == "http.response.start"
+                        ):
+                            event["headers"] = [
+                                (k, b'"99"' if k.lower() == b"etag" else v)
+                                for k, v in event["headers"]
+                            ]
+                        await send(event)
+
+                    await app(scope, receive, respond)
+
+                return inner
+
+            transport = probe.fixture_call(self.serve_app(wrap=wrap))
+            if mode == "run":
+                result = probe.run(transport, MONITOR, channel_id=cid)
+                self.assertFalse(
+                    result.ok, "the single run must fail on the final ETag"
+                )
+                self.assertIn("ETag", " ".join(result.failures))
+            else:
+                watched = probe.poll(
+                    transport, MONITOR, duration=4.0, interval=2.0, channel_id=cid
+                )
+                self.assertFalse(watched.ok)
+                self.assertFalse(watched.final_verified)
+            self.assertGreaterEqual(seen["n"], 2)
+
     def test_the_real_http_transport_never_sends_a_mutation(self):
         self.seed()
         base = self.serve_app()
-        result = probe.run(probe.http_call(base), MONITOR, mode="fixture")
+        result = probe.run(probe.fixture_call(base), MONITOR, mode="fixture")
         self.assertFalse(
             result.ok
         )  # the transport refuses the fixture-only requests: nothing reached the engine
@@ -186,7 +276,9 @@ class Lab0A(DatabaseFixture):
         self.assertEqual(probe.classify(ok)[0], "OK")
         self.assertEqual(probe.classify({**ok, "age_seconds": 15.5})[0], "STALE")
         self.assertEqual(probe.classify({**ok, "age_seconds": None})[0], "STALE")
-        self.assertEqual(probe.classify({**ok, "age_seconds": -1})[0], "STALE")
+        self.assertNotEqual(
+            probe.validate_status({**FakeEngine().status(), "age_seconds": -1}), []
+        )  # invalid, not a verdict
         self.assertEqual(probe.classify({**ok, "quarantined": True})[0], "UNKNOWN")
         self.assertEqual(probe.classify({**ok, "reliable": False})[0], "UNKNOWN")
 
@@ -275,7 +367,7 @@ class Transport(unittest.TestCase):
     def test_l1_a_redirect_is_not_followed_and_the_token_is_not_forwarded(self):
         for mode in ("redirect", "temporary"):
             base, seen = self.pair(mode)
-            code, _, headers = probe.http_call(base)(
+            code, _, headers = probe.fixture_call(base)(
                 "GET", "/health/live", "secret-token"
             )
             self.assertIn(
@@ -286,11 +378,11 @@ class Transport(unittest.TestCase):
 
     def test_l1_a_redirect_fails_the_probe_and_the_monitoring(self):
         base, seen = self.pair()
-        result = probe.run(probe.http_call(base), "secret-token")
+        result = probe.run(probe.fixture_call(base), "secret-token")
         self.assertFalse(result.ok)
         self.assertEqual(seen, [])
         watched = probe.poll(
-            probe.http_call(base),
+            probe.fixture_call(base),
             "secret-token",
             30.0,
             5.0,
@@ -308,7 +400,7 @@ class Transport(unittest.TestCase):
             "http://localhost.evil.example:1", "127.0.0.1:18181", "",
         ):  # fmt: skip
             with self.subTest(base=base), self.assertRaises(probe.TransportRefused):
-                probe.http_call(base)
+                probe.fixture_call(base)
         for base in (
             "http://127.0.0.1:18181",
             "http://127.0.0.1",
@@ -316,11 +408,11 @@ class Transport(unittest.TestCase):
             "http://[::1]:18181",
         ):
             with self.subTest(base=base):
-                probe.http_call(base)
+                probe.fixture_call(base)
 
     def test_l1_only_the_six_get_routes_can_be_requested(self):
         base, _ = self.pair()
-        call = probe.http_call(base)
+        call = probe.fixture_call(base)
         for method, path in (
             ("POST", "/api/v1/channels"), ("DELETE", f"/api/v1/channels/{UID}"), ("PUT", "/health/live"),
             ("GET", "/metrics"), ("GET", "//evil.example/x"), ("GET", "http://evil.example/"),
@@ -355,7 +447,7 @@ class Transport(unittest.TestCase):
             HTTP_PROXY=f"http://127.0.0.1:{proxy.server_port}",
             no_proxy="",
         ):
-            probe.http_call(base)("GET", "/health/live", "secret-token")
+            probe.fixture_call(base)("GET", "/health/live", "secret-token")
         self.assertEqual(body, [], "the token must not go to a proxy")
         self.assertTrue(os)
 
@@ -372,19 +464,19 @@ class Transport(unittest.TestCase):
                 pass
 
         server = self.serve(Big)
-        code, text, _ = probe.http_call(f"http://127.0.0.1:{server.server_port}")(
+        code, text, _ = probe.fixture_call(f"http://127.0.0.1:{server.server_port}")(
             "GET", "/health/live", "t"
         )
         self.assertEqual(code, 0)
         self.assertEqual(text, "")
 
     def test_l1_no_answer_is_code_zero_never_a_pass(self):
-        code, text, headers = probe.http_call("http://127.0.0.1:9", timeout=1)(
+        code, text, headers = probe.fixture_call("http://127.0.0.1:9", timeout=1)(
             "GET", "/health/live", "t"
         )
         self.assertEqual((code, text, headers), (0, "", {}))
         self.assertFalse(
-            probe.run(probe.http_call("http://127.0.0.1:9", timeout=1), "t").ok
+            probe.run(probe.fixture_call("http://127.0.0.1:9", timeout=1), "t").ok
         )
 
 
@@ -411,7 +503,8 @@ class FakeEngine:
         self.o = {"ready": 200, "slots": [1, 2], "ids": None, "mode": "listener", "port": 12020,
                   "mutate": None, "drift": False, "telemetry": None, "etag": True, "bad_status": False,
                   "jitter": True, "now": lambda: 0.0, "change_at": None, "etag_wrong_at": None,
-                  "down_at": None, "down_code": 503, "status_mutator": None}  # fmt: skip
+                  "down_at": None, "down_code": 503, "status_mutator": None,
+                  "hook": None, "etag_from_get": None}  # fmt: skip
         self.o.update(options)
         self.ids = self.o["ids"] or {1: UID, 2: "6c1f2e2b-7d1f-4a70-8b54-7c8f3d3a0b02"}
         self.revision = {s: 1 for s in self.o["slots"]}
@@ -453,6 +546,12 @@ class FakeEngine:
 
     def call(self, method, path, token, body=None):
         self.requests.append((method, path))
+        result = self._call(method, path, token, body)
+        if self.o["hook"]:
+            result = self.o["hook"](self, method, path, *result) or result
+        return result
+
+    def _call(self, method, path, token, body=None):
         if self.o["down_at"] is not None and self.o["now"]() >= self.o["down_at"]:
             self.requests_after_down += 1
             return self.o["down_code"], "{}", {}
@@ -491,6 +590,9 @@ class FakeEngine:
                 and self.o["now"]() >= self.o["etag_wrong_at"]
             ):
                 etag = '"99"'
+            self.detail_gets = getattr(self, "detail_gets", 0) + 1
+            if self.o["etag_from_get"] and self.detail_gets >= self.o["etag_from_get"]:
+                etag = '"99"'  # the body stays identical, only the ETag header is wrong
             return 200, json.dumps(self.channel(slot)), {"ETag": etag}
         if parts[1] == "status":
             return 200, json.dumps(self.status()), {}
@@ -544,7 +646,7 @@ class ProbeContract(unittest.TestCase):
         engine, result = self.run_probe(
             ids={1: "slot-one", 2: "6c1f2e2b-7d1f-4a70-8b54-7c8f3d3a0b02"}
         )
-        self.assertFails(result, "uuid_ok=False")
+        self.assertFails(result, "not a UUID")
         self.assertNotIn(
             probe.ABSENT,
             [p.split("/")[-1] for _, p in engine.requests if "mutation" in p],
@@ -836,8 +938,9 @@ class ProbeContract(unittest.TestCase):
             "timestamp": {**good, "confirmed_at": "yesterday"},
             "unreliable but known state": {**good, "reliable": False, "observed_state": "running"},
             "unreliable but exit confirmed": {**good, "reliable": False, "exit_confirmed": True},
-            "reliable without age": {**reliable, "age_seconds": None},
-            "reliable but stale": {**reliable, "age_seconds": 40.0},
+            "reliable with an unknown health": {**reliable, "process_health": "unknown"},
+            "unknown observed state word": {**good, "observed_state": "SYNTHETIC_REVIEW_MARKER"},
+            "unknown health word": {**good, "process_health": "melting"},
             "reliable but quarantined": {**reliable, "quarantined": True},
             "reliable with unknown health": {**reliable, "process_health": "unknown"},
             "quarantined but not orphaned": {**good, "quarantined": True, "quarantine_reason": "x"},
@@ -887,6 +990,494 @@ class ProbeContract(unittest.TestCase):
             Path(out, "poll-summary-simulated.json").write_text(
                 json.dumps(result.summary(), indent=2) + "\n"
             )
+
+    # ======================= Phase 3A.1.4: the independent review's findings =======================
+
+    def timestamps(self, value):
+        status = {**FakeEngine().status(), "confirmed_at": value}
+        return probe.validate_status(status)
+
+    def test_l3_dates_are_real_calendar_dates_with_a_time_zone(self):
+        for good in (
+            "2026-12-21T10:00:00Z", "2026-12-21T10:00:00.123456Z", "2026-12-21T10:00:00+01:00",
+            "2026-02-28T23:59:59-05:30", "2028-02-29T00:00:00Z",
+        ):  # fmt: skip
+            with self.subTest(value=good):
+                self.assertEqual(self.timestamps(good), [])
+        for bad in (
+            "2026-02-30T27:01:00Z", "2026-02-30T10:00:00Z", "2026-13-01T10:00:00Z", "2026-12-32T10:00:00Z",
+            "2027-02-29T10:00:00Z", "2026-12-21T24:00:00Z", "2026-12-21T10:60:00Z", "2026-12-21T10:00:60Z",
+            "2026-12-21T10:00:00", "2026-12-21 10:00:00Z", "2026-12-21T10:00:00+25:00",
+            "2026-12-21T10:00:00+01:60", "2026-12-21T10:00:00.1234567Z", "yesterday", "", 20261221, True,
+        ):  # fmt: skip
+            with self.subTest(value=bad):
+                self.assertNotEqual(self.timestamps(bad), [])
+
+    def test_l3_a_null_is_allowed_only_where_the_contract_allows_it(self):
+        good = (
+            FakeEngine().status()
+        )  # an unreliable-looking base that is valid with these nulls
+        good = {**good, "reliable": False, "observed_state": "unknown", "process_health": "unknown",
+                "applied_revision": None, "exit_confirmed": False}  # fmt: skip
+        nullable = ("age_seconds", "runtime_generation", "applied_revision", "last_confirmed_state",
+                    "last_confirmed_health", "confirmed_at", "confirmed_generation", "quarantine_reason",
+                    "quarantine_since", "quarantine_generation")  # fmt: skip
+        for key in nullable:
+            with self.subTest(nullable=key):
+                self.assertEqual(probe.validate_status({**good, key: None}), [])
+        for key in (
+            "desired_state",
+            "observed_state",
+            "process_health",
+            "source",
+            "reliable",
+            "quarantined",
+            "exit_confirmed",
+        ):
+            with self.subTest(not_nullable=key):
+                self.assertNotEqual(probe.validate_status({**good, key: None}), [])
+
+    def test_l3_an_invalid_date_ends_the_monitoring_with_no_further_request(self):
+        def bad_date(engine, method, path, code, text, headers):
+            if path.endswith("/status") and engine.o["now"]() >= 10.0:
+                value = json.loads(text)
+                value["confirmed_at"] = "2026-02-30T27:01:00Z"
+                return code, json.dumps(value), headers
+
+        engine, result = self.poll_engine(duration=60.0, hook=bad_date)
+        self.assertFalse(result.ok)
+        self.assertFalse(result.final_verified)
+        self.assertTrue(result.summary()["aborted"])
+        self.assertEqual(
+            engine.requests[-1][1].rsplit("/", 1)[-1],
+            "status",
+            "the last request was the invalid answer",
+        )
+
+    def after_fault(self, fault, *, mode, **options):
+        """Run with one scripted fault. Returns the number of requests the Engine saw AFTER the faulty answer."""
+        state = {"n": 0, "fault_at": None}
+
+        def hook(engine, method, path, code, text, headers):
+            state["n"] += 1
+            answer = fault(engine, method, path, code, text, headers, state)
+            if answer is not None and state["fault_at"] is None:
+                state["fault_at"] = state["n"]
+                return answer
+
+        engine = FakeEngine(hook=hook, **options)
+        if mode == "run":
+            result = probe.run(engine.call, "monitor-token", mode="live")
+        else:
+            clock = [0.0]
+            engine.o["now"] = lambda: clock[0]
+            result = probe.poll(
+                engine.call, "monitor-token", 60.0, 5.0, now=lambda: clock[0],
+                sleep=lambda seconds: clock.__setitem__(0, clock[0] + seconds),
+            )  # fmt: skip
+        self.assertIsNotNone(state["fault_at"], "the fault was never reached")
+        return len(engine.requests) - state["fault_at"], result
+
+    def test_l3_after_any_fault_no_request_follows_in_the_single_run_and_in_the_monitoring(
+        self,
+    ):
+        def on(path_end, answer, nth=1):
+            def fault(engine, method, path, code, text, headers, state):
+                if path.endswith(path_end):
+                    state[path_end] = state.get(path_end, 0) + 1
+                    if state[path_end] == nth:
+                        return answer(code, text, headers)
+
+            return fault
+
+        faults = {
+            "503 on a detail": on(f"/channels/{UID}", lambda c, t, h: (503, "", {}), 2),
+            "503 on the list": on("/api/v1/channels", lambda c, t, h: (503, "", {}), 2),
+            "503 on a status": on("/status", lambda c, t, h: (503, "", {})),
+            "transport error": on("/status", lambda c, t, h: (0, "", {})),
+            "redirect": on("/status", lambda c, t, h: (302, "", {"Location": "http://elsewhere.example/"})),
+            "empty 200 on ready": on("/health/ready", lambda c, t, h: (200, "", h)),
+            "wrong body on live": on("/health/live", lambda c, t, h: (200, '{"status":"fine"}', h)),
+            "not JSON": on("/status", lambda c, t, h: (200, "{", h)),
+            "empty telemetry": on("/telemetry", lambda c, t, h: (200, "", h)),
+            "bad date": on("/status", lambda c, t, h: (200, json.dumps({**json.loads(t), "confirmed_at": "2026-02-30T27:01:00Z"}), h)),
+            "string boolean": on("/status", lambda c, t, h: (200, json.dumps({**json.loads(t), "reliable": "yes"}), h)),
+        }  # fmt: skip
+        for name, fault in faults.items():
+            for mode in ("run", "poll"):
+                with self.subTest(fault=name, mode=mode):
+                    after, result = self.after_fault(fault, mode=mode)
+                    self.assertFalse(result.ok)
+                    self.assertEqual(
+                        after, 0, "the Engine saw a request after the faulty answer"
+                    )
+
+    def test_l3_a_session_that_is_closed_sends_nothing_even_if_asked(self):
+        seen = []
+        session = probe.Session(lambda *a: seen.append(a) or (200, "{}", {}))
+        session.close()
+        with self.assertRaises(probe.Halt):
+            session.request("GET", "/health/live", None)
+        self.assertEqual(seen, [])
+
+    def test_l3_an_invalid_status_is_never_published(self):
+        def marker(status, now):
+            status["process_health"] = "SYNTHETIC_REVIEW_MARKER"
+            return status
+
+        result = probe.run(
+            FakeEngine(status_mutator=marker).call, "monitor-token", mode="fixture"
+        )
+        self.assertFalse(result.ok)
+        self.assertNotIn(
+            "SYNTHETIC_REVIEW_MARKER",
+            json.dumps([result.summary, result.examples, result.rows]),
+        )
+        self.assertNotIn("status", result.summary)
+        self.assertEqual(result.examples, {})
+
+    # ---- L-2: the single run proves the end as strictly as the monitoring ----
+
+    def test_l2_a_changed_final_etag_with_an_identical_body_fails_the_single_run(self):
+        engine = FakeEngine(
+            etag_from_get=2
+        )  # initial detail read right, the final one wrong
+        result = probe.run(engine.call, "monitor-token", mode="live")
+        self.assertFalse(result.ok)
+        self.assertIn("ETag", " ".join(result.failures))
+        self.assertEqual(result.summary.get("stable_after"), None)
+
+    def test_l2_a_changed_final_etag_fails_the_monitoring_too(self):
+        _, result = self.poll_engine(duration=60.0, etag_from_get=5)
+        self.assertFalse(result.ok)
+        self.assertFalse(result.final_verified)
+
+    def test_l2_duplicate_ids_and_duplicate_slots_are_refused_in_every_list(self):
+        def duplicate(field):
+            def hook(engine, method, path, code, text, headers):
+                if path == API and code == 200:
+                    engine.lists = getattr(engine, "lists", 0) + 1
+                    if engine.lists >= engine.o["from_list"]:
+                        channels = json.loads(text)
+                        channels[1][field] = channels[0][field]
+                        return code, json.dumps(channels), headers
+
+            return hook
+
+        for field in ("id", "slot"):
+            with self.subTest(field=field, where="first list of the run"):
+                result = probe.run(
+                    FakeEngine(hook=duplicate(field), from_list=1).call,
+                    "monitor-token",
+                    mode="live",
+                )
+                self.assertFalse(result.ok)
+            with self.subTest(field=field, where="the final list of the run"):
+                result = probe.run(
+                    FakeEngine(hook=duplicate(field), from_list=2).call,
+                    "monitor-token",
+                    mode="live",
+                )
+                self.assertFalse(result.ok)
+                self.assertIn("duplicate", " ".join(result.failures))
+            with self.subTest(field=field, where="a later list of the monitoring"):
+                _, result = self.poll_engine(
+                    duration=120.0, hook=duplicate(field), from_list=2
+                )
+                self.assertFalse(result.ok)
+                self.assertIn("duplicate", " ".join(result.failures))
+
+    def test_l2_without_the_final_proof_the_single_run_is_not_a_pass(self):
+        def no_final(engine, method, path, code, text, headers):
+            engine.lists = getattr(engine, "lists", 0) + (path == API and code == 200)
+            if path == API and code == 200 and engine.lists == 2:
+                return 503, "", {}
+
+        result = probe.run(FakeEngine(hook=no_final).call, "monitor-token", mode="live")
+        self.assertFalse(result.ok)
+        self.assertIn("stable/unchanged channels", " ".join(result.failures))
+
+    def test_l2_the_single_run_final_proof_checks_every_final_status(self):
+        def bad_final(engine, method, path, code, text, headers):
+            # the final reads (the second list and the second detail read) carry an invalid status
+            if code != 200:
+                return None
+            if path == API:
+                engine.lists = getattr(engine, "lists", 0) + 1
+                if engine.lists >= 2:
+                    channels = json.loads(text)
+                    channels[0]["status"]["reliable"] = "yes"
+                    return code, json.dumps(channels), headers
+            if path == f"{API}/{UID}":
+                engine.details = getattr(engine, "details", 0) + 1
+                if engine.details >= 2:
+                    channel = json.loads(text)
+                    channel["status"]["reliable"] = "yes"
+                    return code, json.dumps(channel), headers
+
+        result = probe.run(
+            FakeEngine(hook=bad_final).call, "monitor-token", mode="live"
+        )
+        self.assertFalse(result.ok)
+        self.assertIn("status is not valid", " ".join(result.failures))
+
+    def test_l2_an_invalid_embedded_status_in_a_later_proof_stops_the_monitoring(self):
+        def bad(engine, method, path, code, text, headers):
+            if code == 200 and path == f"{API}/{UID}" and engine.o["now"]() >= 60.0:
+                channel = json.loads(text)
+                channel["status"]["confirmed_at"] = "2026-02-30T27:01:00Z"
+                return code, json.dumps(channel), headers
+
+        _, result = self.poll_engine(duration=300.0, hook=bad)
+        self.assertFalse(result.ok)
+        self.assertLess(result.polls, 20)
+
+    # ---- L-1: the real transport accepts exactly the agreed endpoint ----
+
+    def test_l1_the_real_transport_accepts_only_the_agreed_endpoint(self):
+        probe.http_call("http://127.0.0.1:18181")
+        probe.http_call("http://127.0.0.1:18181/")
+        for base in (
+            "http://127.0.0.1:18282", "http://127.0.0.2:18181", "http://localhost:18181", "http://[::1]:18181",
+            "http://127.0.0.1", "http://127.0.0.1:80", "https://127.0.0.1:18181", "http://10.0.0.5:18181",
+            "http://127.0.0.1:18181/x", "http://u:p@127.0.0.1:18181", "http://127.0.0.1:18181?a=1", "",
+        ):  # fmt: skip
+            with self.subTest(base=base), self.assertRaises(probe.TransportRefused):
+                probe.http_call(base)
+
+    def test_l1_a_fixture_transport_needs_the_declared_isolated_environment(self):
+        with (
+            unittest_env(**{probe.FIXTURE_ENV: "production"}),
+            self.assertRaises(probe.TransportRefused),
+        ):
+            probe.fixture_call("http://127.0.0.1:18282")
+        os.environ.pop(probe.FIXTURE_ENV)
+        try:
+            with self.assertRaises(probe.TransportRefused):
+                probe.fixture_call("http://127.0.0.1:18282")
+        finally:
+            os.environ[probe.FIXTURE_ENV] = probe.FIXTURE_ENV_VALUE
+        probe.fixture_call("http://127.0.0.1:18282")
+        with self.assertRaises(probe.TransportRefused):
+            probe.fixture_call("http://example.com")
+
+    def test_l1_the_command_line_cannot_reach_the_fixture_transport_or_another_endpoint(
+        self,
+    ):
+        import contextlib
+        import io
+        import sys
+        import tempfile
+
+        for base in ("http://127.0.0.1:18282", "http://localhost:18181"):
+            with tempfile.TemporaryDirectory() as temp:
+                token = Path(temp, "t")
+                token.write_text("t\n")
+                out = io.StringIO()
+                old = sys.argv
+                sys.argv = [
+                    "p",
+                    "--base",
+                    base,
+                    "--monitor-token-file",
+                    str(token),
+                    "--out",
+                    temp,
+                ]
+                try:
+                    with (
+                        contextlib.redirect_stdout(out),
+                        self.assertRaises(SystemExit) as stop,
+                    ):
+                        probe.main()
+                finally:
+                    sys.argv = old
+                self.assertEqual(stop.exception.code, 2)
+                self.assertIn("REFUSED", out.getvalue())
+        self.assertFalse(
+            hasattr(probe, "main")
+            and "fixture_call" in open(probe.__file__).read().split("def main")[1]
+        )
+
+    # ---- monitoring: execution is one result, the proposed criteria another ----
+
+    def campaign(self, bad=None, ok_fixed=None):
+        """The independent review's virtual 20 minutes: 241 readings, 22 proofs, with chosen unreliable readings."""
+        clock = [0.0]
+
+        def hook(engine, method, path, code, text, headers):
+            if (
+                path.endswith("/status")
+                and bad is not None
+                and int(clock[0] // 5) in bad
+            ):
+                value = json.loads(text)
+                value.update(
+                    reliable=False,
+                    applied_revision=None,
+                    exit_confirmed=False,
+                    observed_state="unknown",
+                    process_health="unknown",
+                )
+                return code, json.dumps(value), headers
+
+        def force_reliable(
+            status, now
+        ):  # every reading is reliable unless the hook says otherwise
+            return {**status, "reliable": True, "observed_state": "listening", "process_health": "healthy",
+                    "exit_confirmed": False, "age_seconds": 3.0, "applied_revision": 1}  # fmt: skip
+
+        engine = FakeEngine(
+            hook=hook, now=lambda: clock[0], status_mutator=force_reliable
+        )
+        return probe.poll(
+            engine.call, "monitor-token", 1200.0, 5.0, channel_id=UID, now=lambda: clock[0],
+            sleep=lambda seconds: clock.__setitem__(0, clock[0] + seconds),
+        )  # fmt: skip
+
+    def test_the_four_independent_scenarios_separate_execution_from_the_proposal(self):
+        scenarios = {
+            "author (50 % OK, 12 in a row)": (None, False, 50.2075),
+            "positive boundary (95.02 %)": (set(range(10, 121, 10)), True, 95.0207),
+            "below 95 % (94.61 %)": (set(range(10, 131, 10)), False, 94.6058),
+            "three in a row (98.76 %)": ({3, 4, 5}, False, 98.7552),
+        }  # fmt: skip
+        results = {}
+        for name, (bad, meets, percent) in scenarios.items():
+            with self.subTest(scenario=name):
+                if name.startswith("author"):
+                    result = self.author_campaign()
+                else:
+                    result = self.campaign(bad=bad)
+                self.assertTrue(
+                    result.ok, result.failures
+                )  # technically executed in all four
+                self.assertTrue(result.final_verified)
+                self.assertEqual(result.polls, 241)
+                self.assertEqual(result.verifications, 22)
+                accepted = result.acceptance()
+                self.assertTrue(accepted["evaluated"])
+                self.assertEqual(accepted["meets_proposal"], meets)
+                self.assertAlmostEqual(accepted["ok_percent"], percent, places=3)
+                self.assertIn("PROPOSED", accepted["status"])
+                self.assertEqual(result.summary()["execution"]["ok"], True)
+                results[name] = (
+                    result.verdicts,
+                    result.longest_non_ok,
+                    accepted["meets_proposal"],
+                )
+        out = os.environ.get("KLIPER_LAB0A_OUT")
+        if out:
+            Path(out).mkdir(parents=True, exist_ok=True)
+            Path(out, "campaign-scenarios.json").write_text(
+                json.dumps(results, indent=2) + "\n"
+            )
+
+    def author_campaign(self):
+        clock = [0.0]
+        engine = FakeEngine(now=lambda: clock[0])
+        return probe.poll(
+            engine.call, "monitor-token", 1200.0, 5.0, channel_id=UID, now=lambda: clock[0],
+            sleep=lambda seconds: clock.__setitem__(0, clock[0] + seconds),
+        )  # fmt: skip
+
+    def test_a_failed_execution_is_never_evaluated_against_the_proposal(self):
+        _, result = self.poll_engine(down_at=300.0)
+        accepted = result.acceptance()
+        self.assertFalse(accepted["evaluated"])
+        self.assertIsNone(accepted["meets_proposal"])
+
+    def test_the_boundaries_of_the_proposed_criteria_are_exact(self):
+        result = probe.Poll()
+        result.ok, result.polls = True, 241
+        result.verdicts = {"OK": 229, "STALE": 0, "UNKNOWN": 12}  # 95.02 %
+        result.longest_non_ok = 2
+        self.assertTrue(result.acceptance()["meets_proposal"])
+        result.longest_non_ok = 3
+        self.assertFalse(result.acceptance()["meets_proposal"])
+        result.longest_non_ok = 2
+        result.verdicts = {"OK": 228, "STALE": 0, "UNKNOWN": 13}  # 94.61 %
+        self.assertFalse(result.acceptance()["meets_proposal"])
+        result.polls, result.verdicts = (
+            100,
+            {"OK": 95, "STALE": 0, "UNKNOWN": 5},
+        )  # exactly 95 %
+        self.assertTrue(result.acceptance()["meets_ok_percent"])
+        result.verdicts = {"OK": 94, "STALE": 1, "UNKNOWN": 5}
+        self.assertFalse(result.acceptance()["meets_ok_percent"])
+
+    def test_stale_counts_a_reliable_status_outside_the_fresh_window_but_never_an_invalid_one(
+        self,
+    ):
+        reliable = {
+            **FakeEngine().status(), "reliable": True, "observed_state": "listening", "process_health": "healthy",
+            "exit_confirmed": False, "applied_revision": 1, "age_seconds": 15.0,
+        }  # fmt: skip
+        for age, verdict in (
+            (0, "OK"),
+            (15.0, "OK"),
+            (15.001, "STALE"),
+            (40.0, "STALE"),
+            (None, "STALE"),
+        ):
+            with self.subTest(age=age):
+                status = {**reliable, "age_seconds": age}
+                self.assertEqual(probe.validate_status(status), [])
+                self.assertEqual(probe.classify(status)[0], verdict)
+        for age in (-1, float("nan"), float("inf"), "3", True):
+            with self.subTest(invalid_age=age):
+                self.assertNotEqual(
+                    probe.validate_status({**reliable, "age_seconds": age}), []
+                )
+        self.assertEqual(
+            probe.classify({**reliable, "quarantined": True})[0], "UNKNOWN"
+        )
+        self.assertEqual(probe.classify({**reliable, "reliable": False})[0], "UNKNOWN")
+
+    def test_the_cli_reports_execution_and_the_unconfirmed_proposal_separately(self):
+        import contextlib
+        import io
+        import sys
+        import tempfile
+
+        engine = FakeEngine(now=lambda: 0.0)
+        with tempfile.TemporaryDirectory() as temp:
+            token = Path(temp, "t")
+            token.write_text("monitor-token\n")
+            out = Path(temp, "out")
+            original = probe.http_call
+            probe.http_call = lambda base: engine.call
+            try:
+                buffer = io.StringIO()
+                old = sys.argv
+                sys.argv = [
+                    "p",
+                    "--monitor-token-file",
+                    str(token),
+                    "--out",
+                    str(out),
+                    "--poll-seconds",
+                    "10",
+                    "--interval",
+                    "5",
+                ]
+                try:
+                    with (
+                        contextlib.redirect_stdout(buffer),
+                        self.assertRaises(SystemExit) as stop,
+                    ):
+                        probe.main()
+                finally:
+                    sys.argv = old
+            finally:
+                probe.http_call = original
+            self.assertEqual(stop.exception.code, 0)
+            text = buffer.getvalue()
+            self.assertIn("EXECUTION PASS", text)
+            self.assertIn("unconfirmed", text)
+            summary = json.loads(Path(out, "poll-summary.json").read_text())
+            self.assertIn("execution", summary)
+            self.assertIn("PROPOSED", summary["acceptance"]["status"])
 
     def test_the_token_never_appears_in_the_cli_outputs(self):
         import contextlib

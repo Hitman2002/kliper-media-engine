@@ -27,22 +27,40 @@ Oblik stvarnog odgovora gosta u stanju `stopped`, iz dokaza Listener testa (20.1
 
 Engine sam odlučuje o pouzdanosti: status je pouzdan samo ako je posmatranje sveže (15 s), iz trenutne generacije, bez karantina i uz živu Authority sesiju. Inače daje `reliable=false`, `observed_state="unknown"`, `process_health="unknown"`.
 
+**Tri strane iste stvari, koje se ne mešaju:**
+
+1. **Verdikt API odgovora** (`classify`, samo nad VALIDNIM statusom):
+
 | Uslov | Verdikt |
 |---|---|
 | `reliable=false` | **UNKNOWN**. Prikazati samo „nepoznato“. `last_confirmed_*` je istorija |
-| `quarantined=true` | **UNKNOWN** |
-| `age_seconds` je `null`, negativan ili > 15 | **STALE** |
-| `reliable=true`, nema karantina, `age_seconds` ≤ 15 | **OK** |
+| `quarantined=true` | **UNKNOWN** (prednost ima nad starošću) |
+| `reliable=true`, bez karantina, `age_seconds` ≤ 15 (granica je uključiva) | **OK** |
+| `reliable=true`, bez karantina, `age_seconds` `null` ili > 15 | **STALE** (Engine tvrdi pouzdano, ali starost je van njegovog prozora) |
 
-- Greške čitanja (401, 403, 5xx, prekid veze) nisu stanje kanala. Prikaz ostaje poslednji pouzdani sa starošću, pa posle 15 s postaje STALE.
+2. **Nevalidan odgovor nije nikakav verdikt.** Negativna ili nekonačna starost, nedostajuće ili višak polja, pogrešan tip, nepostojeći datum, nepoznato stanje ili protivrečna kombinacija prekidaju run i ne ulaze u brojanje. `classify` nije validator: poziva se tek posle `validate_status`.
+3. **STALE prikaza Clipper klijenta** je zasebno pravilo klijenta: kad čitanje ne uspe (401, 403, 5xx, prekid veze), prikaz zadržava poslednji pouzdan podatak sa starošću i posle 15 s ga označava STALE. Kvar transporta se nikad ne pretvara u validan status. Ova probe staje na prvom neuspelom čitanju, pa tu putanju ne vidi.
+
 - Odsustvo dokaza nije dokaz zaustavljenosti: dva uzastopna STALE/UNKNOWN ne postaju „stopped“.
 - Čitanje na 5 s, nikad češće od 2 s. `exit_confirmed=true` je jedini dokaz da je proces završen.
 
 ## 5a. Stroga provera statusa (L-3)
 
-`validate_status` traži **sva** polja `Status` (17) i nijedno dodatno; tačne tipove (`reliable`, `quarantined`, `exit_confirmed` su boolean; brojači nenegativni celi brojevi ili `null`; `age_seconds` konačan nenegativan broj ili `null`; vremena ISO oznaka ili `null`; `observed_state` i `process_health` mala slova); `desired_state` `stopped` ili `running`; `source` `simulation`, `systemd` ili `none`. Uz to unutrašnju doslednost, onako kako Engine gradi status (`runtime_status`): `reliable` zahteva nema karantina, svežu starost (≤ 15 s) i poznato stanje i zdravlje; nepouzdan status ima `process_health=unknown`, `observed_state` `unknown` (ili `orphaned` pod karantinom), bez `exit_confirmed` i bez `applied_revision`; karantin traži razlog. Vrednosti se i dalje ne porede između očitavanja. Proverava se i status ugrađen u listu i u kanal, ne samo ruta `/status`.
+`validate_status` odgovara stvarnom ugovoru paketa 2 (`Status` u `models.py`, migracije 003 do 005, `runtime_status`). Traži **sva** 17 polja i nijedno dodatno i tačno:
 
-**Neočekivan odgovor prekida odmah.** U probi i u monitoringu bilo koji kod osim očekivanog **200** (prvo 503), 30x, greška veze ili prazan odgovor prekida run bez ijednog daljeg zahteva i daje neuspeh. U probi se obične neslaganja statusnih kodova (npr. 401 umesto 403) i dalje beleže i nastavljaju; 0, 3xx i 5xx nikad.
+- `desired_state` `stopped` ili `running`; `source` `simulation`, `systemd` ili `none`; nikad `null`.
+- `observed_state` iz skupa `unknown, stopped, listening, streaming, connecting, running, failed, orphaned`; `process_health` iz `unknown, inactive, exited, healthy, degraded`; nikad `null`. `last_confirmed_state` i `last_confirmed_health` iz istih skupova ili `null`.
+- `reliable`, `quarantined`, `exit_confirmed` isključivo boolean (ne string, ne `null`).
+- `runtime_generation`, `applied_revision`, `confirmed_generation`, `quarantine_generation` nenegativan ceo broj (ne boolean, ne razlomak) ili `null`; `age_seconds` konačan nenegativan broj ili `null` (NaN i beskonačno su nevalidni).
+- `confirmed_at`, `quarantine_since`: stvarni RFC 3339 datum i vreme **sa vremenskom zonom** (`Z` ili `±HH:MM`), kalendarski ispravni (npr. `2026-02-30T27:01:00Z`, `2027-02-29…`, sat 24, minut 60 nisu), do 6 decimala sekunde, ili `null`. Datum bez zone je nevalidan.
+- `quarantine_reason` string ili `null`.
+- Doslednost (kako Engine gradi status): `reliable` ne sme biti pod karantinom ni sa `unknown` stanjem ili zdravljem; nepouzdan status ima `process_health=unknown`, `observed_state` `unknown` (ili `orphaned` pod karantinom), bez `exit_confirmed` i bez `applied_revision`; karantin traži razlog.
+
+Vrednosti se ne porede između očitavanja. Proverava se status ugrađen u listu i u svaki kanal, ne samo ruta `/status`. **Nevalidan status se ne objavljuje:** pri neuspehu `summary` i `examples` ostaju bez statusa.
+
+**Jedna kapija za svaki zahtev.** I jednokratni run i monitoring šalju sve preko iste sesije. Posle bilo kog neočekivanog koda (prvo 503), preusmerenja, greške transporta, praznog ili neispravnog odgovora, ili neuspele provere sesija se zatvara i **nijedan dalji zahtev se ne šalje**, čak ni ako ga pozivalac traži. Test `test_l3_after_any_fault_no_request_follows_in_the_single_run_and_in_the_monitoring` meri broj zahteva koje je Engine video posle neispravnog odgovora: 0, u oba režima, za 11 vrsta kvara. Obični neslagani statusni kodovi negativnih proba (npr. 401 umesto 403) se i dalje beleže.
+
+**Završni dokaz (L-2).** I run i monitoring završavaju istom proverom (`verify_all`): `live` i `ready` 200 sa dokumentovanim telom (prazno ili drugačije telo je neuspeh), lista sa **jedinstvenim `id` i jedinstvenim `slot`**, svaki kanal po `id` sa ETag-om koji imenuje reviziju, stabilni podaci jednaki početnim, svaki ugrađen status validan. ETag koji se promeni uz identično telo je neuspeh. Bez uspešnog završnog dokaza nema PASS, ni u jednom režimu. Isto se radi na početku i (monitoring) najmanje svakih 60 s.
 
 ## 6a. Stabilne naspram dinamičkih vrednosti u probi
 
@@ -82,4 +100,4 @@ Izvršeno lokalno u **fixture** režimu: svih 40 obaveznih provera (21 čitanja 
 
 ## 9. Šta probe zahteva da bi bila uspešna
 
-1. preflight 200/200 (inače staje); 2. slot 01 tačno jednom, ispravan UUID, jedinstven, identitet po planu (i opcioni `--channel-id`); 3. sve obavezne provere režima (live 21, fixture 40) **izvršene** (neizvršena je neuspeh, ne preskakanje); 4. stabilni podaci identični pre i posle; 5. status samo po tipu; 6. telemetry tačan ugovor. Izlaz 0 samo ako su svi ispunjeni.
+1. preflight 200/200 (inače staje); 2. slot 01 tačno jednom, ispravan UUID, jedinstven, identitet po planu (i opcioni `--channel-id`); 3. sve obavezne provere režima (live 21, fixture 40) **izvršene** (neizvršena je neuspeh, ne preskakanje); 4. stabilni podaci identični pre i posle; 5. status samo po tipu; 6. telemetry tačan ugovor. Izlaz 0 samo ako su svi ispunjeni. Ovo je **tehničko izvršenje**; kriterijumi prihvatanja monitoringa su zaseban rezultat ([04](04-lab0a-test-plan.md#3-izvršenje-i-predloženi-kriterijumi-prihvatanja)).

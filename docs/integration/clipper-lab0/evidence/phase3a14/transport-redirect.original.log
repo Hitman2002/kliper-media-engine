@@ -1,0 +1,2 @@
+# the original 3A.1.2 probe (e4f7b25): redirect followed
+final HTTP status 200 second fixture saw [('GET', '/fixture-outside-contract', True)]

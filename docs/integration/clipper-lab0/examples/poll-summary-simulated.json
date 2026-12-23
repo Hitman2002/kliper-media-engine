@@ -1,4 +1,25 @@
 {
+  "execution": {
+    "ok": true,
+    "aborted": false,
+    "final_verified": true,
+    "polls": 241,
+    "verifications": 22,
+    "requests": 592
+  },
+  "acceptance": {
+    "status": "PROPOSED, awaiting bilateral confirmation",
+    "criteria": {
+      "min_ok_percent": 95,
+      "max_consecutive_non_ok": 2
+    },
+    "evaluated": true,
+    "ok_percent": 50.2075,
+    "meets_ok_percent": false,
+    "longest_non_ok_run": 12,
+    "meets_consecutive_limit": false,
+    "meets_proposal": false
+  },
   "polls": 241,
   "verifications": 22,
   "verdicts": {

@@ -31,7 +31,8 @@ Clipper backend (isti domaćin) ──TCP──> 127.0.0.1:18181 (domaćin, samo
 
 Običan HTTP, dozvoljen **samo** zato što saobraćaj ne napušta loopback domaćina i ne prolazi kroz mrežu. Token ide u `Authorization` zaglavlju, ne u URL-u, ne u logu. Bilo koji drugi put (drugi domaćin, LAN, bridge) isključuje ovaj plan. Probe to sprovodi kodom, ne samo dokumentom (`http_call`):
 
-- **Adresa:** samo `http://` i samo loopback (`127.0.0.1`, `[::1]`, `localhost`). Odbija se `https`, bilo koji drugi host ili IP, `0.0.0.0`, korisničko ime ili lozinka u URL-u, putanja, upit ili fragment u osnovi. Odbijanje je izlaz 2 pre ijednog zahteva (`REFUSED`).
+- **Adresa (L-1):** stvarni LAB-0A režim (`http_call`, jedini koji komandna linija dostiže) prihvata **tačno `http://127.0.0.1:18181`** i ništa drugo. Odbijaju se `127.0.0.1:18282`, `127.0.0.2:18181`, `localhost`, `[::1]`, `https`, drugi host ili IP, korisničko ime ili lozinka, putanja, upit i fragment u osnovi. Odbijanje je izlaz 2 pre ijednog zahteva (`REFUSED`).
+- **Lokalni fixture testovi** koriste druge portove isključivo kroz `fixture_call`, koji radi samo kad je u okruženju proglašeno izolovano testno okruženje (`KLIPER_LAB0A_FIXTURE_ENV=isolated-local`, postavlja ga samo test modul) i koji komandna linija ne može da pozove. Stvarna transportna klasa je ipak ispitana i na tačnom `127.0.0.1:18181` (`test_the_real_transport_against_the_exact_agreed_endpoint`).
 - **Zahtevi:** samo `GET` i samo putanje šest potvrđenih ruta (`/health/live`, `/health/ready`, `/api/v1/channels`, `.../{id}`, `.../{id}/status`, `.../{id}/telemetry`). Svako drugo (metod, putanja, `//host`, apsolutni URL, upit, `..`) baca `TransportRefused` pre slanja.
 - **Nema automatskih preusmerenja:** 30x se vraća kao neočekivan odgovor i **ne prati se**, pa token ne može da stigne na drugi host. Run staje i pada.
 - **Nema proksija:** promenljive okruženja (`http_proxy` i slične) se ignorišu, da token ne ode posrednicima.

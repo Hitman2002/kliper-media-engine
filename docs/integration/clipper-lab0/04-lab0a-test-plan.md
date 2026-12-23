@@ -24,9 +24,24 @@ Negativne probe upravljačkih ruta (`POST /channels`, `PUT`/`PATCH .../configura
 
 Prekoračenje faze nije razlog za produženje: ostatak se zatvara (zatvaranje ima prednost), a test se ponavlja u novom terminu.
 
-## 3. Prihvatanje faze monitoringa
+## 3. Izvršenje i predloženi kriterijumi prihvatanja
 
-Svih 20 min: svi odgovori 200 (bilo koji drugi kod, prvo 503, prekida monitoring odmah), svaki status strogo ispravan, stabilni podaci i ETag svih kanala dokazani na početku, najmanje svakih 60 s i **završnim dokazom** (bez njega run nije prolaz), `id` slota 01 nepromenjen, telemetry tačno `available=false`, `supervisor_not_connected` (ovo **nisu** metrike Gateway-a). Transport: samo loopback `http://`, samo GET šest ruta, bez preusmerenja i proksija ([02, 1.3](02-mreza-i-identiteti.md#13-transport-l-1)). Verdikti OK, STALE i UNKNOWN se **broje i ne porede**; predlog kriterijuma za potvrdu sa Clipper timom: najmanje 95 % OK i nikad tri uzastopna ne-OK. Probe upisuje `poll-summary.json`.
+Dva **odvojena** rezultata. Prvi je da li je kampanja tehnički izvedena, drugi da li njena očitavanja ispunjavaju kriterijume kvaliteta. Probe ih prijavljuje zasebno (`summary.json`: `execution` i `acceptance`).
+
+**Tehničko izvršenje** (izlaz probe 0 ili 1): svi odgovori 200 (bilo koji drugi kod, prvo 503, prekida odmah i bez daljeg zahteva), svaki status strogo ispravan ([03, 5a](03-api-ugovor.md#5a-stroga-provera-statusa-l-3)), stabilni podaci i ETag svih kanala dokazani na početku, najmanje svakih 60 s i **završnim dokazom** (bez njega nije prolaz), jedinstveni `id` i `slot` u svakoj listi, `id` slota 01 nepromenjen, telemetry tačno `available=false`, `supervisor_not_connected` (ovo **nisu** metrike Gateway-a). Transport: tačno `http://127.0.0.1:18181`, samo GET šest ruta, bez preusmerenja i proksija ([02, 1.3](02-mreza-i-identiteti.md#13-transport-l-1)).
+
+**Predloženi kriterijumi prihvatanja (NISU formalno prihvaćeni, čekaju bilateralnu potvrdu obe strane):** najmanje 95 % OK očitavanja i najviše dva uzastopna ne-OK očitavanja (STALE i UNKNOWN se broje kao ne-OK). Procenat se računa tačno, bez zaokruživanja (`100·OK ≥ 95·očitavanja`). Procenjuju se samo kad je izvršenje uspelo; neuspelo izvršenje se ne ocenjuje. Izlaz probe ih ne koristi (izlaz 0 znači izvršenje), a ispis uvek nosi oznaku „unconfirmed“.
+
+**Virtuelnih 20 minuta (simulirani sat, skriptovani Engine, 241 očitavanje, 22 dokaza, 592 zahteva):** sva četiri scenarija nezavisne revizije su tehnički izvršena (`final_verified`), a predlog daje:
+
+| Scenario | OK / UNKNOWN / STALE | OK % | Najduži ne-OK | Izvršenje | Predlog (nepotvrđen) |
+|---|---|---:|---:|---|---|
+| Autor | 121 / 120 / 0 | 50,21 | 12 | PASS | ne ispunjava |
+| Pozitivna granica | 229 / 12 / 0 | 95,02 | 1 | PASS | ispunjava |
+| Ispod 95 % | 228 / 13 / 0 | 94,61 | 1 | PASS | ne ispunjava |
+| Tri uzastopna | 238 / 3 / 0 | 98,76 | 3 | PASS | ne ispunjava |
+
+([campaign-scenarios.json](examples/campaign-scenarios.json); `test_the_four_independent_scenarios_separate_execution_from_the_proposal`.)
 
 ## 4. Zajednički manifest
 
@@ -71,4 +86,4 @@ Ostaju otvoreni i vode se odvojeno: PR11-GW-1 i B2-LAB-1 (Start i produkcija), N
 
 ## 10. Izvršeno ovde i planirano
 
-Izvršeno lokalno, bez VM-a i gosta: `test_clipper_lab0a.py`, 55 testova nad pravom aplikacijom i PostgreSQL-om i skriptovanim Engine-om (fixture matrica 40/40, `live` 21/21, 20 min monitoringa na simuliranom satu, pravi HTTP transport prema pravom Engine-u, reprodukcije L-1 do L-3). Planirano, nije izvršeno: sve iz odeljaka 2 i 5.
+Izvršeno lokalno, bez VM-a i gosta: `test_clipper_lab0a.py`, 77 testova nad pravom aplikacijom i PostgreSQL-om i skriptovanim Engine-om (fixture matrica 40/40, `live` 21/21, 20 min monitoringa na simuliranom satu, pravi HTTP transport prema pravom Engine-u, reprodukcije L-1 do L-3). Planirano, nije izvršeno: sve iz odeljaka 2 i 5.

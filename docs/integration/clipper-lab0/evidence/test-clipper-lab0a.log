@@ -1,4 +1,6 @@
-# python Python 3.12.3, PostgreSQL 18.7 local ephemeral container, 2026-12-23T12:17:40Z
+# python Python 3.12.3, PostgreSQL 18.7 local ephemeral container, 2026-12-23T13:19:09Z
+test_a_changed_final_etag_over_real_http_fails_the_run_and_the_monitoring (test_clipper_lab0a.Lab0A.test_a_changed_final_etag_over_real_http_fails_the_run_and_the_monitoring)
+The ETag header of the second AUTHORISED read of slot 01 is changed; the body stays identical. ... ok
 test_a_stopped_slot_without_observation_is_unknown_never_ok (test_clipper_lab0a.Lab0A.test_a_stopped_slot_without_observation_is_unknown_never_ok) ... ok
 test_classification_rules (test_clipper_lab0a.Lab0A.test_classification_rules) ... ok
 test_every_required_check_runs_and_passes_on_the_real_engine (test_clipper_lab0a.Lab0A.test_every_required_check_runs_and_passes_on_the_real_engine) ... ok
@@ -10,7 +12,10 @@ test_the_joint_test_mode_sends_only_the_six_confirmed_get_routes (test_clipper_l
 test_the_real_http_transport_against_the_real_engine (test_clipper_lab0a.Lab0A.test_the_real_http_transport_against_the_real_engine)
 The same probe and a short monitoring through the real transport, not through the test client. ... ok
 test_the_real_http_transport_never_sends_a_mutation (test_clipper_lab0a.Lab0A.test_the_real_http_transport_never_sends_a_mutation) ... ok
+test_the_real_transport_against_the_exact_agreed_endpoint (test_clipper_lab0a.Lab0A.test_the_real_transport_against_the_exact_agreed_endpoint)
+http_call itself, not the fixture transport, on exactly 127.0.0.1:18181, with the real Engine. ... ok
 test_a_correct_engine_passes_with_changing_dynamic_values (test_clipper_lab0a.ProbeContract.test_a_correct_engine_passes_with_changing_dynamic_values) ... ok
+test_a_failed_execution_is_never_evaluated_against_the_proposal (test_clipper_lab0a.ProbeContract.test_a_failed_execution_is_never_evaluated_against_the_proposal) ... ok
 test_a_malformed_status_fails_on_types_only (test_clipper_lab0a.ProbeContract.test_a_malformed_status_fails_on_types_only) ... ok
 test_a_mismatching_identity_fails (test_clipper_lab0a.ProbeContract.test_a_mismatching_identity_fails) ... ok
 test_a_pinned_id_must_match (test_clipper_lab0a.ProbeContract.test_a_pinned_id_must_match) ... ok
@@ -21,17 +26,35 @@ test_an_invalid_uuid_fails_and_is_never_invented (test_clipper_lab0a.ProbeContra
 test_an_unexecuted_required_check_is_a_failure_not_a_skip (test_clipper_lab0a.ProbeContract.test_an_unexecuted_required_check_is_a_failure_not_a_skip) ... ok
 test_an_unknown_mode_is_refused (test_clipper_lab0a.ProbeContract.test_an_unknown_mode_is_refused) ... ok
 test_duplicate_slot_01_fails (test_clipper_lab0a.ProbeContract.test_duplicate_slot_01_fails) ... ok
+test_l1_a_fixture_transport_needs_the_declared_isolated_environment (test_clipper_lab0a.ProbeContract.test_l1_a_fixture_transport_needs_the_declared_isolated_environment) ... ok
+test_l1_the_command_line_cannot_reach_the_fixture_transport_or_another_endpoint (test_clipper_lab0a.ProbeContract.test_l1_the_command_line_cannot_reach_the_fixture_transport_or_another_endpoint) ... /home/stankovic/Projects/kliper-wt-caller/control_plane/tests/test_clipper_lab0a.py:1299: ResourceWarning: unclosed file <_io.TextIOWrapper name='/home/stankovic/Projects/kliper-wt-caller/docs/integration/clipper-lab0/probe/clipper_lab0a_probe.py' mode='r' encoding='UTF-8'>
+  and "fixture_call" in open(probe.__file__).read().split("def main")[1]
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_l1_the_real_transport_accepts_only_the_agreed_endpoint (test_clipper_lab0a.ProbeContract.test_l1_the_real_transport_accepts_only_the_agreed_endpoint) ... ok
 test_l2_a_change_in_the_last_seconds_is_caught_by_the_final_check (test_clipper_lab0a.ProbeContract.test_l2_a_change_in_the_last_seconds_is_caught_by_the_final_check) ... ok
 test_l2_a_change_mid_run_stops_the_monitoring_at_once (test_clipper_lab0a.ProbeContract.test_l2_a_change_mid_run_stops_the_monitoring_at_once) ... ok
+test_l2_a_changed_final_etag_fails_the_monitoring_too (test_clipper_lab0a.ProbeContract.test_l2_a_changed_final_etag_fails_the_monitoring_too) ... ok
+test_l2_a_changed_final_etag_with_an_identical_body_fails_the_single_run (test_clipper_lab0a.ProbeContract.test_l2_a_changed_final_etag_with_an_identical_body_fails_the_single_run) ... ok
 test_l2_a_run_that_cannot_reach_the_final_check_is_not_a_pass (test_clipper_lab0a.ProbeContract.test_l2_a_run_that_cannot_reach_the_final_check_is_not_a_pass) ... ok
 test_l2_a_wrong_etag_from_the_start_fails_before_any_poll_counts (test_clipper_lab0a.ProbeContract.test_l2_a_wrong_etag_from_the_start_fails_before_any_poll_counts) ... ok
 test_l2_a_wrong_etag_in_the_last_seconds_is_caught_by_the_final_check (test_clipper_lab0a.ProbeContract.test_l2_a_wrong_etag_in_the_last_seconds_is_caught_by_the_final_check) ... ok
+test_l2_an_invalid_embedded_status_in_a_later_proof_stops_the_monitoring (test_clipper_lab0a.ProbeContract.test_l2_an_invalid_embedded_status_in_a_later_proof_stops_the_monitoring) ... ok
+test_l2_duplicate_ids_and_duplicate_slots_are_refused_in_every_list (test_clipper_lab0a.ProbeContract.test_l2_duplicate_ids_and_duplicate_slots_are_refused_in_every_list) ... ok
 test_l2_the_final_check_is_part_of_success (test_clipper_lab0a.ProbeContract.test_l2_the_final_check_is_part_of_success) ... ok
 test_l2_the_list_and_the_channel_must_agree_every_time (test_clipper_lab0a.ProbeContract.test_l2_the_list_and_the_channel_must_agree_every_time) ... ok
+test_l2_the_single_run_final_proof_checks_every_final_status (test_clipper_lab0a.ProbeContract.test_l2_the_single_run_final_proof_checks_every_final_status) ... ok
+test_l2_without_the_final_proof_the_single_run_is_not_a_pass (test_clipper_lab0a.ProbeContract.test_l2_without_the_final_proof_the_single_run_is_not_a_pass) ... ok
 test_l3_a_malformed_status_ends_the_monitoring_at_once (test_clipper_lab0a.ProbeContract.test_l3_a_malformed_status_ends_the_monitoring_at_once) ... ok
+test_l3_a_null_is_allowed_only_where_the_contract_allows_it (test_clipper_lab0a.ProbeContract.test_l3_a_null_is_allowed_only_where_the_contract_allows_it) ... ok
+test_l3_a_session_that_is_closed_sends_nothing_even_if_asked (test_clipper_lab0a.ProbeContract.test_l3_a_session_that_is_closed_sends_nothing_even_if_asked) ... ok
 test_l3_a_status_that_turns_malformed_late_is_caught_where_it_happens (test_clipper_lab0a.ProbeContract.test_l3_a_status_that_turns_malformed_late_is_caught_where_it_happens) ... ok
+test_l3_after_any_fault_no_request_follows_in_the_single_run_and_in_the_monitoring (test_clipper_lab0a.ProbeContract.test_l3_after_any_fault_no_request_follows_in_the_single_run_and_in_the_monitoring) ... ok
+test_l3_an_invalid_date_ends_the_monitoring_with_no_further_request (test_clipper_lab0a.ProbeContract.test_l3_an_invalid_date_ends_the_monitoring_with_no_further_request) ... ok
+test_l3_an_invalid_status_is_never_published (test_clipper_lab0a.ProbeContract.test_l3_an_invalid_status_is_never_published) ... ok
 test_l3_an_unexpected_503_ends_the_monitoring_with_no_further_request (test_clipper_lab0a.ProbeContract.test_l3_an_unexpected_503_ends_the_monitoring_with_no_further_request) ... ok
 test_l3_any_unexpected_code_ends_it_at_once_too (test_clipper_lab0a.ProbeContract.test_l3_any_unexpected_code_ends_it_at_once_too) ... ok
+test_l3_dates_are_real_calendar_dates_with_a_time_zone (test_clipper_lab0a.ProbeContract.test_l3_dates_are_real_calendar_dates_with_a_time_zone) ... ok
 test_l3_strict_status_validation (test_clipper_lab0a.ProbeContract.test_l3_strict_status_validation) ... ok
 test_l3_the_embedded_channel_status_is_validated_as_strictly (test_clipper_lab0a.ProbeContract.test_l3_the_embedded_channel_status_is_validated_as_strictly) ... ok
 test_l3_the_full_simulated_campaign_still_passes_with_strict_validation (test_clipper_lab0a.ProbeContract.test_l3_the_full_simulated_campaign_still_passes_with_strict_validation) ... ok
@@ -44,7 +67,11 @@ test_monitoring_fails_on_changed_stable_data_a_bad_status_or_contract (test_clip
 test_monitoring_never_polls_faster_than_two_seconds (test_clipper_lab0a.ProbeContract.test_monitoring_never_polls_faster_than_two_seconds) ... ok
 test_preflight_requires_200_for_live_and_ready_and_stops_there (test_clipper_lab0a.ProbeContract.test_preflight_requires_200_for_live_and_ready_and_stops_there) ... ok
 test_stable_data_changing_between_reads_fails (test_clipper_lab0a.ProbeContract.test_stable_data_changing_between_reads_fails) ... ok
+test_stale_counts_a_reliable_status_outside_the_fresh_window_but_never_an_invalid_one (test_clipper_lab0a.ProbeContract.test_stale_counts_a_reliable_status_outside_the_fresh_window_but_never_an_invalid_one) ... ok
+test_the_boundaries_of_the_proposed_criteria_are_exact (test_clipper_lab0a.ProbeContract.test_the_boundaries_of_the_proposed_criteria_are_exact) ... ok
+test_the_cli_reports_execution_and_the_unconfirmed_proposal_separately (test_clipper_lab0a.ProbeContract.test_the_cli_reports_execution_and_the_unconfirmed_proposal_separately) ... ok
 test_the_etag_must_name_the_revision (test_clipper_lab0a.ProbeContract.test_the_etag_must_name_the_revision) ... ok
+test_the_four_independent_scenarios_separate_execution_from_the_proposal (test_clipper_lab0a.ProbeContract.test_the_four_independent_scenarios_separate_execution_from_the_proposal) ... ok
 test_the_record_holds_only_allow_listed_fields (test_clipper_lab0a.ProbeContract.test_the_record_holds_only_allow_listed_fields) ... ok
 test_the_telemetry_route_is_not_taken_for_gateway_metrics (test_clipper_lab0a.ProbeContract.test_the_telemetry_route_is_not_taken_for_gateway_metrics) ... ok
 test_the_token_never_appears_in_the_cli_outputs (test_clipper_lab0a.ProbeContract.test_the_token_never_appears_in_the_cli_outputs) ... ok
@@ -58,6 +85,6 @@ test_l1_only_the_six_get_routes_can_be_requested (test_clipper_lab0a.Transport.t
 test_l1_the_response_size_is_bounded (test_clipper_lab0a.Transport.test_l1_the_response_size_is_bounded) ... ok
 
 ----------------------------------------------------------------------
-Ran 55 tests in 37.711s
+Ran 77 tests in 33.423s
 
 OK

@@ -1,7 +1,7 @@
 {
-  "channel_id8": "fe1a2ddc",
-  "stable_before": "215780967ca679cd",
-  "stable_after": "215780967ca679cd",
+  "channel_id8": "ce6471a3",
+  "stable_before": "70ed7f9f76ff3ed8",
+  "stable_after": "70ed7f9f76ff3ed8",
   "status": {
     "desired_state": "stopped",
     "observed_state": "unknown",
@@ -17,5 +17,6 @@
   "failures": [],
   "executed": 40,
   "required": 40,
-  "missing": []
+  "missing": [],
+  "requests": 39
 }

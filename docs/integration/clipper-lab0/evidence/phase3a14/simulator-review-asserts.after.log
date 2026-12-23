@@ -1,0 +1,6 @@
+# simulator-review.py, active assertions (after)
+  File "<frozen runpy>", line 88, in _run_code
+  File "/tmp/claude-1000/s/804113175577/scratchpad/repro/simulator-review.py", line 30, in <module>
+    r,trace=poll(engine,controlled);statuses=[t for t,m,p in trace if p==f'{API}/{UID}/status'];health=[t for t,m,p in trace if p=='/health/live'];assert statuses==list(range(0,1201,5)) and health==list(range(0,1201,60));assert r.ok and r.verdicts=={'OK':237,'STALE':2,'UNKNOWN':2} and r.longest_non_ok==2
+                                                                                                                                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError
