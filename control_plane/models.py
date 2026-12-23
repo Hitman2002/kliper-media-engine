@@ -211,10 +211,15 @@ class Channel(BaseModel):
 
 
 class Telemetry(BaseModel):
-    """Unavailable telemetry until the supervisor supplies observations."""
+    """Telemetry for one channel. Without a connected source it stays unavailable with a named reason.
 
-    available: Literal[False] = False
-    reason: Literal["supervisor_not_connected"] = "supervisor_not_connected"
+    ``monitoring`` is present only when the control plane reads real Gateway, DVR and Proxy sources; each of its fields
+    is a measured value or an explicit reason, never a guess.
+    """
+
+    available: bool = False
+    reason: str | None = "supervisor_not_connected"
+    monitoring: dict | None = None
 
 
 class OperationAccepted(BaseModel):
