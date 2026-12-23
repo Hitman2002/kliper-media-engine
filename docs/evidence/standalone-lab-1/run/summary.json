@@ -1,0 +1,10 @@
+{
+  "passed": 31,
+  "failed": [],
+  "observations_not_passing": [
+    "panel_player_both_audio_tracks_audible",
+    "recovery_recorder_restart_proxy_resumes",
+    "original_dvr_timeline_2_whole_strict_decode"
+  ],
+  "overall": "PASS"
+}

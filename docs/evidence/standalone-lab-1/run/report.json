@@ -1,0 +1,289 @@
+{
+  "started": 1798065924.2806945,
+  "srt_inventory": {
+    "gateway": {
+      "image": "kliper-sec1:release",
+      "os": {
+        "ID": "alpine",
+        "VERSION_ID": "3.24.4"
+      },
+      "files": [
+        "/usr/local/lib/libsrt.so.1.5.7"
+      ],
+      "packages": [],
+      "exit": 0,
+      "libraries": [
+        {
+          "path": "/usr/local/lib/libsrt.so.1.5.7",
+          "version": "1.5.7",
+          "version_in_file_name": "1.5.7",
+          "advisories": []
+        }
+      ],
+      "verdict": "ok"
+    },
+    "sender_ffmpeg": {
+      "image": "kliper-lab-ffmpeg:1.5.7",
+      "os": {
+        "ID": "alpine",
+        "VERSION_ID": "3.24.4"
+      },
+      "files": [
+        "/usr/local/lib/libsrt.so.1.5.7"
+      ],
+      "packages": [],
+      "exit": 0,
+      "libraries": [
+        {
+          "path": "/usr/local/lib/libsrt.so.1.5.7",
+          "version": "1.5.7",
+          "version_in_file_name": "1.5.7",
+          "advisories": []
+        }
+      ],
+      "verdict": "ok"
+    },
+    "mediamtx": {
+      "image": "bluenviron/mediamtx:1.21.2@sha256:c7540465f868a02652118bea5a0daab12a29ac0f6cb8485abd535939ecddf886",
+      "binary": "/mediamtx",
+      "module": "github.com/datarhei/gosrt",
+      "version": "v0.12.0",
+      "libsrt_inside": false,
+      "verdict": "go-implementation-not-libsrt-review-separately"
+    },
+    "advisories": [
+      {
+        "id": "GHSA-m96h-3rc9-xx6h",
+        "fixed": "1.5.7"
+      },
+      {
+        "id": "CVE-2026-55869",
+        "fixed": "1.5.6"
+      },
+      {
+        "id": "CVE-2026-55868",
+        "fixed": "1.5.6"
+      }
+    ],
+    "superseded_sender_image": "not scanned"
+  },
+  "preflight_problems": [],
+  "residual_findings": [
+    {
+      "artifact": "MediaMTX",
+      "finding": "gosrt v0.12.0 (Go, not libsrt)",
+      "mitigation": "advisory status of gosrt to be reviewed separately; internal network only"
+    }
+  ],
+  "source": {
+    "sha256": "f8540624efeccb6d9643b3b34af45973706d2f8cda0e72addcc58e8ed681f02d",
+    "bytes": 127539012,
+    "seconds": 120,
+    "nominal_video_bps": 8000000,
+    "cached": true
+  },
+  "steady_stages": [
+    {
+      "t": 61,
+      "state": "recording",
+      "segments": 30,
+      "ready": true,
+      "proxy_extinf": 8
+    }
+  ],
+  "session": {
+    "recording_session_id": "b4f8ca14-9bf5-4c81-8675-6a8b42ffe131",
+    "channel_id": "11111111-1111-4111-8111-111111111111",
+    "external_event_id": "lab-session",
+    "assignment_id": null,
+    "state": "completed",
+    "health": "ok",
+    "created_at": "2026-12-23T22:46:37.072Z",
+    "started_at": "2026-12-23T22:46:37.904Z",
+    "ended_at": "2026-12-23T22:49:18.155Z",
+    "available_from": "2026-12-23T22:46:37.904Z",
+    "available_until": "2026-12-23T22:49:18.141Z",
+    "duration_seconds": 142.12,
+    "size_bytes": 151045968,
+    "segment_count": 72,
+    "storage": {
+      "profile": "local",
+      "key": "sessions/b4f8ca14-9bf5-4c81-8675-6a8b42ffe131"
+    },
+    "original_dvr_url": "http://127.0.0.1:18880/dvr/b4f8ca14-9bf5-4c81-8675-6a8b42ffe131/index.m3u8",
+    "proxy_dvr_url": "http://127.0.0.1:18880/proxy/b4f8ca14-9bf5-4c81-8675-6a8b42ffe131/index.m3u8",
+    "discontinuities": [
+      {
+        "before_sequence": 41,
+        "reason": "signal_lost",
+        "at": "2026-12-23T22:48:03.901Z"
+      },
+      {
+        "before_sequence": 41,
+        "reason": "data_loss",
+        "at": "2026-12-23T22:48:15.882Z"
+      },
+      {
+        "before_sequence": 42,
+        "reason": "recorder_restart",
+        "at": "2026-12-23T22:48:20.877Z"
+      }
+    ],
+    "has_gaps": true,
+    "error": null,
+    "archive": {
+      "state": "none",
+      "error": null
+    },
+    "original_media": {
+      "availability": "available",
+      "reason": null
+    },
+    "proxy_media": {
+      "availability": "available"
+    },
+    "proxy_loss_evidence": {
+      "reliability": "unverified",
+      "reasons": [
+        "restart"
+      ],
+      "ranges": []
+    }
+  },
+  "disturbances": {
+    "source_outage": {
+      "new_discontinuities": [
+        "signal_lost"
+      ],
+      "segments_before": 40,
+      "segments_after": 41,
+      "state": "recording"
+    },
+    "gateway_restart": {
+      "new_discontinuities": [
+        "data_loss"
+      ],
+      "segments_before": 41,
+      "segments_after": 42,
+      "state": "recording"
+    },
+    "recorder_restart": {
+      "new_discontinuities": [
+        "recorder_restart"
+      ],
+      "segments_before": 42,
+      "segments_after": 43,
+      "state": "recording"
+    }
+  },
+  "segments_checked": 72,
+  "tail_diagnosis": {
+    "0": {
+      "segment": "seg_00000040.ts",
+      "bytes": 1482568,
+      "incomplete_pes": {},
+      "strict_decode_of_this_segment_alone_by_stream": {
+        "video0": 0,
+        "audio0": 0,
+        "audio1": 0,
+        "all": 0
+      },
+      "continuation_before_first_pes": {
+        "0x100": 0,
+        "0x101": 0,
+        "0x102": 0,
+        "0x1000": 0
+      }
+    },
+    "1": {
+      "segment": "seg_00000041.ts",
+      "bytes": 2286268,
+      "incomplete_pes": {},
+      "strict_decode_of_this_segment_alone_by_stream": {
+        "video0": 0,
+        "audio0": 0,
+        "audio1": 0,
+        "all": 0
+      },
+      "continuation_before_first_pes": {
+        "0x100": 0,
+        "0x101": 0,
+        "0x102": 0,
+        "0x1000": 0
+      }
+    },
+    "2": {
+      "segment": "seg_00000071.ts",
+      "bytes": 772492,
+      "incomplete_pes": {
+        "0x100": {
+          "stream_id": "0xe0",
+          "declared_length": 0,
+          "received_length": 34770,
+          "complete": true,
+          "last_ts_packet_padded": false,
+          "probably_cut": true
+        }
+      },
+      "strict_decode_of_this_segment_alone_by_stream": {
+        "video0": 183,
+        "audio0": 0,
+        "audio1": 0,
+        "all": 183
+      },
+      "continuation_before_first_pes": {
+        "0x100": 0,
+        "0x101": 0,
+        "0x102": 0,
+        "0x1000": 0
+      }
+    }
+  },
+  "proxy_fields": {
+    "proxy_dvr_url": "http://127.0.0.1:18880/proxy/b4f8ca14-9bf5-4c81-8675-6a8b42ffe131/index.m3u8",
+    "proxy_media": {
+      "availability": "available"
+    },
+    "proxy_loss_evidence": {
+      "reliability": "unverified",
+      "reasons": [
+        "restart"
+      ],
+      "ranges": []
+    }
+  },
+  "information_full_session_decode_across_discontinuity": {
+    "exit": 183,
+    "stderr": "[in#0/hls @ 0x7b197dc50980] corrupt input packet in stream 0\n[in#0/hls @ 0x7b197dc50980] Task finished with error code: -1094995529 (Invalid data found when processing input)\n[in#0/hls @ 0x7b197dc50980] Terminating thread with return code -1094995529 (Invalid data found when processing input)\n",
+    "meaning": "not a pass criterion; exit 183 at a recorded discontinuity matches the unexplained decode_rc=183"
+  },
+  "gateway_resources_growth": "not evaluated: steady phase shorter than 300 s",
+  "mediamtx_resources_growth": "not evaluated: steady phase shorter than 300 s",
+  "recorder_proxy_resources_growth": "not evaluated: steady phase shorter than 300 s",
+  "resource_summary": {
+    "kliper-standalone-lab-gateway-1": [
+      {
+        "cpu_percent": 7.68,
+        "memory_bytes": 18444451
+      }
+    ],
+    "recorder": [
+      {
+        "cpu_percent": 1.7,
+        "memory_bytes": 86962176
+      }
+    ]
+  },
+  "control_plane_telemetry": {
+    "available": false,
+    "reason": "supervisor_not_connected"
+  },
+  "identity_mapping": {
+    "control_plane_channel_id": "91adf9a5-9b1e-4941-9ecb-f1d4230a58b1",
+    "gateway_channel_id": "ch01",
+    "dvr_channel_id": "11111111-1111-4111-8111-111111111111",
+    "control_plane_bind": "127.0.0.1:12020 (local mode rule)",
+    "gateway_bind": "0.0.0.0:11020 on the lab network",
+    "linked_by": "nothing: three unrelated identifiers (see docs/standalone-lab-integration-gaps.md)"
+  }
+}

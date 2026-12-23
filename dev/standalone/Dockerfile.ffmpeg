@@ -1,0 +1,25 @@
+# Safe synthetic SRT sender and media tool for the standalone lab: FFmpeg from Alpine 3.24.4 with the
+# patched libsrt 1.5.7 (same pinned recipe as the Gateway). Alpine's own libsrt 1.5.3 is removed; the
+# FFmpeg libraries bind to libsrt.so.1.5, a soname that 1.5.7 keeps, and the loader finds /usr/local/lib first.
+#   docker build -f dev/standalone/Dockerfile.ffmpeg -t kliper-lab-ffmpeg:1.5.7 gateway
+FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS libsrt
+RUN apk add --no-cache build-base=0.5-r4 cmake=4.2.3-r0 git=2.54.1-r0 linux-headers=7.0.0-r1 openssl-dev=3.5.10-r0
+COPY libsrt/ /libsrt/
+RUN /libsrt/build-libsrt.sh /opt/libsrt && \
+    install -d /opt/runtime/lib /opt/runtime/share/kliper && \
+    cp -a /opt/libsrt/lib/libsrt.so.1* /opt/runtime/lib/ && \
+    cp /opt/libsrt/share/kliper/libsrt-build.txt /opt/runtime/share/kliper/
+
+FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+# apk cannot remove libsrt while ffmpeg-libavformat depends on it, so its files and its database record are
+# deleted by hand; the build fails unless no trace of the 1.5.3 package remains.
+RUN apk add --no-cache ffmpeg=8.1.4-r0 libcrypto3=3.5.10-r0 libstdc++=15.2.0-r5 libgcc=15.2.0-r5 && \
+    rm -f /usr/lib/libsrt.so.1.5 /usr/lib/libsrt.so.1.5.3 && \
+    awk 'BEGIN{RS="";ORS="\n\n"} $0 !~ /(^|\n)P:libsrt\n/' /lib/apk/db/installed > /tmp/installed && \
+    mv /tmp/installed /lib/apk/db/installed && \
+    ! find / -xdev -name 'libsrt*' 2>/dev/null | grep -q . && ! apk info 2>/dev/null | grep -q '^libsrt' && \
+    apk info -v 2>/dev/null | sort > /etc/kliper-packages.txt
+COPY --from=libsrt /opt/runtime/ /usr/local/
+LABEL io.kliper.component="lab-ffmpeg-sender" io.kliper.libsrt-version="1.5.7"
+USER 20051:20051
+ENTRYPOINT ["ffmpeg"]

@@ -1,0 +1,88 @@
+# STANDALONE-LAB-1 · isolated lab: one synthetic SRT source -> Gateway -> MediaMTX (Live) + DVR socket.
+# Own Compose project, own network, own containers. Nothing is published except PostgreSQL on 127.0.0.1.
+# The lab network is `internal: true`: containers on it have no route to the host LAN or the internet.
+# Driven by dev/standalone/lab.py, which sets every variable below; do not run it by hand.
+name: kliper-standalone-lab
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: "no"
+  logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+
+services:
+  mediamtx:
+    <<: *hardening
+    image: bluenviron/mediamtx:1.21.2@sha256:c7540465f868a02652118bea5a0daab12a29ac0f6cb8485abd535939ecddf886
+    user: "${LAB_UID:?}:${LAB_GID:?}"
+    command: ["/mediamtx.yml"]
+    cpus: 2
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 128
+    volumes:
+      - ${LAB_ROOT:?}/config/mediamtx.yml:/mediamtx.yml:ro
+    networks: [lab]
+    labels: {io.kliper.standalone-lab: "1"}
+
+  gateway:
+    <<: *hardening
+    image: ${LAB_GATEWAY_IMAGE:?}
+    user: "${LAB_UID:?}:${LAB_GID:?}"
+    cpus: 0.5
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 64
+    volumes:
+      - ${LAB_ROOT:?}/config/gateway.json:/config/channel.json:ro
+      - ${LAB_ROOT:?}/secrets/publish:/run/publish:ro
+      - ${LAB_ROOT:?}/gateway:/output
+      - ${LAB_ROOT:?}/dvr/run:/run/dvr
+    depends_on: [mediamtx]
+    networks: [lab]
+    stop_grace_period: 7s
+    labels: {io.kliper.standalone-lab: "1"}
+
+  # Synthetic SRT caller. The FFmpeg image carries its own libsrt; see docs/standalone-lab.md (inventory).
+  sender:
+    <<: *hardening
+    profiles: [tools]
+    image: ${LAB_FFMPEG_IMAGE:?}
+    user: "${LAB_UID:?}:${LAB_GID:?}"
+    entrypoint: ["ffmpeg"]
+    cpus: 2
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 128
+    volumes:
+      - ${LAB_ROOT:?}/source:/source:ro
+    networks: [lab]
+    labels: {io.kliper.standalone-lab: "1"}
+
+  # Throwaway PostgreSQL for the real Control Plane API; tmpfs, loopback only.
+  postgres:
+    <<: *hardening
+    read_only: false  # the image initialises its data directory on tmpfs
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    environment:
+      POSTGRES_PASSWORD: ${LAB_PG_PASSWORD:?}
+      POSTGRES_DB: kliper
+    tmpfs: [/var/lib/postgresql]
+    cpus: 1
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 128
+    ports: ["127.0.0.1:${LAB_PG_PORT:?}:5432"]
+    networks: [ctl]
+    labels: {io.kliper.standalone-lab: "1"}
+
+networks:
+  lab:
+    internal: true
+    ipam: {config: [{subnet: "${LAB_SUBNET:?}"}]}
+    labels: {io.kliper.standalone-lab: "1"}
+  ctl:
+    labels: {io.kliper.standalone-lab: "1"}

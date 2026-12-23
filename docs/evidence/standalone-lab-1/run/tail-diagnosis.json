@@ -1,0 +1,62 @@
+{
+ "0": {
+  "segment": "seg_00000040.ts",
+  "bytes": 1482568,
+  "incomplete_pes": {},
+  "strict_decode_of_this_segment_alone_by_stream": {
+   "video0": 0,
+   "audio0": 0,
+   "audio1": 0,
+   "all": 0
+  },
+  "continuation_before_first_pes": {
+   "0x100": 0,
+   "0x101": 0,
+   "0x102": 0,
+   "0x1000": 0
+  }
+ },
+ "1": {
+  "segment": "seg_00000041.ts",
+  "bytes": 2286268,
+  "incomplete_pes": {},
+  "strict_decode_of_this_segment_alone_by_stream": {
+   "video0": 0,
+   "audio0": 0,
+   "audio1": 0,
+   "all": 0
+  },
+  "continuation_before_first_pes": {
+   "0x100": 0,
+   "0x101": 0,
+   "0x102": 0,
+   "0x1000": 0
+  }
+ },
+ "2": {
+  "segment": "seg_00000071.ts",
+  "bytes": 772492,
+  "incomplete_pes": {
+   "0x100": {
+    "stream_id": "0xe0",
+    "declared_length": 0,
+    "received_length": 34770,
+    "complete": true,
+    "last_ts_packet_padded": false,
+    "probably_cut": true
+   }
+  },
+  "strict_decode_of_this_segment_alone_by_stream": {
+   "video0": 183,
+   "audio0": 0,
+   "audio1": 0,
+   "all": 183
+  },
+  "continuation_before_first_pes": {
+   "0x100": 0,
+   "0x101": 0,
+   "0x102": 0,
+   "0x1000": 0
+  }
+ }
+}

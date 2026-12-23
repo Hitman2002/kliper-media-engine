@@ -1,0 +1,452 @@
+[
+  {
+    "check": "gateway_libsrt_patched",
+    "pass": true,
+    "detail": [
+      {
+        "path": "/usr/local/lib/libsrt.so.1.5.7",
+        "version": "1.5.7",
+        "version_in_file_name": "1.5.7",
+        "advisories": []
+      }
+    ]
+  },
+  {
+    "check": "sender_libsrt_patched",
+    "pass": true,
+    "detail": [
+      {
+        "path": "/usr/local/lib/libsrt.so.1.5.7",
+        "version": "1.5.7",
+        "version_in_file_name": "1.5.7",
+        "advisories": []
+      }
+    ]
+  },
+  {
+    "check": "original_replay_while_recording",
+    "pass": true,
+    "detail": {
+      "exit": 0,
+      "playlist_only_appended": true,
+      "stderr": ""
+    }
+  },
+  {
+    "check": "live_hls_two_audio_tracks",
+    "pass": true,
+    "detail": {
+      "streams": [
+        "audio",
+        "audio",
+        "video",
+        "audio",
+        "audio",
+        "video"
+      ],
+      "stderr": ""
+    }
+  },
+  {
+    "check": "panel_player_plays_live_video",
+    "pass": true,
+    "detail": {
+      "width": 1280,
+      "height": 720,
+      "currentTime": 20.0155,
+      "readyState": 4
+    },
+    "advisory": true
+  },
+  {
+    "check": "panel_player_both_audio_tracks_audible",
+    "pass": false,
+    "detail": {
+      "audible_hz": [],
+      "player_audio_tracks": 0,
+      "element_audio_tracks": null,
+      "errors": [
+        "timeout:audio_context_resume",
+        "timeout:video_play"
+      ]
+    },
+    "advisory": true
+  },
+  {
+    "check": "audio_track_identity_live_original_proxy",
+    "pass": true,
+    "detail": {
+      "expected_hz": [
+        440,
+        880
+      ],
+      "found_hz": {
+        "source": [
+          440.9,
+          880.5
+        ],
+        "original_dvr": [
+          439.9,
+          880.0
+        ],
+        "proxy": [
+          440.0,
+          880.0
+        ],
+        "live_hls": [
+          439.9,
+          880.0
+        ]
+      },
+      "mismatch": {}
+    }
+  },
+  {
+    "check": "recovery_source_outage_recording_resumes",
+    "pass": true,
+    "detail": {
+      "new_discontinuities": [
+        "signal_lost"
+      ],
+      "segments_before": 40,
+      "segments_after": 41,
+      "state": "recording"
+    }
+  },
+  {
+    "check": "recovery_source_outage_proxy_resumes",
+    "pass": true,
+    "detail": {
+      "proxy_segments_before": 11,
+      "proxy_segments_after": 13,
+      "waited_s": 0
+    }
+  },
+  {
+    "check": "recovery_gateway_restart_recording_resumes",
+    "pass": true,
+    "detail": {
+      "new_discontinuities": [
+        "data_loss"
+      ],
+      "segments_before": 41,
+      "segments_after": 42,
+      "state": "recording"
+    }
+  },
+  {
+    "check": "recovery_gateway_restart_proxy_resumes",
+    "pass": true,
+    "detail": {
+      "proxy_segments_before": 13,
+      "proxy_segments_after": 14,
+      "waited_s": 0
+    }
+  },
+  {
+    "check": "recovery_recorder_restart_recording_resumes",
+    "pass": true,
+    "detail": {
+      "new_discontinuities": [
+        "recorder_restart"
+      ],
+      "segments_before": 42,
+      "segments_after": 43,
+      "state": "recording"
+    }
+  },
+  {
+    "check": "recovery_recorder_restart_proxy_resumes",
+    "pass": false,
+    "detail": {
+      "proxy_segments_before": 14,
+      "proxy_segments_after": 14,
+      "waited_s": 45
+    },
+    "advisory": true
+  },
+  {
+    "check": "gateway_ingest_bitrate_steady_phase",
+    "pass": true,
+    "detail": {
+      "measured_bps": 8483262,
+      "target_bps": 8000000,
+      "tolerance": 0.3,
+      "window_s": 60.0
+    }
+  },
+  {
+    "check": "discontinuities",
+    "pass": true,
+    "detail": {
+      "recorded": [
+        "signal_lost",
+        "data_loss",
+        "recorder_restart"
+      ],
+      "injected": [
+        "signal_lost",
+        "recorder_restart"
+      ],
+      "missing": [],
+      "unexpected": []
+    }
+  },
+  {
+    "check": "every_disturbance_is_recorded",
+    "pass": true,
+    "detail": {
+      "source_outage": [
+        "signal_lost"
+      ],
+      "gateway_restart": [
+        "data_loss"
+      ],
+      "recorder_restart": [
+        "recorder_restart"
+      ]
+    }
+  },
+  {
+    "check": "segment_integrity",
+    "pass": true,
+    "detail": {
+      "segments": 72,
+      "hash_mismatch": [],
+      "missing_sequences": []
+    }
+  },
+  {
+    "check": "recording_continuity_timeline_0",
+    "pass": true,
+    "detail": {
+      "segments": 41,
+      "covered_s": 81.4,
+      "breaks": [],
+      "too_long": []
+    }
+  },
+  {
+    "check": "recording_continuity_timeline_1",
+    "pass": true,
+    "detail": {
+      "segments": 1,
+      "covered_s": 2.0,
+      "breaks": [],
+      "too_long": []
+    }
+  },
+  {
+    "check": "recording_continuity_timeline_2",
+    "pass": true,
+    "detail": {
+      "segments": 30,
+      "covered_s": 58.7,
+      "breaks": [],
+      "too_long": []
+    }
+  },
+  {
+    "check": "audio_tracks",
+    "pass": true,
+    "detail": {
+      "audio": 2,
+      "video": 1,
+      "expected_audio": 2,
+      "codecs": [
+        "aac",
+        "aac"
+      ]
+    }
+  },
+  {
+    "check": "audio_tracks",
+    "pass": true,
+    "detail": {
+      "audio": 2,
+      "video": 1,
+      "expected_audio": 2,
+      "codecs": [
+        "aac",
+        "aac"
+      ]
+    }
+  },
+  {
+    "check": "proxy_playlist_available",
+    "pass": true,
+    "detail": "http://127.0.0.1:18880/proxy/b4f8ca14-9bf5-4c81-8675-6a8b42ffe131/index.m3u8"
+  },
+  {
+    "check": "proxy_feed_never_dropped_by_recorder",
+    "pass": true,
+    "detail": {
+      "observer_failed_ranges": [],
+      "reliability": "unverified",
+      "reasons": [
+        "restart"
+      ]
+    }
+  },
+  {
+    "check": "proxy_playback_decodes_with_xerror",
+    "pass": true,
+    "detail": {
+      "exit": 0,
+      "stderr": ""
+    }
+  },
+  {
+    "check": "original_dvr_timeline_0_body_decodes_with_xerror",
+    "pass": true,
+    "detail": {
+      "exit": 0,
+      "segments": 41,
+      "stderr": ""
+    }
+  },
+  {
+    "check": "original_dvr_timeline_0_whole_strict_decode",
+    "pass": true,
+    "detail": {
+      "exit": 0,
+      "last_segment": "seg_00000040.ts",
+      "failure_is_in_last_segment": false,
+      "cut_inside_pes": {},
+      "strict_decode_of_last_segment_by_stream": {
+        "video0": 0,
+        "audio0": 0,
+        "audio1": 0,
+        "all": 0
+      },
+      "stderr": ""
+    },
+    "advisory": true
+  },
+  {
+    "check": "original_dvr_timeline_1_body_decodes_with_xerror",
+    "pass": true,
+    "detail": {
+      "exit": 0,
+      "segments": 1,
+      "stderr": ""
+    }
+  },
+  {
+    "check": "original_dvr_timeline_1_whole_strict_decode",
+    "pass": true,
+    "detail": {
+      "exit": 0,
+      "last_segment": "seg_00000041.ts",
+      "failure_is_in_last_segment": false,
+      "cut_inside_pes": {},
+      "strict_decode_of_last_segment_by_stream": {
+        "video0": 0,
+        "audio0": 0,
+        "audio1": 0,
+        "all": 0
+      },
+      "stderr": ""
+    },
+    "advisory": true
+  },
+  {
+    "check": "original_dvr_timeline_2_body_decodes_with_xerror",
+    "pass": true,
+    "detail": {
+      "exit": 183,
+      "segments": 30,
+      "stderr": "[h264 @ 0x7a2f9227c400] Invalid level prefix\n[h264 @ 0x7a2f9227c400] error while decoding MB 60 37\n[vist#0:0/h264 @ 0x7a2f92a44200] [dec:h264 @ 0x7a2f92cd7780] corrupt decoded frame\n[vist#0:0/h264 @ 0x7a2f92a44200] [dec:h264 @ 0x7a2f92cd7780] Error processing packet in decoder: Invalid data found wh",
+      "localisation": {
+        "without_first_segment": 183,
+        "without_last_segment": 0,
+        "without_both": 0
+      }
+    }
+  },
+  {
+    "check": "original_dvr_timeline_2_whole_strict_decode",
+    "pass": false,
+    "detail": {
+      "exit": 183,
+      "last_segment": "seg_00000071.ts",
+      "failure_is_in_last_segment": true,
+      "cut_inside_pes": {
+        "0x100": {
+          "stream_id": "0xe0",
+          "declared_length": 0,
+          "received_length": 34770,
+          "complete": true,
+          "last_ts_packet_padded": false,
+          "probably_cut": true
+        }
+      },
+      "strict_decode_of_last_segment_by_stream": {
+        "video0": 183,
+        "audio0": 0,
+        "audio1": 0,
+        "all": 183
+      },
+      "stderr": "[h264 @ 0x7a2f9227c400] Invalid level prefix\n[h264 @ 0x7a2f9227c400] error while decoding MB 60 37\n[vist#0:0/h264 @ 0x7a2f92a44200] [dec:h264 @ 0x7a2f92cd7780] corrupt decoded frame\n[vist#0:0/h264 @ 0x7a2f92a44200] [dec:h264 @ 0x7a2f92cd7780] Error processing packet in decoder: Invalid data found wh"
+    },
+    "advisory": true
+  },
+  {
+    "check": "gateway_resources",
+    "pass": true,
+    "detail": {
+      "samples": 21,
+      "cpu_mean_percent": 5.9,
+      "cpu_max_percent": 8.6,
+      "memory_max_bytes": 19188940,
+      "cpu_limit_percent": 60,
+      "memory_limit_bytes": 268435456
+    }
+  },
+  {
+    "check": "mediamtx_resources",
+    "pass": true,
+    "detail": {
+      "samples": 21,
+      "cpu_mean_percent": 6.7,
+      "cpu_max_percent": 11.2,
+      "memory_max_bytes": 127297126,
+      "cpu_limit_percent": 200,
+      "memory_limit_bytes": 1073741824
+    }
+  },
+  {
+    "check": "recorder_proxy_resources",
+    "pass": true,
+    "detail": {
+      "samples": 15,
+      "cpu_mean_percent": 3.6,
+      "cpu_max_percent": 6.1,
+      "memory_max_bytes": 86962176,
+      "cpu_limit_percent": 150,
+      "memory_limit_bytes": 1073741824
+    }
+  },
+  {
+    "check": "control_plane_ready",
+    "pass": true,
+    "detail": {
+      "status": "ready"
+    }
+  },
+  {
+    "check": "api_telemetry_unavailable_is_reported",
+    "pass": true,
+    "detail": {
+      "available": false,
+      "reason": "supervisor_not_connected"
+    }
+  },
+  {
+    "check": "frontend_serves_and_reaches_real_api",
+    "pass": true,
+    "detail": {
+      "page_bytes": 600
+    }
+  }
+]
