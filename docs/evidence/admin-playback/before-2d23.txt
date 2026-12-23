@@ -1,0 +1,82 @@
+# Pre-fix run (3d1618f) of the 2D.2.3 regressions
+## unit: tests/mock-deactivation.test.ts + tests/api-boundary.test.tsx
+     × channel.id "CHANNEL_CANARY-SYNTH-7f3a91c2d8e4b6a1" is refused in a list, a single channel, a create and a replace 5ms
+     × channel.id "op-123" is refused in a list, a single channel, a create and a replace 1ms
+     × channel.id "ch-1" is refused in a list, a single channel, a create and a replace 1ms
+     × channel.id "op" is refused in a list, a single channel, a create and a replace 0ms
+     × channel.id "" is refused in a list, a single channel, a create and a replace 1ms
+     × channel.id "3f2b8c1e-9a4d-4e57-8b21-0c6d5e7f1a9" is refused in a list, a single channel, a create and a replace 1ms
+     × channel.id "7a1d2c3e-4b5f-4a6b-8c7d-9e0f1a2b3c4dx" is refused in a list, a single channel, a create and a replace 0ms
+     × channel.id 12345 is refused in a list, a single channel, a create and a replace 1ms
+     × channel.id null is refused in a list, a single channel, a create and a replace 1ms
+     × channel.id "/channels/7a1d2c3e-4b5f-4a6b-8c7d-9e0f1a2b3c4d" is refused in a list, a single channel, a create and a replace 0ms
+     × operation_id "CHANNEL_CANARY-SYNTH-7f3a91c2d8e4b6a1" of an accepted request is refused 2ms
+     × operation_id "op-123" of an accepted request is refused 1ms
+     × operation_id "ch-1" of an accepted request is refused 0ms
+     × operation_id "op" of an accepted request is refused 0ms
+     × operation_id "" of an accepted request is refused 0ms
+     × operation_id "3f2b8c1e-9a4d-4e57-8b21-0c6d5e7f1a9" of an accepted request is refused 0ms
+     × operation_id "7a1d2c3e-4b5f-4a6b-8c7d-9e0f1a2b3c4dx" of an accepted request is refused 0ms
+     × operation_id 12345 of an accepted request is refused 0ms
+     × operation_id null of an accepted request is refused 0ms
+     × operation_id "/channels/7a1d2c3e-4b5f-4a6b-8c7d-9e0f1a2b3c4d" of an accepted request is refused 0ms
+     × operation view id "OPERATION_CANARY-SYNTH-2b6c9e1d4a8f3c57" and channel undefined are refused 0ms
+     × operation view id "op-123" and channel undefined are refused 0ms
+     × operation view id "op" and channel undefined are refused 0ms
+     × a channel or operation answer for a different id than asked is refused 0ms
+     × one bad entry rejects the whole list; duplicate ids or slots too 0ms
+     × slot out of range 0ms
+     × revision negative 0ms
+     × name with a control character 0ms
+     × name too long 0ms
+     × mode unknown 0ms
+     × bind_host not IPv4 0ms
+     × latency out of range 0ms
+     × cidr not a CIDR 0ms
+     × observed_state free text 0ms
+     × quarantine_reason free text 0ms
+     × confirmed_at not a time 0ms
+     × desired_state unknown 0ms
+     × reliable not a boolean 0ms
+     × operation state, action, time and events are checked 0ms
+     × keeps a safe record that can be resent only by the operator 2ms
+     × drops invalid keys and values (CHANNEL_CANARY, KEY_CANARY, op-123), keeps the unknown outcome 28ms
+     × a demo identifier is accepted only by the demo policy, and is never stored 1ms
+     × poll makes no request for an entry that is not ours 1ms
+     × a direct issue() without a signal, deactivated while delayed, yields no ticket 67ms
+     × stops waiting at once instead of running the delay out 5004ms
+     × a request begun under an earlier generation stays void after the adapter is activated again 43ms
+     × with a caller signal, an abort and a deactivation both end the request without a ticket 43ms
+⎯⎯⎯⎯⎯⎯ Failed Tests 47 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  2 failed (2)
+      Tests  47 failed | 3 passed (50)
+tests/api-boundary.test.tsx(221,45): error TS2554: Expected 1 arguments, but got 2.
+tests/api-boundary.test.tsx(222,45): error TS2554: Expected 1 arguments, but got 2.
+tests/api-boundary.test.tsx(223,60): error TS2554: Expected 1 arguments, but got 2.
+tests/api-boundary.test.tsx(224,60): error TS2554: Expected 1 arguments, but got 2.
+## e2e: e2e/boundary.spec.ts (Chromium, Firefox, WebKit)
+  ✘   1 [chromium] › e2e/boundary.spec.ts:55:1 › CHANNEL_CANARY as channel.id: the connection is refused and nothing of it is kept (5.2s)
+  ✘   2 [chromium] › e2e/boundary.spec.ts:64:1 › CHANNEL_CANARY arriving in a later refresh never reaches the page, a link or storage (15.2s)
+  ✘   3 [chromium] › e2e/boundary.spec.ts:83:1 › a legacy snapshot with CHANNEL_CANARY, KEY_CANARY and op-123 is cleaned on load (763ms)
+  ✘   4 [chromium] › e2e/boundary.spec.ts:106:1 › op-123 from a Start is an unknown outcome: not followed, not stored, not repeated (5.3s)
+  ✘   5 [firefox] › e2e/boundary.spec.ts:55:1 › CHANNEL_CANARY as channel.id: the connection is refused and nothing of it is kept (6.2s)
+  ✘   6 [firefox] › e2e/boundary.spec.ts:64:1 › CHANNEL_CANARY arriving in a later refresh never reaches the page, a link or storage (16.3s)
+  ✘   7 [firefox] › e2e/boundary.spec.ts:83:1 › a legacy snapshot with CHANNEL_CANARY, KEY_CANARY and op-123 is cleaned on load (1.9s)
+  ✘   8 [firefox] › e2e/boundary.spec.ts:106:1 › op-123 from a Start is an unknown outcome: not followed, not stored, not repeated (6.4s)
+  ✘   9 [webkit] › e2e/boundary.spec.ts:55:1 › CHANNEL_CANARY as channel.id: the connection is refused and nothing of it is kept (5.5s)
+  ✘  10 [webkit] › e2e/boundary.spec.ts:64:1 › CHANNEL_CANARY arriving in a later refresh never reaches the page, a link or storage (15.4s)
+  ✘  11 [webkit] › e2e/boundary.spec.ts:83:1 › a legacy snapshot with CHANNEL_CANARY, KEY_CANARY and op-123 is cleaned on load (918ms)
+  ✘  12 [webkit] › e2e/boundary.spec.ts:106:1 › op-123 from a Start is an unknown outcome: not followed, not stored, not repeated (5.4s)
+    Error: expect(locator).toHaveText(expected) failed
+    Error: expect(locator).toBeVisible() failed
+    Received string:        "{\"text\":\"KLIPER\\nMedia Engine\\n\\nPregled\\nKanali\\nDVR\\n\\nMONITORING\\n\\nCPU\\nRAM\\nGPU\\nDisk\\nMreža\\nSRT statistika\\nAktivne sesije\\nGreške i 
+    Error: expect(locator).toBeVisible() failed
+    Error: expect(locator).toHaveText(expected) failed
+    Error: expect(locator).toBeVisible() failed
+    Received string:        "{\"text\":\"KLIPER\\nMedia Engine\\n\\nPregled\\nKanali\\nDVR\\n\\nMONITORING\\n\\nCPU\\nRAM\\nGPU\\nDisk\\nMreža\\nSRT statistika\\nAktivne sesije\\nGreške i 
+    Error: expect(locator).toBeVisible() failed
+    Error: expect(locator).toHaveText(expected) failed
+    Error: expect(locator).toBeVisible() failed
+    Received string:        "{\"text\":\"KLIPER\\nMedia Engine\\n\\nPregled\\nKanali\\nDVR\\n\\nMONITORING\\n\\nCPU\\nRAM\\nGPU\\nDisk\\nMreža\\nSRT statistika\\nAktivne sesije\\nGreške i 
+    Error: expect(locator).toBeVisible() failed
+  12 failed

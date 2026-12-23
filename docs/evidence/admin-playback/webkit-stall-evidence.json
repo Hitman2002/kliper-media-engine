@@ -1,0 +1,3950 @@
+{
+ "browser": "webkit (Playwright 1.66)",
+ "runs": 292,
+ "stalls": 8,
+ "rows": [
+  {
+   "phase": "connecting",
+   "video_at_stall": {
+    "seeking": true,
+    "playbackRate": 1,
+    "defaultMuted": false,
+    "muted": true,
+    "readyState": 4,
+    "networkState": 2,
+    "paused": false,
+    "ended": false,
+    "currentTime": 0.18,
+    "error": null,
+    "buffered": [
+     [
+      0.08,
+      14.010666
+     ]
+    ],
+    "seekable": [
+     [
+      0,
+      60
+     ]
+    ],
+    "src": "blob-or-url-set"
+   },
+   "hls_errors": [
+    [
+     740,
+     "bufferSeekOverHole",
+     false
+    ]
+   ],
+   "video_events_after_click_ms": [
+    [
+     327,
+     "video:waiting"
+    ],
+    [
+     333,
+     "video:loadstart"
+    ],
+    [
+     600,
+     "video:durationchange"
+    ],
+    [
+     600,
+     "video:loadedmetadata"
+    ],
+    [
+     790,
+     "video:seeking"
+    ],
+    [
+     790,
+     "video:loadeddata"
+    ],
+    [
+     790,
+     "video:canplay"
+    ],
+    [
+     790,
+     "video:canplaythrough"
+    ]
+   ],
+   "network_after_click": [
+    [
+     200,
+     "seg010.ts"
+    ],
+    [
+     200,
+     "seg011.ts"
+    ],
+    [
+     200,
+     "live.m3u8"
+    ],
+    [
+     200,
+     "seg012.ts"
+    ],
+    [
+     304,
+     "seg012.ts"
+    ],
+    [
+     200,
+     "seg012.ts"
+    ],
+    [
+     200,
+     "vod.m3u8"
+    ],
+    [
+     200,
+     "seg000.ts"
+    ],
+    [
+     200,
+     "seg001.ts"
+    ],
+    [
+     200,
+     "seg002.ts"
+    ],
+    [
+     200,
+     "seg003.ts"
+    ],
+    [
+     200,
+     "seg004.ts"
+    ],
+    [
+     200,
+     "seg005.ts"
+    ],
+    [
+     200,
+     "seg006.ts"
+    ],
+    [
+     200,
+     "seg007.ts"
+    ]
+   ],
+   "console": [],
+   "nudge_experiment": {
+    "before": {
+     "seeking": true,
+     "currentTime": 0.18
+    },
+    "after": {
+     "seeking": false,
+     "currentTime": 3.687577071,
+     "paused": false,
+     "phase": "playing"
+    }
+   }
+  },
+  {
+   "phase": "connecting",
+   "video_at_stall": {
+    "seeking": true,
+    "playbackRate": 1,
+    "defaultMuted": false,
+    "muted": true,
+    "readyState": 4,
+    "networkState": 2,
+    "paused": false,
+    "ended": false,
+    "currentTime": 0.18,
+    "error": null,
+    "buffered": [
+     [
+      0.08,
+      14.010666
+     ]
+    ],
+    "seekable": [
+     [
+      0,
+      60
+     ]
+    ],
+    "src": "blob-or-url-set"
+   },
+   "hls_errors": [
+    [
+     963,
+     "bufferSeekOverHole",
+     false
+    ]
+   ],
+   "video_events_after_click_ms": [
+    [
+     741,
+     "video:waiting"
+    ],
+    [
+     741,
+     "video:loadstart"
+    ],
+    [
+     790,
+     "video:durationchange"
+    ],
+    [
+     790,
+     "video:loadedmetadata"
+    ],
+    [
+     1034,
+     "video:seeking"
+    ],
+    [
+     1034,
+     "video:loadeddata"
+    ],
+    [
+     1034,
+     "video:canplay"
+    ],
+    [
+     1034,
+     "video:canplaythrough"
+    ]
+   ],
+   "network_after_click": [
+    [
+     200,
+     "live.m3u8"
+    ],
+    [
+     200,
+     "seg017.ts"
+    ],
+    [
+     200,
+     "seg018.ts"
+    ],
+    [
+     304,
+     "seg018.ts"
+    ],
+    [
+     200,
+     "seg018.ts"
+    ],
+    [
+     200,
+     "seg019.ts"
+    ],
+    [
+     200,
+     "vod.m3u8"
+    ],
+    [
+     200,
+     "seg000.ts"
+    ],
+    [
+     200,
+     "seg001.ts"
+    ],
+    [
+     200,
+     "seg002.ts"
+    ],
+    [
+     200,
+     "seg003.ts"
+    ],
+    [
+     200,
+     "seg004.ts"
+    ],
+    [
+     200,
+     "seg005.ts"
+    ],
+    [
+     200,
+     "seg006.ts"
+    ],
+    [
+     200,
+     "seg007.ts"
+    ]
+   ],
+   "console": [],
+   "nudge_experiment": {
+    "before": {
+     "seeking": true,
+     "currentTime": 0.18
+    },
+    "after": {
+     "seeking": false,
+     "currentTime": 3.628372934,
+     "paused": false,
+     "phase": "playing"
+    }
+   }
+  },
+  {
+   "phase": "connecting",
+   "video_at_stall": {
+    "seeking": true,
+    "playbackRate": 1,
+    "defaultMuted": false,
+    "muted": true,
+    "readyState": 4,
+    "networkState": 2,
+    "paused": false,
+    "ended": false,
+    "currentTime": 0.18,
+    "error": null,
+    "buffered": [
+     [
+      0.08,
+      14.010666
+     ]
+    ],
+    "seekable": [
+     [
+      0,
+      60
+     ]
+    ],
+    "src": "blob-or-url-set"
+   },
+   "hls_errors": [
+    [
+     1085,
+     "bufferSeekOverHole",
+     false
+    ]
+   ],
+   "video_events_after_click_ms": [
+    [
+     765,
+     "video:waiting"
+    ],
+    [
+     767,
+     "video:loadstart"
+    ],
+    [
+     902,
+     "video:durationchange"
+    ],
+    [
+     903,
+     "video:loadedmetadata"
+    ],
+    [
+     1177,
+     "video:seeking"
+    ],
+    [
+     1177,
+     "video:loadeddata"
+    ],
+    [
+     1177,
+     "video:canplay"
+    ],
+    [
+     1178,
+     "video:canplaythrough"
+    ]
+   ],
+   "network_after_click": [
+    [
+     200,
+     "live.m3u8"
+    ],
+    [
+     200,
+     "seg017.ts"
+    ],
+    [
+     304,
+     "seg017.ts"
+    ],
+    [
+     200,
+     "seg018.ts"
+    ],
+    [
+     200,
+     "seg019.ts"
+    ],
+    [
+     200,
+     "vod.m3u8"
+    ],
+    [
+     200,
+     "seg000.ts"
+    ],
+    [
+     200,
+     "seg001.ts"
+    ],
+    [
+     200,
+     "seg002.ts"
+    ],
+    [
+     200,
+     "seg003.ts"
+    ],
+    [
+     200,
+     "seg004.ts"
+    ],
+    [
+     200,
+     "seg005.ts"
+    ],
+    [
+     200,
+     "seg006.ts"
+    ],
+    [
+     200,
+     "seg007.ts"
+    ]
+   ],
+   "console": [],
+   "nudge_experiment": {
+    "before": {
+     "seeking": true,
+     "currentTime": 0.18
+    },
+    "after": {
+     "seeking": false,
+     "currentTime": 3.643057018,
+     "paused": false,
+     "phase": "playing"
+    }
+   }
+  },
+  {
+   "phase": "connecting",
+   "video_at_stall": {
+    "seeking": true,
+    "playbackRate": 1,
+    "defaultMuted": false,
+    "muted": true,
+    "readyState": 4,
+    "networkState": 2,
+    "paused": false,
+    "ended": false,
+    "currentTime": 0.18,
+    "error": null,
+    "buffered": [
+     [
+      0.08,
+      14.010666
+     ]
+    ],
+    "seekable": [
+     [
+      0,
+      60
+     ]
+    ],
+    "src": "blob-or-url-set"
+   },
+   "hls_errors": [
+    [
+     897,
+     "bufferSeekOverHole",
+     false
+    ]
+   ],
+   "video_events_after_click_ms": [
+    [
+     680,
+     "video:waiting"
+    ],
+    [
+     681,
+     "video:loadstart"
+    ],
+    [
+     771,
+     "video:durationchange"
+    ],
+    [
+     771,
+     "video:loadedmetadata"
+    ],
+    [
+     955,
+     "video:seeking"
+    ],
+    [
+     955,
+     "video:loadeddata"
+    ],
+    [
+     955,
+     "video:canplay"
+    ],
+    [
+     955,
+     "video:canplaythrough"
+    ]
+   ],
+   "network_after_click": [
+    [
+     200,
+     "live.m3u8"
+    ],
+    [
+     200,
+     "seg006.ts"
+    ],
+    [
+     200,
+     "seg007.ts"
+    ],
+    [
+     200,
+     "seg008.ts"
+    ],
+    [
+     200,
+     "vod.m3u8"
+    ],
+    [
+     200,
+     "seg000.ts"
+    ],
+    [
+     200,
+     "seg001.ts"
+    ],
+    [
+     200,
+     "seg002.ts"
+    ],
+    [
+     200,
+     "seg003.ts"
+    ],
+    [
+     200,
+     "seg004.ts"
+    ],
+    [
+     200,
+     "seg005.ts"
+    ],
+    [
+     200,
+     "seg006.ts"
+    ],
+    [
+     200,
+     "seg007.ts"
+    ]
+   ],
+   "console": [],
+   "nudge_experiment": {
+    "before": {
+     "seeking": true,
+     "currentTime": 0.18
+    },
+    "after": {
+     "seeking": false,
+     "currentTime": 3.625770197,
+     "paused": false,
+     "phase": "playing"
+    }
+   }
+  },
+  {
+   "phase": "connecting",
+   "video_at_stall": {
+    "seeking": true,
+    "playbackRate": 1,
+    "defaultMuted": false,
+    "muted": true,
+    "readyState": 4,
+    "networkState": 2,
+    "paused": false,
+    "ended": false,
+    "currentTime": 0.18,
+    "error": null,
+    "buffered": [
+     [
+      0.08,
+      14.010666
+     ]
+    ],
+    "seekable": [
+     [
+      0,
+      60
+     ]
+    ],
+    "src": "blob-or-url-set"
+   },
+   "hls_errors": [
+    [
+     651,
+     "bufferSeekOverHole",
+     false
+    ]
+   ],
+   "video_events_after_click_ms": [
+    [
+     335,
+     "video:waiting"
+    ],
+    [
+     335,
+     "video:loadstart"
+    ],
+    [
+     486,
+     "video:durationchange"
+    ],
+    [
+     486,
+     "video:loadedmetadata"
+    ],
+    [
+     663,
+     "video:seeking"
+    ],
+    [
+     663,
+     "video:loadeddata"
+    ],
+    [
+     663,
+     "video:canplay"
+    ],
+    [
+     663,
+     "video:canplaythrough"
+    ]
+   ],
+   "network_after_click": [
+    [
+     200,
+     "seg027.ts"
+    ],
+    [
+     200,
+     "seg028.ts"
+    ],
+    [
+     304,
+     "seg028.ts"
+    ],
+    [
+     200,
+     "seg028.ts"
+    ],
+    [
+     200,
+     "seg029.ts"
+    ],
+    [
+     200,
+     "live.m3u8"
+    ],
+    [
+     200,
+     "seg000.ts"
+    ],
+    [
+     200,
+     "vod.m3u8"
+    ],
+    [
+     200,
+     "seg000.ts"
+    ],
+    [
+     200,
+     "seg001.ts"
+    ],
+    [
+     200,
+     "seg002.ts"
+    ],
+    [
+     200,
+     "seg003.ts"
+    ],
+    [
+     200,
+     "seg004.ts"
+    ],
+    [
+     200,
+     "seg005.ts"
+    ],
+    [
+     200,
+     "seg006.ts"
+    ],
+    [
+     200,
+     "seg007.ts"
+    ]
+   ],
+   "console": [],
+   "nudge_experiment": {
+    "before": {
+     "seeking": true,
+     "currentTime": 0.18
+    },
+    "after": {
+     "seeking": false,
+     "currentTime": 3.67431607,
+     "paused": false,
+     "phase": "playing"
+    }
+   }
+  },
+  {
+   "phase": "connecting",
+   "video_at_stall": {
+    "seeking": true,
+    "playbackRate": 1,
+    "defaultMuted": false,
+    "muted": true,
+    "readyState": 4,
+    "networkState": 2,
+    "paused": false,
+    "ended": false,
+    "currentTime": 0.18,
+    "error": null,
+    "buffered": [
+     [
+      0.08,
+      14.010666
+     ]
+    ],
+    "seekable": [
+     [
+      0,
+      60
+     ]
+    ],
+    "src": "blob-or-url-set"
+   },
+   "hls_errors": [
+    [
+     814,
+     "bufferSeekOverHole",
+     false
+    ]
+   ],
+   "video_events_after_click_ms": [
+    [
+     482,
+     "video:waiting"
+    ],
+    [
+     482,
+     "video:loadstart"
+    ],
+    [
+     660,
+     "video:durationchange"
+    ],
+    [
+     660,
+     "video:loadedmetadata"
+    ],
+    [
+     1042,
+     "video:seeking"
+    ],
+    [
+     1043,
+     "video:loadeddata"
+    ],
+    [
+     1043,
+     "video:canplay"
+    ],
+    [
+     1043,
+     "video:canplaythrough"
+    ]
+   ],
+   "network_after_click": [
+    [
+     200,
+     "live.m3u8"
+    ],
+    [
+     200,
+     "seg017.ts"
+    ],
+    [
+     200,
+     "vod.m3u8"
+    ],
+    [
+     200,
+     "seg000.ts"
+    ],
+    [
+     200,
+     "seg001.ts"
+    ],
+    [
+     200,
+     "seg002.ts"
+    ],
+    [
+     200,
+     "seg003.ts"
+    ],
+    [
+     200,
+     "seg004.ts"
+    ],
+    [
+     200,
+     "seg005.ts"
+    ],
+    [
+     200,
+     "seg006.ts"
+    ],
+    [
+     200,
+     "seg007.ts"
+    ]
+   ],
+   "console": [],
+   "nudge_experiment": {
+    "before": {
+     "seeking": true,
+     "currentTime": 0.18
+    },
+    "after": {
+     "seeking": false,
+     "currentTime": 3.672524996,
+     "paused": false,
+     "phase": "playing"
+    }
+   }
+  },
+  {
+   "phase": "connecting",
+   "video_at_stall": {
+    "seeking": true,
+    "playbackRate": 1,
+    "defaultMuted": false,
+    "muted": true,
+    "readyState": 4,
+    "networkState": 2,
+    "paused": false,
+    "ended": false,
+    "currentTime": 0.18,
+    "error": null,
+    "buffered": [
+     [
+      0.08,
+      14.010666
+     ]
+    ],
+    "seekable": [
+     [
+      0,
+      60
+     ]
+    ],
+    "src": "blob-or-url-set"
+   },
+   "hls_errors": [
+    [
+     1100,
+     "bufferSeekOverHole",
+     false
+    ]
+   ],
+   "video_events_after_click_ms": [
+    [
+     702,
+     "video:waiting"
+    ],
+    [
+     763,
+     "video:loadstart"
+    ],
+    [
+     952,
+     "video:durationchange"
+    ],
+    [
+     952,
+     "video:loadedmetadata"
+    ],
+    [
+     1178,
+     "video:seeking"
+    ],
+    [
+     1178,
+     "video:loadeddata"
+    ],
+    [
+     1178,
+     "video:canplay"
+    ],
+    [
+     1178,
+     "video:canplaythrough"
+    ]
+   ],
+   "network_after_click": [
+    [
+     200,
+     "live.m3u8"
+    ],
+    [
+     200,
+     "seg017.ts"
+    ],
+    [
+     304,
+     "seg017.ts"
+    ],
+    [
+     200,
+     "seg017.ts"
+    ],
+    [
+     200,
+     "seg018.ts"
+    ],
+    [
+     304,
+     "seg018.ts"
+    ],
+    [
+     "FAILED Load request cancelled",
+     "seg018.ts"
+    ],
+    [
+     200,
+     "vod.m3u8"
+    ],
+    [
+     200,
+     "seg000.ts"
+    ],
+    [
+     200,
+     "seg001.ts"
+    ],
+    [
+     200,
+     "seg002.ts"
+    ],
+    [
+     200,
+     "seg003.ts"
+    ],
+    [
+     200,
+     "seg004.ts"
+    ],
+    [
+     200,
+     "seg005.ts"
+    ],
+    [
+     200,
+     "seg006.ts"
+    ],
+    [
+     200,
+     "seg007.ts"
+    ]
+   ],
+   "console": [],
+   "nudge_experiment": {
+    "before": {
+     "seeking": true,
+     "currentTime": 0.18
+    },
+    "after": {
+     "seeking": false,
+     "currentTime": 3.616790977,
+     "paused": false,
+     "phase": "playing"
+    }
+   }
+  },
+  {
+   "phase": "connecting",
+   "video_at_stall": {
+    "seeking": true,
+    "playbackRate": 1,
+    "defaultMuted": false,
+    "muted": true,
+    "readyState": 4,
+    "networkState": 2,
+    "paused": false,
+    "ended": false,
+    "currentTime": 0.18,
+    "error": null,
+    "buffered": [
+     [
+      0.08,
+      14.010666
+     ]
+    ],
+    "seekable": [
+     [
+      0,
+      60
+     ]
+    ],
+    "src": "blob-or-url-set"
+   },
+   "hls_errors": [
+    [
+     -929,
+     "mediaSourceRequiresReset",
+     false
+    ],
+    [
+     407,
+     "bufferSeekOverHole",
+     false
+    ]
+   ],
+   "video_events_after_click_ms": [
+    [
+     191,
+     "video:waiting"
+    ],
+    [
+     191,
+     "video:loadstart"
+    ],
+    [
+     278,
+     "video:durationchange"
+    ],
+    [
+     278,
+     "video:loadedmetadata"
+    ],
+    [
+     539,
+     "video:seeking"
+    ],
+    [
+     539,
+     "video:loadeddata"
+    ],
+    [
+     539,
+     "video:canplay"
+    ],
+    [
+     539,
+     "video:canplaythrough"
+    ]
+   ],
+   "network_after_click": [
+    [
+     200,
+     "seg016.ts"
+    ],
+    [
+     304,
+     "seg016.ts"
+    ],
+    [
+     200,
+     "seg016.ts"
+    ],
+    [
+     200,
+     "seg017.ts"
+    ],
+    [
+     304,
+     "seg017.ts"
+    ],
+    [
+     200,
+     "seg018.ts"
+    ],
+    [
+     200,
+     "live.m3u8"
+    ],
+    [
+     200,
+     "seg019.ts"
+    ],
+    [
+     304,
+     "seg016.ts"
+    ],
+    [
+     200,
+     "vod.m3u8"
+    ],
+    [
+     200,
+     "seg000.ts"
+    ],
+    [
+     200,
+     "seg001.ts"
+    ],
+    [
+     200,
+     "seg002.ts"
+    ],
+    [
+     200,
+     "seg003.ts"
+    ],
+    [
+     200,
+     "seg004.ts"
+    ],
+    [
+     200,
+     "seg005.ts"
+    ],
+    [
+     200,
+     "seg006.ts"
+    ],
+    [
+     200,
+     "seg007.ts"
+    ]
+   ],
+   "console": [],
+   "nudge_experiment": {
+    "before": {
+     "seeking": true,
+     "currentTime": 0.18
+    },
+    "after": {
+     "seeking": false,
+     "currentTime": 3.650075398,
+     "paused": false,
+     "phase": "playing"
+    }
+   }
+  }
+ ],
+ "full_evidence_of_first_stall": {
+  "browserName": "webkit",
+  "clickedAt": 4085,
+  "windowMs": 25000,
+  "state": {
+   "phase": "connecting",
+   "shownText": "KLIPER\nMedia Engine\n\nPregled\nKanali\nDVR\n\nMONITORING\n\nCPU\nRAM\nGPU\nDisk\nMre\u017ea\nSRT statistika\nAktivne sesije\nGre\u0161ke i upozorenja\nSystem health\nAudit log\nDEMO RE\u017dIM\nA\u017eurirano 17:53:51\nSvetla tema\nOdjava\n\nMOCK Svi kanali, statusi i merenja na ovim stranicama su izmi\u0161ljeni.\n\nDVR snimanje\n\nMOCK SIMULACIJA. DVR backend jo\u0161 ne postoji: sesije su izmi\u0161ljene, a Start i Stop ne pokre\u0107u nikakvo snimanje.\n\nAkti",
+   "video": {
+    "seeking": true,
+    "playbackRate": 1,
+    "defaultMuted": false,
+    "muted": true,
+    "readyState": 4,
+    "networkState": 2,
+    "paused": false,
+    "ended": false,
+    "currentTime": 0.18,
+    "error": null,
+    "buffered": [
+     [
+      0.08,
+      14.010666
+     ]
+    ],
+    "seekable": [
+     [
+      0,
+      60
+     ]
+    ],
+    "src": "blob-or-url-set"
+   },
+   "hlsInstances": [
+    {
+     "attached": false,
+     "currentLevel": -1,
+     "loadLevel": -1,
+     "levels": 0,
+     "startPosition": -1
+    },
+    {
+     "attached": false,
+     "currentLevel": -1,
+     "loadLevel": -1,
+     "levels": 0,
+     "startPosition": -1
+    },
+    {
+     "attached": false,
+     "currentLevel": -1,
+     "loadLevel": -1,
+     "levels": 0,
+     "startPosition": -1
+    },
+    {
+     "attached": false,
+     "currentLevel": -1,
+     "loadLevel": -1,
+     "levels": 0,
+     "startPosition": -1
+    },
+    {
+     "attached": false,
+     "currentLevel": -1,
+     "loadLevel": -1,
+     "levels": 0,
+     "startPosition": -1
+    },
+    {
+     "attached": true,
+     "currentLevel": 0,
+     "loadLevel": 0,
+     "levels": 1,
+     "startPosition": -1
+    }
+   ],
+   "hlsLog": [
+    {
+     "t": 812,
+     "event": "hlsBufferReset"
+    },
+    {
+     "t": 812,
+     "event": "hlsManifestLoading"
+    },
+    {
+     "t": 813,
+     "event": "hlsMediaAttaching"
+    },
+    {
+     "t": 827,
+     "event": "hlsBufferReset"
+    },
+    {
+     "t": 827,
+     "event": "hlsManifestLoading"
+    },
+    {
+     "t": 827,
+     "event": "hlsMediaAttaching"
+    },
+    {
+     "t": 828,
+     "event": "hlsBufferReset"
+    },
+    {
+     "t": 828,
+     "event": "hlsManifestLoading"
+    },
+    {
+     "t": 828,
+     "event": "hlsMediaAttaching"
+    },
+    {
+     "t": 831,
+     "event": "hlsBufferReset"
+    },
+    {
+     "t": 831,
+     "event": "hlsManifestLoading"
+    },
+    {
+     "t": 831,
+     "event": "hlsMediaAttaching"
+    },
+    {
+     "t": 832,
+     "event": "hlsBufferReset"
+    },
+    {
+     "t": 832,
+     "event": "hlsManifestLoading"
+    },
+    {
+     "t": 832,
+     "event": "hlsMediaAttaching"
+    },
+    {
+     "t": 1164,
+     "event": "hlsManifestParsed"
+    },
+    {
+     "t": 1182,
+     "event": "hlsLevelSwitching"
+    },
+    {
+     "t": 1183,
+     "event": "hlsManifestLoaded"
+    },
+    {
+     "t": 1193,
+     "event": "hlsLevelUpdated"
+    },
+    {
+     "t": 1193,
+     "event": "hlsLevelLoaded"
+    },
+    {
+     "t": 1193,
+     "event": "hlsManifestParsed"
+    },
+    {
+     "t": 1194,
+     "event": "hlsLevelSwitching"
+    },
+    {
+     "t": 1194,
+     "event": "hlsManifestLoaded"
+    },
+    {
+     "t": 1194,
+     "event": "hlsLevelUpdated"
+    },
+    {
+     "t": 1194,
+     "event": "hlsLevelLoaded"
+    },
+    {
+     "t": 1194,
+     "event": "hlsManifestParsed"
+    },
+    {
+     "t": 1194,
+     "event": "hlsLevelSwitching"
+    },
+    {
+     "t": 1194,
+     "event": "hlsManifestLoaded"
+    },
+    {
+     "t": 1194,
+     "event": "hlsLevelUpdated"
+    },
+    {
+     "t": 1194,
+     "event": "hlsLevelLoaded"
+    },
+    {
+     "t": 1204,
+     "event": "hlsManifestParsed"
+    },
+    {
+     "t": 1204,
+     "event": "hlsLevelSwitching"
+    },
+    {
+     "t": 1204,
+     "event": "hlsManifestLoaded"
+    },
+    {
+     "t": 1204,
+     "event": "hlsLevelUpdated"
+    },
+    {
+     "t": 1204,
+     "event": "hlsLevelLoaded"
+    },
+    {
+     "t": 1205,
+     "event": "hlsManifestParsed"
+    },
+    {
+     "t": 1205,
+     "event": "hlsLevelSwitching"
+    },
+    {
+     "t": 1205,
+     "event": "hlsManifestLoaded"
+    },
+    {
+     "t": 1205,
+     "event": "hlsLevelUpdated"
+    },
+    {
+     "t": 1205,
+     "event": "hlsLevelLoaded"
+    },
+    {
+     "t": 1465,
+     "event": "hlsMediaAttached"
+    },
+    {
+     "t": 1466,
+     "event": "hlsMediaAttached"
+    },
+    {
+     "t": 1466,
+     "event": "hlsMediaAttached"
+    },
+    {
+     "t": 1466,
+     "event": "hlsMediaAttached"
+    },
+    {
+     "t": 1466,
+     "event": "hlsMediaAttached"
+    },
+    {
+     "t": 1526,
+     "event": "hlsFragLoading",
+     "sn": 898894599
+    },
+    {
+     "t": 1527,
+     "event": "hlsFragLoading",
+     "sn": 898894599
+    },
+    {
+     "t": 1527,
+     "event": "hlsFragLoading",
+     "sn": 898894599
+    },
+    {
+     "t": 1527,
+     "event": "hlsFragLoading",
+     "sn": 898894599
+    },
+    {
+     "t": 1528,
+     "event": "hlsFragLoading",
+     "sn": 898894599
+    },
+    {
+     "t": 1585,
+     "event": "hlsBufferCreated"
+    },
+    {
+     "t": 1586,
+     "event": "hlsBufferCodecs"
+    },
+    {
+     "t": 1592,
+     "event": "hlsBufferAppending",
+     "sn": 898894599
+    },
+    {
+     "t": 1593,
+     "event": "hlsBufferAppending",
+     "sn": 898894599
+    },
+    {
+     "t": 1593,
+     "event": "hlsFragParsingInitSegment",
+     "sn": 898894599
+    },
+    {
+     "t": 1594,
+     "event": "hlsInitPtsFound",
+     "sn": 898894599
+    },
+    {
+     "t": 1595,
+     "event": "hlsBufferAppending",
+     "sn": 898894599
+    },
+    {
+     "t": 1595,
+     "event": "hlsBufferAppending",
+     "sn": 898894599
+    },
+    {
+     "t": 1601,
+     "event": "hlsFragLoaded",
+     "sn": 898894599
+    },
+    {
+     "t": 1606,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894599
+    },
+    {
+     "t": 1606,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894599
+    },
+    {
+     "t": 1607,
+     "event": "hlsFragParsed",
+     "sn": 898894599
+    },
+    {
+     "t": 1653,
+     "event": "hlsBufferCreated"
+    },
+    {
+     "t": 1653,
+     "event": "hlsBufferCodecs"
+    },
+    {
+     "t": 1653,
+     "event": "hlsBufferAppending",
+     "sn": 898894599
+    },
+    {
+     "t": 1653,
+     "event": "hlsBufferAppending",
+     "sn": 898894599
+    },
+    {
+     "t": 1653,
+     "event": "hlsFragParsingInitSegment",
+     "sn": 898894599
+    },
+    {
+     "t": 1653,
+     "event": "hlsInitPtsFound",
+     "sn": 898894599
+    },
+    {
+     "t": 1653,
+     "event": "hlsBufferAppending",
+     "sn": 898894599
+    },
+    {
+     "t": 1653,
+     "event": "hlsBufferAppending",
+     "sn": 898894599
+    },
+    {
+     "t": 1653,
+     "event": "hlsFragLoaded",
+     "sn": 898894599
+    },
+    {
+     "t": 1654,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894599
+    },
+    {
+     "t": 1654,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894599
+    },
+    {
+     "t": 1654,
+     "event": "hlsFragParsed",
+     "sn": 898894599
+    },
+    {
+     "t": 1672,
+     "event": "hlsBufferCreated"
+    },
+    {
+     "t": 1672,
+     "event": "hlsBufferCodecs"
+    },
+    {
+     "t": 1672,
+     "event": "hlsBufferAppending",
+     "sn": 898894599
+    },
+    {
+     "t": 1673,
+     "event": "hlsBufferAppending",
+     "sn": 898894599
+    },
+    {
+     "t": 1673,
+     "event": "hlsFragParsingInitSegment",
+     "sn": 898894599
+    },
+    {
+     "t": 1673,
+     "event": "hlsInitPtsFound",
+     "sn": 898894599
+    },
+    {
+     "t": 1673,
+     "event": "hlsBufferAppending",
+     "sn": 898894599
+    },
+    {
+     "t": 1674,
+     "event": "hlsBufferAppending",
+     "sn": 898894599
+    },
+    {
+     "t": 1674,
+     "event": "hlsFragLoaded",
+     "sn": 898894599
+    },
+    {
+     "t": 1674,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894599
+    },
+    {
+     "t": 1674,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894599
+    },
+    {
+     "t": 1674,
+     "event": "hlsFragParsed",
+     "sn": 898894599
+    },
+    {
+     "t": 1691,
+     "event": "hlsBufferCreated"
+    },
+    {
+     "t": 1691,
+     "event": "hlsBufferCodecs"
+    },
+    {
+     "t": 1691,
+     "event": "hlsBufferAppending",
+     "sn": 898894599
+    },
+    {
+     "t": 1691,
+     "event": "hlsBufferAppending",
+     "sn": 898894599
+    },
+    {
+     "t": 1691,
+     "event": "hlsFragParsingInitSegment",
+     "sn": 898894599
+    },
+    {
+     "t": 1691,
+     "event": "hlsInitPtsFound",
+     "sn": 898894599
+    },
+    {
+     "t": 1691,
+     "event": "hlsBufferAppending",
+     "sn": 898894599
+    },
+    {
+     "t": 1691,
+     "event": "hlsBufferAppending",
+     "sn": 898894599
+    },
+    {
+     "t": 1691,
+     "event": "hlsFragLoaded",
+     "sn": 898894599
+    },
+    {
+     "t": 1693,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894599
+    },
+    {
+     "t": 1693,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894599
+    },
+    {
+     "t": 1693,
+     "event": "hlsFragParsed",
+     "sn": 898894599
+    },
+    {
+     "t": 1703,
+     "event": "hlsBufferCreated"
+    },
+    {
+     "t": 1703,
+     "event": "hlsBufferCodecs"
+    },
+    {
+     "t": 1703,
+     "event": "hlsBufferAppending",
+     "sn": 898894599
+    },
+    {
+     "t": 1704,
+     "event": "hlsBufferAppending",
+     "sn": 898894599
+    },
+    {
+     "t": 1704,
+     "event": "hlsFragParsingInitSegment",
+     "sn": 898894599
+    },
+    {
+     "t": 1704,
+     "event": "hlsInitPtsFound",
+     "sn": 898894599
+    },
+    {
+     "t": 1704,
+     "event": "hlsBufferAppending",
+     "sn": 898894599
+    },
+    {
+     "t": 1704,
+     "event": "hlsBufferAppending",
+     "sn": 898894599
+    },
+    {
+     "t": 1704,
+     "event": "hlsFragLoaded",
+     "sn": 898894599
+    },
+    {
+     "t": 1704,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894599
+    },
+    {
+     "t": 1704,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894599
+    },
+    {
+     "t": 1704,
+     "event": "hlsFragParsed",
+     "sn": 898894599
+    },
+    {
+     "t": 1820,
+     "event": "hlsBufferAppended",
+     "sn": 898894599
+    },
+    {
+     "t": 1821,
+     "event": "hlsBufferAppended",
+     "sn": 898894599
+    },
+    {
+     "t": 1821,
+     "event": "hlsBufferAppended",
+     "sn": 898894599
+    },
+    {
+     "t": 1821,
+     "event": "hlsBufferAppended",
+     "sn": 898894599
+    },
+    {
+     "t": 1821,
+     "event": "hlsBufferAppended",
+     "sn": 898894599
+    },
+    {
+     "t": 1821,
+     "event": "hlsBufferAppended",
+     "sn": 898894599
+    },
+    {
+     "t": 1822,
+     "event": "hlsBufferAppended",
+     "sn": 898894599
+    },
+    {
+     "t": 1822,
+     "event": "hlsBufferAppended",
+     "sn": 898894599
+    },
+    {
+     "t": 1822,
+     "event": "hlsBufferAppended",
+     "sn": 898894599
+    },
+    {
+     "t": 1822,
+     "event": "hlsBufferAppended",
+     "sn": 898894599
+    },
+    {
+     "t": 1895,
+     "event": "hlsBufferAppended",
+     "sn": 898894599
+    },
+    {
+     "t": 1895,
+     "event": "hlsBufferAppended",
+     "sn": 898894599
+    },
+    {
+     "t": 1895,
+     "event": "hlsBufferAppended",
+     "sn": 898894599
+    },
+    {
+     "t": 1901,
+     "event": "hlsFragLoading",
+     "sn": 898894600
+    },
+    {
+     "t": 1901,
+     "event": "hlsFragBuffered",
+     "sn": 898894599
+    },
+    {
+     "t": 1902,
+     "event": "hlsBufferAppended",
+     "sn": 898894599
+    },
+    {
+     "t": 1902,
+     "event": "hlsBufferAppended",
+     "sn": 898894599
+    },
+    {
+     "t": 1902,
+     "event": "hlsBufferAppended",
+     "sn": 898894599
+    },
+    {
+     "t": 1902,
+     "event": "hlsBufferAppended",
+     "sn": 898894599
+    },
+    {
+     "t": 1904,
+     "event": "hlsFragLoading",
+     "sn": 898894600
+    },
+    {
+     "t": 1904,
+     "event": "hlsFragBuffered",
+     "sn": 898894599
+    },
+    {
+     "t": 1904,
+     "event": "hlsBufferAppended",
+     "sn": 898894599
+    },
+    {
+     "t": 1907,
+     "event": "hlsFragLoading",
+     "sn": 898894600
+    },
+    {
+     "t": 1907,
+     "event": "hlsFragBuffered",
+     "sn": 898894599
+    },
+    {
+     "t": 1907,
+     "event": "hlsBufferAppended",
+     "sn": 898894599
+    },
+    {
+     "t": 1911,
+     "event": "hlsFragLoading",
+     "sn": 898894600
+    },
+    {
+     "t": 1911,
+     "event": "hlsFragBuffered",
+     "sn": 898894599
+    },
+    {
+     "t": 1911,
+     "event": "hlsBufferAppended",
+     "sn": 898894599
+    },
+    {
+     "t": 1914,
+     "event": "hlsFragLoading",
+     "sn": 898894600
+    },
+    {
+     "t": 1914,
+     "event": "hlsFragBuffered",
+     "sn": 898894599
+    },
+    {
+     "t": 1921,
+     "event": "hlsBufferAppending",
+     "sn": 898894600
+    },
+    {
+     "t": 1921,
+     "event": "hlsBufferAppending",
+     "sn": 898894600
+    },
+    {
+     "t": 1921,
+     "event": "hlsFragLoaded",
+     "sn": 898894600
+    },
+    {
+     "t": 1922,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894600
+    },
+    {
+     "t": 1922,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894600
+    },
+    {
+     "t": 1923,
+     "event": "hlsFragParsed",
+     "sn": 898894600
+    },
+    {
+     "t": 1925,
+     "event": "hlsBufferAppending",
+     "sn": 898894600
+    },
+    {
+     "t": 1925,
+     "event": "hlsBufferAppending",
+     "sn": 898894600
+    },
+    {
+     "t": 1925,
+     "event": "hlsFragLoaded",
+     "sn": 898894600
+    },
+    {
+     "t": 1925,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894600
+    },
+    {
+     "t": 1925,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894600
+    },
+    {
+     "t": 1925,
+     "event": "hlsFragParsed",
+     "sn": 898894600
+    },
+    {
+     "t": 1929,
+     "event": "hlsBufferAppending",
+     "sn": 898894600
+    },
+    {
+     "t": 1929,
+     "event": "hlsBufferAppending",
+     "sn": 898894600
+    },
+    {
+     "t": 1929,
+     "event": "hlsFragLoaded",
+     "sn": 898894600
+    },
+    {
+     "t": 1929,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894600
+    },
+    {
+     "t": 1929,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894600
+    },
+    {
+     "t": 1935,
+     "event": "hlsFragParsed",
+     "sn": 898894600
+    },
+    {
+     "t": 1942,
+     "event": "hlsBufferAppending",
+     "sn": 898894600
+    },
+    {
+     "t": 1942,
+     "event": "hlsBufferAppending",
+     "sn": 898894600
+    },
+    {
+     "t": 1942,
+     "event": "hlsFragLoaded",
+     "sn": 898894600
+    },
+    {
+     "t": 1942,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894600
+    },
+    {
+     "t": 1942,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894600
+    },
+    {
+     "t": 1942,
+     "event": "hlsFragParsed",
+     "sn": 898894600
+    },
+    {
+     "t": 1943,
+     "event": "hlsBufferAppending",
+     "sn": 898894600
+    },
+    {
+     "t": 1943,
+     "event": "hlsBufferAppending",
+     "sn": 898894600
+    },
+    {
+     "t": 1943,
+     "event": "hlsFragLoaded",
+     "sn": 898894600
+    },
+    {
+     "t": 1943,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894600
+    },
+    {
+     "t": 1943,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894600
+    },
+    {
+     "t": 1944,
+     "event": "hlsFragParsed",
+     "sn": 898894600
+    },
+    {
+     "t": 2473,
+     "event": "hlsFragChanged",
+     "sn": 898894599
+    },
+    {
+     "t": 2473,
+     "event": "hlsLevelSwitched"
+    },
+    {
+     "t": 2474,
+     "event": "hlsFragChanged",
+     "sn": 898894599
+    },
+    {
+     "t": 2474,
+     "event": "hlsLevelSwitched"
+    },
+    {
+     "t": 2474,
+     "event": "hlsFragChanged",
+     "sn": 898894599
+    },
+    {
+     "t": 2474,
+     "event": "hlsLevelSwitched"
+    },
+    {
+     "t": 2474,
+     "event": "hlsFragChanged",
+     "sn": 898894599
+    },
+    {
+     "t": 2474,
+     "event": "hlsLevelSwitched"
+    },
+    {
+     "t": 2474,
+     "event": "hlsBufferAppended",
+     "sn": 898894600
+    },
+    {
+     "t": 2475,
+     "event": "hlsBufferAppended",
+     "sn": 898894600
+    },
+    {
+     "t": 2476,
+     "event": "hlsFragLoading",
+     "sn": 898894601
+    },
+    {
+     "t": 2476,
+     "event": "hlsFragBuffered",
+     "sn": 898894600
+    },
+    {
+     "t": 2478,
+     "event": "hlsBufferAppended",
+     "sn": 898894600
+    },
+    {
+     "t": 2478,
+     "event": "hlsBufferAppended",
+     "sn": 898894600
+    },
+    {
+     "t": 2483,
+     "event": "hlsFragLoading",
+     "sn": 898894601
+    },
+    {
+     "t": 2484,
+     "event": "hlsFragBuffered",
+     "sn": 898894600
+    },
+    {
+     "t": 2484,
+     "event": "hlsBufferAppended",
+     "sn": 898894600
+    },
+    {
+     "t": 2484,
+     "event": "hlsBufferAppended",
+     "sn": 898894600
+    },
+    {
+     "t": 2484,
+     "event": "hlsFragLoading",
+     "sn": 898894601
+    },
+    {
+     "t": 2484,
+     "event": "hlsFragBuffered",
+     "sn": 898894600
+    },
+    {
+     "t": 2484,
+     "event": "hlsBufferAppended",
+     "sn": 898894600
+    },
+    {
+     "t": 2484,
+     "event": "hlsBufferAppended",
+     "sn": 898894600
+    },
+    {
+     "t": 2484,
+     "event": "hlsBufferAppended",
+     "sn": 898894600
+    },
+    {
+     "t": 2485,
+     "event": "hlsFragLoading",
+     "sn": 898894601
+    },
+    {
+     "t": 2485,
+     "event": "hlsFragBuffered",
+     "sn": 898894600
+    },
+    {
+     "t": 2485,
+     "event": "hlsBufferAppended",
+     "sn": 898894600
+    },
+    {
+     "t": 2486,
+     "event": "hlsFragLoading",
+     "sn": 898894601
+    },
+    {
+     "t": 2486,
+     "event": "hlsFragBuffered",
+     "sn": 898894600
+    },
+    {
+     "t": 2511,
+     "event": "hlsBufferAppending",
+     "sn": 898894601
+    },
+    {
+     "t": 2511,
+     "event": "hlsBufferAppending",
+     "sn": 898894601
+    },
+    {
+     "t": 2511,
+     "event": "hlsFragLoaded",
+     "sn": 898894601
+    },
+    {
+     "t": 2511,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894601
+    },
+    {
+     "t": 2511,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894601
+    },
+    {
+     "t": 2511,
+     "event": "hlsFragParsed",
+     "sn": 898894601
+    },
+    {
+     "t": 2518,
+     "event": "hlsBufferAppending",
+     "sn": 898894601
+    },
+    {
+     "t": 2523,
+     "event": "hlsBufferAppending",
+     "sn": 898894601
+    },
+    {
+     "t": 2523,
+     "event": "hlsFragLoaded",
+     "sn": 898894601
+    },
+    {
+     "t": 2523,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894601
+    },
+    {
+     "t": 2523,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894601
+    },
+    {
+     "t": 2523,
+     "event": "hlsFragParsed",
+     "sn": 898894601
+    },
+    {
+     "t": 2526,
+     "event": "hlsBufferAppending",
+     "sn": 898894601
+    },
+    {
+     "t": 2527,
+     "event": "hlsBufferAppending",
+     "sn": 898894601
+    },
+    {
+     "t": 2527,
+     "event": "hlsFragLoaded",
+     "sn": 898894601
+    },
+    {
+     "t": 2527,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894601
+    },
+    {
+     "t": 2540,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894601
+    },
+    {
+     "t": 2540,
+     "event": "hlsFragParsed",
+     "sn": 898894601
+    },
+    {
+     "t": 2546,
+     "event": "hlsBufferAppending",
+     "sn": 898894601
+    },
+    {
+     "t": 2546,
+     "event": "hlsBufferAppending",
+     "sn": 898894601
+    },
+    {
+     "t": 2546,
+     "event": "hlsFragLoaded",
+     "sn": 898894601
+    },
+    {
+     "t": 2546,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894601
+    },
+    {
+     "t": 2546,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894601
+    },
+    {
+     "t": 2546,
+     "event": "hlsFragParsed",
+     "sn": 898894601
+    },
+    {
+     "t": 2547,
+     "event": "hlsBufferAppending",
+     "sn": 898894601
+    },
+    {
+     "t": 2547,
+     "event": "hlsBufferAppending",
+     "sn": 898894601
+    },
+    {
+     "t": 2547,
+     "event": "hlsFragLoaded",
+     "sn": 898894601
+    },
+    {
+     "t": 2548,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894601
+    },
+    {
+     "t": 2548,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894601
+    },
+    {
+     "t": 2548,
+     "event": "hlsFragParsed",
+     "sn": 898894601
+    },
+    {
+     "t": 2787,
+     "event": "hlsFragChanged",
+     "sn": 898894599
+    },
+    {
+     "t": 2787,
+     "event": "hlsLevelSwitched"
+    },
+    {
+     "t": 2872,
+     "event": "hlsLevelLoading"
+    },
+    {
+     "t": 2872,
+     "event": "hlsLevelLoading"
+    },
+    {
+     "t": 2872,
+     "event": "hlsLevelLoading"
+    },
+    {
+     "t": 2872,
+     "event": "hlsLevelLoading"
+    },
+    {
+     "t": 2872,
+     "event": "hlsLevelLoading"
+    },
+    {
+     "t": 2892,
+     "event": "hlsLevelUpdated"
+    },
+    {
+     "t": 2892,
+     "event": "hlsLevelLoaded"
+    },
+    {
+     "t": 2897,
+     "event": "hlsLevelUpdated"
+    },
+    {
+     "t": 2897,
+     "event": "hlsLevelLoaded"
+    },
+    {
+     "t": 2901,
+     "event": "hlsLevelUpdated"
+    },
+    {
+     "t": 2901,
+     "event": "hlsLevelLoaded"
+    },
+    {
+     "t": 2905,
+     "event": "hlsLevelUpdated"
+    },
+    {
+     "t": 2905,
+     "event": "hlsLevelLoaded"
+    },
+    {
+     "t": 2905,
+     "event": "hlsLevelUpdated"
+    },
+    {
+     "t": 2911,
+     "event": "hlsLevelLoaded"
+    },
+    {
+     "t": 2911,
+     "event": "hlsBufferAppended",
+     "sn": 898894601
+    },
+    {
+     "t": 2911,
+     "event": "hlsBufferAppended",
+     "sn": 898894601
+    },
+    {
+     "t": 2911,
+     "event": "hlsBufferAppended",
+     "sn": 898894601
+    },
+    {
+     "t": 2917,
+     "event": "hlsBufferAppended",
+     "sn": 898894601
+    },
+    {
+     "t": 2919,
+     "event": "hlsFragLoading",
+     "sn": 898894602
+    },
+    {
+     "t": 2919,
+     "event": "hlsFragBuffered",
+     "sn": 898894601
+    },
+    {
+     "t": 2919,
+     "event": "hlsBufferAppended",
+     "sn": 898894601
+    },
+    {
+     "t": 2924,
+     "event": "hlsFragLoading",
+     "sn": 898894602
+    },
+    {
+     "t": 2924,
+     "event": "hlsFragBuffered",
+     "sn": 898894601
+    },
+    {
+     "t": 2924,
+     "event": "hlsBufferAppended",
+     "sn": 898894601
+    },
+    {
+     "t": 2924,
+     "event": "hlsBufferAppended",
+     "sn": 898894601
+    },
+    {
+     "t": 2925,
+     "event": "hlsFragLoading",
+     "sn": 898894602
+    },
+    {
+     "t": 2925,
+     "event": "hlsFragBuffered",
+     "sn": 898894601
+    },
+    {
+     "t": 2950,
+     "event": "hlsBufferAppending",
+     "sn": 898894602
+    },
+    {
+     "t": 2950,
+     "event": "hlsBufferAppending",
+     "sn": 898894602
+    },
+    {
+     "t": 2950,
+     "event": "hlsFragLoaded",
+     "sn": 898894602
+    },
+    {
+     "t": 2950,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894602
+    },
+    {
+     "t": 2950,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894602
+    },
+    {
+     "t": 2950,
+     "event": "hlsFragParsed",
+     "sn": 898894602
+    },
+    {
+     "t": 2964,
+     "event": "hlsBufferAppending",
+     "sn": 898894602
+    },
+    {
+     "t": 2964,
+     "event": "hlsBufferAppending",
+     "sn": 898894602
+    },
+    {
+     "t": 2964,
+     "event": "hlsFragLoaded",
+     "sn": 898894602
+    },
+    {
+     "t": 2997,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894602
+    },
+    {
+     "t": 2998,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894602
+    },
+    {
+     "t": 2998,
+     "event": "hlsFragParsed",
+     "sn": 898894602
+    },
+    {
+     "t": 2999,
+     "event": "hlsBufferAppending",
+     "sn": 898894602
+    },
+    {
+     "t": 3000,
+     "event": "hlsBufferAppending",
+     "sn": 898894602
+    },
+    {
+     "t": 3000,
+     "event": "hlsFragLoaded",
+     "sn": 898894602
+    },
+    {
+     "t": 3000,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894602
+    },
+    {
+     "t": 3000,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894602
+    },
+    {
+     "t": 3000,
+     "event": "hlsFragParsed",
+     "sn": 898894602
+    },
+    {
+     "t": 3095,
+     "event": "hlsBufferAppended",
+     "sn": 898894601
+    },
+    {
+     "t": 3096,
+     "event": "hlsBufferAppended",
+     "sn": 898894601
+    },
+    {
+     "t": 3096,
+     "event": "hlsFragLoading",
+     "sn": 898894602
+    },
+    {
+     "t": 3096,
+     "event": "hlsFragBuffered",
+     "sn": 898894601
+    },
+    {
+     "t": 3097,
+     "event": "hlsBufferAppended",
+     "sn": 898894601
+    },
+    {
+     "t": 3109,
+     "event": "hlsFragLoading",
+     "sn": 898894602
+    },
+    {
+     "t": 3119,
+     "event": "hlsFragBuffered",
+     "sn": 898894601
+    },
+    {
+     "t": 3173,
+     "event": "hlsBufferAppending",
+     "sn": 898894602
+    },
+    {
+     "t": 3173,
+     "event": "hlsBufferAppending",
+     "sn": 898894602
+    },
+    {
+     "t": 3173,
+     "event": "hlsFragLoaded",
+     "sn": 898894602
+    },
+    {
+     "t": 3177,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894602
+    },
+    {
+     "t": 3177,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894602
+    },
+    {
+     "t": 3177,
+     "event": "hlsFragParsed",
+     "sn": 898894602
+    },
+    {
+     "t": 3257,
+     "event": "hlsBufferAppending",
+     "sn": 898894602
+    },
+    {
+     "t": 3257,
+     "event": "hlsBufferAppending",
+     "sn": 898894602
+    },
+    {
+     "t": 3257,
+     "event": "hlsFragLoaded",
+     "sn": 898894602
+    },
+    {
+     "t": 3257,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894602
+    },
+    {
+     "t": 3257,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 898894602
+    },
+    {
+     "t": 3257,
+     "event": "hlsFragParsed",
+     "sn": 898894602
+    },
+    {
+     "t": 3357,
+     "event": "hlsBufferAppended",
+     "sn": 898894602
+    },
+    {
+     "t": 3357,
+     "event": "hlsBufferAppended",
+     "sn": 898894602
+    },
+    {
+     "t": 3357,
+     "event": "hlsBufferAppended",
+     "sn": 898894602
+    },
+    {
+     "t": 3357,
+     "event": "hlsBufferAppended",
+     "sn": 898894602
+    },
+    {
+     "t": 3361,
+     "event": "hlsFragBuffered",
+     "sn": 898894602
+    },
+    {
+     "t": 3361,
+     "event": "hlsBufferAppended",
+     "sn": 898894602
+    },
+    {
+     "t": 3363,
+     "event": "hlsFragBuffered",
+     "sn": 898894602
+    },
+    {
+     "t": 3363,
+     "event": "hlsBufferAppended",
+     "sn": 898894602
+    },
+    {
+     "t": 3363,
+     "event": "hlsFragBuffered",
+     "sn": 898894602
+    },
+    {
+     "t": 3369,
+     "event": "hlsBufferAppended",
+     "sn": 898894602
+    },
+    {
+     "t": 3369,
+     "event": "hlsBufferAppended",
+     "sn": 898894602
+    },
+    {
+     "t": 3369,
+     "event": "hlsBufferAppended",
+     "sn": 898894602
+    },
+    {
+     "t": 3372,
+     "event": "hlsFragBuffered",
+     "sn": 898894602
+    },
+    {
+     "t": 3372,
+     "event": "hlsBufferAppended",
+     "sn": 898894602
+    },
+    {
+     "t": 3372,
+     "event": "hlsFragBuffered",
+     "sn": 898894602
+    },
+    {
+     "t": 3620,
+     "event": "hlsDestroying"
+    },
+    {
+     "t": 3705,
+     "event": "hlsMediaDetaching"
+    },
+    {
+     "t": 3705,
+     "event": "hlsMediaDetached"
+    },
+    {
+     "t": 3713,
+     "event": "hlsDestroying"
+    },
+    {
+     "t": 3761,
+     "event": "hlsMediaDetaching"
+    },
+    {
+     "t": 3761,
+     "event": "hlsMediaDetached"
+    },
+    {
+     "t": 3770,
+     "event": "hlsDestroying"
+    },
+    {
+     "t": 3806,
+     "event": "hlsMediaDetaching"
+    },
+    {
+     "t": 3806,
+     "event": "hlsMediaDetached"
+    },
+    {
+     "t": 3806,
+     "event": "hlsDestroying"
+    },
+    {
+     "t": 3834,
+     "event": "hlsMediaDetaching"
+    },
+    {
+     "t": 3834,
+     "event": "hlsMediaDetached"
+    },
+    {
+     "t": 3834,
+     "event": "hlsDestroying"
+    },
+    {
+     "t": 3854,
+     "event": "hlsMediaDetaching"
+    },
+    {
+     "t": 3854,
+     "event": "hlsMediaDetached"
+    },
+    {
+     "t": 4387,
+     "event": "hlsBufferReset"
+    },
+    {
+     "t": 4387,
+     "event": "hlsManifestLoading"
+    },
+    {
+     "t": 4387,
+     "event": "hlsMediaAttaching"
+    },
+    {
+     "t": 4418,
+     "event": "hlsMediaAttached"
+    },
+    {
+     "t": 4444,
+     "event": "hlsManifestParsed"
+    },
+    {
+     "t": 4445,
+     "event": "hlsLevelSwitching"
+    },
+    {
+     "t": 4445,
+     "event": "hlsManifestLoaded"
+    },
+    {
+     "t": 4481,
+     "event": "hlsLevelUpdated"
+    },
+    {
+     "t": 4482,
+     "event": "hlsFragLoading",
+     "sn": 0
+    },
+    {
+     "t": 4482,
+     "event": "hlsLevelLoaded"
+    },
+    {
+     "t": 4615,
+     "event": "hlsBufferCreated"
+    },
+    {
+     "t": 4615,
+     "event": "hlsBufferCodecs"
+    },
+    {
+     "t": 4616,
+     "event": "hlsBufferAppending",
+     "sn": 0
+    },
+    {
+     "t": 4616,
+     "event": "hlsBufferAppending",
+     "sn": 0
+    },
+    {
+     "t": 4616,
+     "event": "hlsFragParsingInitSegment",
+     "sn": 0
+    },
+    {
+     "t": 4616,
+     "event": "hlsInitPtsFound",
+     "sn": 0
+    },
+    {
+     "t": 4616,
+     "event": "hlsBufferAppending",
+     "sn": 0
+    },
+    {
+     "t": 4616,
+     "event": "hlsBufferAppending",
+     "sn": 0
+    },
+    {
+     "t": 4616,
+     "event": "hlsFragParsingUserdata",
+     "sn": 0
+    },
+    {
+     "t": 4616,
+     "event": "hlsFragLoaded",
+     "sn": 0
+    },
+    {
+     "t": 4616,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 0
+    },
+    {
+     "t": 4616,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 0
+    },
+    {
+     "t": 4616,
+     "event": "hlsFragParsed",
+     "sn": 0
+    },
+    {
+     "t": 4685,
+     "event": "hlsBufferAppended",
+     "sn": 0
+    },
+    {
+     "t": 4686,
+     "event": "hlsBufferAppended",
+     "sn": 0
+    },
+    {
+     "t": 4704,
+     "event": "hlsBufferAppended",
+     "sn": 0
+    },
+    {
+     "t": 4704,
+     "event": "hlsBufferAppended",
+     "sn": 0
+    },
+    {
+     "t": 4710,
+     "event": "hlsFragLoading",
+     "sn": 1
+    },
+    {
+     "t": 4710,
+     "event": "hlsFragBuffered",
+     "sn": 0
+    },
+    {
+     "t": 4757,
+     "event": "hlsBufferAppending",
+     "sn": 1
+    },
+    {
+     "t": 4757,
+     "event": "hlsBufferAppending",
+     "sn": 1
+    },
+    {
+     "t": 4757,
+     "event": "hlsFragLoaded",
+     "sn": 1
+    },
+    {
+     "t": 4758,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 1
+    },
+    {
+     "t": 4758,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 1
+    },
+    {
+     "t": 4762,
+     "event": "hlsFragParsed",
+     "sn": 1
+    },
+    {
+     "t": 4825,
+     "event": "hlsError",
+     "detail": "bufferSeekOverHole",
+     "fatal": false,
+     "sn": 0
+    },
+    {
+     "t": 4826,
+     "event": "hlsBufferAppended",
+     "sn": 1
+    },
+    {
+     "t": 4877,
+     "event": "hlsBufferAppended",
+     "sn": 1
+    },
+    {
+     "t": 4903,
+     "event": "hlsFragLoading",
+     "sn": 2
+    },
+    {
+     "t": 4903,
+     "event": "hlsFragBuffered",
+     "sn": 1
+    },
+    {
+     "t": 4936,
+     "event": "hlsBufferAppending",
+     "sn": 2
+    },
+    {
+     "t": 4936,
+     "event": "hlsBufferAppending",
+     "sn": 2
+    },
+    {
+     "t": 4936,
+     "event": "hlsFragLoaded",
+     "sn": 2
+    },
+    {
+     "t": 4938,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 2
+    },
+    {
+     "t": 4938,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 2
+    },
+    {
+     "t": 4938,
+     "event": "hlsFragParsed",
+     "sn": 2
+    },
+    {
+     "t": 4969,
+     "event": "hlsBufferAppended",
+     "sn": 2
+    },
+    {
+     "t": 4969,
+     "event": "hlsBufferAppended",
+     "sn": 2
+    },
+    {
+     "t": 4989,
+     "event": "hlsFragLoading",
+     "sn": 3
+    },
+    {
+     "t": 4989,
+     "event": "hlsFragBuffered",
+     "sn": 2
+    },
+    {
+     "t": 5015,
+     "event": "hlsBufferAppending",
+     "sn": 3
+    },
+    {
+     "t": 5015,
+     "event": "hlsBufferAppending",
+     "sn": 3
+    },
+    {
+     "t": 5015,
+     "event": "hlsFragLoaded",
+     "sn": 3
+    },
+    {
+     "t": 5016,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 3
+    },
+    {
+     "t": 5016,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 3
+    },
+    {
+     "t": 5016,
+     "event": "hlsFragParsed",
+     "sn": 3
+    },
+    {
+     "t": 5034,
+     "event": "hlsBufferAppended",
+     "sn": 3
+    },
+    {
+     "t": 5051,
+     "event": "hlsBufferAppended",
+     "sn": 3
+    },
+    {
+     "t": 5054,
+     "event": "hlsFragLoading",
+     "sn": 4
+    },
+    {
+     "t": 5054,
+     "event": "hlsFragBuffered",
+     "sn": 3
+    },
+    {
+     "t": 5078,
+     "event": "hlsBufferAppending",
+     "sn": 4
+    },
+    {
+     "t": 5078,
+     "event": "hlsBufferAppending",
+     "sn": 4
+    },
+    {
+     "t": 5078,
+     "event": "hlsFragLoaded",
+     "sn": 4
+    },
+    {
+     "t": 5079,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 4
+    },
+    {
+     "t": 5079,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 4
+    },
+    {
+     "t": 5079,
+     "event": "hlsFragParsed",
+     "sn": 4
+    },
+    {
+     "t": 5089,
+     "event": "hlsBufferAppended",
+     "sn": 4
+    },
+    {
+     "t": 5089,
+     "event": "hlsBufferAppended",
+     "sn": 4
+    },
+    {
+     "t": 5092,
+     "event": "hlsFragLoading",
+     "sn": 5
+    },
+    {
+     "t": 5092,
+     "event": "hlsFragBuffered",
+     "sn": 4
+    },
+    {
+     "t": 5104,
+     "event": "hlsBufferAppending",
+     "sn": 5
+    },
+    {
+     "t": 5104,
+     "event": "hlsBufferAppending",
+     "sn": 5
+    },
+    {
+     "t": 5105,
+     "event": "hlsFragLoaded",
+     "sn": 5
+    },
+    {
+     "t": 5105,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 5
+    },
+    {
+     "t": 5105,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 5
+    },
+    {
+     "t": 5105,
+     "event": "hlsFragParsed",
+     "sn": 5
+    },
+    {
+     "t": 5120,
+     "event": "hlsBufferAppended",
+     "sn": 5
+    },
+    {
+     "t": 5120,
+     "event": "hlsBufferAppended",
+     "sn": 5
+    },
+    {
+     "t": 5125,
+     "event": "hlsFragLoading",
+     "sn": 6
+    },
+    {
+     "t": 5125,
+     "event": "hlsFragBuffered",
+     "sn": 5
+    },
+    {
+     "t": 5135,
+     "event": "hlsBufferAppending",
+     "sn": 6
+    },
+    {
+     "t": 5135,
+     "event": "hlsBufferAppending",
+     "sn": 6
+    },
+    {
+     "t": 5135,
+     "event": "hlsFragLoaded",
+     "sn": 6
+    },
+    {
+     "t": 5135,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 6
+    },
+    {
+     "t": 5135,
+     "event": "hlsLevelPtsUpdated",
+     "sn": 6
+    },
+    {
+     "t": 5135,
+     "event": "hlsFragParsed",
+     "sn": 6
+    },
+    {
+     "t": 5147,
+     "event": "hlsBufferAppended",
+     "sn": 6
+    },
+    {
+     "t": 5147,
+     "event": "hlsBufferAppended",
+     "sn": 6
+    },
+    {
+     "t": 5147,
+     "event": "hlsFragBuffered",
+     "sn": 6
+    }
+   ],
+   "mediaLog": [
+    {
+     "t": 1373,
+     "what": "video:waiting rs=0 ns=2 t=0.00"
+    },
+    {
+     "t": 1413,
+     "what": "video:waiting rs=0 ns=2 t=0.00"
+    },
+    {
+     "t": 1424,
+     "what": "video:waiting rs=0 ns=2 t=0.00"
+    },
+    {
+     "t": 1437,
+     "what": "video:waiting rs=0 ns=2 t=0.00"
+    },
+    {
+     "t": 1448,
+     "what": "video:waiting rs=0 ns=2 t=0.00"
+    },
+    {
+     "t": 1464,
+     "what": "video:loadstart rs=0 ns=2 t=0.00"
+    },
+    {
+     "t": 1466,
+     "what": "video:loadstart rs=0 ns=2 t=0.00"
+    },
+    {
+     "t": 1466,
+     "what": "video:loadstart rs=0 ns=2 t=0.00"
+    },
+    {
+     "t": 1466,
+     "what": "video:loadstart rs=0 ns=2 t=0.00"
+    },
+    {
+     "t": 1466,
+     "what": "video:loadstart rs=0 ns=2 t=0.00"
+    },
+    {
+     "t": 1579,
+     "what": "MediaSource.addSourceBuffer ready=open"
+    },
+    {
+     "t": 1582,
+     "what": "MediaSource.addSourceBuffer ready=open"
+    },
+    {
+     "t": 1627,
+     "what": "MediaSource.addSourceBuffer ready=open"
+    },
+    {
+     "t": 1638,
+     "what": "MediaSource.addSourceBuffer ready=open"
+    },
+    {
+     "t": 1666,
+     "what": "MediaSource.addSourceBuffer ready=open"
+    },
+    {
+     "t": 1667,
+     "what": "MediaSource.addSourceBuffer ready=open"
+    },
+    {
+     "t": 1685,
+     "what": "MediaSource.addSourceBuffer ready=open"
+    },
+    {
+     "t": 1690,
+     "what": "MediaSource.addSourceBuffer ready=open"
+    },
+    {
+     "t": 1701,
+     "what": "MediaSource.addSourceBuffer ready=open"
+    },
+    {
+     "t": 1703,
+     "what": "MediaSource.addSourceBuffer ready=open"
+    },
+    {
+     "t": 1772,
+     "what": "video:durationchange rs=1 ns=2 t=0.00"
+    },
+    {
+     "t": 1772,
+     "what": "video:loadedmetadata rs=1 ns=2 t=0.00"
+    },
+    {
+     "t": 1772,
+     "what": "video:durationchange rs=1 ns=2 t=0.00"
+    },
+    {
+     "t": 1772,
+     "what": "video:loadedmetadata rs=1 ns=2 t=0.00"
+    },
+    {
+     "t": 1772,
+     "what": "video:durationchange rs=1 ns=2 t=0.00"
+    },
+    {
+     "t": 1772,
+     "what": "video:loadedmetadata rs=1 ns=2 t=0.00"
+    },
+    {
+     "t": 1772,
+     "what": "video:durationchange rs=1 ns=2 t=0.00"
+    },
+    {
+     "t": 1772,
+     "what": "video:loadedmetadata rs=1 ns=2 t=0.00"
+    },
+    {
+     "t": 1773,
+     "what": "video:durationchange rs=1 ns=2 t=0.00"
+    },
+    {
+     "t": 1773,
+     "what": "video:loadedmetadata rs=1 ns=2 t=0.00"
+    },
+    {
+     "t": 1819,
+     "what": "MediaSource.sb.updateend buffered=0"
+    },
+    {
+     "t": 1820,
+     "what": "MediaSource.sb.updateend buffered=0"
+    },
+    {
+     "t": 1821,
+     "what": "MediaSource.sb.updateend buffered=0"
+    },
+    {
+     "t": 1821,
+     "what": "MediaSource.sb.updateend buffered=0"
+    },
+    {
+     "t": 1821,
+     "what": "MediaSource.sb.updateend buffered=0"
+    },
+    {
+     "t": 1821,
+     "what": "MediaSource.sb.updateend buffered=0"
+    },
+    {
+     "t": 1822,
+     "what": "MediaSource.sb.updateend buffered=0"
+    },
+    {
+     "t": 1822,
+     "what": "MediaSource.sb.updateend buffered=0"
+    },
+    {
+     "t": 1822,
+     "what": "MediaSource.sb.updateend buffered=0"
+    },
+    {
+     "t": 1822,
+     "what": "MediaSource.sb.updateend buffered=0"
+    },
+    {
+     "t": 1895,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 1895,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 1895,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 1902,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 1902,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 1902,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 1902,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 1904,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 1907,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 1911,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 1994,
+     "what": "video:seeking rs=4 ns=2 t=6.38"
+    },
+    {
+     "t": 1995,
+     "what": "video:seeking rs=4 ns=2 t=6.38"
+    },
+    {
+     "t": 1995,
+     "what": "video:seeking rs=4 ns=2 t=6.38"
+    },
+    {
+     "t": 1995,
+     "what": "video:seeking rs=4 ns=2 t=6.37"
+    },
+    {
+     "t": 2250,
+     "what": "video:seeking rs=4 ns=2 t=6.38"
+    },
+    {
+     "t": 2474,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 2475,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 2478,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 2478,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 2484,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 2484,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 2484,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 2484,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 2484,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 2485,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 2487,
+     "what": "video:loadeddata rs=4 ns=2 t=6.43"
+    },
+    {
+     "t": 2487,
+     "what": "video:canplay rs=4 ns=2 t=6.43"
+    },
+    {
+     "t": 2487,
+     "what": "video:canplaythrough rs=4 ns=2 t=6.43"
+    },
+    {
+     "t": 2487,
+     "what": "video:loadeddata rs=4 ns=2 t=6.42"
+    },
+    {
+     "t": 2487,
+     "what": "video:canplay rs=4 ns=2 t=6.42"
+    },
+    {
+     "t": 2487,
+     "what": "video:canplaythrough rs=4 ns=2 t=6.42"
+    },
+    {
+     "t": 2487,
+     "what": "video:loadeddata rs=4 ns=2 t=6.45"
+    },
+    {
+     "t": 2487,
+     "what": "video:canplay rs=4 ns=2 t=6.45"
+    },
+    {
+     "t": 2487,
+     "what": "video:canplaythrough rs=4 ns=2 t=6.45"
+    },
+    {
+     "t": 2487,
+     "what": "video:loadeddata rs=4 ns=2 t=6.46"
+    },
+    {
+     "t": 2487,
+     "what": "video:canplay rs=4 ns=2 t=6.46"
+    },
+    {
+     "t": 2487,
+     "what": "video:canplaythrough rs=4 ns=2 t=6.46"
+    },
+    {
+     "t": 2487,
+     "what": "video:loadeddata rs=4 ns=2 t=6.38"
+    },
+    {
+     "t": 2487,
+     "what": "video:canplay rs=4 ns=2 t=6.38"
+    },
+    {
+     "t": 2487,
+     "what": "video:canplaythrough rs=4 ns=2 t=6.38"
+    },
+    {
+     "t": 2488,
+     "what": "video:seeked rs=4 ns=2 t=6.46"
+    },
+    {
+     "t": 2489,
+     "what": "video:playing rs=4 ns=2 t=6.46"
+    },
+    {
+     "t": 2787,
+     "what": "video:seeked rs=4 ns=2 t=6.75"
+    },
+    {
+     "t": 2787,
+     "what": "video:playing rs=4 ns=2 t=6.75"
+    },
+    {
+     "t": 2788,
+     "what": "video:seeked rs=4 ns=2 t=6.74"
+    },
+    {
+     "t": 2788,
+     "what": "video:playing rs=4 ns=2 t=6.74"
+    },
+    {
+     "t": 2788,
+     "what": "video:seeked rs=4 ns=2 t=6.77"
+    },
+    {
+     "t": 2788,
+     "what": "video:playing rs=4 ns=2 t=6.77"
+    },
+    {
+     "t": 2863,
+     "what": "video:seeked rs=4 ns=2 t=6.76"
+    },
+    {
+     "t": 2863,
+     "what": "video:playing rs=4 ns=2 t=6.76"
+    },
+    {
+     "t": 2863,
+     "what": "video:durationchange rs=4 ns=2 t=6.81"
+    },
+    {
+     "t": 2863,
+     "what": "video:durationchange rs=4 ns=2 t=6.82"
+    },
+    {
+     "t": 2863,
+     "what": "video:durationchange rs=4 ns=2 t=6.84"
+    },
+    {
+     "t": 2863,
+     "what": "video:durationchange rs=4 ns=2 t=6.76"
+    },
+    {
+     "t": 2863,
+     "what": "video:durationchange rs=4 ns=2 t=6.85"
+    },
+    {
+     "t": 2911,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 2911,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 2911,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 2917,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 2919,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 2924,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 2924,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 3095,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 3095,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 3096,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 3330,
+     "what": "video:durationchange rs=4 ns=2 t=7.28"
+    },
+    {
+     "t": 3330,
+     "what": "video:durationchange rs=4 ns=2 t=7.29"
+    },
+    {
+     "t": 3330,
+     "what": "video:durationchange rs=4 ns=2 t=7.31"
+    },
+    {
+     "t": 3330,
+     "what": "video:durationchange rs=4 ns=2 t=7.23"
+    },
+    {
+     "t": 3330,
+     "what": "video:durationchange rs=4 ns=2 t=7.32"
+    },
+    {
+     "t": 3357,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 3357,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 3357,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 3357,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 3361,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 3363,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 3369,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 3369,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 3369,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 3372,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 3618,
+     "what": "video:pause rs=4 ns=2 t=7.51"
+    },
+    {
+     "t": 3618,
+     "what": "video:pause rs=4 ns=2 t=7.54"
+    },
+    {
+     "t": 3618,
+     "what": "video:pause rs=4 ns=2 t=7.50"
+    },
+    {
+     "t": 3618,
+     "what": "video:pause rs=4 ns=2 t=7.45"
+    },
+    {
+     "t": 3618,
+     "what": "video:pause rs=4 ns=2 t=7.53"
+    },
+    {
+     "t": 3859,
+     "what": "video:emptied rs=0 ns=3 t=0.00"
+    },
+    {
+     "t": 3859,
+     "what": "video:emptied rs=0 ns=3 t=0.00"
+    },
+    {
+     "t": 3859,
+     "what": "video:emptied rs=0 ns=3 t=0.00"
+    },
+    {
+     "t": 3859,
+     "what": "video:emptied rs=0 ns=3 t=0.00"
+    },
+    {
+     "t": 3859,
+     "what": "video:emptied rs=0 ns=3 t=0.00"
+    },
+    {
+     "t": 4412,
+     "what": "video:waiting rs=0 ns=2 t=0.00"
+    },
+    {
+     "t": 4418,
+     "what": "video:loadstart rs=0 ns=2 t=0.00"
+    },
+    {
+     "t": 4592,
+     "what": "MediaSource.addSourceBuffer ready=open"
+    },
+    {
+     "t": 4605,
+     "what": "MediaSource.addSourceBuffer ready=open"
+    },
+    {
+     "t": 4685,
+     "what": "video:durationchange rs=1 ns=2 t=0.00"
+    },
+    {
+     "t": 4685,
+     "what": "video:loadedmetadata rs=1 ns=2 t=0.00"
+    },
+    {
+     "t": 4685,
+     "what": "MediaSource.sb.updateend buffered=0"
+    },
+    {
+     "t": 4686,
+     "what": "MediaSource.sb.updateend buffered=0"
+    },
+    {
+     "t": 4704,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 4704,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 4826,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 4875,
+     "what": "video:seeking rs=4 ns=2 t=0.18"
+    },
+    {
+     "t": 4875,
+     "what": "video:loadeddata rs=4 ns=2 t=0.18"
+    },
+    {
+     "t": 4875,
+     "what": "video:canplay rs=4 ns=2 t=0.18"
+    },
+    {
+     "t": 4875,
+     "what": "video:canplaythrough rs=4 ns=2 t=0.18"
+    },
+    {
+     "t": 4877,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 4969,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 4969,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 5034,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 5051,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 5089,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 5089,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 5120,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 5120,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 5147,
+     "what": "MediaSource.sb.updateend buffered=1"
+    },
+    {
+     "t": 5147,
+     "what": "MediaSource.sb.updateend buffered=1"
+    }
+   ]
+  },
+  "network": [
+   {
+    "t": 3653.040592,
+    "status": 200,
+    "path": "/synthetic/signed/\u2026/proxy/live.m3u8",
+    "ms": 314
+   },
+   {
+    "t": 4080.0794,
+    "status": 200,
+    "path": "/synthetic/signed/\u2026/proxy/seg009.ts",
+    "ms": 24
+   },
+   {
+    "t": 4452.796914,
+    "status": 200,
+    "path": "/synthetic/signed/\u2026/proxy/seg010.ts",
+    "ms": 6
+   },
+   {
+    "t": 5028.554214,
+    "status": 200,
+    "path": "/synthetic/signed/\u2026/proxy/seg011.ts",
+    "ms": 11
+   },
+   {
+    "t": 5407.675629,
+    "status": 200,
+    "path": "/synthetic/signed/\u2026/proxy/live.m3u8",
+    "ms": 11
+   },
+   {
+    "t": 5467.186373,
+    "status": 200,
+    "path": "/synthetic/signed/\u2026/proxy/seg012.ts",
+    "ms": 14
+   },
+   {
+    "t": 5708.190332,
+    "status": 304,
+    "path": "/synthetic/signed/\u2026/proxy/seg012.ts",
+    "ms": 57
+   },
+   {
+    "t": 5789.36287,
+    "status": 200,
+    "path": "/synthetic/signed/\u2026/proxy/seg012.ts",
+    "ms": 139
+   },
+   {
+    "t": 6976.437203,
+    "status": 200,
+    "path": "/synthetic/signed/\u2026/proxy/vod.m3u8",
+    "ms": 55
+   },
+   {
+    "t": 7069.351902,
+    "status": 200,
+    "path": "/synthetic/signed/\u2026/proxy/seg000.ts",
+    "ms": 53
+   },
+   {
+    "t": 7292.123894,
+    "status": 200,
+    "path": "/synthetic/signed/\u2026/proxy/seg001.ts",
+    "ms": 50
+   },
+   {
+    "t": 7462.504554,
+    "status": 200,
+    "path": "/synthetic/signed/\u2026/proxy/seg002.ts",
+    "ms": 29
+   },
+   {
+    "t": 7543.154342,
+    "status": 200,
+    "path": "/synthetic/signed/\u2026/proxy/seg003.ts",
+    "ms": 17
+   },
+   {
+    "t": 7598.881384,
+    "status": 200,
+    "path": "/synthetic/signed/\u2026/proxy/seg004.ts",
+    "ms": 11
+   },
+   {
+    "t": 7632.171596,
+    "status": 200,
+    "path": "/synthetic/signed/\u2026/proxy/seg005.ts",
+    "ms": 8
+   },
+   {
+    "t": 7671.665439,
+    "status": 200,
+    "path": "/synthetic/signed/\u2026/proxy/seg006.ts",
+    "ms": 13
+   },
+   {
+    "t": 33533.849089,
+    "status": 200,
+    "path": "/synthetic/signed/\u2026/proxy/seg007.ts",
+    "ms": 21
+   }
+  ],
+  "console": [],
+  "nudgeExperiment": {
+   "before": {
+    "seeking": true,
+    "currentTime": 0.18
+   },
+   "after": {
+    "seeking": false,
+    "currentTime": 3.687577071,
+    "paused": false,
+    "phase": "playing"
+   }
+  }
+ }
+}

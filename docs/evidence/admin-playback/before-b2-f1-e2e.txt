@@ -1,0 +1,15 @@
+  ✘  1 [chromium] › e2e/isolation.spec.ts:7:1 › API mode ignores fixture-ttl, fixture-fail-after and fixture-delay on /dvr (29.4s)
+  ✓  2 [chromium] › e2e/resume.spec.ts:57:1 › Live: playback continues after a fatal network event during a ticket renewal (22.5s)
+  ✘  3 [chromium] › e2e/resume.spec.ts:79:1 › DVR: reconnect returns to the position the operator was at (38.2s)
+  ✘  4 [chromium] › e2e/resume.spec.ts:102:1 › Live: a deliberate pause survives a reconnect (1.1m)
+  ✓  5 [chromium] › e2e/resume.spec.ts:122:1 › changing channel leaves exactly one stream and no leftover media (1.3s)
+Live: playback continues after a fatal network event during a ticket r -> passed
+[('renewal in flight when the stream failed (pending requests)', '1 after 33 s')]
+DVR: a fatal network event during a ticket renewal returns to the position -> failed
+[('fatal at (s after ticket) / renewal in flight / position before and after (s)', '98 / 0 / 60.1 -> 1.9')]
+Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeGreaterThan[2m([22m[32mexpected[39m[2m)[22m
+
+Expected: > [32m59.090666[39m
+Received:   [31m1.889043[39m
+
+  132 |     description: `${afterIssue} / ${pendingAtFatal} / ${pos.toFixed(1)} -> ${resumed.time.toFixed
