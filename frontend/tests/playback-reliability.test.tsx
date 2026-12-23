@@ -8,7 +8,7 @@ import { Player } from '../src/components/Player';
 import { RENEW, RETRY, renewDelayAt } from '../src/components/playbackSession';
 
 const live = { kind: 'proxy-live', slot: 1 } as const;
-const dvr = { kind: 'proxy-dvr', sessionId: 'dvr-0001' } as const;
+const dvr = { kind: 'proxy-dvr', sessionId: 'dvr-0001', slot: 1 } as const;
 const lifetime = (ms: number, n = 0): PlaybackTicket => ({
   url: `/signed/${n}/live.m3u8`,
   expires_at: new Date(Date.now() + ms).toISOString(),

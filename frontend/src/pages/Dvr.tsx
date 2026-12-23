@@ -89,7 +89,7 @@ export function Dvr() {
             request={
               live
                 ? { kind: 'proxy-live', slot: playing.slot }
-                : { kind: 'proxy-dvr', sessionId: playing.id }
+                : { kind: 'proxy-dvr', sessionId: playing.id, slot: playing.slot }
             }
           />
           <div className="button-row">

@@ -22,14 +22,14 @@ Ugovor sa Proxy-jem: Proxy (ili njegov koordinator) održava `proxy_live_dir/<uu
 
 ## Frontend
 
-Panel u režimu stvarnog API-ja: `validate.telemetry` prihvata stari odgovor ili novi `monitoring` (vrednost ili razlog, nikad oba; sve ostalo se odbacuje); `http-monitoring` pretvara to u `ChannelMetrics` (signal, bitrate, RTT, gubici, retransmisije, DVR, Proxy); `http-playback.ts` traži tiket (token samo u REST pozivu, ne u medijskom URL-u). Live preview se prikazuje samo kad je signal `present`. DVR stranica panela ostaje na simulaciji jer panel nema stvarnu listu DVR sesija; DVR playback je proveren na API nivou.
+Panel u režimu stvarnog API-ja: `validate.telemetry` prihvata stari odgovor ili novi `monitoring` (vrednost ili razlog, nikad oba; sve ostalo se odbacuje); `http-monitoring` pretvara to u `ChannelMetrics` (signal, bitrate, RTT, gubici, retransmisije, DVR, Proxy); `http-playback.ts` traži tiket (token samo u REST pozivu, ne u medijskom URL-u). Live preview se prikazuje samo kad je signal `present` i ostaje montiran još 15 s posle njegovog nestanka (`useHeldPresence`), da treptaj telemetrije ne ruši plejer i ne traži nov tiket. DVR zahtev nosi obavezan `slot` kanala. DVR stranica panela ostaje na simulaciji jer panel nema stvarnu listu DVR sesija; DVR playback je proveren na API nivou.
 
 ## Izvršeno
 
 | Provera | Rezultat |
 |---|---|
 | `control_plane/tests/test_engine_e2e.py` (PostgreSQL 18.7, 17 testova + guard) | OK: identitet 3/3 i svaka nepodudarnost, sveža/zastarela/neispravna/tuđa telemetrija, svi razlozi, tiket samo za admina, Live i DVR reprodukcija, negativni skup (13 napada) bez ijednog medijskog bajta, potpis veže sve ulaze, bez integracije ugovor je nepromenjen (`/openapi.json` jednak `docs/openapi.json`, nema ruta playback/monitoring) |
-| Frontend (`tsc -b`, `vitest`) | 17 fajlova, 508 testova OK (šest novih za adaptere) |
+| Frontend (`tsc -b`, `vitest`) | 17 fajlova, 513 testova OK (jedanaest novih: adapteri, DVR zahtev sa slotom, negativna provera tiketa kroz HTTP adapter, zadržavanje plejera) |
 | Izolovani E2E, jedan sintetički SRT signal ([report](evidence/engine-e2e/run1/report.json)) | 26 provera, 0 palih |
 
 E2E (`python3 dev/engine_e2e/run.py --gateway-image <image> --out DIR`): Gateway kontejner bez mreže (`--network none`), pošiljalac `kliper-lab-ffmpeg:1.5.7` deli samo njegov loopback, PostgreSQL na 127.0.0.1, recorder + Proxy, DVR API i Control Plane kao lokalni procesi; sve tajne sintetičke; teardown briše samo svoje. Izmereno: ulaz 2.556 kb/s naspram izvora 2.375 kb/s; isti UUID u Control Plane-u, Gateway konfiguraciji, DVR statusu i DVR sesiji; telemetrija postaje `signal=absent` posle prekida izvora i `available=false, reason=stale` posle zaustavljanja Gateway-a, pa se vraća sveža posle restarta; Live i DVR tiketi reprodukuju 1 video + 2 audio trake sa tonovima 440/880 Hz; susedni segmenti iste epohe se nastavljaju bez prekida (razmak 0,04 s = jedan kadar), promena epohe posle restarta Gateway-a je označena `#EXT-X-DISCONTINUITY`; 9 napada (bez potpisa, loš potpis, drugi kanal, duži rok, Original ruta, direktan `/dvr/`, prolaz kroz direktorijume, zamena vrste, `private.m3u8`) daju 403/404 i 0 medijskih bajtova; običan čitalački token ne dobija tiket (401), `kind: original` 422.
@@ -41,5 +41,7 @@ E2E (`python3 dev/engine_e2e/run.py --gateway-image <image> --out DIR`): Gateway
 - Produkcioni Proxy koordinator koji održava `proxy_live_dir` ne postoji; ovde ga zamenjuje laboratorijski spoj.
 - Proxy snapshot po `monitor.schema.json` je pokriven samo testom sa ručno napisanim fajlom; E2E ga ne proizvodi.
 - Video/audio metapodaci (`video`, `audio_tracks`) nemaju izvor i ostaju `no_endpoint`.
-- Plejer panela (`hls.js/light`) ne prikazuje drugu audio traku (V5); obe trake su u toku, ali panel ih ne bira.
+- Plejer panela (`hls.js/light`) ne prikazuje drugu audio traku (V5); obe trake su u toku, ali panel ih ne bira. PR #46 dodaje selektor, ali dva audio PID-a u istom MPEG-TS segmentu hls.js ne izlaže kao dve trake: Proxy packager bi morao da emituje alternativne audio renditione ili fMP4 (odluka vlasnika Proxy-ja).
+- Prekid slike pri obnovi tiketa (oko 45 s pri TTL 60 s) nije izmeren; meri se u zajedničkom laboratorijskom testu.
+- Tiket sa tuđim hostom panel ne odbija (Proxy može biti na drugom poreklu); odbija se šema koja nije http(s), ugrađeni kredencijali, istek i prekratak rok.
 - **Clipper:** `lab` klijent Clipper-a poredi `/telemetry` striktno sa `{"available": false, "reason": "supervisor_not_connected"}`. Sa uključenom integracijom odgovor je drugačiji (proširenje); Clipper mora da ga prihvati ili da integracija ostane isključena na njegovom Control Plane-u dok se ugovor ne uskladi.

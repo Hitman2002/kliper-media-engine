@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useHeldPresence } from '../src/components/Preview';
+import { checkTicket } from '../src/api/ticket';
 import { fromTelemetry } from '../src/api/http-monitoring';
 import { HttpPlaybackApi } from '../src/api/http-playback';
 import { PlaybackUnavailable } from '../src/api/playback';
@@ -90,5 +93,75 @@ describe('HttpPlaybackApi', () => {
     expect(await reason(404, { detail: 'Not Found' })).toBe('no_endpoint');
     expect(await reason(404, { detail: 'Channel not found' })).toBe('not_found');
     expect(await reason(503, {})).toBe('request_failed');
+  });
+});
+
+describe('DVR playback and the ticket check through the real HTTP adapter', () => {
+  const channels = () => [{ id: '11111111-1111-4111-8111-111111111111', slot: 3 }];
+  const ticket = (over: Record<string, unknown>) => ({
+    url: 'https://engine.example/play/1.ab/x/dvr/s/index.m3u8',
+    expires_at: new Date(Date.now() + 60_000).toISOString(),
+    live: false,
+    ...over,
+  });
+  const issue = async (body: unknown) => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify(body), { status: 200 }));
+    return new HttpPlaybackApi('t', channels, fetcher).issue({ kind: 'proxy-dvr', sessionId: 'sess-1', slot: 3 });
+  };
+
+  it('names the channel of the slot and the session in a DVR request', async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify(ticket({})), { status: 200 }));
+    await new HttpPlaybackApi('t', channels, fetcher).issue({ kind: 'proxy-dvr', sessionId: 'sess-1', slot: 3 });
+    const [path, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+    expect(path).toBe('/api/v1/channels/11111111-1111-4111-8111-111111111111/playback');
+    expect(JSON.parse(init.body as string)).toEqual({ kind: 'proxy-dvr', session_id: 'sess-1' });
+  });
+
+  it('a slot without a channel is not_found and sends nothing', async () => {
+    const fetcher = vi.fn();
+    const api = new HttpPlaybackApi('t', channels, fetcher as unknown as typeof fetch);
+    await expect(api.issue({ kind: 'proxy-dvr', sessionId: 's', slot: 9 })).rejects.toMatchObject({ reason: 'not_found' });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('accepts a good ticket and rejects every bad one before it can be played', async () => {
+    expect(checkTicket(await issue(ticket({})), Date.now()).ok).toBe(true);
+    const bad: Record<string, Record<string, unknown>> = {
+      expired: { expires_at: new Date(Date.now() - 1000).toISOString() },
+      too_short: { expires_at: new Date(Date.now() + 2000).toISOString() },
+      script_url: { url: 'javascript:alert(1)' },
+      file_url: { url: 'file:///etc/passwd' },
+      credentials_in_url: { url: 'https://user:pw@engine.example/play/x' },
+      no_expiry: { expires_at: undefined },
+      not_a_date: { expires_at: 'soon' },
+      live_not_boolean: { live: 'yes' },
+    };
+    for (const [name, over] of Object.entries(bad)) {
+      expect(checkTicket(await issue(ticket(over)), Date.now()).ok, name).toBe(false);
+    }
+  });
+});
+
+describe('the preview keeps the player through a short flicker', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('holds for the hold time, drops after it, and a return cancels the drop', () => {
+    const { result, rerender } = renderHook(({ p }) => useHeldPresence(p, 15_000), { initialProps: { p: true } });
+    expect(result.current).toBe(true);
+    rerender({ p: false });
+    act(() => void vi.advanceTimersByTime(14_000));
+    expect(result.current).toBe(true); // a flicker: the player stays, no new ticket
+    rerender({ p: true });
+    act(() => void vi.advanceTimersByTime(20_000));
+    expect(result.current).toBe(true); // it came back: the pending drop was cancelled
+    rerender({ p: false });
+    act(() => void vi.advanceTimersByTime(15_001));
+    expect(result.current).toBe(false); // gone for good
+  });
+
+  it('never mounts for a signal that was not seen', () => {
+    const { result } = renderHook(() => useHeldPresence(false, 15_000));
+    expect(result.current).toBe(false);
   });
 });

@@ -4,7 +4,7 @@
  */
 export type PlaybackRequest =
   | { kind: 'proxy-live'; slot: number }
-  | { kind: 'proxy-dvr'; sessionId: string; slot?: number };
+  | { kind: 'proxy-dvr'; sessionId: string; slot: number };
 
 export interface PlaybackTicket {
   url: string;
