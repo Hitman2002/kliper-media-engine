@@ -15,11 +15,12 @@ import contextlib
 import hashlib
 import json
 import os
+import posixpath
 import re
-import shlex
 import subprocess
 import sys
 import tempfile
+import typing
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -441,90 +442,13 @@ def read_blobs(repository: Path, object_ids) -> dict[str, bytes]:
 # Sources: dependency locks, images, attestations
 # ---------------------------------------------------------------------------------------------
 
-MARKER_TOKEN = re.compile(
-    r"""[ \t]*(?:
-        (?P<open>\() | (?P<close>\))
-      | (?P<operator><=|>=|===|==|!=|~=|<|>)
-      | (?P<string>'[^'\\\x00-\x1f]*'|"[^"\\\x00-\x1f]*")
-      | (?P<word>[A-Za-z_][A-Za-z0-9_]*)
-    )""",
-    re.VERBOSE,
-)
-MARKER_VARIABLES = frozenset(
-    "python_version python_full_version os_name sys_platform platform_release platform_system "
-    "platform_version platform_machine platform_python_implementation implementation_name "
-    "implementation_version extra".split()
-)
-
-
-def is_marker(text: str) -> bool:
-    """Whether ``text`` is exactly one complete PEP 508 environment marker."""
-    tokens, position, text = [], 0, text.strip(" \t")
-    while position < len(text):
-        match = MARKER_TOKEN.match(text, position)
-        if not match:
-            return False
-        tokens.append((match.lastgroup, match[match.lastgroup]))
-        position = match.end()
-    tokens.append(("end", ""))
-    index = 0
-
-    def take(kind=None, value=None) -> bool:
-        nonlocal index
-        found_kind, found_value = tokens[index]
-        if (kind and found_kind != kind) or (value and found_value != value):
-            return False
-        index += 1
-        return True
-
-    def operand() -> bool:
-        kind, value = tokens[index]
-        return (
-            kind == "string" or (kind == "word" and value in MARKER_VARIABLES)
-        ) and take()
-
-    def operator() -> bool:
-        if take("operator") or take("word", "in"):
-            return True
-        return take("word", "not") and take("word", "in")
-
-    def atom(depth: int) -> bool:
-        if take("open"):
-            return depth < 32 and either(depth + 1) and take("close")
-        return operand() and operator() and operand()
-
-    def both(depth: int) -> bool:
-        if not atom(depth):
-            return False
-        while take("word", "and"):
-            if not atom(depth):
-                return False
-        return True
-
-    def either(depth: int) -> bool:
-        if not both(depth):
-            return False
-        while take("word", "or"):
-            if not both(depth):
-                return False
-        return True
-
-    return either(0) and take("end")
-
-
-# PEP 508 names and PEP 440 versions. Deliberately not packaging.requirements: it is not in the
-# standard library, and what it accepts depends on the installed release, which would make the
-# exit code depend on the machine. The tests compare this grammar with packaging and with pip.
-NAME = r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?"
-VERSION = (
-    r"(?i:v?(?:[0-9]+!)?[0-9]+(?:\.[0-9]+)*"
-    r"(?:[-_.]?(?:alpha|a|beta|b|preview|pre|c|rc)[-_.]?[0-9]*)?"
-    r"(?:-[0-9]+|[-_.]?(?:post|rev|r)[-_.]?[0-9]*)?"
-    r"(?:[-_.]?dev[-_.]?[0-9]*)?"
-    r"(?:\+[a-z0-9]+(?:[-_.][a-z0-9]+)*)?)"
-)
+# The release of packaging that pip 25.3 vendors, installed by release/requirements.lock with its
+# hash. Another release accepts other input, so the tool refuses to run with one.
+PACKAGING_VERSION = "25.0"
+# Only the layout of a lock line. Names, extras, versions and markers are judged by packaging.
 REQUIREMENT = re.compile(
-    rf"(?P<name>{NAME})(?:\[{NAME}(?:,{NAME})*\])?==(?P<version>{VERSION})"
+    r"(?P<requirement>(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]\s]+\])?"
+    r"==(?P<version>[^\s;=,<>~*\[\]]+))"
     r"(?P<before>[ \t]*;.*?)??"  # marker ahead of the hashes: what pip-compile writes
     # pip splits options off at a space: a TAB alone would glue the hash to the requirement
     r"(?P<hashes>(?:[ \t]* --hash=sha256:[0-9a-f]{64})+)"
@@ -535,13 +459,27 @@ COMMENT = re.compile(r"(^|\s+)#.*$")  # pip's own expression
 FORBIDDEN = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]")
 
 
+def _packaging():
+    try:
+        import packaging
+        from packaging.requirements import Requirement
+        from packaging.version import Version
+    except ImportError:
+        raise Failure(EXIT_INPUT, "packaging_unavailable") from None
+    if packaging.__version__ != PACKAGING_VERSION:
+        raise Failure(EXIT_INPUT, "packaging_version:" + packaging.__version__)
+    return Requirement, Version
+
+
 def parse_requirement(line: str):
     """Return ``(name, version, hashes)`` of one logical lock line, or None if it is not exact.
 
-    Every requirement is pinned with ``==`` and carries at least one SHA-256. At most one
-    environment marker may stand before or after the hashes, and it must be complete.
+    Every requirement is ASCII, pinned with one ``==`` and carries at least one SHA-256. At most
+    one environment marker may stand before or after the hashes.
     """
-    match = REQUIREMENT.fullmatch(line)
+    Requirement, Version = _packaging()
+    # Unicode case folding makes non-ASCII letters pass case-insensitive version expressions.
+    match = line.isascii() and REQUIREMENT.fullmatch(line)
     if not match:
         return None
     markers = [
@@ -549,10 +487,20 @@ def parse_requirement(line: str):
     ]
     if len(markers) > 1:
         return None
+    text = match["requirement"]
     for marker in markers:
         # pip reads a word starting with "-" as an option, even inside a quoted string.
-        if re.search(r"(?<!\S)-", marker) or not is_marker(marker):
+        if "\\" in marker or re.search(r"(?<!\S)-", marker):
             return None
+        text += " ;" + marker
+    try:
+        requirement = Requirement(text)
+        specifiers = [(s.operator, s.version) for s in requirement.specifier]
+        Version(match["version"])
+    except Exception:  # noqa: BLE001 - packaging also lets SyntaxError escape; all refuse
+        return None
+    if requirement.name != match["name"] or specifiers != [("==", match["version"])]:
+        return None
     hashes = re.findall(r"sha256:[0-9a-f]{64}", match["hashes"])
     return match["name"].lower(), match["version"], hashes
 
@@ -622,6 +570,7 @@ def _source_text(path: str, body: bytes) -> str:
 
 
 def read_pip_lock(path: str, body: bytes) -> list[dict]:
+    _packaging()
     found = {}
     for line in pip_logical_lines(path, _source_text(path, body)):
         parsed = parse_requirement(line)
@@ -692,8 +641,23 @@ APK_VALUE_OPTIONS = frozenset(
 APK_WITHOUT_INSTALL = frozenset(
     "audit cache del info list policy search update version".split()
 )
-SHELL_PREFIXES = frozenset(
-    "! { command do elif else exec if then time until while".split()
+APK_PROGRAMS = frozenset({"apk", "/sbin/apk"})
+# Programs that do not run their arguments. Anything else could install, so it refuses.
+SAFE_PROGRAMS = frozenset(
+    ": [ addgroup adduser cat cc cd chmod chown echo exit false ls mkdir printf rm set test "
+    "true".split()
+)
+APK_DATA = ("/etc/apk", "/var/cache/apk", "/var/lib/apk", "/lib/apk")
+RESERVED = frozenset(
+    "case do done elif else esac fi for if in then until while".split()
+)
+DANGEROUS_VARIABLES = re.compile(r"(?:PATH|IFS|ENV|BASH_ENV|SHELL|CDPATH|LD_\w*)\Z")
+BIN_DIRECTORIES = frozenset(
+    "/bin /sbin /usr/bin /usr/sbin /usr/local/bin /usr/local/sbin".split()
+)
+INSTRUCTIONS = frozenset(
+    "ADD ARG CMD COPY ENTRYPOINT ENV EXPOSE FROM HEALTHCHECK LABEL MAINTAINER RUN STOPSIGNAL "
+    "USER VOLUME WORKDIR".split()
 )
 
 
@@ -721,52 +685,237 @@ def docker_instructions(text: str) -> list[tuple[int, str]]:
     return result
 
 
-def apk_packages(command: str) -> list[tuple[str, str | None]]:
-    """The packages one shell command line installs. Raises ValueError if that is not certain."""
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|()<>")
-    lexer.whitespace_split, lexer.commenters = True, ""
-    commands: list[list[str]] = [[]]
-    redirect = False
-    for token in lexer:
-        punctuation = bool(token) and not set(token) - set(";&|()<>")
-        if redirect:
-            if punctuation:
-                raise ValueError("redirection without target")
-            redirect = False
-        elif punctuation and set(token) & set("<>"):
-            if commands[-1] and commands[-1][-1].isdigit():
-                commands[-1].pop()  # the file descriptor of 2>file
-            redirect = True
-        elif punctuation:
-            commands.append([])
-        elif token.startswith("#") or "`" in token:
-            raise ValueError("shell comment or backquote")
-        else:
-            commands[-1].append(token)
+class Token(typing.NamedTuple):
+    text: str
+    operator: bool = False
+    literal: bool = True  # no expansion and no glob
+    quoted: bool = False
+    assignment: bool = False  # starts with an unquoted NAME=
 
-    found = []
-    for words in commands:
-        for index, word in enumerate(words):
-            if APK_WORD.search(word) and word.rsplit("/", 1)[-1] != "apk":
-                raise ValueError("apk inside another word")
-            if word.rsplit("/", 1)[-1] != "apk":
-                continue
-            if all(
-                w in SHELL_PREFIXES or re.match(r"[A-Za-z_]\w*=", w)
-                for w in words[:index]
-            ):
-                break
-            if "add" in words[index + 1 :]:
-                raise ValueError("apk run through another program")
+
+SHELL_TOKEN = re.compile(
+    r"""(?P<space>[ \t]+)
+      | (?P<operator>&&|\|\||;;|>>|>&|<<|<&|[;&|()<>])
+      | (?P<single>'[^']*')
+      | (?P<double>"(?:\\.|[^"\\`])*")
+      | (?P<escape>\\.)
+      | (?P<variable>\$(?:\{[A-Za-z_]\w*\}|[A-Za-z_]\w*|[0-9?#@*$!-]))
+      | (?P<plain>[^ \t&|;()<>'"\\`$]+)""",
+    re.VERBOSE,
+)
+
+
+def shell_tokens(command: str) -> list[Token]:
+    """Words and operators of one command line. ValueError for anything not listed above."""
+    tokens: list[Token] = []
+    word: list[tuple[str, str, str]] = []  # (kind, raw, value)
+    position = 0
+
+    def finish():
+        if not word:
+            return
+        value = "".join(v for _, _, v in word)
+        plain = "".join(raw for kind, raw, _ in word if kind == "plain")
+        literal = not (
+            any(
+                kind == "variable" or (kind == "double" and "$" in raw)
+                for kind, raw, _ in word
+            )
+            or re.search(r"[*?]|\[.*\]|^~", plain)
+        )
+        first = word[0]
+        if first[0] == "plain" and first[1].startswith("#"):
+            raise ValueError("shell comment")
+        tokens.append(
+            Token(
+                value,
+                literal=bool(literal),
+                quoted=any(
+                    kind in ("single", "double", "escape") for kind, _, _ in word
+                ),
+                assignment=first[0] == "plain"
+                and bool(re.match(r"[A-Za-z_]\w*=", first[1])),
+            )
+        )
+        word.clear()
+
+    while position < len(command):
+        match = SHELL_TOKEN.match(command, position)
+        if not match:
+            raise ValueError(
+                "unsupported shell syntax"
+            )  # backquote, $(, open quote, ...
+        kind, raw, position = match.lastgroup, match[0], match.end()
+        if kind == "space":
+            finish()
+        elif kind == "operator":
+            if raw[0] in "<>" and word and all(k == "plain" for k, _, _ in word):
+                if "".join(v for _, _, v in word).isdigit():
+                    word.clear()  # the file descriptor of 2>file
+            finish()
+            tokens.append(Token(raw, operator=True))
         else:
-            continue
-        subcommand, packages, arguments = None, [], iter(words[index + 1 :])
-        for argument in arguments:
-            option, assigned, _ = argument.partition("=")
-            if argument in APK_FLAGS or (assigned and option in APK_VALUE_OPTIONS):
+            value = raw
+            if kind == "single":
+                value = raw[1:-1]
+            elif kind == "double":
+                bare = re.sub(r"\\.", "", raw)  # an escaped backslash hides nothing
+                if re.search(r"\$\(|\$\{(?![A-Za-z_]\w*\})", bare):
+                    raise ValueError("substitution")
+                value = re.sub(r'\\(["\\$`])', r"\1", raw[1:-1])
+            elif kind == "escape":
+                value = raw[1]
+            word.append((kind, raw, value))
+    finish()
+    return tokens
+
+
+class ShellScript:
+    """A closed subset of sh: simple commands, ``&&``, ``||``, ``;``, ``if`` and ``case``.
+
+    Collects what ``apk add`` installs in every branch. Raises ValueError for anything else.
+    """
+
+    def __init__(self, command: str, state: dict):
+        self.tokens, self.index, self.state = shell_tokens(command), 0, state
+        self.packages: list[tuple[str, str | None]] = []
+
+    def run(self) -> list[tuple[str, str | None]]:
+        self.commands(())
+        if self.index != len(self.tokens):
+            raise ValueError("unexpected " + self.tokens[self.index].text)
+        return self.packages
+
+    def peek(self) -> Token | None:
+        return self.tokens[self.index] if self.index < len(self.tokens) else None
+
+    def at(self, *words: str) -> bool:
+        """Whether the next token is one of these operators or unquoted reserved words."""
+        token = self.peek()
+        return token is not None and not token.quoted and token.text in words
+
+    def take(self) -> Token:
+        token = self.peek()
+        if token is None:
+            raise ValueError("unexpected end")
+        self.index += 1
+        return token
+
+    def expect(self, text: str) -> None:
+        if not self.at(text):
+            raise ValueError("expected " + text)
+        self.index += 1
+
+    def commands(self, closing: tuple, empty: bool = False) -> None:
+        count, required = 0, False
+        while self.peek() is not None and not self.at(*closing):
+            self.command()
+            count, required = count + 1, False
+            if not self.at(";", "&&", "||"):
+                break
+            required = self.take().text != ";"
+        if required or not (count or empty):
+            raise ValueError("missing command")
+
+    def command(self) -> None:
+        if self.at("if"):
+            self.take()
+            while True:
+                self.commands(("then",))
+                self.expect("then")
+                self.commands(("elif", "else", "fi"))
+                if not self.at("elif"):
+                    break
+                self.take()
+            if self.at("else"):
+                self.take()
+                self.commands(("fi",))
+            self.expect("fi")
+        elif self.at("case"):
+            self.take()
+            if self.take().operator:
+                raise ValueError("case without a word")
+            self.expect("in")
+            while not self.at("esac"):
+                if self.at("("):
+                    self.take()
+                while True:
+                    if self.take().operator:
+                        raise ValueError("case without a pattern")
+                    if not self.at("|"):
+                        break
+                    self.take()
+                self.expect(")")
+                self.commands((";;", "esac"), empty=True)
+                if not self.at(";;"):
+                    break
+                self.take()
+            self.expect("esac")
+        else:
+            self.simple()
+
+    def simple(self) -> None:
+        words: list[Token] = []
+        while (token := self.peek()) is not None and not (
+            token.operator and token.text in (";", "&&", "||", ";;", ")")
+        ):
+            self.take()
+            if not token.operator:
+                words.append(token)
+            elif token.text in (">", ">>", ">&"):
+                self.redirection(token.text)
+            else:
+                raise ValueError("unsupported operator " + token.text)
+        if not words:
+            raise ValueError("missing command")
+        while words and words[0].assignment:
+            name, _, value = words.pop(0).text.partition("=")
+            if DANGEROUS_VARIABLES.match(name) or APK_WORD.search(value):
+                raise ValueError("unsupported assignment")
+        if not words:
+            return
+        program, arguments = words[0], words[1:]
+        if program.text in RESERVED and not program.quoted or not program.literal:
+            raise ValueError("unsupported command")
+        if program.text in APK_PROGRAMS:
+            self.apk(arguments)
+        elif program.text not in SAFE_PROGRAMS:
+            raise ValueError("program not on the list: " + program.text)
+        else:
+            for argument in arguments:
+                if APK_WORD.search(argument.text) and not argument.text.startswith(
+                    APK_DATA
+                ):
+                    raise ValueError("apk named in another command")
+
+    def redirection(self, operator: str) -> None:
+        target = self.take()
+        if target.operator or not target.literal:
+            raise ValueError("redirection without a literal target")
+        if operator == ">&":
+            if not target.text.isdigit():
+                raise ValueError("unsupported redirection")
+            return
+        path = posixpath.normpath(target.text)
+        if path != "/dev/null" and not path.startswith(("/etc/", "/tmp/")):
+            raise ValueError("redirection may replace a program")
+        if path.startswith("/etc/apk/world"):
+            self.state["world"] = True
+
+    def apk(self, arguments: list[Token]) -> None:
+        if not all(a.literal for a in arguments):
+            raise ValueError("apk argument is not literal")
+        subcommand, packages = None, []
+        remaining = iter([a.text for a in arguments])
+        for argument in remaining:
+            option, assigned, value = argument.partition("=")
+            if argument in APK_FLAGS:
                 continue
-            if argument in APK_VALUE_OPTIONS:
-                next(arguments, None)  # a virtual group or a repository, not a package
+            if option in APK_VALUE_OPTIONS:
+                if not assigned:
+                    value = next(remaining, "")
+                if not value or value.startswith("-"):
+                    raise ValueError("option without a value")
             elif argument.startswith("-"):
                 raise ValueError("unknown apk option")
             elif subcommand is None:
@@ -774,41 +923,87 @@ def apk_packages(command: str) -> list[tuple[str, str | None]]:
             else:
                 packages.append(argument)
         if subcommand in APK_WITHOUT_INSTALL:
-            continue
+            return
         if subcommand != "add":
             raise ValueError("unsupported apk subcommand")
+        # apk add also installs everything listed in /etc/apk/world.
+        if not packages or self.state.get("world"):
+            raise ValueError("installs what is not named here")
         for package in packages:
             match = APK_PACKAGE.fullmatch(package)
             if not match:
                 raise ValueError("package is not a literal name or name=version")
-            found.append((match["name"], match["version"]))
-    return found
+            self.packages.append((match["name"], match["version"]))
+
+
+def dockerfile_step(instruction: str, state: dict) -> list[tuple[str, str | None]]:
+    """Packages installed by one instruction; ValueError if that cannot be known."""
+    keyword, rest = [*instruction.split(None, 1), ""][:2]
+    if keyword.upper() == "ONBUILD":
+        keyword, rest = [*rest.split(None, 1), "", ""][:2]
+    keyword, rest = keyword.upper(), rest.strip()
+    if keyword not in INSTRUCTIONS:
+        raise ValueError("unsupported instruction " + keyword)
+    if keyword == "RUN":
+        if not rest.isascii():
+            raise ValueError("RUN is not ASCII")
+        while option := re.match(r"(--[A-Za-z-]+)(?:=\S*)?\s+", rest):
+            if option[1] != "--network":
+                raise ValueError(
+                    "unsupported RUN option"
+                )  # a mount can replace programs
+            rest = rest[option.end() :]
+        try:
+            exec_form = isinstance(json.loads(rest), list)
+        except ValueError:
+            exec_form = False
+        if exec_form:
+            raise ValueError("exec form")
+        return ShellScript(rest, state).run()
+    if APK_INSTALL.search(instruction):
+        raise ValueError("install outside RUN")
+    if keyword == "FROM":
+        state["directory"] = "/"
+    elif keyword == "ENV" and re.search(r"(?:^|\s)PATH(?:=|\s)", rest):
+        raise ValueError("PATH changes which program runs")
+    elif keyword in ("WORKDIR", "COPY", "ADD"):
+        words = rest.split()
+        if "<<" in rest or "$" in (words[-1] if words else "$"):
+            raise ValueError("destination is not literal")
+        target = posixpath.normpath(
+            posixpath.join(state.get("directory", "/"), words[-1].strip("\"'[],"))
+        )
+        target = re.sub(r"^/+", "/", target)
+        if keyword == "WORKDIR":
+            state["directory"] = target
+            return []
+        parent, name = posixpath.split(target)
+        programs = SAFE_PROGRAMS | {"apk"}
+        if target == "/" or target in BIN_DIRECTORIES:
+            raise ValueError("copy may replace a program")
+        if parent in BIN_DIRECTORIES and name in programs:
+            raise ValueError("copy replaces a program")
+        if target == "/etc" or target.startswith("/etc/apk"):
+            state["world"] = True
+    return []
 
 
 def read_dockerfile_apk(path: str, body: bytes) -> list[dict]:
-    """Every package installed by ``apk add`` in a shell-form RUN; anything unclear refuses."""
+    """Every package the Dockerfile installs with apk, or a refusal; never a part of the list."""
 
     def refuse():
         raise Failure(EXIT_INPUT, "dockerfile_apk:" + path)
 
     text = _source_text(path, body)
-    if re.search(r"(?im)^\s*#\s*escape\s*=\s*(?!\\\s*$)", text):
-        refuse()  # another continuation character
-    found = {}
+    if FORBIDDEN.search(text.replace("\r\n", "\n")):
+        refuse()
+    # Parser directives that change how the file is read.
+    if re.search(r"(?im)^\s*#\s*(syntax\s*=|escape\s*=\s*(?!\\\s*$))", text):
+        refuse()
+    found, state = {}, {}
     for number, instruction in docker_instructions(text):
-        run = re.match(r"(?i)(?:ONBUILD\s+)?RUN\s+(?:--\S+\s+)*(.*)", instruction)
-        if not run:
-            # Heredoc bodies, CMD and ENTRYPOINT lines that install are not inventoried.
-            if APK_INSTALL.search(instruction):
-                refuse()
-            continue
-        command = run[1]
-        if "apk" not in re.sub("[\"'\\\\]", "", command):
-            continue
-        if command.startswith("["):
-            refuse()
         try:
-            packages = apk_packages(command)
+            packages = dockerfile_step(instruction, state)
         except ValueError:
             refuse()
         for name, version in packages:

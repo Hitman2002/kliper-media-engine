@@ -106,4 +106,3 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 ## RE-1.1 · Release manifest
 
 [Ugovor i upotreba](release/manifest.md) · [Alat](../release/manifest.py) · [Pravila komponenti](../release/components.json) · [Šema](../release/schema/manifest-v1.schema.json) · [Testovi](../release/tests/) · [CI](../.github/workflows/release-ci.yml) · [Izvorni kod](source-code-reference.md#re-11--release-manifest)
-

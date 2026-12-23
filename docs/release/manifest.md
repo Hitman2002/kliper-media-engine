@@ -1,8 +1,16 @@
 # Release manifest (RE-1.1)
 
 `release/manifest.py` records, for one commit, which files would ship, with which pinned inputs,
-and what blocks shipping. It needs Python 3.12 and `git`. It does not build, package, sign or
-approve anything, and it starts no service.
+and what blocks shipping. It needs Python 3.12, `git` and exactly `packaging` 25.0 (the parser
+pip 25.3 vendors), installed with its hash:
+
+```bash
+python3 -m venv venv && venv/bin/pip install --require-hashes -r release/requirements.lock
+```
+
+A missing or different `packaging` is exit 2 whenever lock files have to be read (`generate`,
+`verify`). The system `python3-packaging` of Ubuntu 24.04 is another release and is refused. The
+tool does not build, package, sign or approve anything, and it starts no service.
 
 ## Commands
 
@@ -57,28 +65,21 @@ exactly those bytes. `product.version` exists only if the target commit holds `r
 - **Dependencies.** Only the listed sources. A listed source that is absent, or an unlisted
   `requirements*.lock` / `package-lock.json`, blocks. A source that exists but cannot be read
   exactly is exit 2.
-  - pip lock, a strict subset of what pip reads: `name[extra,…]==version`, at least one
-    `--hash=sha256:<64 hex>`, at most one complete PEP 508 marker before or after the hashes,
-    optional comment. Names and extras follow PEP 508, versions PEP 440 (no wildcard). Lines
-    are joined as pip joins them: a comment line never continues onto the next one. Refused
-    (exit 2): control characters other than LF and TAB, U+2028 and U+2029, a non-UTF-8 coding
-    declaration, an inline comment before a trailing backslash, a backslash or a word starting
-    with `-` inside a marker, no space before the first hash. pip honours only a marker
-    **before** the hashes (the `pip-compile` layout); one after them is accepted because the
-    approved contract allows it, so prefer the first layout.
-    `packaging` is not used by the tool: it is not in the standard library and what it accepts
-    depends on its release. The tests compare the grammar with `packaging` and with pip 24.0
-    and 25.3, the supported releases.
+  - pip lock, a strict subset of what pip reads. One logical line is
+    `name[extra,…]==version`, at least one `--hash=sha256:<64 lowercase hex>`, at most one
+    environment marker before or after the hashes, optional comment. Outside comments a line is
+    ASCII. `packaging` 25.0 judges names, extras, versions and markers; the tool adds: exactly one
+    `==` specifier without wildcard, no backslash or word starting with `-` inside a marker, a
+    space before the first hash. Lines are joined as pip joins them: a comment line never
+    continues. Also refused: control characters other than LF and TAB, U+2028, U+2029, a
+    non-UTF-8 coding declaration, an inline comment before a trailing backslash. The supported
+    pip is 25.3; 24.0 is tested too, and neither may be given more than it reads itself. pip
+    honours only a marker **before** the hashes (the `pip-compile` layout); one after them is
+    accepted because the approved contract allows it.
   - npm: lockfile version 3; `integrity`, when present, must be a well formed SRI value.
-  - apk: `apk add` in shell-form `RUN` of the gateway Dockerfile. Lines are joined as BuildKit
-    joins them (comment and empty lines vanish inside a continuation). Recorded are literal
+  - apk: the gateway Dockerfile, under the rules of the next section. Recorded are literal
     `name` or `name=version` words; `stage-line-N` counts logical lines. A version pin without a
-    content hash is a warning. Refused (exit 2), because the list could be incomplete or wrong:
-    variables, substitutions, backquotes, shell comments, `apk` inside a quoted word or run
-    through another program, exec form, installs in heredocs or `CMD`/`ENTRYPOINT`, version
-    ranges, unknown options, subcommands that may install (`upgrade`, `fix`, …), another escape
-    character. **Not covered:** installs made by scripts the Dockerfile calls, a program name taken
-    from a variable defined in another instruction, and other package managers.
+    content hash is a warning.
 - **Images.** `FROM` lines, YAML `image:` and `repo:<digit…>` tokens of known repositories outside
   `docs/`. References assembled in code are not detected.
 - **Attestations.** The attested value must name a commit object. `stale` means one of the seven
@@ -86,6 +87,45 @@ exactly those bytes. `product.version` exists only if the target commit holds `r
   `GO` as the approving value is an assumption to be confirmed by the artifact owner.
 - **Migrations.** Exactly the direct `control_plane/migrations/*.sql`, as
   `control_plane.database.migration_files()` reads them.
+
+## Supported Dockerfile subset
+
+The apk list is either complete or the run is exit 2. It is an upper bound: every branch of `if`,
+`case`, `&&` and `||` is counted, taken or not.
+
+**Lines** are joined as BuildKit joins them: comment lines and empty lines disappear, also inside
+a continuation; `\` may be followed by blanks. No `# syntax=` directive, no other `# escape=`, no
+control characters.
+
+**Instructions:** `ADD ARG CMD COPY ENTRYPOINT ENV EXPOSE FROM HEALTHCHECK LABEL MAINTAINER
+ONBUILD RUN STOPSIGNAL USER VOLUME WORKDIR`. No `SHELL`, no heredoc.
+
+**Every `RUN`** (whether or not it mentions apk) is ASCII, shell form, with no option except
+`--network`, and consists of:
+
+- simple commands joined by `;`, `&&`, `||`; `if … then … [elif] [else] fi`; `case … esac`;
+- leading assignments, except `PATH`, `IFS`, `ENV`, `BASH_ENV`, `SHELL`, `CDPATH`, `LD_*` or a
+  value naming apk;
+- a literal program: `apk`, `/sbin/apk`, or one of
+  `: [ addgroup adduser cat cc cd chmod chown echo exit false ls mkdir printf rm set test true`;
+- redirections `>`, `>>` to `/dev/null`, `/etc/…` or `/tmp/…`, and `>&N`;
+- quotes, backslash escapes and plain `$name` or `${name}` in arguments.
+
+Everything else is refused, among others: pipes, `&`, subshells, groups, loops, substitutions,
+backquotes, here-documents, input redirection, shell comments, `export`, `env`, `xargs`, `sh`,
+`eval`, `.`, scripts and other package managers.
+
+**apk:** `add` with at least one package, or `audit cache del info list policy search update
+version`. Arguments are literal; options are the known flags and `-t/--virtual`, `-X/--repository`,
+`--repositories-file`, `--arch` with a value. `upgrade`, `fix`, version ranges and `apk add` after
+`/etc/apk/world` was written are refused.
+
+**Other instructions:** an `apk … add` outside `RUN`, `ENV PATH`, and `COPY`/`ADD` that could
+replace a listed program are refused.
+
+**Assumed, not checked:** the listed programs of the base image behave as their names say (a
+compiler can be made to write or run other programs), the base image sets no hooks of its own,
+and files copied from the build context are not inspected.
 
 ## Gaps
 

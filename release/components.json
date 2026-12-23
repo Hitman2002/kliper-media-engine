@@ -267,6 +267,10 @@
     },
     {
       "parser": "pip-lock",
+      "path": "release/requirements.lock"
+    },
+    {
+      "parser": "pip-lock",
       "path": "release/requirements-pip24.lock"
     },
     {

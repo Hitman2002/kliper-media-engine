@@ -11,6 +11,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from release import manifest
 from release.tests.support import (
@@ -199,6 +200,12 @@ class Refusals(RepositoryTest):
         self.assertEqual(self.generate(repository, head)[0], 2)
 
 
+def marker_accepted(marker: str) -> bool:
+    return (
+        manifest.parse_requirement(f"p==1 ; {marker} --hash=sha256:{HASH}") is not None
+    )
+
+
 class PipLock(RepositoryTest):
     """Every line is exact or nothing is generated, with and without --strict."""
 
@@ -359,6 +366,97 @@ class PipLock(RepositoryTest):
             with self.subTest(name):
                 self.assertEqual(self.codes(body), [(2, []), (2, [])])
 
+    def test_review_unicode_version_is_refused(self):
+        h = f" --hash=sha256:{HASH}"
+        self.assertEqual(self.codes("attrs==1.0+\u0130" + h), [(2, []), (2, [])])
+        self.assertEqual(self.codes("attrs==1.0+local.1" + h), [(0, WRITTEN)] * 2)
+
+    def test_no_non_ascii_character_anywhere_in_a_requirement(self):
+        """Every code point up to plane 2, in every syntactic position."""
+        h = f" --hash=sha256:{HASH}"
+        templates = [
+            "a{}b==1" + h,
+            "a[x{}]==1" + h,
+            "a==1.0+{}" + h,
+            "a==1{}" + h,
+            "a==1 ; os{}name == 'x'" + h,
+            "a==1 ; os_name == '{}'" + h,
+            "a==1 --hash=sha256:" + HASH[1:] + "{}",
+            "a==1{}--hash=sha256:" + HASH,
+        ]
+        for template in templates:
+            accepted = [
+                hex(point)
+                for point in range(0x80, 0x30000)
+                if manifest.parse_requirement(template.format(chr(point)))
+            ]
+            with self.subTest(template=template[:20]):
+                self.assertEqual(accepted[:5], [])
+
+    def test_unicode_in_a_comment_is_harmless(self):
+        body = f"# čuvano \u0130\nattrs==26.1.0 --hash=sha256:{HASH}  # š\n"
+        self.assertEqual([r[0] for r in self.records(body)], ["attrs"])
+
+    def test_versions_extras_markers_and_hash_syntax(self):
+        h = f"--hash=sha256:{HASH}"
+        versions = "x 1..0 1.0- 1.0+ +1 1.* 1.0.* 1,!=2 1,2 ~1 >1 1!!2 1.0++a 1.0+a..b"
+        lines = [f"a=={v} {h}" for v in versions.split()]
+        lines += [f"a{op}1 {h}" for op in ("=", "===", ">=", "~=", "!=", "<", "")]
+        lines += [
+            f"a{e}==1 {h}"
+            for e in (
+                "[]",
+                "[,]",
+                "[x,]",
+                "[,x]",
+                "[x,,y]",
+                "[x y]",
+                "[[x]]",
+                "[x",
+                "x]",
+            )
+        ]
+        lines += [
+            f"a==1 ; {m} {h}"
+            for m in (
+                "os_name",
+                "os_name ==",
+                "== 'x'",
+                "os_name = 'x'",
+                "nope == 'x'",
+                "(os_name == 'x'",
+                "os_name == 'x')",
+                "os_name == 'x' or",
+                "os_name == 'x' xor os_name == 'y'",
+                "os_name not 'x'",
+            )
+        ]
+        lines += [
+            f"a==1 {option}"
+            for option in (
+                f"--hash sha256:{HASH}",
+                f"--hash=sha256={HASH}",
+                f"--hash=SHA256:{HASH}",
+                f"--hash=sha512:{HASH * 2}",
+                f"--Hash=sha256:{HASH}",
+                f"-hash=sha256:{HASH}",
+                f"{h},{h}",
+                f"{h}{h}",
+                f"{h} --no-deps",
+                f"{h} extra",
+            )
+        ]
+        accepted = [line for line in lines if manifest.parse_requirement(line)]
+        self.assertEqual(accepted, [])
+
+    def test_packaging_release_is_enforced(self):
+        import packaging
+
+        with mock.patch.object(packaging, "__version__", "26.4"):
+            self.assertEqual(self.generate()[0], 2)
+        with mock.patch.dict(sys.modules, {"packaging": None}):
+            self.assertEqual(self.generate()[0], 2)
+
     def test_markers_never_exceed_the_reference_parser(self):
         try:
             from pip._vendor.packaging.markers import InvalidMarker, Marker
@@ -375,13 +473,13 @@ class PipLock(RepositoryTest):
         for text in legitimate:
             with self.subTest(text=text):
                 Marker(text)
-                self.assertTrue(manifest.is_marker(text))
+                self.assertTrue(marker_accepted(text))
         atoms = ["python_version", ">=", "'3'", "and", "or", "(", ")", "in", "not", "x"]
         texts = [""]
         for _ in range(4):
             texts = [f"{t} {a}".strip() for t in texts for a in atoms]
             for text in texts:
-                if manifest.is_marker(text):
+                if marker_accepted(text):
                     try:
                         Marker(text)
                     except InvalidMarker:
@@ -445,6 +543,115 @@ class DockerfileApk(RepositoryTest):
         for name, body in cases.items():
             with self.subTest(name):
                 self.assertEqual(self.packages(body), [])
+
+    def test_review_cases_are_refused(self):
+        lines = [
+            "RUN export TOOL=/sbin/apk && $TOOL add curl",
+            "RUN export TOOL=/sbin/apk && apk add git && $TOOL add curl",
+            "RUN env apk upgrade",
+            "RUN apk add curl && env apk fix git",
+            "RUN apk add --repository",
+            "RUN apk add curl --virtual",
+            "RUN apk add curl && apk add git >",
+            "RUN apk add curl && apk upgrade",
+            "RUN apk add curl && env apk add git",
+            "RUN cmd=/sbin/apk; $cmd add curl",
+        ]
+        for line in lines:
+            with self.subTest(line):
+                self.assert_refused(line)
+
+    def test_review_positive_probes(self):
+        curl_git = [("curl", None), ("git", None)]
+        cases = {
+            "options": "RUN apk add --no-cache curl git",
+            "two calls": "RUN apk add curl && apk add git",
+            "value option": "RUN apk add --virtual .b curl git",
+            "redirection": "RUN apk add curl git >/dev/null 2>&1",
+            "continued": "RUN apk add curl \\\n  git",
+        }
+        for name, body in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.packages(body), curl_git)
+
+    def test_every_branch_is_counted(self):
+        both = [("a", None), ("b", None)]
+        cases = [
+            "RUN if test -e /x; then apk add a; else apk add b; fi",
+            "RUN if false; then apk add a; elif true; then apk add b; fi",
+            'RUN case "$X" in 1) apk add a;; *) apk add b;; esac',
+            "RUN case $X in (1|2) apk add a ;; 3) ;; *) apk add b; esac",
+            "RUN apk add a || apk add b",
+        ]
+        for body in cases:
+            with self.subTest(body):
+                self.assertEqual(self.packages(body), both)
+
+    def test_outside_the_subset_is_refused(self):
+        cases = [
+            "RUN ./install.sh",
+            "RUN sh install.sh",
+            "RUN . ./env && apk add a",
+            "RUN make deps",
+            "RUN pip install x",
+            "RUN apk add a | cat",
+            "RUN apk add a & true",
+            "RUN (apk add a)",
+            "RUN { apk add a; }",
+            "RUN ! apk add a",
+            "RUN for p in a; do apk add $p; done",
+            "RUN while false; do true; done",
+            "RUN apk add a &&",
+            "RUN apk add a ||",
+            "RUN && apk add a",
+            "RUN apk add a;; apk add b",
+            "RUN if true; then apk add a",
+            "RUN case x in a) apk add a",
+            "RUN apk add a fi >x",
+            "RUN apk add a* ",
+            "RUN apk add {a,b}$X",
+            'RUN apk add "$X"',
+            "RUN apk add ${X:-b}",
+            "RUN echo $(apk add a)",
+            "RUN echo `true`",
+            "RUN echo $((1+1))",
+            "RUN PATH=/tmp:$PATH true",
+            "RUN LD_PRELOAD=/x true",
+            "RUN X=apk true",
+            "RUN echo x > /usr/bin/cc",
+            "RUN echo x >> relative",
+            "RUN echo x > /etc/../bin/cc",
+            "RUN cat < /x",
+            "RUN apk add",
+            "RUN apk --no-cache",
+            "RUN apk add --repository= a",
+            "RUN apk add -X -U a",
+            "RUN echo curl >> /etc/apk/world && apk add git",
+            "COPY world /etc/apk/world\nRUN apk add git",
+            "WORKDIR /etc/apk\nCOPY world .\nRUN apk add git",
+            "COPY x /usr/local/bin/cc",
+            "COPY bin/ /usr/bin/",
+            "COPY . /",
+            "COPY <<EOF /x\napk add a\nEOF",
+            "ENV PATH=/x:$PATH",
+            'SHELL ["/bin/bash", "-c"]',
+            "RUN --mount=type=bind,target=/sbin apk add a",
+            "RUN apk add a\u00a0b",
+            "RUN apk add a\u2028apk add b",
+            "# syntax=docker/dockerfile:1\nRUN apk add a",
+            "UNKNOWN thing",
+            'RUN echo "\\\\$(./x)"',
+            "COPY x //usr/bin/cc",
+        ]
+        for body in cases:
+            with self.subTest(body):
+                self.assert_refused(body)
+
+    def assert_refused(self, body):
+        repository, head = self.variant(self.dockerfile(body))
+        for extra in ((), ("--strict",)):
+            code, _, path = self.generate(repository, head, *extra)
+            self.assertEqual((code, list(path.parent.iterdir())), (2, []))
 
     def test_unclear_installs_are_refused(self):
         cases = {

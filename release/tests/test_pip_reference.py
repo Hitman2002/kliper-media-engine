@@ -13,11 +13,12 @@ from release import manifest
 
 HASH = "b" * 64
 H = f" --hash=sha256:{HASH}"
-NAMES = ["a", "A.b_c-d", "a-", "a.", "-a", "_a", "a b", ""]
+NAMES = ["\u212a", "a\u0131", "a", "A.b_c-d", "a-", "a.", "-a", "_a", "a b", ""]
 EXTRAS = ["", "[x]", "[x,y]", "[]", "[,]", "[x,,y]", "[x,]", "[-x]", "[x-]"]
 VERSIONS = (
     "1 1.0 v1.0 1!2.3 1.0a1 1.0.rc1 1.0-1 1.0.post2 1.0.dev3 1.0+local.1 26.1.0 "
-    "not-a-version 1.* 1..0 1.0- +1 1.0+ 1_0 x"
+    "not-a-version 1.* 1..0 1.0- +1 1.0+ 1_0 x "
+    "1.0+\u0130 1.0+\u212a 1.0+\u017f 1.0+\u0131 \uff11 1.0rc\u0131"
 ).split()
 TAILS = [
     H,
