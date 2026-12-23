@@ -1,0 +1,4 @@
+{"wal": "BEGIN IMMEDIATE in writer", "concurrent_read_count": 256}
+{"source_bytes": 1056768, "wal_after_drop": 1062992, "wal_minus_source": 6224, "sqlite": "3.45.1", "secure_delete": 1, "page_size": 4096}
+{"shared_acquired": 2, "exclusive_blocked": true}
+{"exclusive_after_release": true}

@@ -1,0 +1,1 @@
+{"first_event_creates_counter": 1, "lease_only_update_bumps": 0, "state+digest+lease_update_bumps": 1, "columns_checked": 20, "columns_not_covered": [], "delete_bumps": 1, "inside_txn_bumped": 1, "rollback_leaves_counter": 0}

@@ -1,0 +1,15 @@
+{"case": "T1 Q100 P40 K0 one channel", "worst_total": 140, "TG": 141, "old_v3_bound": 139}
+{"case": "T2 stale K0 P40->10", "total": 135, "TG": 140, "v3_T2": 129}
+{"case": "T3 carried Q100 recorder70 writer10 Z60", "observed": 150, "TG": 150, "old_strict_rhs": 101}
+{"case": "recovery 3x4 published, P=4", "obligation_Z_v4": 12, "v3_active_only_bound": 4, "note": "v4 keeps obligation in Z, admission closed until reconcile; Z never exceeds P_w"}
+{"states": 10540, "edges": 130283, "tight": 168, "violations_TG": 89, "max_total": 11, "label": "NEGATIVE CONTROL leaky release", "worst": {"state": "(0, (None,), 0, 2, 1, False, (0,), 0, 0, 2, 0)", "total": 3, "bound": 2}}
+{"states": 90224, "edges": 1674902, "tight": 9, "violations_TG": 0, "max_total": 12, "label": "fixed Q5 P2 n2 d1", "worst": null}
+{"states": 611370, "edges": 9751194, "tight": 14, "violations_TG": 0, "max_total": 16, "label": "fixed Q6 P3 n2 d2", "worst": null}
+{"states": 220262, "edges": 4800898, "tight": 5, "violations_TG": 0, "max_total": 13, "label": "fixed Q4 P1 n3 d1", "worst": null}
+{"states": 2092540, "edges": 45584968, "tight": 152, "violations_TG": 0, "max_total": 13, "label": "Q5 P3<->P1 n2, inherited X0=3", "worst": null}
+{"states": 2251755, "edges": 48913634, "tight": 172, "violations_TG": 0, "max_total": 13, "label": "Q5 P1<->P3 n2, X0=3", "worst": null}
+{"states": 1656736, "edges": 34287770, "tight": 152, "violations_TG": 0, "max_total": 13, "label": "Q5P3<->Q4P1 n2, X0=3", "worst": null}
+
+real	1m30,291s
+user	1m30,029s
+sys	0m0,162s

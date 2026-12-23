@@ -1,0 +1,5 @@
+{"stage": "after exceptions, before restart", "pending_calls": 0, "ack": 0, "rows": 0, "published_pairs": 3, "sizes": [88679, 93794, 84820]}
+{"first": {"recovered": 3, "discarded": 0, "rejected": 0}, "second": {"recovered": 0, "discarded": 0, "rejected": 0}, "delta": 267293, "active_at_restart": 0}
+{"duplicate_ack": 3, "extra_bytes": 0}
+{"conflicts": 1, "delta_sessions": 0, "live_complete": false, "archive_complete": true, "archive_state": "archived"}
+{"legacy_after_archive": "archived", "archived_generation": "RUNNING", "live_generation": "COMPLETED", "archive_digest_matches": false, "archived_complete": false, "live_complete": true}

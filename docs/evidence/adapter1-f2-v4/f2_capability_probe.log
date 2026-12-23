@@ -1,0 +1,1 @@
+{"arch": "x86_64", "fs_type": "ext2/ext3", "noreplace_existing_errno": "EEXIST", "both_intact": true, "noreplace_absent_ok": true, "single_name_nlink": 1, "ex_blocked_while_sh": true, "sh_blocked_while_ex": true, "scope": "local temp dir only; says nothing about the target filesystem"}

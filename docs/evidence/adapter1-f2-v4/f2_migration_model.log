@@ -1,0 +1,49 @@
+{"model": "M v4", "reachable_states": 31, "UNKNOWN": 0, "no_forward": 0, "unsafe": 0, "completed_backup_deleted": 0, "abort_edges": 16, "abort_refused_published_P_or_split": 10, "converge_ok": 31, "converge_bad": 0}
+M ('M0', 0, 0, 0, 0, False) MIGRATING bk_create
+M ('M0', 0, 0, 0, 0, True) MIGRATING bk_create
+M ('M0', 1, 0, 0, 0, False) MIGRATING bk_reset
+M ('M0', 1, 0, 0, 0, True) MIGRATING bk_reset
+M ('M0', 2, 0, 0, 0, False) MIGRATING bk_record
+M ('M0', 2, 0, 0, 0, True) MIGRATING bk_record
+M ('M1', 2, 0, 0, 0, False) MIGRATING B_create
+M ('M1', 2, 0, 0, 0, True) MIGRATING B_create
+M ('M1', 2, 1, 0, 0, False) MIGRATING B_reset
+M ('M1', 2, 1, 0, 0, True) MIGRATING B_reset
+M ('M1', 2, 2, 0, 0, False) MIGRATING B_record
+M ('M1', 2, 2, 0, 0, True) MIGRATING B_record
+M ('M2', 2, 2, 0, 0, False) MIGRATING verify
+M ('M2', 2, 2, 0, 0, True) MIGRATING verify
+M ('M3', 2, 0, 1, 0, False) MIGRATING record_M4
+M ('M3', 2, 0, 1, 0, True) MIGRATING record_M4
+M ('M3', 2, 2, 0, 0, False) MIGRATING publish
+M ('M3', 2, 2, 0, 0, True) MIGRATING publish
+M ('M4', 2, 0, 1, 0, False) MIGRATING F_commit
+M ('M4', 2, 0, 1, 0, True) MIGRATING F_commit
+M ('M4', 2, 0, 1, 1, False) MIGRATING F_checkpoint
+M ('M4', 2, 0, 1, 1, True) MIGRATING F_checkpoint
+M ('M4', 2, 0, 1, 2, False) MIGRATING record_M5
+M ('M4', 2, 0, 1, 2, True) MIGRATING record_M5
+M ('M5', 2, 0, 1, 2, False) MIGRATING activate
+M ('M5', 2, 0, 1, 2, True) MIGRATING activate
+M ('active', 2, 0, 1, 2, False) ACTIVE none
+M ('active', 2, 0, 1, 2, True) ACTIVE none
+M (None, 0, 0, 0, 0, False) LEGACY fresh_start
+M (None, 0, 0, 0, 0, True) LEGACY fresh_start
+M (None, 2, 0, 0, 0, True) LEGACY fresh_start
+{"model": "M v3 negative control", "states_where_resume_is_refused_by_v3_preflight": 26, "abort_leaves_UNKNOWN_artefact": 6}
+{"model": "G v4", "reachable_states": 15, "UNKNOWN": 0, "no_forward": 0, "unsafe": 0, "completed_backup_deleted": 0, "terminal_legacy_states": 1}
+G ('G0', 0, 0, 0, 1, 0, False) MERGING bkF_create
+G ('G0', 1, 0, 0, 1, 0, False) MERGING bkF_reset
+G ('G0', 2, 0, 0, 1, 0, False) MERGING bkP_create
+G ('G0', 2, 1, 0, 1, 0, False) MERGING bkP_reset
+G ('G0', 2, 2, 0, 1, 0, False) MERGING record_G1
+G ('G1', 2, 2, 0, 1, 0, False) MERGING classify_record_G2
+G ('G2', 2, 2, 0, 1, 0, False) MERGING F_merge_commit
+G ('G2', 2, 2, 1, 1, 0, False) MERGING F_checkpoint
+G ('G2', 2, 2, 2, 1, 0, False) MERGING record_G3
+G ('G3', 2, 2, 2, 1, 0, False) MERGING verify_record_G4
+G ('G4', 2, 2, 2, 0, 1, False) MERGING record_G5
+G ('G4', 2, 2, 2, 1, 0, False) MERGING P_rename_merged
+G ('G5', 2, 2, 2, 0, 1, False) MERGING final_marker_rename
+G ('active', 0, 0, 0, 1, 0, False) ACTIVE merge_start
+G (None, 2, 2, 2, 0, 1, True) LEGACY none

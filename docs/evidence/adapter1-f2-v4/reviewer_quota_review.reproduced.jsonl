@@ -1,0 +1,30 @@
+{"kind": "finite_algebra", "reserve_implication": 14196, "T1_with_full_capacity_at_grant": 1625715, "reservation_conservation": 25828}
+{"kind": "fixed_policy_graph", "Q": 2, "states": 79, "edges": 223, "T1_current_open_only_violations": 33}
+{"kind": "fixed_policy_graph", "Q": 3, "states": 344, "edges": 1201, "T1_current_open_only_violations": 106}
+{"kind": "fixed_policy_graph", "Q": 4, "states": 1077, "edges": 4228, "T1_current_open_only_violations": 254}
+{"kind": "fixed_policy_graph", "Q": 5, "states": 2697, "edges": 11362, "T1_current_open_only_violations": 489}
+{"kind": "fixed_policy_graph", "Q": 6, "states": 5794, "edges": 25595, "T1_current_open_only_violations": 814}
+{"kind": "fixed_policy_graph", "Q": 7, "states": 11153, "edges": 51001, "T1_current_open_only_violations": 1229}
+{"kind": "fixed_policy_graph", "Q": 8, "states": 19778, "edges": 92884, "T1_current_open_only_violations": 1734}
+{"kind": "fixed_policy_graph", "Q": 9, "states": 32916, "edges": 157926, "T1_current_open_only_violations": 2329}
+{"kind": "fixed_policy_graph", "Q": 10, "states": 52081, "edges": 254335, "T1_current_open_only_violations": 3014}
+{"kind": "fixed_policy_graph", "Q": 11, "states": 79078, "edges": 391993, "T1_current_open_only_violations": 3789}
+{"kind": "fixed_policy_graph", "Q": 12, "states": 116027, "edges": 582604, "T1_current_open_only_violations": 4654}
+{"kind": "conditional_bounds_not_reachability_counts", "T2_conditioned": 2768205, "T3_conditioned": 184547, "T2_overall_not_implied": 48576}
+{"kind": "T1_after_final_close", "before": 99, "close": 1, "proxy": 40, "total": 140, "bound_current_S0": 139, "bound_with_S_at_grant": 140}
+{"kind": "T2_even_fresh", "P": 10, "Qp0": 40, "K": 40, "grant": 89, "close": 1, "total": 130, "bound_with_S_at_grant": 130, "strict_less_than_130": false}
+{"kind": "T2_stale", "Q": 100, "P": 10, "Qp0": 40, "K": 0, "O_before_last_grant": 94, "S_at_grant": 1, "proxy_new": 0, "total": 135, "printed_T2": 130, "corrected_local": 140}
+{"kind": "T3_carried", "Q": 100, "recorder_P": 70, "writer_P": 10, "proxy0": 60, "K": 60, "O": 90, "observed_total": 150, "strict_rhs_using_current_policy": 101, "strict_rhs_using_last_grant_policy": 151}
+{"kind": "T1prime_inflight", "sample_x": 0, "preexisting_Rsv": 40, "additional_grants": 0, "O": 99, "total": 139}
+{"kind": "recover_after_publish_error", "P": 4, "bmax": 4, "serial_published_uncommitted": [4, 4, 4], "active_at_restart": 0, "if_valid_recovered": 12, "bound_from_active": 4}
+{"kind": "concurrent_original", "channels": 1, "initial_O": 89, "segment_each": 5, "Qp": 40, "total": 134, "S_at_grant": 5, "current_S_after_all_closed": 0}
+{"kind": "concurrent_original", "channels": 2, "initial_O": 89, "segment_each": 5, "Qp": 40, "total": 139, "S_at_grant": 10, "current_S_after_all_closed": 0}
+{"kind": "concurrent_original", "channels": 3, "initial_O": 89, "segment_each": 5, "Qp": 40, "total": 144, "S_at_grant": 15, "current_S_after_all_closed": 0}
+{"kind": "B1_same_snapshot", "O": 600, "X_all": 250, "C": 10, "quota_committed": 260, "public_if_no_orphan": 850, "public_if_orphan50": 800, "k_boot_if_sum_X": 250}
+{"kind": "bootstrap", "Q": 100, "P": 40, "O": 75, "last_K": 0, "boot_K": 40, "before": true, "after": false}
+{"kind": "rolling_graph_unit_envelope", "Q": 2, "states": 325, "edges": 1008, "overhang": 111}
+{"kind": "rolling_graph_unit_envelope", "Q": 3, "states": 2688, "edges": 9616, "overhang": 828}
+{"kind": "rolling_graph_unit_envelope", "Q": 4, "states": 12241, "edges": 48095, "overhang": 3471}
+{"kind": "rolling_graph_unit_envelope", "Q": 5, "states": 40194, "edges": 168141, "overhang": 10674}
+{"kind": "rolling_graph_unit_envelope", "Q": 6, "states": 106870, "edges": 467465, "overhang": 26950}
+{"kind": "rolling_graph_unit_envelope", "Q": 7, "states": 245264, "edges": 1109496, "overhang": 59328}

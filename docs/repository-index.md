@@ -63,7 +63,7 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 
 ### ADAPTER-1 · F1
 
-[Trajni dnevnik feed događaja](adapter1-f1.md) · [F2 dizajn razdvajanja kataloga (predlog, verzija 3)](adapter1-f2-design.md) · [Prihvaćeni dizajn](adapter1-corrected-design.md) · [Raniji dokument](adapter1-nonblocking-feed.md) · [Dokazi dizajna](evidence/adapter1/) · [Dnevnik](../dvr/feed_journal.py) · [Testovi](../dvr/tests/test_feed_journal.py) · [Brave i opterećenje](../dvr/tests/test_feed_locks.py) · [Dokazi](evidence/adapter1-f1/) · dizajn: SHA `dcbdd78835ba586badf10eb14c3aab677bb8f953`
+[Trajni dnevnik feed događaja](adapter1-f1.md) · [F2 dizajn razdvajanja kataloga (predlog, verzija 4)](adapter1-f2-design.md) · [Prihvaćeni dizajn](adapter1-corrected-design.md) · [Raniji dokument](adapter1-nonblocking-feed.md) · [Dokazi dizajna](evidence/adapter1/) · [Dnevnik](../dvr/feed_journal.py) · [Testovi](../dvr/tests/test_feed_journal.py) · [Brave i opterećenje](../dvr/tests/test_feed_locks.py) · [Dokazi](evidence/adapter1-f1/) · dizajn: SHA `dcbdd78835ba586badf10eb14c3aab677bb8f953`
 
 ### Phase 2B.2
 
