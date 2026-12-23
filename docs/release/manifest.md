@@ -10,14 +10,29 @@ python3 -m venv venv && venv/bin/pip install --require-hashes -r release/require
 
 A missing or different `packaging` is exit 2 whenever lock files have to be read (`generate`,
 `verify`). The system `python3-packaging` of Ubuntu 24.04 is another release and is refused. The
-tool does not build, package, sign or approve anything, and it starts no service.
+tool does not package, sign or approve anything, and it starts no service. Only `inventory` and
+`verify` of an inventory build images.
+
+## Declared and installed
+
+Two documents, never mixed:
+
+| File | Says | Source |
+|---|---|---|
+| `manifest.json`, `dependencies` | what the sources **ask for** | Git objects of the commit |
+| `installed.json` | which apk packages the built images **hold**, direct and transitive | the images built from that commit |
+
+The apk entries of `manifest.json` are not a list of what is installed: no transitive
+dependencies, nothing from the base image, and only what the Dockerfile subset below can read. A
+commit with apk dependencies carries the warning `declared_apk_only`.
 
 ## Commands
 
 ```bash
 python3 -I release/manifest.py generate <40-hex-commit> --output DIR [--artifacts DIR] [--strict] [--repo DIR]
 python3 -I release/manifest.py validate DIR/manifest.json
-python3 -I release/manifest.py verify DIR/manifest.json [--artifacts DIR] [--repo DIR]
+python3 -I release/manifest.py inventory <40-hex-commit> --output DIR [--artifacts DIR] [--strict] [--repo DIR]
+python3 -I release/manifest.py verify DIR/manifest.json [--artifacts DIR] [--repo DIR] [--no-rebuild | --source-only]
 ```
 
 `generate` writes `manifest.json` and `manifest.json.sha256`. `--repo` defaults to the checkout
@@ -32,7 +47,7 @@ authenticity**: nothing is signed yet, and every artifact is recorded as `unatte
 | 2 | the call or an input is unusable: arguments, unreadable file, missing or wrong Git object, unreadable source, broken rules or schema, unusable output or artifacts |
 | 3 | the manifest document is invalid (parser, schema or semantic rule) |
 | 4 | a valid manifest that does not match the facts |
-| 5 | only `generate --strict`: written successfully, but the commit has blockers |
+| 5 | `generate` or `inventory` with `--strict`: written, but the commit has blockers. `verify`: the commit has product images and `installed.json` is absent |
 | 70 | unexpected fault of the tool |
 
 A check runs only when its preconditions hold; no field of an invalid document is ever used.
@@ -43,6 +58,10 @@ A check runs only when its preconditions hold; no field of an invalid document i
 2. **3** – `validate`.
 3. **2** – artifacts were declared but `--artifacts` is missing; the commit or a source cannot be read.
 4. **4** – checksum file, generator identity, source part or artifacts differ (all are listed).
+
+After these four, `verify` of a commit that holds a listed Dockerfile checks the installed
+inventory (next section). `--source-only` skips it and says so on stderr; such a run proves nothing
+about installed packages.
 
 An artifacts directory that is empty is exit 2, also when the only declared file was removed. A
 non-empty directory with a missing, added or changed file is exit 4.
@@ -56,6 +75,63 @@ ignored. There is no time, host, user or absolute path in it. The serialization 
 `json.dumps(ensure_ascii=False, sort_keys=True, indent=2)` plus one LF, and `validate` requires
 exactly those bytes. `product.version` exists only if the target commit holds `release/VERSION`
 (`X.Y.Z` or `X.Y.Z-rc.N`).
+
+## Installed inventory
+
+`inventory` writes, in one output directory: `manifest.json` (as `generate` does),
+`images/<name>.<stage>.oci.tar` for every stage, and `installed.json` with its `.sha256`. It needs
+Docker with buildx and network access to the base image and the Alpine repositories.
+
+**Build.** The context is taken from the Git objects of the commit, never from the working tree.
+The builder is a container running exactly the BuildKit of `components.json` (`buildkit`), with
+`SOURCE_DATE_EPOCH` set to the commit time, rewritten layer timestamps, no cache, no attestations,
+and `GATEWAY_SOURCE_SHA` set to the commit. Stages are those BuildKit itself reports; they must be
+exactly the ones `built_images` lists. `released` is true only for the final stage; the build stage
+is recorded because its compiler and headers determine the binary.
+
+**Reading.** Each OCI archive is unpacked in memory, every blob against its digest; nothing in an
+image is run. Recorded per image: manifest `digest`, `content_digest` (every path, type, mode,
+owner, content and the image configuration, without timestamps), each package of
+`lib/apk/db/installed` (name, version, architecture, origin, license, apk checksum, `requested`
+if `/etc/apk/world` names it), the repositories, files outside packages and changed package files.
+
+**Refused (exit 2, nothing written):** a file or link that neither a package nor `built_images`
+accounts for; a package file that is missing or does not match the database checksum, except the
+three account files; a missing or malformed database; a declared apk package (or pinned version)
+absent from the stage that declares it; a final image whose source label is not the commit; other
+stages than listed; a failed build. A symlink of no package is accepted only when it points to a
+packaged file (busybox applets).
+
+**Binding.** `installed.json` holds the commit, the tree, the SHA-256 of `manifest.json`, the
+BuildKit reference, the image digests and the SHA-256 of `manifest.py`, `inventory.py` and
+`components.json`.
+
+**`verify`** reads the archives again, derives the whole document from them and requires exactly
+the same bytes (else 4). It then **builds the images again** and requires the same packages, files
+and `content_digest` (else 4, `rebuild_differs`). This is the only proof that the archives come
+from the commit. A digest that differs with identical content is reported, not rejected.
+`--no-rebuild` needs no Docker and proves only that the files agree with each other; anyone who
+can write the directory can forge all of them.
+
+**Limits.**
+
+- The build runs the `RUN` steps of the commit in a privileged BuildKit container. Run it only for
+  commits you would build anyway, on a release or CI machine, never on the shared server.
+- The apk database of the image is trusted as its record. A build step that deliberately rewrites
+  it, or compiles software into an allowed path, is not detected; the inventory lists apk
+  packages, not statically linked or copied code.
+- Not hermetic: transitive packages come from the Alpine repository at build time. When the
+  repository changes them, a rebuild of the same commit differs and `verify` returns 4; when a
+  pinned version is withdrawn, the build fails. Keep the archives of a release.
+- `adduser` writes the current day into `/etc/shadow`. That field is left out of the comparisons,
+  so builds on different days have different digests and the same content.
+- Only `linux/amd64`. Only the images of `built_images`; another product file named like a
+  Dockerfile or Containerfile blocks (`unlisted_image_build`). Images defined otherwise are not
+  detected.
+- Nothing is signed: `installed.json` is evidence of consistency, not of authorship.
+
+The builder `kliper-release-<digest prefix>` stays for later runs; remove it with
+`docker buildx rm <name>`.
 
 ## Sources and completeness
 
@@ -90,8 +166,10 @@ exactly those bytes. `product.version` exists only if the target commit holds `r
 
 ## Supported Dockerfile subset
 
-The apk list is either complete or the run is exit 2. It is an upper bound: every branch of `if`,
-`case`, `&&` and `||` is counted, taken or not.
+This is the reader of the **declared** list only. It refuses what it cannot read, but it is not a
+proof of completeness: a line ending in two backslashes, among others, is read differently by
+BuildKit, and a hook can install more. What is installed is answered by `installed.json` alone.
+Within the subset the list counts every branch of `if`, `case`, `&&` and `||`, taken or not.
 
 **Lines** are joined as BuildKit joins them: comment lines and empty lines disappear, also inside
 a continuation; `\` may be followed by blanks. No `# syntax=` directive, no other `# escape=`, no
@@ -130,8 +208,8 @@ and files copied from the build context are not inspected.
 ## Gaps
 
 Blockers: `attestation_not_approved`, `missing_contract`, `missing_lock`, `stale_attestation`,
-`unclassified_file`, `unlisted_lock`, `unpinned_product_image`.
-Warnings: `apt_closure_not_defined`, `hashless_dependency`, `missing_license`,
+`unclassified_file`, `unlisted_image_build`, `unlisted_lock`, `unpinned_product_image`.
+Warnings: `apt_closure_not_defined`, `declared_apk_only`, `hashless_dependency`, `missing_license`,
 `undeclared_module_dependencies`, `unpinned_nonproduct_image`, `unversioned_sqlite`.
 Warnings do not block the inventory; each must be resolved or accepted in writing before a release.
 
@@ -156,4 +234,5 @@ python3 -m venv /tmp/release-venv && /tmp/release-venv/bin/pip install --require
 /tmp/release-venv/bin/python -m unittest discover -s release/tests -t . -v
 ```
 
-The tests create commits only in temporary repositories.
+The tests create commits only in temporary repositories. With `KLIPER_BUILDKIT_ORACLE=1` they
+also build real images (Docker and network needed); without it those tests are skipped.

@@ -50,7 +50,7 @@ jobs:
           cmp "$RUNNER_TEMP/one.out/manifest.json" "$RUNNER_TEMP/different path two.out/manifest.json"
           cmp "$RUNNER_TEMP/one.out/manifest.json.sha256" "$RUNNER_TEMP/different path two.out/manifest.json.sha256"
           python -I release/manifest.py validate "$RUNNER_TEMP/one.out/manifest.json"
-          python -I release/manifest.py verify "$RUNNER_TEMP/one.out/manifest.json"
+          python -I release/manifest.py verify "$RUNNER_TEMP/one.out/manifest.json" --source-only
           cat "$RUNNER_TEMP/one.out/manifest.json.sha256"
       - name: Blocker report (0 or 5 are results, anything else is a fault)
         run: |
@@ -67,6 +67,20 @@ jobs:
           for gap in json.load(open(sys.argv[1]))["gaps"]:
               if gap["severity"] == "blocker":
                   print(gap["code"], gap["subject"])
+          PY
+      - name: Installed inventory of the built images, verified against a second build
+        run: |
+          head=$(git rev-parse HEAD)
+          mkdir "$RUNNER_TEMP/inventory"
+          python -I release/manifest.py inventory "$head" --output "$RUNNER_TEMP/inventory"
+          python -I release/manifest.py verify "$RUNNER_TEMP/inventory/manifest.json"
+          cat "$RUNNER_TEMP/inventory/installed.json.sha256"
+          python - "$RUNNER_TEMP/inventory/installed.json" <<'PY'
+          import json, sys
+          for image in json.load(open(sys.argv[1]))["images"]:
+              names = [f'{p["name"]}={p["version"]}' for p in image["packages"]]
+              print(image["name"], image["stage"] or "final", image["digest"], len(names))
+              print(" ", " ".join(names))
           PY
       - name: A deliberate input fault is reported as 2, not as a blocker
         run: |

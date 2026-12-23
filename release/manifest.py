@@ -45,6 +45,7 @@ END = r"(?![\s\S])"  # true end of string; "$" would also match before a final L
 WARNING_CODES = frozenset(
     {
         "apt_closure_not_defined",
+        "declared_apk_only",
         "hashless_dependency",
         "missing_license",
         "undeclared_module_dependencies",
@@ -54,6 +55,7 @@ WARNING_CODES = frozenset(
 )
 FIXED_SUBJECTS = {
     "apt_closure_not_defined": {"product"},
+    "declared_apk_only": {"product"},
     "missing_license": {"product"},
     "undeclared_module_dependencies": {"dvr", "proxy"},
     "unversioned_sqlite": {"dvr"},
@@ -227,6 +229,7 @@ def is_gap_subject(code: str, subject: str) -> bool:
         return subject in FIXED_SUBJECTS[code]
     if code in (
         "unclassified_file",
+        "unlisted_image_build",
         "missing_lock",
         "unlisted_lock",
         "missing_contract",
@@ -1301,6 +1304,17 @@ def generate(
         inventory.gap("undeclared_module_dependencies", module)
     inventory.gap("unversioned_sqlite", "dvr")
     inventory.gap("apt_closure_not_defined", "product")
+    # What a Dockerfile asks for is not what gets installed: see release/inventory.py.
+    if any(d["ecosystem"] == "apk" for d in dependencies):
+        inventory.gap("declared_apk_only", "product")
+    built = {rule["dockerfile"] for rule in rules["built_images"]}
+    for path, role in inventory.roles.items():
+        name = path.rsplit("/", 1)[-1].lower()
+        if role == "product" and re.search(
+            r"(^|\.)(dockerfile|containerfile)(\.|$)", name
+        ):
+            if path not in built and not name.endswith(".md"):
+                inventory.gap("unlisted_image_build", path)
     if "LICENSE" not in inventory.tree:
         inventory.gap("missing_license", "product")
 
@@ -1399,9 +1413,17 @@ def write_output(output: Path, data: bytes) -> None:
 
 
 def verify(
-    repository: Path, manifest_path: Path, artifact_directory: Path | None = None
+    repository: Path,
+    manifest_path: Path,
+    artifact_directory: Path | None = None,
+    source_only: bool = False,
+    rebuild: bool = True,
 ) -> None:
-    """Four stages; the first that fails decides the exit code (2, 3, 2, 4)."""
+    """The first failing stage decides the exit code: 2, 3, 2, 4, then the installed inventory.
+
+    A commit with product images is verified only together with their installed inventory, unless
+    ``source_only`` asks for the declared part alone.
+    """
     # A: everything named on the command line can be read.
     data = _read(manifest_path)
     claimed_sidecar = _read(manifest_path.with_name(manifest_path.name + ".sha256"))
@@ -1426,6 +1448,13 @@ def verify(
         wrong.append("artifact_mismatch")
     if wrong:
         raise Failure(EXIT_MISMATCH, ",".join(wrong))
+    if source_only:
+        print("source only: installed packages are not verified", file=sys.stderr)
+        return
+    from release import inventory
+
+    if inventory.required_images(commit_tree(repository, manifest["source"]["commit"])):
+        inventory.verify(repository, manifest_path.parent, data, rebuild)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -1439,12 +1468,28 @@ def _parser() -> argparse.ArgumentParser:
     make.add_argument(
         "--strict", action="store_true", help="exit 5 if the commit has blockers"
     )
+    full = commands.add_parser(
+        "inventory", help="build the images and record what they install"
+    )
+    full.add_argument("commit", help="full 40 character commit SHA")
+    full.add_argument("--output", type=Path, required=True)
+    full.add_argument("--artifacts", type=Path)
+    full.add_argument(
+        "--strict", action="store_true", help="exit 5 if the commit has blockers"
+    )
+    full.add_argument("--repo", type=Path, default=HERE.parent)
     check = commands.add_parser("validate", help="check a manifest without Git")
     check.add_argument("manifest", type=Path)
     prove = commands.add_parser(
         "verify", help="compare a manifest with its commit and artifacts"
     )
     prove.add_argument("manifest", type=Path)
+    prove.add_argument(
+        "--source-only", action="store_true", help="declared sources alone"
+    )
+    prove.add_argument(
+        "--no-rebuild", action="store_true", help="do not prove origin by rebuild"
+    )
     for command in (make, prove):
         command.add_argument("--artifacts", type=Path)
         command.add_argument("--repo", type=Path, default=HERE.parent)
@@ -1460,7 +1505,21 @@ def main(argv: list[str] | None = None) -> int:
         if arguments.command == "validate":
             validate(_read(arguments.manifest))
         elif arguments.command == "verify":
-            verify(arguments.repo, arguments.manifest, arguments.artifacts)
+            verify(
+                arguments.repo,
+                arguments.manifest,
+                arguments.artifacts,
+                arguments.source_only,
+                not arguments.no_rebuild,
+            )
+        elif arguments.command == "inventory":
+            from release import inventory
+
+            data = inventory.create(
+                arguments.repo, arguments.commit, arguments.output, arguments.artifacts
+            )
+            if arguments.strict and has_blocker(data):
+                return EXIT_BLOCKED
         else:
             check_output(arguments.output, arguments.artifacts)
             data = generate(arguments.repo, arguments.commit, arguments.artifacts)
@@ -1477,4 +1536,9 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # -I leaves the tool's own tree off the path. Run as the package module, so that this file and
+    # inventory.py share one Failure class.
+    sys.path.insert(0, str(HERE.parent))
+    from release.manifest import main as run_tool
+
+    sys.exit(run_tool())

@@ -294,6 +294,7 @@
           "code": {
             "enum": [
               "apt_closure_not_defined",
+              "declared_apk_only",
               "attestation_not_approved",
               "hashless_dependency",
               "missing_contract",
@@ -301,6 +302,7 @@
               "missing_lock",
               "stale_attestation",
               "unclassified_file",
+              "unlisted_image_build",
               "undeclared_module_dependencies",
               "unlisted_lock",
               "unpinned_nonproduct_image",

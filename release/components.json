@@ -14,6 +14,53 @@
       "name": "gateway"
     }
   ],
+  "buildkit": "moby/buildkit:v0.26.2@sha256:de10faf919fc71ba4eb1dd7bd6449566d012b0c9436b1c61bfee21d621b009aa",
+  "built_images": [
+    {
+      "changed": [
+        "etc/group",
+        "etc/passwd",
+        "etc/shadow"
+      ],
+      "context": "gateway",
+      "dockerfile": "gateway/Dockerfile",
+      "name": "gateway",
+      "platform": "linux/amd64",
+      "source_argument": "GATEWAY_SOURCE_SHA",
+      "source_label": "io.kliper.source-sha",
+      "stages": {
+        "": {
+          "unpackaged": [
+            "usr/local/bin/kliper-gateway"
+          ]
+        },
+        "build": {
+          "prefixes": [
+            "src/"
+          ],
+          "unpackaged": [
+            "gateway"
+          ]
+        }
+      },
+      "unpackaged": [
+        "etc/alpine-release",
+        "etc/apk/arch",
+        "etc/apk/repositories",
+        "etc/apk/world",
+        "etc/group-",
+        "etc/issue",
+        "etc/os-release",
+        "etc/passwd-",
+        "etc/secfixes.d/alpine",
+        "etc/shadow-",
+        "lib/apk/db/installed",
+        "lib/apk/db/lock",
+        "lib/apk/db/scripts.tar",
+        "lib/apk/db/triggers"
+      ]
+    }
+  ],
   "components": [
     {
       "except_prefix": [],

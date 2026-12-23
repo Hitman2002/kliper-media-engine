@@ -111,8 +111,13 @@ def fixture(repository: Path) -> tuple[str, str]:
     return base, head
 
 
-def run(*arguments) -> int:
-    """The CLI entry point in process; returns the exit code."""
+def run(*arguments, source_only=True) -> int:
+    """The CLI entry point in process; returns the exit code.
+
+    ``verify`` asks for the declared sources alone unless a test is about installed inventory.
+    """
+    if arguments[0] == "verify" and source_only:
+        arguments = (*arguments, "--source-only")
     with contextlib.redirect_stderr(io.StringIO()):
         with contextlib.redirect_stdout(io.StringIO()):
             return manifest.main([str(a) for a in arguments])
