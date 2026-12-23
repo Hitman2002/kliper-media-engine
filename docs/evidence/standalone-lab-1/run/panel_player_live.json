@@ -1,0 +1,23 @@
+{
+ "url_host_only": "mediamtx:8888",
+ "support": {
+  "hls_isSupported": true,
+  "video/mp4; codecs=\"avc1.64001f,mp4a.40.2\"": true,
+  "video/mp2t; codecs=\"avc1.64001f,mp4a.40.2\"": true
+ },
+ "errors": [
+  "timeout:audio_context_resume",
+  "timeout:video_play"
+ ],
+ "audio_context_state": "running",
+ "video": {
+  "width": 1280,
+  "height": 720,
+  "currentTime": 20.0155,
+  "readyState": 4
+ },
+ "player_audio_tracks": 0,
+ "element_audio_tracks": null,
+ "audible_peak_hz": [],
+ "audible_distinct_hz": []
+}

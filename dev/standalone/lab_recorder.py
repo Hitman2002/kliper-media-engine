@@ -7,6 +7,9 @@ packets the Original DVR stored. Lab code only; production coupling is not part 
 
 import argparse
 import logging
+import os
+from queue import Queue
+from threading import Thread
 from pathlib import Path
 import signal
 import sys
@@ -20,6 +23,21 @@ from dvr.storage import Storage  # noqa: E402
 from dvr_proxy_lab import ProxyBridge  # noqa: E402
 
 
+class LabBridge(ProxyBridge):
+    """The shim of dev/dvr_proxy_lab.py with a deeper hand-over queue.
+
+    Its 256-chunk queue (about 8 s of a 720p 8 Mb/s feed) overflowed after ~10 s in the lab and the recorder
+    dropped the observer ("observer_failed"; the DVR recorded that as unconfirmed loss). The depth is lab-only and
+    set through LAB_PROXY_QUEUE; the production hand-over is the bounded FIFO of docs/proxy-integration.md.
+    """
+
+    def epoch(self, value):
+        self.queue = Queue(int(os.environ.get("LAB_PROXY_QUEUE", "4096")))
+        thread = Thread(target=self.run, args=(value, self.queue), daemon=True)
+        thread.start()
+        self.threads.append(thread)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
@@ -31,7 +49,7 @@ def main():
     storage = Storage(settings.root, settings.quota_bytes, settings.min_free_bytes)
     work = Path(arguments.work)
     work.mkdir(parents=True, exist_ok=True)
-    bridge = ProxyBridge(work, storage, work / "live")
+    bridge = LabBridge(work, storage, work / "live")
     original = recorder.Channel
     recorder.Channel = lambda *args, **kwargs: original(*args, observer=bridge, **kwargs)
     stopping = []

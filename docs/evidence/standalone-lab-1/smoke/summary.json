@@ -1,8 +1,0 @@
-{
-  "passed": 19,
-  "failed": [],
-  "observations_not_passing": [
-    "original_dvr_timeline_1_whole_strict_decode"
-  ],
-  "overall": "PASS"
-}

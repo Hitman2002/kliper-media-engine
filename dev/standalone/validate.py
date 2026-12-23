@@ -40,13 +40,32 @@ def segment_continuity(segments, max_gap_seconds=0.5, nominal=2.0, tolerance=1.5
                                                   "breaks": breaks[:20], "too_long": long_ones[:20]})
 
 
-def expected_discontinuities(session_discontinuities, injected):
-    """Every injected disturbance must be recorded as a discontinuity, and nothing else may be."""
+def expected_discontinuities(session_discontinuities, injected=None, must_include=None):
+    """Injected disturbances must all be recorded; with `injected` nothing else may be, with `must_include` extra ones may."""
     reasons = [d["reason"] for d in session_discontinuities]
-    missing = [r for r in injected if r not in reasons]
-    extra = [r for r in reasons if r not in injected]
-    return verdict(not missing and not extra, "discontinuities", {"recorded": reasons, "injected": injected,
+    wanted = list(injected if injected is not None else must_include or [])
+    missing = [r for r in wanted if r not in reasons]
+    extra = [r for r in reasons if r not in wanted] if injected is not None else []
+    return verdict(not missing and not extra, "discontinuities", {"recorded": reasons, "injected": wanted,
                                                                     "missing": missing, "unexpected": extra})
+
+
+def tone_hz(pcm, rate):
+    """Dominant frequency of a mono s16le sine from its zero crossings (the lab uses pure sine sources)."""
+    import array
+    samples = array.array("h")
+    samples.frombytes(pcm[: len(pcm) // 2 * 2])
+    if len(samples) < rate // 2:
+        return None
+    crossings = sum(1 for a, b in zip(samples, samples[1:]) if (a < 0) != (b < 0))
+    return round(crossings / 2 / (len(samples) / rate), 1)
+
+
+def audio_identity(found, expected, name="audio_track_identity", tolerance=15):
+    """`found`: {path: [frequency of track 0, track 1]}. Every path must keep the source order and tones."""
+    bad = {path: freqs for path, freqs in found.items()
+           if len(freqs) != len(expected) or any(f is None or abs(f - e) > tolerance for f, e in zip(freqs, expected))}
+    return verdict(bool(found) and not bad, name, {"expected_hz": list(expected), "found_hz": found, "mismatch": bad})
 
 
 def bitrate(byte_samples, target_bps, tolerance=0.25, name="bitrate"):
@@ -104,8 +123,9 @@ def proxy_coverage(proxy, expected_audio=2):
 
 
 def api_truth(telemetry):
-    """The real Control Plane API serves no telemetry; the panel must say so and not invent numbers."""
-    ok = telemetry.get("available") is False and bool(telemetry.get("reason"))
+    """The real Control Plane returns telemetry unavailable with a reason, and no invented numbers."""
+    invented = [k for k, v in telemetry.items() if k not in ("available", "reason") and v not in (None, {}, [], 0, False)]
+    ok = telemetry.get("available") is False and bool(telemetry.get("reason")) and not invented
     return verdict(ok, "api_telemetry_unavailable_is_reported", telemetry)
 
 

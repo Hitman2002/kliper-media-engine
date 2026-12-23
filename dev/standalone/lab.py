@@ -34,16 +34,19 @@ import uuid
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-sys.path[:0] = [str(REPO), str(REPO / "dev")]
+sys.path[:0] = [str(REPO), str(REPO / "dev"), str(HERE)]
 import local_docker  # noqa: E402
 from dev.standalone import inventory, sampler, validate  # noqa: E402
 
 PROJECT = "kliper-standalone-lab"
 LABEL = "io.kliper.standalone-lab=1"
-FFMPEG = "bluenviron/mediamtx:1.21.2-ffmpeg@sha256:c0feb4acc548d5f410d57d9046f62dfa355e2abc4098f5243de9e86430c77a95"
+# Own FFmpeg image: Alpine 3.24.4 FFmpeg with libsrt 1.5.7 from the pinned recipe (dev/standalone/Dockerfile.ffmpeg).
+FFMPEG = "kliper-lab-ffmpeg:1.5.7"
+PLAYWRIGHT = "mcr.microsoft.com/playwright:v1.66.0-noble"  # the image frontend/scripts/e2e.sh pins
+LEGACY_FFMPEG = "bluenviron/mediamtx:1.21.2-ffmpeg@sha256:c0feb4acc548d5f410d57d9046f62dfa355e2abc4098f5243de9e86430c77a95"
 MEDIAMTX = "bluenviron/mediamtx:1.21.2@sha256:c7540465f868a02652118bea5a0daab12a29ac0f6cb8485abd535939ecddf886"
 SUBNET, SOURCE_BPS = "172.30.77.0/24", 8_000_000
-INGEST, DVR_PORT, CP_PORT, PG_PORT, FRONT_PORT = 12030, 18880, 18081, 15442, 15173
+INGEST, DVR_PORT, CP_PORT, PG_PORT, FRONT_PORT = 11020, 18880, 18081, 15442, 15173
 HLS_NODE = "node:22-bookworm-slim"
 DEFAULT_PYTHON = Path.home() / ".local/state/kliper-admin-dev/venv/bin/python"
 CHANNEL = "11111111-1111-4111-8111-111111111111"
@@ -69,6 +72,7 @@ class Lab:
         self.pg_password = secrets.token_hex(24)
         self.cp_token_file = self.root / "secrets" / "cp-token"
         self.processes, self.checks, self.report = {}, [], {"started": time.time()}
+        self.last_tail, self.disturbances = {}, {}
         self.env = dict(
             os.environ, LAB_ROOT=str(self.root), LAB_UID=str(os.getuid()), LAB_GID=str(os.getgid()),
             LAB_GATEWAY_IMAGE=arguments.gateway_image, LAB_FFMPEG_IMAGE=FFMPEG, LAB_SUBNET=SUBNET,
@@ -92,8 +96,11 @@ class Lab:
             f"http://127.0.0.1:{port}{path}", method=method, data=None if body is None else json.dumps(body).encode(),
             headers={"Authorization": f"Bearer {token or self.token}", "Content-Type": "application/json",
                      "Idempotency-Key": str(uuid.uuid4()), **(headers or {})})
-        with urllib.request.urlopen(request, timeout=15) as response:
-            data = response.read()
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                data = response.read()
+        except urllib.error.HTTPError as error:
+            raise RuntimeError(f"{method} {path} -> HTTP {error.code}: {error.read()[:300]!r}") from None
         return data if raw else json.loads(data)
 
     def check(self, result):
@@ -149,6 +156,12 @@ paths:
     def make_source(self, seconds=120):
         """720p25 H.264 ~8 Mb/s, keyframe every 2 s, two AAC tracks; made by the FFmpeg image, not the host."""
         target = self.root / "source" / "source.ts"
+        cached = STATE / f"source-{seconds}s-720p25-8m-2aac.ts"  # same synthetic bytes for every run
+        if cached.exists():
+            shutil.copy(cached, target)
+            self.note("source", {"sha256": hashlib.sha256(target.read_bytes()).hexdigest(), "bytes": target.stat().st_size,
+                                 "seconds": seconds, "nominal_video_bps": SOURCE_BPS, "cached": True})
+            return
         sh("docker", "run", "--rm", "--network", "none", "--user", f"{os.getuid()}:{os.getgid()}",
            "--cap-drop=ALL", "--security-opt=no-new-privileges", "--read-only", "-v", f"{target.parent}:/out",
            "--entrypoint", "ffmpeg", FFMPEG, "-nostdin", "-loglevel", "error",
@@ -157,6 +170,7 @@ paths:
            "-c:v", "libx264", "-preset", "ultrafast", "-b:v", "8M", "-maxrate", "8M", "-bufsize", "8M", "-g", "50",
            "-keyint_min", "50", "-sc_threshold", "0", "-x264-params", "nal-hrd=cbr", "-c:a", "aac", "-b:a", "128k",
            "-f", "mpegts", "/out/source.ts", timeout=600)
+        shutil.copy(target, cached)
         self.note("source", {"sha256": hashlib.sha256(target.read_bytes()).hexdigest(), "bytes": target.stat().st_size,
                              "seconds": seconds, "nominal_video_bps": SOURCE_BPS})
 
@@ -182,16 +196,19 @@ paths:
         for image in (self.a.gateway_image,):
             if sh("docker", "image", "inspect", image, check=False).returncode:
                 problems.append(f"image missing locally: {image}")
+        if not problems and sh("docker", "image", "inspect", FFMPEG, check=False).returncode:
+            sh("docker", "build", "-q", "-f", str(HERE / "Dockerfile.ffmpeg"), "-t", FFMPEG, str(REPO / "gateway"), timeout=900)
         report = inventory.main(self.a.gateway_image, FFMPEG, MEDIAMTX) if not problems else {}
+        if report:
+            report["superseded_sender_image"] = inventory.check_libsrt_image(LEGACY_FFMPEG) if self.a.inventory_legacy else "not scanned"
         self.note("srt_inventory", report)
         self.note("preflight_problems", problems)
         if report:
             self.check(validate.verdict(report["gateway"]["verdict"] == "ok", "gateway_libsrt_patched",
                                         report["gateway"]["libraries"]))
-            residual = report["sender_ffmpeg"]["verdict"] != "ok"
+            self.check(validate.verdict(report["sender_ffmpeg"]["verdict"] == "ok", "sender_libsrt_patched",
+                                        report["sender_ffmpeg"]["libraries"]))
             self.note("residual_findings", [
-                {"artifact": "FFmpeg sender image", "finding": report["sender_ffmpeg"]["libraries"],
-                 "mitigation": "outbound caller only, to the lab Gateway, on an internal network; test only"} if residual else None,
                 {"artifact": "MediaMTX", "finding": f"gosrt {report['mediamtx']['version']} (Go, not libsrt)",
                  "mitigation": "advisory status of gosrt to be reviewed separately; internal network only"}])
         if problems:
@@ -269,6 +286,112 @@ paths:
         return validate.verdict(kinds.count("video") >= 1 and kinds.count("audio") >= 2, "live_hls_two_audio_tracks",
                                 {"streams": kinds, "stderr": result.stderr[:200]})
 
+    # ---- measurements
+    def ffmpeg_bytes(self, *arguments, network="none", mounts=()):
+        command = ["docker", "run", "--rm", "--network", network, "--user", f"{os.getuid()}:{os.getgid()}",
+                   "--cap-drop=ALL", "--read-only", *[x for m in mounts for x in ("-v", m)], "--entrypoint", "ffmpeg",
+                   FFMPEG, "-nostdin", "-loglevel", "error", *arguments]
+        return subprocess.run(command, capture_output=True, timeout=300)
+
+    def tone(self, source, track, **kwargs):
+        """Dominant frequency (Hz) of audio track `track` of `source`, from 4 s of mono PCM at 8 kHz."""
+        result = self.ffmpeg_bytes("-i", source, "-map", f"0:a:{track}", "-t", "4", "-ac", "1", "-ar", "8000",
+                                   "-f", "s16le", "-", **kwargs)
+        return validate.tone_hz(result.stdout, 8000), result.stderr.decode()[:200]
+
+    def audio_identity(self, session, label):
+        """Track 0 must be the 440 Hz source tone and track 1 the 880 Hz one, on every path a viewer can take."""
+        paths = {
+            "source": dict(source="/source/source.ts", mounts=(f"{self.root}/source:/source:ro",)),
+            "original_dvr": dict(source=f"concat:/dvr/sessions/{session}/seg_00000003.ts|/dvr/sessions/{session}/seg_00000004.ts"
+                                        f"|/dvr/sessions/{session}/seg_00000005.ts", mounts=(f"{self.root}/dvr:/dvr:ro",)),
+            "proxy": dict(source=f"http://127.0.0.1:{DVR_PORT}/proxy/{session}/index.m3u8", network="host"),
+            "live_hls": dict(source=f"http://mediamtx:8888/ch01/index.m3u8", network=f"{PROJECT}_lab"),
+        }
+        found = {}
+        for name, spec in paths.items():
+            source = spec.pop("source")
+            if name == "proxy":
+                spec["mounts"] = ()
+                source = source  # authorised through the header below
+            frequencies = []
+            for track in (0, 1):
+                if name == "proxy":
+                    result = self.ffmpeg_bytes("-headers", f"Authorization: Bearer {self.token}\r\n", "-i", source,
+                                               "-map", f"0:a:{track}", "-t", "4", "-ac", "1", "-ar", "8000", "-f", "s16le", "-",
+                                               network="host")
+                    frequencies.append(validate.tone_hz(result.stdout, 8000))
+                else:
+                    frequencies.append(self.tone(source, track, **spec)[0])
+            found[name] = frequencies
+        self.check(validate.audio_identity(found, (440, 880), label))
+        return found
+
+    def capture_live_playlists(self):
+        """The Live playlists exactly as a player receives them (master and media), for the evidence."""
+        def fetch(url):
+            return sh("docker", "run", "--rm", "--network", f"{PROJECT}_lab", "--user", f"{os.getuid()}:{os.getgid()}",
+                      "--cap-drop=ALL", "--read-only", "--entrypoint", "wget", FFMPEG, "-qO-", url, check=False,
+                      timeout=30).stdout
+        master = fetch("http://mediamtx:8888/ch01/index.m3u8")
+        (self.out / "live-master.m3u8").write_text(master)
+        references = [line for line in master.splitlines() if line and not line.startswith("#")]
+        references += [part.split('URI="')[1].split('"')[0] for part in master.splitlines() if 'URI="' in part]
+        for number, reference in enumerate(dict.fromkeys(references)):
+            if reference.endswith(".m3u8"):
+                (self.out / f"live-media-{number}.m3u8").write_text(fetch(f"http://mediamtx:8888/ch01/{reference}"))
+        return master
+
+    def player_probe(self, url, label, network=None):
+        """Play `url` with the panel's own player build (hls.js light) in the pinned Playwright Chromium."""
+        if not (REPO / "frontend/node_modules/hls.js/dist/hls.light.min.js").exists():
+            return validate.observation(False, label, "frontend/node_modules missing: run with --frontend once or npm ci")
+        result = sh("docker", "run", "--rm", "--network", network or f"{PROJECT}_lab", "--ipc", "host", "--user",
+                    f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp", "-e", f"PROBE_URL={url}", "-e", "PROBE_SECONDS=12",
+                    "-v", f"{REPO}:/repo:ro", PLAYWRIGHT, "node", "/repo/dev/standalone/player_probe.js", check=False, timeout=180)
+        try:
+            data = json.loads(result.stdout.strip().splitlines()[-1])
+        except (IndexError, ValueError):
+            data = {"error": "no result", "stderr": result.stderr[:200]}
+        (self.out / f"{label}.json").write_text(json.dumps(data, indent=1))
+        return data
+
+    def tail_diagnosis(self, session, segments):
+        """Is the last segment of each timeline cut inside a PES packet? (reads the stored files only)"""
+        import diagnose_tail
+        last = {}
+        for row in segments:
+            last[row["discontinuity_index"]] = row
+        found = {}
+        for index, row in sorted(last.items()):
+            report = diagnose_tail.analyse(str(self.root / "dvr" / "sessions" / session / row["name"]))
+            incomplete = {pid: stream["last_pes"] for pid, stream in report["streams"].items()
+                          if "last_pes" in stream and (not stream["last_pes"]["complete"] or stream["last_pes"].get("probably_cut"))}
+            alone = {name: self.decode_files(session, [row], stream)
+                     for name, stream in (("video0", "0:v:0"), ("audio0", "0:a:0"), ("audio1", "0:a:1"), ("all", "0"))}
+            found[index] = {"segment": row["name"], "bytes": report["bytes"], "incomplete_pes": incomplete,
+                            "strict_decode_of_this_segment_alone_by_stream": alone,
+                            "continuation_before_first_pes": {pid: stream["continuation_packets_before_first_pes"]
+                                                              for pid, stream in report["streams"].items()}}
+        (self.out / "tail-diagnosis.json").write_text(json.dumps(found, indent=1))
+        return found
+
+    def proxy_extinf(self, session):
+        """Number of stored proxy segments (the playlist itself is a rolling window and does not grow)."""
+        listing = self.api("GET", f"/api/v1/sessions/{session}/proxy/segments")
+        rows = listing if isinstance(listing, list) else listing.get("segments", [])
+        return len(rows)
+
+    def wait_recording(self, session, previous, seconds=40):
+        """After a disturbance the session must be recording again and storing new segments."""
+        end = time.time() + seconds
+        while time.time() < end:
+            info = self.api("GET", f"/api/v1/sessions/{session}")
+            if info["state"] == "recording" and info["segment_count"] > previous:
+                return info
+            time.sleep(1)
+        return self.api("GET", f"/api/v1/sessions/{session}")
+
     def run_scenario(self):
         steady = self.a.steady_seconds
         samples_path = self.out / "samples.jsonl"
@@ -283,33 +406,106 @@ paths:
                 break
             time.sleep(1)
         before = self.health()
-        stages = []
-        end = time.time() + steady
+        stages, end = [], time.time() + steady
         while time.time() < end:
             time.sleep(min(60, max(1, end - time.time())))
             info = self.api("GET", f"/api/v1/sessions/{session}")
             stages.append({"t": round(time.time() - began), "state": info["state"], "segments": info["segment_count"],
-                           "ready": self.health().get("overall_ready")})
+                           "ready": self.health().get("overall_ready"), "proxy_extinf": self.proxy_extinf(session)})
         self.note("steady_stages", stages)
+        steady_health = self.health()
+        # Playback while recording: the early part must replay cleanly and the playlist may only grow.
+        early = self.api("GET", f"/dvr/{session}/index.m3u8", raw=True).decode()
+        replay = sh("docker", "run", "--rm", "--network", "host", "--user", f"{os.getuid()}:{os.getgid()}", "--cap-drop=ALL",
+                    "--read-only", "--entrypoint", "ffmpeg", FFMPEG, "-nostdin", "-xerror", "-loglevel", "error", "-headers",
+                    f"Authorization: Bearer {self.token}\r\n", "-i", f"http://127.0.0.1:{DVR_PORT}/dvr/{session}/index.m3u8",
+                    "-t", "8", "-map", "0", "-f", "null", "-", check=False, timeout=120)
+        later = self.api("GET", f"/dvr/{session}/index.m3u8", raw=True).decode()
+        self.check(validate.verdict(replay.returncode == 0 and later.startswith(early) and "#EXT-X-ENDLIST" not in later,
+                                    "original_replay_while_recording",
+                                    {"exit": replay.returncode, "playlist_only_appended": later.startswith(early),
+                                     "stderr": replay.stderr[:200]}))
         self.check(self.live_check())
-        # Disturbance: the source disappears for 10 s and comes back (a legitimate source reconnect).
-        self.stop_sender()
+        self.capture_live_playlists()
+        probe_result = self.player_probe(f"http://mediamtx:8888/ch01/index.m3u8", "panel_player_live")
+        if "video" in probe_result:
+            tones = probe_result["audible_distinct_hz"]
+            self.check(validate.observation(probe_result["video"]["width"] > 0 and probe_result["video"]["currentTime"] > 3,
+                                            "panel_player_plays_live_video", probe_result["video"]))
+            self.check(validate.observation(any(abs(t - 440) <= 40 for t in tones) and any(abs(t - 880) <= 40 for t in tones),
+                                            "panel_player_both_audio_tracks_audible",
+                                            {"audible_hz": tones, "player_audio_tracks": probe_result["player_audio_tracks"],
+                                             "element_audio_tracks": probe_result["element_audio_tracks"], "errors": probe_result["errors"][:5]}))
+        else:
+            self.check(validate.observation(False, "panel_player_plays_live_video", probe_result))
+        self.audio_identity(session, "audio_track_identity_live_original_proxy")
+
+        def disturb(name, action, wait_seconds, proxy_blocking=True):
+            counted = self.api("GET", f"/api/v1/sessions/{session}")
+            extinf = self.proxy_extinf(session)
+            action()
+            info = self.wait_recording(session, counted["segment_count"], wait_seconds)
+            reasons = [d["reason"] for d in info["discontinuities"]][len(counted["discontinuities"]):]
+            self.disturbances[name] = {"new_discontinuities": reasons, "segments_before": counted["segment_count"],
+                                       "segments_after": info["segment_count"], "state": info["state"]}
+            self.check(validate.verdict(info["state"] == "recording" and info["segment_count"] > counted["segment_count"],
+                                        f"recovery_{name}_recording_resumes", self.disturbances[name]))
+            grown, deadline = self.proxy_extinf(session), time.time() + 45  # the Proxy follows the recorder, with its own delay
+            while grown <= extinf and time.time() < deadline:
+                time.sleep(2)
+                grown = self.proxy_extinf(session)
+            decide = validate.verdict if proxy_blocking else validate.observation
+            self.check(decide(grown > extinf, f"recovery_{name}_proxy_resumes",
+                                        {"proxy_segments_before": extinf, "proxy_segments_after": grown,
+                                         "waited_s": round(45 - max(0, deadline - time.time()))}))
+            return reasons
+
+        self.disturbances = {}
+
+        def source_outage():
+            self.stop_sender()
+            time.sleep(10)
+            self.sender()
+
+        def recorder_restart():
+            self.processes["recorder"].kill()
+            self.processes["recorder"].wait()
+            time.sleep(3)
+            self.spawn("recorder", [self.a.python, str(HERE / "lab_recorder.py"), "--config", str(self.dvr_config),
+                                    "--channel", CHANNEL, "--work", str(self.root / "proxy-work")])
+
+        def gateway_restart():
+            self.stop_sender()
+            sh("docker", "restart", f"{PROJECT}-gateway-1", timeout=60)
+            time.sleep(4)
+            self.sender()
+
+        if not self.a.skip_disturbances:
+            disturb("source_outage", source_outage, 40)
+            disturb("gateway_restart", gateway_restart, 50)
+            # Last, and the Proxy part is an observation: by design (dvr/segmenter.py `_switch`) a session that already had a
+            # feed in an earlier recorder run gets none after a recorder restart; the evidence says so ("no proxy feed").
+            # The Original DVR session resumes; Proxy continues only in a new session.
+            disturb("recorder_restart", recorder_restart, 40, proxy_blocking=False)
         time.sleep(10)
-        self.sender()
-        time.sleep(25)
         after = self.health()
-        info = self.api("GET", f"/api/v1/sessions/{session}")
         self.finish(session)
         probe.stop()
         self.stop_sender()
         info = self.api("GET", f"/api/v1/sessions/{session}")
         self.note("session", info)
+        self.note("disturbances", self.disturbances)
         # --- validation
-        self.check(validate.bitrate([(0, before["received_bytes"]), (after["heartbeat_epoch"] - before["heartbeat_epoch"] + 1e-9,
-                                       after["received_bytes"])], SOURCE_BPS, 0.3, "gateway_ingest_bitrate")
-                   if after.get("heartbeat_epoch") and before.get("heartbeat_epoch") else validate.verdict(False, "gateway_ingest_bitrate", "no data"))
+        window = steady_health.get("heartbeat_epoch"), before.get("heartbeat_epoch")
+        self.check(validate.bitrate([(0, before["received_bytes"]), (steady_health["heartbeat_epoch"] - before["heartbeat_epoch"] + 1e-9,
+                                       steady_health["received_bytes"])], SOURCE_BPS, 0.3, "gateway_ingest_bitrate_steady_phase")
+                   if all(window) else validate.verdict(False, "gateway_ingest_bitrate_steady_phase", "no data"))
         self.check(validate.expected_discontinuities(
-            [{"reason": d["reason"]} for d in info["discontinuities"]], self.expected_reasons(info)))
+            [{"reason": d["reason"]} for d in info["discontinuities"]],
+            must_include=() if self.a.skip_disturbances else self.INJECTED_REASONS))
+        self.check(validate.verdict(
+            all(self.disturbances[n]["new_discontinuities"] for n in self.disturbances), "every_disturbance_is_recorded",
+            {n: d["new_discontinuities"] for n, d in self.disturbances.items()}))
         segments = self.segments(session)
         self.check(validate.segment_integrity(segments))
         for index, group in validate.by_timeline(segments).items():
@@ -317,19 +513,24 @@ paths:
                 [{"name": g["name"], "start_pts_s": g["utc_start_us"] / 1e6, "duration_s": g["duration_seconds"]} for g in group],
                 name=f"recording_continuity_timeline_{index}"))
         self.note("segments_checked", len(segments))
+        self.note("tail_diagnosis", self.tail_diagnosis(session, segments))
         if segments:
             self.check(validate.audio_tracks(self.ffprobe_streams(f"sessions/{session}/{segments[0]['name']}")))
             self.check(validate.audio_tracks(self.ffprobe_streams(f"sessions/{session}/{segments[len(segments) // 2]['name']}")))
         proxy = self.api("GET", f"/api/v1/sessions/{session}")
         self.note("proxy_fields", {k: v for k, v in proxy.items() if k.startswith("proxy")})
         self.check(validate.verdict(bool(proxy.get("proxy_dvr_url")), "proxy_playlist_available", proxy.get("proxy_dvr_url")))
+        failed = [r for r in proxy.get("proxy_loss_evidence", {}).get("ranges", []) if r.get("reason") == "observer_failed"]
+        self.check(validate.verdict(not failed, "proxy_feed_never_dropped_by_recorder", {
+            "observer_failed_ranges": failed, "reliability": proxy.get("proxy_loss_evidence", {}).get("reliability"),
+            "reasons": proxy.get("proxy_loss_evidence", {}).get("reasons")}))
         self.proxy_playback(session)
         self.resource_checks(samples_path)
         self.control_plane_checks()
         return session
 
-    def expected_reasons(self, info):
-        return [d["reason"] for d in info["discontinuities"] if d["reason"] in ("source_reconnect", "signal_lost")]
+    # Reasons the DVR records for what this scenario injects (observed names; see docs/standalone-lab.md).
+    INJECTED_REASONS = ("signal_lost", "recorder_restart")
 
     def proxy_playback(self, session):
         playlist = self.api("GET", f"/proxy/{session}/index.m3u8", raw=True).decode()
@@ -342,7 +543,9 @@ paths:
                                     {"exit": decode.returncode, "stderr": decode.stderr[:300]}))
         # Decode with -xerror one timeline at a time (a recorded discontinuity is a legitimate break), and
         # the whole session once as information: ffmpeg's HLS demuxer may refuse to cross the break.
-        for index, group in validate.by_timeline(self.segments(session)).items():
+        all_segments = self.segments(session)
+        self.last_tail = self.tail_diagnosis(session, all_segments)
+        for index, group in validate.by_timeline(all_segments).items():
             files = "|".join(f"/dvr/sessions/{session}/{g['name']}" for g in group)
             result = sh("docker", "run", "--rm", "--network", "none", "--user", f"{os.getuid()}:{os.getgid()}",
                         "--cap-drop=ALL", "--read-only", "-v", f"{self.root}/dvr:/dvr:ro", "--entrypoint", "ffmpeg", FFMPEG,
@@ -360,7 +563,11 @@ paths:
             self.check(validate.verdict(body in (0, None), f"original_dvr_timeline_{index}_body_decodes_with_xerror", detail))
             self.check(validate.observation(result.returncode == 0, f"original_dvr_timeline_{index}_whole_strict_decode",
                                             {"exit": result.returncode, "last_segment": group[-1]["name"],
-                                             "failure_is_in_last_segment": bool(result.returncode) and body == 0}))
+                                             "failure_is_in_last_segment": bool(result.returncode) and body == 0,
+                                             "cut_inside_pes": self.last_tail.get(index, {}).get("incomplete_pes"),
+                                             "strict_decode_of_last_segment_by_stream":
+                                                 self.last_tail.get(index, {}).get("strict_decode_of_this_segment_alone_by_stream"),
+                                             "stderr": result.stderr[:300]}))
         whole = sh("docker", "run", "--rm", "--network", "host", "--cap-drop=ALL", "--read-only", "--entrypoint", "ffmpeg",
                    FFMPEG, "-nostdin", "-xerror", "-loglevel", "error", "-headers", f"Authorization: Bearer {self.token}\r\n",
                    "-i", f"http://127.0.0.1:{DVR_PORT}/dvr/{session}/index.m3u8", "-map", "0", "-f", "null", "-",
@@ -369,13 +576,13 @@ paths:
                   {"exit": whole.returncode, "stderr": whole.stderr[:400],
                    "meaning": "not a pass criterion; exit 183 at a recorded discontinuity matches the unexplained decode_rc=183"})
 
-    def decode_files(self, session, group):
+    def decode_files(self, session, group, stream="0"):
         if not group:
             return None
         files = "|".join(f"/dvr/sessions/{session}/{g['name']}" for g in group)
         return sh("docker", "run", "--rm", "--network", "none", "--user", f"{os.getuid()}:{os.getgid()}", "--cap-drop=ALL",
                   "--read-only", "-v", f"{self.root}/dvr:/dvr:ro", "--entrypoint", "ffmpeg", FFMPEG, "-nostdin", "-xerror",
-                  "-loglevel", "error", "-i", f"concat:{files}", "-map", "0", "-f", "null", "-",
+                  "-loglevel", "error", "-i", f"concat:{files}", "-map", stream, "-f", "null", "-",
                   check=False, timeout=900).returncode
 
     def resource_checks(self, path):
@@ -393,14 +600,20 @@ paths:
                                        (("containers", f"{PROJECT}-gateway-1"), ("processes", "recorder"))})
 
     def control_plane_checks(self):
+        """The real Control Plane: it must be ready, and its telemetry must say plainly that no source is connected."""
         token = self.cp_token_file.read_text().strip()
         health = self.api("GET", "/health/ready", port=CP_PORT, token=token)
         self.check(validate.verdict(bool(health), "control_plane_ready", health))
-        try:
-            self.api("GET", "/api/v1/telemetry", port=CP_PORT, token=token)
-            telemetry = {"available": True}
-        except urllib.error.HTTPError as error:
-            telemetry = {"available": False, "reason": f"no_endpoint_http_{error.code}"}
+        # Local mode of the Control Plane accepts only a loopback bind and UDP 12020-12029: not what this lab's Gateway uses.
+        created = self.api("POST", "/api/v1/channels", {"name": "lab", "slot": 1, "mode": "listener", "bind_host": "127.0.0.1",
+                                                          "bind_port": 12020},
+                           port=CP_PORT, token=token)
+        telemetry = self.api("GET", f"/api/v1/channels/{created['id']}/telemetry", port=CP_PORT, token=token)
+        self.note("control_plane_telemetry", telemetry)
+        self.note("identity_mapping", {"control_plane_channel_id": created["id"], "gateway_channel_id": "ch01",
+                                       "dvr_channel_id": CHANNEL,
+                                       "control_plane_bind": "127.0.0.1:12020 (local mode rule)", "gateway_bind": f"0.0.0.0:{INGEST} on the lab network",
+                                       "linked_by": "nothing: three unrelated identifiers (see docs/standalone-lab-integration-gaps.md)"})
         self.check(validate.api_truth(telemetry))
 
     def frontend(self):
@@ -473,6 +686,8 @@ def main():
     parser.add_argument("--hls-variant", default="fmp4", choices=("mpegts", "fmp4", "lowLatency"),
                         help="MediaMTX HLS variant; mpegts supports one audio track only (MediaMTX 1.21.2), so fmp4 is the default")
     parser.add_argument("--keep", action="store_true")
+    parser.add_argument("--skip-disturbances", action="store_true", help="steady recording then Stop only (targeted reproductions)")
+    parser.add_argument("--inventory-legacy", action="store_true", help="also scan the superseded bluenviron FFmpeg image")
     parser.add_argument("--python", default=str(DEFAULT_PYTHON))
     arguments = parser.parse_args()
     if arguments.mode == "down":

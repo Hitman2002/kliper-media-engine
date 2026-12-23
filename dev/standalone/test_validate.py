@@ -22,6 +22,7 @@ class Validators(unittest.TestCase):
     def test_discontinuities_must_match_the_injected_ones(self):
         self.assertTrue(v.expected_discontinuities([{"reason": "source_reconnect"}], ["source_reconnect"])["pass"])
         self.assertFalse(v.expected_discontinuities([], ["source_reconnect"])["pass"])
+        self.assertTrue(v.expected_discontinuities([{"reason": "a"}, {"reason": "b"}], must_include=["a"])["pass"])
         self.assertFalse(v.expected_discontinuities([{"reason": "recorder_restart"}], [])["pass"])
 
     def test_bitrate_window(self):
@@ -46,7 +47,8 @@ class Validators(unittest.TestCase):
         self.assertTrue(v.proxy_coverage(ok)["pass"])
         self.assertFalse(v.proxy_coverage({**ok, "conflicts": 1})["pass"])
         self.assertFalse(v.proxy_coverage({})["pass"])
-        self.assertTrue(v.api_truth({"available": False, "reason": "no_endpoint"})["pass"])
+        self.assertTrue(v.api_truth({"available": False, "reason": "supervisor_not_connected"})["pass"])
+        self.assertFalse(v.api_truth({"available": False, "reason": "x", "rtt_ms": 20})["pass"])  # invented number
         self.assertFalse(v.api_truth({"available": True, "value": 5})["pass"])
 
     def test_summary_never_passes_without_checks(self):
@@ -129,3 +131,52 @@ class ComposeFile(unittest.TestCase):
             self.assertNotEqual(service.get("network_mode"), "host", name)
             self.assertNotIn("privileged", service)
         self.assertEqual([n for n, s in config["services"].items() if s.get("ports")], ["postgres"])
+
+
+class Tones(unittest.TestCase):
+    def test_zero_crossing_frequency_and_identity(self):
+        import array, math
+        rate = 8000
+        def sine(hz):
+            return array.array("h", (int(8000 * math.sin(2 * math.pi * hz * i / rate)) for i in range(rate * 4))).tobytes()
+        self.assertAlmostEqual(v.tone_hz(sine(440), rate), 440, delta=2)
+        self.assertAlmostEqual(v.tone_hz(sine(880), rate), 880, delta=2)
+        self.assertIsNone(v.tone_hz(b"\0" * 10, rate))
+        self.assertTrue(v.audio_identity({"a": [440.5, 879], "b": [441, 880]}, (440, 880))["pass"])
+        self.assertFalse(v.audio_identity({"a": [880, 440]}, (440, 880))["pass"])  # swapped tracks
+        self.assertFalse(v.audio_identity({"a": [440]}, (440, 880))["pass"])        # one track missing
+        self.assertFalse(v.audio_identity({}, (440, 880))["pass"])
+
+
+class TailDiagnosis(unittest.TestCase):
+    def packets(self, pid, payload, start):
+        out = bytearray()
+        first = True
+        while payload:
+            chunk, payload = payload[:184], payload[184:]
+            header = bytes([0x47, (0x40 if first and start else 0) | pid >> 8, pid & 255, 0x10])
+            out += header + chunk.ljust(184, b"\xff")
+            first = False
+        return bytes(out)
+
+    def pes(self, declared, body):
+        return b"\x00\x00\x01\xc0" + declared.to_bytes(2, "big") + b"\x80\x00\x00" + body
+
+    def adts(self, count, size=100):
+        frame = bytes([0xFF, 0xF1, 0x50, 0x80 | (size >> 11), (size >> 3) & 255, (size & 7) << 5 | 0x1F, 0xFC]) + b"\0" * (size - 7)
+        return frame * count
+
+    def test_complete_and_cut_audio_pes(self):
+        import tempfile
+        from dev.standalone import diagnose_tail
+        body = self.adts(3)
+        whole = self.pes(3 + len(body), body)
+        cut = self.pes(3 + len(body), body)[:150]  # cut inside the last frame
+        with tempfile.NamedTemporaryFile(suffix=".ts") as f:
+            f.write(self.packets(0x101, whole, True) + self.packets(0x102, cut, True))
+            f.flush()
+            report = diagnose_tail.analyse(f.name)
+        self.assertTrue(report["streams"]["0x101"]["last_pes"]["complete"])
+        self.assertEqual(report["streams"]["0x101"]["last_pes"]["adts"]["whole_frames"], 3)
+        self.assertFalse(report["streams"]["0x102"]["last_pes"]["complete"])
+        self.assertGreater(report["streams"]["0x102"]["last_pes"]["adts"]["incomplete_tail_bytes"], 0)

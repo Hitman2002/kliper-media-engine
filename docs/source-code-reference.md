@@ -98,6 +98,9 @@ Putanje su od korena repozitorijuma. RT označava control_plane/tests/test_runti
 - [dev/standalone/inventory.py](../dev/standalone/inventory.py) · verzija libsrt iz samih image-a (fajl, paket) i Go SRT modul; ocena prema advisory-jima.
 - [dev/standalone/validate.py](../dev/standalone/validate.py) · čiste provere (audio trake, kontinuitet, integritet segmenata, bitrate, resursi); nedostatak podataka nikad nije PASS.
 - [dev/standalone/sampler.py](../dev/standalone/sampler.py) · CPU i RAM kontejnera (`docker stats`) i procesa (`/proc`) u JSON linijama.
+- [dev/standalone/Dockerfile.ffmpeg](../dev/standalone/Dockerfile.ffmpeg) · FFmpeg pošiljalac laba: Alpine 3.24.4 `ffmpeg-8.1.4-r0` sa libsrt 1.5.7 iz `gateway/libsrt` (distributivni libsrt 1.5.3 uklonjen; build pada ako ostane trag).
+- [dev/standalone/diagnose_tail.py](../dev/standalone/diagnose_tail.py) · rekonstruiše PES pakete iz TS fajla i prijavljuje da li je poslednji paket svakog toka potpun (ADTS okviri, popuna poslednjeg TS paketa); samo čita.
+- [dev/standalone/player_probe.js](../dev/standalone/player_probe.js) · pušta HLS panelovim plejerom (`hls.js/light`) u pinovanom Playwright Chromium-u i meri video i čujne tonove (WebAudio).
 - [dev/standalone/test_validate.py](../dev/standalone/test_validate.py) · unit testovi validatora, inventara, samplera i izolacije Compose fajla.
 - [gateway/libsrt/pin.env](../gateway/libsrt/pin.env) · pinovana verzija, commit, tree i SHA-256 manifest libsrt 1.5.7 (GATEWAY-SEC-1).
 - [gateway/libsrt/build-libsrt.sh](../gateway/libsrt/build-libsrt.sh) · preuzima pinovani commit, odbija izgradnju ako se commit, tree ili manifest razlikuju, gradi samo deljenu biblioteku, pita IZGRAĐENU biblioteku za verziju (`srt_getversion`) i piše `libsrt-build.txt` sa SHA-256 fajla. Koriste ga Gateway, peer i sanitizer image.
