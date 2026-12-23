@@ -1,0 +1,219 @@
+{
+  "started": 1798062584.9674993,
+  "srt_inventory": {
+    "gateway": {
+      "image": "kliper-sec1:release",
+      "os": {
+        "ID": "alpine",
+        "VERSION_ID": "3.24.4"
+      },
+      "files": [
+        "/usr/local/lib/libsrt.so.1.5.7"
+      ],
+      "packages": [],
+      "exit": 0,
+      "libraries": [
+        {
+          "path": "/usr/local/lib/libsrt.so.1.5.7",
+          "version": "1.5.7",
+          "version_in_file_name": "1.5.7",
+          "advisories": []
+        }
+      ],
+      "verdict": "ok"
+    },
+    "sender_ffmpeg": {
+      "image": "bluenviron/mediamtx:1.21.2-ffmpeg@sha256:c0feb4acc548d5f410d57d9046f62dfa355e2abc4098f5243de9e86430c77a95",
+      "os": {
+        "ID": "alpine",
+        "VERSION_ID": "3.24.2"
+      },
+      "files": [
+        "/usr/lib/libsrt.so.1.5.3"
+      ],
+      "packages": [
+        "libsrt"
+      ],
+      "exit": 0,
+      "libraries": [
+        {
+          "path": "/usr/lib/libsrt.so.1.5.3",
+          "version": "1.5.3",
+          "version_in_file_name": "1.5.3",
+          "advisories": [
+            "GHSA-m96h-3rc9-xx6h",
+            "CVE-2026-55869",
+            "CVE-2026-55868"
+          ]
+        }
+      ],
+      "verdict": "residual-vulnerable-libsrt"
+    },
+    "mediamtx": {
+      "image": "bluenviron/mediamtx:1.21.2@sha256:c7540465f868a02652118bea5a0daab12a29ac0f6cb8485abd535939ecddf886",
+      "binary": "/mediamtx",
+      "module": "github.com/datarhei/gosrt",
+      "version": "v0.12.0",
+      "libsrt_inside": false,
+      "verdict": "go-implementation-not-libsrt-review-separately"
+    },
+    "advisories": [
+      {
+        "id": "GHSA-m96h-3rc9-xx6h",
+        "fixed": "1.5.7"
+      },
+      {
+        "id": "CVE-2026-55869",
+        "fixed": "1.5.6"
+      },
+      {
+        "id": "CVE-2026-55868",
+        "fixed": "1.5.6"
+      }
+    ]
+  },
+  "preflight_problems": [],
+  "residual_findings": [
+    {
+      "artifact": "FFmpeg sender image",
+      "finding": [
+        {
+          "path": "/usr/lib/libsrt.so.1.5.3",
+          "version": "1.5.3",
+          "version_in_file_name": "1.5.3",
+          "advisories": [
+            "GHSA-m96h-3rc9-xx6h",
+            "CVE-2026-55869",
+            "CVE-2026-55868"
+          ]
+        }
+      ],
+      "mitigation": "outbound caller only, to the lab Gateway, on an internal network; test only"
+    },
+    {
+      "artifact": "MediaMTX",
+      "finding": "gosrt v0.12.0 (Go, not libsrt)",
+      "mitigation": "advisory status of gosrt to be reviewed separately; internal network only"
+    }
+  ],
+  "source": {
+    "sha256": "44bc318ad181f3e2cda4c32ea0c9ad4fe299558e715e488ecf6c386efaefbe96",
+    "bytes": 127536192,
+    "seconds": 120,
+    "nominal_video_bps": 8000000
+  },
+  "steady_stages": [
+    {
+      "t": 61,
+      "state": "recording",
+      "segments": 30,
+      "ready": true
+    }
+  ],
+  "session": {
+    "recording_session_id": "f956a600-b097-43e7-a410-2e99177de3fc",
+    "channel_id": "11111111-1111-4111-8111-111111111111",
+    "external_event_id": "lab-session",
+    "assignment_id": null,
+    "state": "completed",
+    "health": "ok",
+    "created_at": "2026-12-23T21:51:13.585Z",
+    "started_at": "2026-12-23T21:51:14.254Z",
+    "ended_at": "2026-12-23T21:52:50.959Z",
+    "available_from": "2026-12-23T21:51:14.254Z",
+    "available_until": "2026-12-23T21:52:51.303Z",
+    "duration_seconds": 87.04,
+    "size_bytes": 92537548,
+    "segment_count": 44,
+    "storage": {
+      "profile": "local",
+      "key": "sessions/f956a600-b097-43e7-a410-2e99177de3fc"
+    },
+    "original_dvr_url": "http://127.0.0.1:18880/dvr/f956a600-b097-43e7-a410-2e99177de3fc/index.m3u8",
+    "proxy_dvr_url": "http://127.0.0.1:18880/proxy/f956a600-b097-43e7-a410-2e99177de3fc/index.m3u8",
+    "discontinuities": [
+      {
+        "before_sequence": 31,
+        "reason": "signal_lost",
+        "at": "2026-12-23T21:52:20.576Z"
+      },
+      {
+        "before_sequence": 31,
+        "reason": "source_reconnect",
+        "at": "2026-12-23T21:52:25.983Z"
+      }
+    ],
+    "has_gaps": true,
+    "error": null,
+    "archive": {
+      "state": "none",
+      "error": null
+    },
+    "original_media": {
+      "availability": "available",
+      "reason": null
+    },
+    "proxy_media": {
+      "availability": "available"
+    },
+    "proxy_loss_evidence": {
+      "reliability": "complete",
+      "reasons": [],
+      "ranges": [
+        {
+          "timeline": 0,
+          "from_pts": 1323290,
+          "to_pts": 1323290,
+          "kind": "unconfirmed",
+          "reason": "observer_failed",
+          "events": 1,
+          "at_us": 1798062687179832
+        }
+      ]
+    }
+  },
+  "segments_checked": 44,
+  "proxy_fields": {
+    "proxy_dvr_url": "http://127.0.0.1:18880/proxy/f956a600-b097-43e7-a410-2e99177de3fc/index.m3u8",
+    "proxy_media": {
+      "availability": "available"
+    },
+    "proxy_loss_evidence": {
+      "reliability": "complete",
+      "reasons": [],
+      "ranges": [
+        {
+          "timeline": 0,
+          "from_pts": 1323290,
+          "to_pts": 1323290,
+          "kind": "unconfirmed",
+          "reason": "observer_failed",
+          "events": 1,
+          "at_us": 1798062687179832
+        }
+      ]
+    }
+  },
+  "information_full_session_decode_across_discontinuity": {
+    "exit": 183,
+    "stderr": "[in#0/hls @ 0x74ce31fadb00] corrupt input packet in stream 0\n[in#0/hls @ 0x74ce31fadb00] Task finished with error code: -1094995529 (Invalid data found when processing input)\n[in#0/hls @ 0x74ce31fadb00] Terminating thread with return code -1094995529 (Invalid data found when processing input)\n",
+    "meaning": "not a pass criterion; exit 183 at a recorded discontinuity matches the unexplained decode_rc=183"
+  },
+  "gateway_resources_growth": "not evaluated: steady phase shorter than 300 s",
+  "mediamtx_resources_growth": "not evaluated: steady phase shorter than 300 s",
+  "recorder_proxy_resources_growth": "not evaluated: steady phase shorter than 300 s",
+  "resource_summary": {
+    "kliper-standalone-lab-gateway-1": [
+      {
+        "cpu_percent": 6.41,
+        "memory_bytes": 18433966
+      }
+    ],
+    "recorder": [
+      {
+        "cpu_percent": 3.8,
+        "memory_bytes": 34697216
+      }
+    ]
+  }
+}
