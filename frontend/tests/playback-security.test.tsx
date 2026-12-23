@@ -119,7 +119,7 @@ describe('the player never shows or stores a playback URL', () => {
     expect(issue.mock.calls[0]).toHaveLength(2); // (request, signal)
     expect(JSON.stringify(issue.mock.calls[0]![0])).not.toContain(ADMIN_TOKEN);
     expect(attach.mock.calls[0]![2]).not.toHaveProperty('headers');
-    expect(Object.keys(attach.mock.calls[0]![2]).sort()).toEqual(['onFatal', 'startPosition']);
+    expect(Object.keys(attach.mock.calls[0]![2]).sort()).toEqual(['onAudio', 'onFatal', 'startPosition']);
     expect(fetcher).not.toHaveBeenCalled();
   });
 

@@ -185,6 +185,8 @@ Phase 2D.2.1 dodaje `frontend/src/api/sanitize.ts` (`safeText`, `safeDetail`, `s
 
 | Putanja | Odgovornost | Zavisnosti i provera |
 |---|---|---|
+| [frontend/e2e/audio-tracks.spec.ts](../frontend/e2e/audio-tracks.spec.ts) | Snimak sa dve audio trake (`?fixture-audio=2`) → ponuda obe trake, prebacivanje, nastavak slike; u Chromium-u i ton 440 → 880 Hz | Playwright (Chromium, Firefox, WebKit), WebAudio |
+| [frontend/tests/audio-tracks.test.tsx](../frontend/tests/audio-tracks.test.tsx) | Izbor trake u `Player`: bez ponude za < 2 trake, prebacivanje, izbor preživljava obnovu toka, bez selektora u `compact` | Vitest, jsdom |
 | [frontend/src/](../frontend/src/) | React panel: API klijent i mock provideri, domenska pravila, stanje, komponente i stranice | React, React Router, hls.js. Vitest u `frontend/tests/`, Playwright u `frontend/e2e/`. |
 | [frontend/scripts/](../frontend/scripts/) | Sintetički HLS, razvojni API sa privremenom bazom i Playwright kontejner | ffmpeg, Docker, `control_plane` (samo čitanje). |
 | [frontend-ci.yml](../.github/workflows/frontend-ci.yml) | Testovi, build i demo e2e panela | Pinovana Playwright slika. |

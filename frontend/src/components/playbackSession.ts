@@ -21,7 +21,7 @@ import {
 } from '../api/playback';
 import { redact } from '../api/redact';
 import { checkTicket, ticketProblemText } from '../api/ticket';
-import type { AttachHls, HlsFatal, HlsHandle } from './hlsEngine';
+import type { AttachHls, AudioOption, HlsFatal, HlsHandle } from './hlsEngine';
 
 export type Phase =
   | 'loading'
@@ -64,6 +64,8 @@ export const refusedAutoplay = (set: () => void) => (e: unknown) => {
 export interface SessionEvents {
   state(phase: Phase, detail?: string): void;
   info(info: Pick<PlaybackTicket, 'live' | 'origin'>): void;
+  /** The audio tracks the stream offers (empty when there is no choice) and which one plays. */
+  audio?(options: AudioOption[]): void;
 }
 
 type Slot = 'renew' | 'retry' | 'expiry';
@@ -89,6 +91,8 @@ export class PlaybackSession {
   private serial = 0;
   private flight?: { serial: number; controller: AbortController; timeout: number; silent: boolean };
   private current?: { handle: HlsHandle; expiresAt: number };
+  /** The operator's audio choice. It survives renewal and reconnect because the key is stable. */
+  private chosenAudio?: string;
   private token?: object;
   private intent?: Intent;
   private streamStarted = false;
@@ -128,6 +132,13 @@ export class PlaybackSession {
     this.element.addEventListener('playing', this.onPlaying);
     this.events.state('loading');
     void this.acquire(false);
+  }
+
+  /** The operator picks an audio track; the pick is kept for every later stream of this session. */
+  selectAudio(key: string): void {
+    if (this.disposed) return;
+    this.chosenAudio = key;
+    this.current?.handle.selectAudio?.(key);
   }
 
   dispose(): void {
@@ -270,6 +281,13 @@ export class PlaybackSession {
     const handle = this.attach(element, ticket.url, {
       startPosition: start,
       onFatal: (error) => this.fatal(token, error),
+      onAudio: (options) => {
+        if (this.token !== token) return;
+        const wanted = this.chosenAudio;
+        const chosen = options.find((o) => o.key === wanted);
+        if (chosen && !chosen.selected) return this.current?.handle.selectAudio?.(chosen.key);
+        this.events.audio?.(options);
+      },
     });
     if (this.token !== token) {
       handle.destroy(); // failed while attaching
