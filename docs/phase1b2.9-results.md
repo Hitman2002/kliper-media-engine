@@ -55,3 +55,12 @@ Gost je na `3581146` (nadogradnja 17.12.2026). Zaštita menja tri fajla koja su 
 6. **Rollback**: `upgrade.sh rollback` sa istim argumentima, odnosno vraćanje celog diska iz kopije (postupci A i B iz priloga 1B.2.8). Ne koristiti `lab/vm/40-rollback.sh`.
 
 Obavezno je pre svakog novog Live Start-a, uz posebno odobrenje vlasnika i nezavisnu potvrdu ove celine.
+
+## T-1 · razlog odbijanja Authority-ja (neblokirajući, samo test)
+
+Nezavisna revizija: `assertRaises(BackendError)` u `test_authority_refuses_the_start_stage_of_a_recover` prihvata i `Unavailable` (podklasa), pa bi spor odgovor od 100 ms izgledao kao odbijanje politike. Izvršni rok authority-ja (`LIMIT = 0.1`) i kod nisu menjani. Test sada:
+
+- proverava tačnu klasu (`type(...) is BackendError`), ne podklasu;
+- pre odbijanja potvrđuje da su svi ostali uslovi faze `start` ispunjeni (stanje `running`, `recover`, namera, generacija, operacija, bez karantina, prazan slot, bez zapisa), pa može odbiti samo akcija;
+- beleži (faza, ishod, ms) svakog authority poziva i ispisuje ih pri neuspehu, a ponovljeni pokušaji certify-ja na sporom runneru ispisuju sva trajanja;
+- potvrđuje da ista akcija sa podrazumevanom politikom dobija odgovor u roku.
