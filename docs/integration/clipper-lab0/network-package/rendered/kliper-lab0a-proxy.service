@@ -1,0 +1,15 @@
+[Unit]
+Description=Kliper LAB-0A proxy to the unchanged API on loopback
+Requires=kliper-api.service
+After=kliper-api.service
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:18081
+DynamicUser=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+IPAddressDeny=any
+IPAddressAllow=localhost
+IPAddressAllow=10.0.2.2

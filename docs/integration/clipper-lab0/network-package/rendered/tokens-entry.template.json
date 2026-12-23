@@ -1,0 +1,5 @@
+{
+  "actor": "clipper-lab0",
+  "role": "monitor",
+  "digest": "<64 lowercase hex characters: SHA-256 of the token, sent by the Clipper side>"
+}

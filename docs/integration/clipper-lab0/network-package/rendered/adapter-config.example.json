@@ -1,0 +1,21 @@
+{
+  "base_url": "http://127.0.0.1:18181",
+  "allowed_channel_ids": [
+    "<the one approved slot 01 UUID read from the Engine>"
+  ],
+  "methods": [
+    "GET"
+  ],
+  "routes": [
+    "/health/live",
+    "/health/ready",
+    "/api/v1/channels",
+    "/api/v1/channels/{id}",
+    "/api/v1/channels/{id}/status",
+    "/api/v1/channels/{id}/telemetry"
+  ],
+  "poll_interval_seconds": 5,
+  "freshness_seconds": 15,
+  "token_file": "<path with mode 0600 on the Clipper host>",
+  "enforced_by": "the Clipper adapter only; the Engine does not restrict a monitor token to one channel"
+}

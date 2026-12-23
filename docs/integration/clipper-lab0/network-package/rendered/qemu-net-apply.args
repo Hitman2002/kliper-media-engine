@@ -1,0 +1,1 @@
+-netdev user,id=lab0a,restrict=on,hostfwd=tcp:127.0.0.1:18181-:18082 -device virtio-net-pci,netdev=lab0a

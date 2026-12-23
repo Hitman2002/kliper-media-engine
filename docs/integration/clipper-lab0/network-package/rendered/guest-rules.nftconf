@@ -1,0 +1,13 @@
+table inet kliper_lab0a {
+	chain input {
+		type filter hook input priority -10; policy drop;
+		iifname "lo" accept
+		ct state established,related accept
+		ip saddr 10.0.2.2 ip daddr 10.0.2.15 tcp dport 18082 accept
+	}
+	chain output {
+		type filter hook output priority -10; policy drop;
+		oifname "lo" accept
+		ct state established,related ip daddr 10.0.2.2 accept
+	}
+}

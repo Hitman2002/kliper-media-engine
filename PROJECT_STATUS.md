@@ -1,3 +1,7 @@
+# Phase 3A.1.12 · LAB-0A mrežni paket pripremljen (neprimenjen) · stackovan na PR #28
+
+Izrađen zaseban nacrt mrežnog paketa ([network-package](docs/integration/clipper-lab0/network-package/README.md)): topologija 127.0.0.1:18181 → QEMU `restrict=on` forward → gost proxy → nepromenjen API; generator i samo-čitanje provere (`lab/network/lab0a/lab0a.py`), skripte gosta koje bez `--apply` i odobrenja samo ispišu plan, preflight, verifikacija builda, rollback i zatvaranje, negativni scenariji (18 testova, sintetički ulazi), bilateralni runbook 60 min, B2–B6 sa dokazima, poruka Clipper Quick. Server ne ograničava `monitor` token na jedan UUID; to sprovodi samo Clipper adapter. Kriterijumi 95 % OK i ≤ 2 uzastopna ne-OK i dalje samo predloženi. Ništa nije primenjeno; stvarni LAB-0A NO-GO do B2–B6. Merge PR #28 čeka završetak PR #35.
+
 # Phase 3A.1.10 · Clipper LAB-0A trajno zatvaranje sesije · draft PR #28, čeka završnu nezavisnu reviziju
 
 `run()` i `poll()` na jednom mestu zatvaraju sesiju kad izvršenje nije uspešno (svaka semantička provera, transport, neočekivan odgovor, neočekivana greška); `result.session.closed` je tačno, a eksplicitan naknadni zahtev podiže `Halt` bez poziva transporta. Regresije ne zatvaraju sesiju ručno. 95 testova, matrica 40/40, zamrznuti paket 2 95/95, sadržaj 15 tabela nepromenjen. Dokazi: [evidence/phase3a110](docs/integration/clipper-lab0/evidence/phase3a110/README.md). Bez komunikacije sa gostom, mreže, VM-a, merge-a.
