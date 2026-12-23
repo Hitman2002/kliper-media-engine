@@ -1,0 +1,11 @@
+# PART 1 migration abort
+{"model": "abort v5", "states": 114, "UNKNOWN": 0, "ABORTING_states": 57, "no_next_step": 0, "completed_backup_lost": 0, "F_changed": 0, "abort_refused_published_P": 15, "not_converging": 0}
+{"model": "NEG v4abort", "states": 22, "UNKNOWN": 6, "completed_backup_lost": 0}
+{"model": "NEG noevidence", "states": 17, "UNKNOWN": 2, "completed_backup_lost": 0}
+# PART 2 merge-back with data
+{"model": "merge v5", "states": 1216, "UNKNOWN": 0, "no_forward": 0, "needs_ack_states": 16, "abort_edges": 576, "violations": {"V": 0, "C": 0, "A": 0, "H": 0, "Q": 0}}
+{"model": "NEG no_approval", "states": 1200, "UNKNOWN": 0, "violations": {"V": 0, "C": 0, "A": 112, "H": 0, "Q": 0}, "example": {"A": "('G2', 0, 2, 2, 1, 1, 0, 8, 0, 8, True, 0, 0, 0)"}}
+{"model": "NEG drop_history", "states": 1536, "UNKNOWN": 80, "violations": {"V": 0, "C": 0, "A": 0, "H": 80, "Q": 0}, "example": {"H": "('G0', 0, 2, 0, 0, 1, 0, 0, 0, 0, False, 0, 0, 0)"}}
+{"model": "NEG lose_row", "states": 856, "UNKNOWN": 0, "violations": {"V": 16, "C": 0, "A": 0, "H": 0, "Q": 0}, "example": {"V": "(None, 0, 2, 2, 2, 0, 1, 2, 0, 0, True, 1, 0, 0)"}}
+{"model": "NEG attribute_conflict", "states": 676, "UNKNOWN": 0, "violations": {"V": 0, "C": 336, "A": 0, "H": 0, "Q": 0}, "example": {"C": "('G2', 0, 2, 2, 1, 1, 0, 16, 16, 0, True, 0, 0, 0)"}}
+{"model": "NEG reimport", "states": 1240, "UNKNOWN": 0, "violations": {"V": 0, "C": 0, "A": 0, "H": 0, "Q": 36}, "example": {"Q": "('active', 0, 0, 0, 0, 1, 0, 16, 0, 16, True, 1, 0, 0)"}}

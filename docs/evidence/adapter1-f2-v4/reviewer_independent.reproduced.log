@@ -1,0 +1,21 @@
+open with 2 table packets; prior to first quota check 18800000 18800001 1048576 1048476 1048852 cap 1048765 excess 87
+abort interrupted after B removal ('M2', 2, 0, 0, 0, False) ('UNKNOWN', None)
+abort interrupted after B removal ('M3', 2, 0, 0, 0, False) ('UNKNOWN', None)
+needs_ack vs approved share tuple ('MERGING', 'F_merge_commit')
+backup history not represented True
+closed False append-only False immutable False endlist 0
+closed True append-only False immutable False endlist 1
+PDT 2023-11-14T22:13:20.000Z loss_us=123
+U,Z 850 260
+U,Z 800 260
+G0 in author exploration 5
+extra G0 0 0 converges 11
+extra G0 0 1 converges 12
+extra G0 0 2 converges 10
+extra G0 1 0 converges 12
+extra G0 1 1 converges 13
+extra G0 1 2 converges 11
+extra G0 2 0 converges 10
+extra G0 2 1 converges 11
+extra G0 2 2 converges 9
+control: discard all history {'states': 15, 'unknown': [], 'no_forward': [], 'unsafe': [], 'backup_deleted': [], 'terminal_ok': 1}
