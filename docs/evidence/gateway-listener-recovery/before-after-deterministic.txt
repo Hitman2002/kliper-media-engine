@@ -1,0 +1,14 @@
+# PRE-FIX hooks image (commit 41e50bb: hooks + failing tests)
+run 1: FAIL: test_fatal_option_failure_is_not_reported_as_a_clean_stop (test_gateway.GatewayTest.test_fatal_option_failure_is_not_reported_as_a_clean_stop) AssertionError: 0 != 3 FAIL: test_peer_gone_after_accept_keeps_the_listener (test_gateway.GatewayTest.test_peer_gone_after_accept_keeps_the_listener) AssertionError: 0 is not None : the gateway process exited after a client broke early Ran 2 tests in 3.327s FAILED (failures=2) 
+run 2: FAIL: test_fatal_option_failure_is_not_reported_as_a_clean_stop (test_gateway.GatewayTest.test_fatal_option_failure_is_not_reported_as_a_clean_stop) AssertionError: 0 != 3 FAIL: test_peer_gone_after_accept_keeps_the_listener (test_gateway.GatewayTest.test_peer_gone_after_accept_keeps_the_listener) AssertionError: 0 is not None : the gateway process exited after a client broke early Ran 2 tests in 3.275s FAILED (failures=2) 
+run 3: FAIL: test_fatal_option_failure_is_not_reported_as_a_clean_stop (test_gateway.GatewayTest.test_fatal_option_failure_is_not_reported_as_a_clean_stop) AssertionError: 0 != 3 FAIL: test_peer_gone_after_accept_keeps_the_listener (test_gateway.GatewayTest.test_peer_gone_after_accept_keeps_the_listener) AssertionError: 0 is not None : the gateway process exited after a client broke early Ran 2 tests in 3.286s FAILED (failures=2) 
+
+# FIXED hooks image (commit 5b4d89f)
+run 1: Ran 2 tests in 4.648s OK 
+run 2: Ran 2 tests in 4.603s OK 
+run 3: Ran 2 tests in 4.624s OK 
+
+# FIXED + ASan/UBSan hooks image
+run 1: Ran 2 tests in 4.679s OK 
+run 2: Ran 2 tests in 4.686s OK 
+run 3: Ran 2 tests in 4.741s OK 
