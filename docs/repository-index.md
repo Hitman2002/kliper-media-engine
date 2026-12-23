@@ -106,3 +106,7 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 ## QA-1.1
 
 [Medijski fixture-i i nezavisni oracle](qa-1.1-media-fixtures.md) · [Manifest](../dev/qa_media/sources.json) · [Dokazni paket](evidence/qa-1.1/) · [Testovi](../dev/test_qa_media.py).
+
+## QA-1.2 · Proxy referentni sadržaj
+
+[QA vodič i rezultati](qa-1.2-proxy-content.md) · [Harness](../dev/qa_proxy.py) · [Testovi](../dev/test_qa_proxy.py) · [Dokazi](evidence/qa-1.2/).
