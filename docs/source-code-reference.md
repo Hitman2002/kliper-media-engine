@@ -293,3 +293,12 @@ Phase 2D.2.3: `api/validate.ts` (strogi parseri odgovora: UUID identifikatori, p
 | [test_qa_media.py](../dev/test_qa_media.py) | Lokalni pozitivni i negativni testovi, ponovljivost i prethodni DVR 2C.1 artefakti | unittest, FFmpeg, FFprobe |
 
 [Vodič i rezultati](qa-1.1-media-fixtures.md).
+
+## QA-1.2 · Proxy semantička provera
+
+| Putanja | Odgovornost i interfejs | Zavisnosti i provera |
+|---|---|---|
+| [qa_proxy.py](../dev/qa_proxy.py) | `run`, `verified_input`, `produce`, `validate_case`, `picture`, `validate_playlist` — stvaran CPU Proxy 2.0, nezavisno mapiranje PTS, semantički video i audio copy | QA-1.1, Proxy Generation, FFmpeg/FFprobe |
+| [test_qa_proxy.py](../dev/test_qa_proxy.py) | Pozitivna matrica 10 kanala × 2 profila i negativni sadržaj, mape, HLS PDT i kontinuitet | unittest, lokalni sintetički TS |
+
+[Vodič i izmereni rezultati](qa-1.2-proxy-content.md).

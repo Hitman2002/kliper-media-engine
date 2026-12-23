@@ -1,0 +1,27 @@
+{
+  "qa": {
+    "tests": 9,
+    "seconds": 31.923,
+    "exit_code": 0
+  },
+  "development": {
+    "tests": 109,
+    "seconds": 63.621,
+    "exit_code": 0
+  },
+  "targeted": {
+    "tests": 30,
+    "seconds": 3.776,
+    "exit_code": 0
+  },
+  "proxy-v2": {
+    "tests": 20,
+    "seconds": 7.432,
+    "exit_code": 0
+  },
+  "dvr": {
+    "tests": 271,
+    "seconds": 186.679,
+    "exit_code": 0
+  }
+}
