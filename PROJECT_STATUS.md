@@ -1,3 +1,27 @@
+# Phase 3A.1.10 · Clipper LAB-0A trajno zatvaranje sesije · draft PR #28, čeka završnu nezavisnu reviziju
+
+`run()` i `poll()` na jednom mestu zatvaraju sesiju kad izvršenje nije uspešno (svaka semantička provera, transport, neočekivan odgovor, neočekivana greška); `result.session.closed` je tačno, a eksplicitan naknadni zahtev podiže `Halt` bez poziva transporta. Regresije ne zatvaraju sesiju ručno. 95 testova, matrica 40/40, zamrznuti paket 2 95/95, sadržaj 15 tabela nepromenjen. Dokazi: [evidence/phase3a110](docs/integration/clipper-lab0/evidence/phase3a110/README.md). Bez komunikacije sa gostom, mreže, VM-a, merge-a.
+
+# Phase 3A.1.8 · Clipper LAB-0A završna fail-closed korekcija L-3b · draft PR #28, čeka završnu nezavisnu reviziju
+
+`Run.http` je fail-closed za svaku kombinaciju: jedini izlaz koji dozvoljava nastavak je očekivan kod sa tačnim dokumentovanim telom; svaki drugi odgovor (drugi kod sa praznim, nečitljivim, nevalidnim, pogrešnog tipa ili strukture tela, pa i sa ispravnim telom tog drugog koda) beleži neuspeh, zatvara sesiju i staje bez daljeg zahteva. Sistematska matrica za run (live, fixture) i poll. Minimalna reprodukcija LAB317: 3 zahteva ukupno, 0 posle. HTTP 405 u fixture-u dokumentovan kao očekivanje zaključanih FastAPI 0.128.0 / Starlette 0.50.0, ne garancija produkcionog ugovora. 91 test, matrica 40/40, sadržaj 15 tabela nepromenjen. Dokazi: [evidence/phase3a18](docs/integration/clipper-lab0/evidence/phase3a18/README.md). Bez komunikacije sa gostom, mreže, VM-a, merge-a.
+
+# Phase 3A.1.6 · Clipper LAB-0A završne korekcije L-3a i L-3b · draft PR #28, čeka završnu nezavisnu reviziju
+
+L-1 i L-2 su prihvaćeni i nisu menjani. L-3a: telemetrija i sva poređenja podataka iz odgovora idu kroz `strict_equal` (bez `0 == False`); prihvata se samo `{"available": false, "reason": "supervisor_not_connected"}` sa pravim boolean-om. L-3b: očekivana odbijanja 401, 403, 404, 405 (DELETE, fixture) i 422 moraju imati tačno telo iz zamrznutog paketa 2; prazno ili drugačije telo prekida run bez daljih zahteva, bez izuzetaka. Regresije u run() i poll(); pad na `fe0c87a`, prolaz posle. Dokazi: [evidence/phase3a16](docs/integration/clipper-lab0/evidence/phase3a16/README.md). Lokalno 85 testova, matrica 40/40, i protiv `control_plane` zamrznutog paketa 2. Monitoring, OK/UNKNOWN/STALE i predloženi (nepotvrđeni) kriterijumi nepromenjeni. Bez komunikacije sa gostom, mreže, VM-a, merge-a.
+
+# Phase 3A.1.4 · Clipper LAB-0A završne korekcije L-1, L-2, L-3 · draft PR #28, čeka nezavisnu reviziju
+
+L-1: stvarni transport prihvata tačno `http://127.0.0.1:18181`; drugi portovi samo kroz `fixture_call` u izolovanom testnom okruženju, nedostižnom iz komandne linije. L-2: jednokratni run završava istim strogim dokazom kao monitoring (lista sa jedinstvenim `id` i `slot`, svaki kanal sa ETag-om, svaki ugrađen status); promenjen ETag uz isto telo pada; bez završnog dokaza nema PASS. L-3: status se validira prema ugovoru paketa 2 (nabrojive vrednosti, stvarni datumi sa vremenskom zonom, null pravila), a posle 503, greške transporta ili nevalidnog odgovora Engine ne vidi nijedan dalji zahtev, u oba režima (jedna sesija za sve zahteve). Monitoring razdvaja tehničko izvršenje od predloženih kriterijuma prihvatanja (najmanje 95 % OK, najviše dva uzastopna ne-OK), koji čekaju bilateralnu potvrdu. Dokazi pre i posle: [evidence/phase3a14](docs/integration/clipper-lab0/evidence/phase3a14/README.md). Lokalno 77 testova. PR #28 usklađen sa osnovom `19c25d6` običnim merge-om. Bez komunikacije sa gostom, mreže, VM-a, merge-a.
+
+# Phase 3A.1.3 · Clipper LAB-0A korekcije L-1, L-2, L-3 · draft PR #28, čeka nezavisnu reviziju
+
+L-1: transport probe-a je samo `http://` na loopback, samo GET šest ruta, bez automatskih preusmerenja, bez proksija iz okruženja, odgovor do 1 MiB; token ne može da stigne na drugi host. L-2: monitoring dokazuje stabilne podatke i ETag svih kanala na početku, najmanje svakih 60 s i završnom proverom bez koje nije prolaz; svaka greška prekida i pada. L-3: neočekivan HTTP kod (prvo 503), preusmerenje ili izostanak odgovora prekidaju run bez daljeg zahteva; statusni odgovori se strogo validiraju (sva polja, tipovi, doslednost). Reprodukcije pre i posle: [evidence/l1-l3-before-after.txt](docs/integration/clipper-lab0/evidence/l1-l3-before-after.txt). Lokalno 55 testa uključujući simuliranu 20-minutnu kampanju i pravi HTTP transport prema pravom Engine-u. Bez komunikacije sa gostom, mreže, VM-a, merge-a.
+
+# Phase 3A.1.1 · Clipper LAB-0A korekcije spremnosti · draft PR #28, čeka nezavisnu reviziju
+
+Potvrđeno šest GET endpointa, bez novih ruta. Probe zahteva preflight 200/200, slot 01 i UUID iz odgovora Engine-a, identitet po planu, izvršavanje svih obaveznih provera (live 21 samo GET za stvarni test, fixture 40 samo lokalno), i poredi samo stabilne podatke pre i posle (dinamičke samo po tipu). Beleže se samo dozvoljena polja. Mrežni predlog, razdvajanje čitanja od izmena gosta, LAB-0B (relativni TTL, monotono vreme, opoziv, razdvojena privilegija izdavanja) i izvršni plan sa blokadama su u [docs/integration/clipper-lab0/](docs/integration/clipper-lab0/README.md). Dogovoreni termin 60 min (15/15/20/10), zajednički manifest, bez namernog zaustavljanja supervisora. Lokalno 31 test. Gostu se ne pristupa, API ostaje na loopback-u, VM na `-nic none`. Ne zavisi od F2, F3, PR #23 ni paketa 3.
+
 # Phase 1B.2.12 · Caller lab profil pripremljen · draft PR, čeka nezavisnu reviziju
 
 M2 Listener je **ACCEPTED** ([sažetak testa](docs/phase1b2.11-listener-test.md), test se ne ponavlja). Odobrena je samo pripremna faza za izolovani Caller profil: gateway ograničenje na jedan unutrašnji pokušaj bez retry-a (`reconnect_policy.max_attempts`, podrazumevano ponašanje nepromenjeno), Caller šablon sa odvojenim loopback portovima 12020/12021, FFmpeg Listener izvor, migracija 007 (`eligible`), backend validacija i nft pravila po tačnom paru portova. Listener profil je funkcionalno nepromenjen. [Opis, testovi i plan primene](docs/phase1b2.12-caller-lab-profile.md). Nacrt [dijagnostike `evidence_unavailable`](docs/evidence-unavailable-diagnostics-plan.md) (80/100 ms nepromenjeni). Procedura ispravljena po reviziji Listener testa.
@@ -139,3 +163,7 @@ gh run list --branch feature/local-media-pipeline --event push --limit 5 --json 
 [Phase 2C.2 · P1](docs/proxy-contract-v2.md) · Proxy ograničava istoriju gubitaka na 128 opsega. Zajednički test sa DVR 5df1335 potvrđuje prijem završetka sa 1026 prvobitnih opsega i očuvanje stvarnih rupa.
 
 [Proxy P1 · watchdog](docs/proxy-contract-v2.md) · Usklađeno sa osnovom a188032 posle PR #13 i #17. Rok od 50 ms proveren pri zadržavanju ostatka poruke 600 ms. Lokalno prošla 22 postojeća testa i dve nove regresije.
+
+## QA-1.1 · Deterministic Media Fixtures
+
+Na zasebnoj QA grani implementiran i lokalno proveren referentni skup deset kratkih izvora sa dve audio trake, nezavisnim validatorima i PTS ugovorom. 12 QA testova i 30 ciljanih postojećih regresija prolazi. [Vodič, ograničenja i dokazi](docs/qa-1.1-media-fixtures.md). Predmet je nezavisne revizije draft PR-a.

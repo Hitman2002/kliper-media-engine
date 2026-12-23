@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlaybackApi, PlaybackRequest, PlaybackTicket } from '../api/playback';
 import { redact } from '../api/redact';
 import { duration } from '../domain/format';
-import { attachHls, type AttachHls } from './hlsEngine';
+import { attachHls, type AttachHls, type AudioOption } from './hlsEngine';
 import { PlaybackSession, RETRY, refusedAutoplay, renewDelay, type Phase } from './playbackSession';
 
 export { RETRY, renewDelay, type Phase };
@@ -47,24 +47,32 @@ export function Player({
   const [time, setTime] = useState({ position: 0, end: 0 });
   const [attempt, setAttempt] = useState(0);
   const [info, setInfo] = useState<Pick<PlaybackTicket, 'live' | 'origin'>>();
+  const [audio, setAudio] = useState<AudioOption[]>([]);
+  const session = useRef<PlaybackSession | undefined>(undefined);
 
   const key = requestKey(request);
   useEffect(() => {
     const element = video.current;
     if (!element) return;
     setInfo(undefined);
+    setAudio([]);
     setDetail(undefined);
     setMuted(true);
-    const session = new PlaybackSession(element, request, playback, attach, {
+    const next = new PlaybackSession(element, request, playback, attach, {
       state: (next, text) => {
         setPhase(next);
         // Text that reaches the screen never carries a URL or session parameter.
         setDetail(text === undefined ? undefined : redact(text));
       },
       info: setInfo,
+      audio: setAudio,
     });
-    session.start();
-    return () => session.dispose();
+    session.current = next;
+    next.start();
+    return () => {
+      next.dispose();
+      session.current = undefined;
+    };
   }, [key, attempt, playback, attach]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const update = useCallback(() => {
@@ -151,6 +159,22 @@ export function Player({
         </button>
         <button onClick={() => void box.current?.requestFullscreen?.()}>Fullscreen</button>
         {live && !compact && <button onClick={toLive}>Na Live</button>}
+        {audio.length > 1 && !compact && (
+          <label className="audio-track">
+            Audio traka
+            <select
+              aria-label="Audio traka"
+              value={audio.find((o) => o.selected)?.key ?? ''}
+              onChange={(e) => session.current?.selectAudio(e.target.value)}
+            >
+              {audio.map((o) => (
+                <option key={o.key} value={o.key}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {!live && (
           <span className="mono">
             {duration(time.position)} / {duration(time.end)}

@@ -27,6 +27,8 @@ export interface FixtureFaults {
   failAfter?: number;
   /** Each answer takes this long (a slow backend). */
   delayMs?: number;
+  /** Recordings carry two selectable audio tracks (alternate renditions), as the real streams do. */
+  twoAudioTracks?: boolean;
 }
 
 /**
@@ -148,9 +150,10 @@ export class MockPlaybackApi implements PlaybackApi {
     const expires = Math.floor(this.now() / 1000) + this.ttlSeconds;
     const live = request.kind === 'proxy-live';
     const file = live ? 'live.m3u8' : 'vod.m3u8';
+    const folder = !live && this.faults.twoAudioTracks ? 'multi' : 'proxy';
     const token = `${expires}.${sign(SECRET, `${expires}`)}`;
     return {
-      url: `${SIGNED_PREFIX}/${token}/proxy/${file}`,
+      url: `${SIGNED_PREFIX}/${token}/${folder}/${file}`,
       expires_at: new Date(expires * 1000).toISOString(),
       origin: 'fixture',
       live,

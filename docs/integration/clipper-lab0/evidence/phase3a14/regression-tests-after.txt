@@ -1,0 +1,3 @@
+# AFTER: the same Phase 3A.1.4 regression tests, the probe of this commit (no DB classes), 2026-12-23T13:19:54Z
+Ran 66 tests in 10.770s
+OK

@@ -1,0 +1,7 @@
+# BEFORE: probe of 3b6bd5b against the Phase 3A.1.8 tests (full suite with DB), 2026-12-23T16:29:54Z
+    791 FAIL: test_l3b_matrix_every_negative_probe_fails_closed_for_every_status_and_body
+      1 Ran 91 tests in 48.014s
+      1 FAIL: test_the_content_of_all_tables_is_known_and_unchanged_after_every_matrix_case
+      1 FAIL: test_l3b_over_real_http_a_changed_code_with_an_empty_unreadable_or_wrong_body_stops_the_run
+      1 FAIL: test_l3b_minimal_reproduction_of_the_review_three_requests_in_total
+      1 FAILED (failures=794)

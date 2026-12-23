@@ -29,7 +29,8 @@ const CHANNEL_POLL_MS = 4000;
 /**
  * Fixture tuning from the address bar, so renewal and failure can be watched in a real browser:
  * `?fixture-ttl=<s>` (1–600; under 5 the player refuses the ticket as too short),
- * `?fixture-fail-after=<n>` (every request after the n-th fails), `?fixture-delay=<ms>`.
+ * `?fixture-fail-after=<n>` (every request after the n-th fails), `?fixture-delay=<ms>`,
+ * `?fixture-audio=2` (recordings with two selectable audio tracks).
  */
 function fixtureOptions(): { ttl?: number; faults: FixtureFaults } {
   const query = new URLSearchParams(window.location.search);
@@ -46,6 +47,7 @@ function fixtureOptions(): { ttl?: number; faults: FixtureFaults } {
     faults: {
       failAfter: failAfter === undefined ? undefined : Math.max(0, Math.floor(failAfter)),
       delayMs: delayMs === undefined ? undefined : Math.min(30_000, Math.max(0, delayMs)),
+      twoAudioTracks: query.get('fixture-audio') === '2' ? true : undefined,
     },
   };
 }

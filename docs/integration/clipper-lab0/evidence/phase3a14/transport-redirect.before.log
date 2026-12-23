@@ -1,0 +1,3 @@
+# transport-local.py: the original 302 reproduction (before). Its assert encodes the OLD behaviour (redirect followed, token forwarded); a failing assert is the expected, corrected result.
+final HTTP status 302 second fixture saw []
+AssertionError

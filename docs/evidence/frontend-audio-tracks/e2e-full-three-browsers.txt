@@ -1,0 +1,168 @@
+
+Running 108 tests using 1 worker
+
+  -    1 [chromium] › e2e/api.spec.ts:13:1 › create, edit with revisions and queue a Start through the REST API
+  ✓    2 [chromium] › e2e/audio-tracks.spec.ts:53:1 › a recording with two audio tracks offers both and the operator can switch (3.5s)
+  ✓    3 [chromium] › e2e/audio-tracks.spec.ts:73:1 › the chosen track is the one that is audible (440 Hz first, 880 Hz second) (10.4s)
+  ✓    4 [chromium] › e2e/boundary.spec.ts:55:1 › CHANNEL_CANARY as channel.id: the connection is refused and nothing of it is kept (195ms)
+[WebServer] 11:04:03 PM [vite] http proxy error: /api/v1/channels/7a1d2c3e-4b5f-4a6b-8c7d-9e0f1a2b3c4d/telemetry
+[WebServer] Error: connect ECONNREFUSED 127.0.0.1:18081
+[WebServer]     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2084:16)
+  ✓    5 [chromium] › e2e/boundary.spec.ts:64:1 › CHANNEL_CANARY arriving in a later refresh never reaches the page, a link or storage (4.7s)
+[WebServer] 11:04:08 PM [vite] http proxy error: /api/v1/channels/7a1d2c3e-4b5f-4a6b-8c7d-9e0f1a2b3c4d/telemetry
+[WebServer] Error: connect ECONNREFUSED 127.0.0.1:18081
+[WebServer]     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2084:16)
+  ✓    6 [chromium] › e2e/boundary.spec.ts:83:1 › a legacy snapshot with CHANNEL_CANARY, KEY_CANARY and op-123 is cleaned on load (706ms)
+[WebServer] 11:04:08 PM [vite] http proxy error: /api/v1/channels/7a1d2c3e-4b5f-4a6b-8c7d-9e0f1a2b3c4d/telemetry
+[WebServer] Error: connect ECONNREFUSED 127.0.0.1:18081
+[WebServer]     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2084:16)
+  ✓    7 [chromium] › e2e/boundary.spec.ts:106:1 › op-123 from a Start is an unknown outcome: not followed, not stored, not repeated (4.3s)
+  ✓    8 [chromium] › e2e/close.spec.ts:71:1 › DVR player: Zatvori while playing (4.7s)
+  ✓    9 [chromium] › e2e/close.spec.ts:85:1 › Live player: leaving the page while playing (4.8s)
+  ✓   10 [chromium] › e2e/close.spec.ts:99:1 › player closed while reconnecting (10.4s)
+  ✓   11 [chromium] › e2e/close.spec.ts:135:1 › close during a slow ticket renewal: the request in flight is aborted, none starts afterwards (16.4s)
+  ✓   12 [chromium] › e2e/demo.spec.ts:33:1 › connect screen (147ms)
+  ✓   13 [chromium] › e2e/demo.spec.ts:38:1 › multiview plays the synthetic live signal (984ms)
+  ✓   14 [chromium] › e2e/demo.spec.ts:53:1 › channel pages (630ms)
+  ✓   15 [chromium] › e2e/demo.spec.ts:63:1 › lifecycle stays unconfirmed until the operation finishes (3.3s)
+  ✓   16 [chromium] › e2e/demo.spec.ts:73:1 › DVR playback and switch to Live (1.7s)
+  ✓   17 [chromium] › e2e/demo.spec.ts:83:1 › monitoring pages (1.2s)
+  ✓   18 [chromium] › e2e/demo.spec.ts:98:1 › narrow screen has no horizontal page scroll (258ms)
+  ✓   19 [chromium] › e2e/demo.spec.ts:129:1 › ten channels, Proxy preview only, no credentials on media requests (377ms)
+  ✓   20 [chromium] › e2e/demo.spec.ts:146:1 › Proxy preview recovers after the signed URL is refused (7.3s)
+  ✓   21 [chromium] › e2e/demo.spec.ts:169:1 › a permanently refused Proxy preview ends in a visible error with retry (15.4s)
+  ✓   22 [chromium] › e2e/demo.spec.ts:180:1 › a short-lived URL is renewed while playing, with a bounded freeze (43.3s)
+  ✓   23 [chromium] › e2e/demo.spec.ts:224:1 › opening and closing players leaves no media resources behind (9.3s)
+  ✓   24 [chromium] › e2e/isolation.spec.ts:7:1 › API mode ignores fixture-ttl, fixture-fail-after and fixture-delay on /dvr (2.2s)
+  ✓   25 [chromium] › e2e/isolation.spec.ts:34:1 › demo -> sign-out -> API -> DVR without a reload leaves no fixture object, parameter or callback active (2.3s)
+  ✓   26 [chromium] › e2e/playback.spec.ts:85:1 › UI-1: a ticket shorter than the minimum is refused, never renewed in a loop (25.5s)
+  ✓   27 [chromium] › e2e/playback.spec.ts:101:1 › UI-1: a short valid ticket renews at a bounded rate with one stream at a time (20.7s)
+  ✓   28 [chromium] › e2e/playback.spec.ts:119:1 › UI-2: a renewal that always fails does not stop valid playback; it ends clearly after expiry (35.5s)
+  ✓   29 [chromium] › e2e/playback.spec.ts:144:1 › UI-2: a slow backend never produces parallel requests and playback comes back (38.2s)
+  ✓   30 [chromium] › e2e/playback.spec.ts:158:1 › a refused stream and an exhausted retry show no playback URL anywhere (15.9s)
+  ✓   31 [chromium] › e2e/playback.spec.ts:168:1 › players closed during renewal churn leave no media resource behind (22.7s)
+  ✓   32 [chromium] › e2e/resume.spec.ts:57:1 › Live: playback continues after a fatal network event during a ticket renewal (39.8s)
+  ✓   33 [chromium] › e2e/resume.spec.ts:83:1 › DVR: reconnect returns to the position the operator was at (37.1s)
+  ✓   34 [chromium] › e2e/resume.spec.ts:106:1 › Live: a deliberate pause survives a reconnect (11.7s)
+  ✓   35 [chromium] › e2e/resume.spec.ts:126:1 › changing channel leaves exactly one stream and no leftover media (1.3s)
+  -   36 [chromium] › e2e/stall.spec.ts:49:1 › DVR playback starts; on a stall the evidence is kept
+  -   37 [firefox] › e2e/api.spec.ts:13:1 › create, edit with revisions and queue a Start through the REST API
+  ✓   38 [firefox] › e2e/audio-tracks.spec.ts:53:1 › a recording with two audio tracks offers both and the operator can switch (4.5s)
+  -   39 [firefox] › e2e/audio-tracks.spec.ts:73:1 › the chosen track is the one that is audible (440 Hz first, 880 Hz second)
+  ✓   40 [firefox] › e2e/boundary.spec.ts:55:1 › CHANNEL_CANARY as channel.id: the connection is refused and nothing of it is kept (427ms)
+[WebServer] 11:10:32 PM [vite] http proxy error: /api/v1/channels/7a1d2c3e-4b5f-4a6b-8c7d-9e0f1a2b3c4d/telemetry
+[WebServer] Error: connect ECONNREFUSED 127.0.0.1:18081
+[WebServer]     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2084:16)
+  ✓   41 [firefox] › e2e/boundary.spec.ts:64:1 › CHANNEL_CANARY arriving in a later refresh never reaches the page, a link or storage (4.6s)
+[WebServer] 11:10:36 PM [vite] http proxy error: /api/v1/channels/7a1d2c3e-4b5f-4a6b-8c7d-9e0f1a2b3c4d/telemetry
+[WebServer] Error: connect ECONNREFUSED 127.0.0.1:18081
+[WebServer]     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2084:16)
+  ✓   42 [firefox] › e2e/boundary.spec.ts:83:1 › a legacy snapshot with CHANNEL_CANARY, KEY_CANARY and op-123 is cleaned on load (1.0s)
+[WebServer] 11:10:37 PM [vite] http proxy error: /api/v1/channels/7a1d2c3e-4b5f-4a6b-8c7d-9e0f1a2b3c4d/telemetry
+[WebServer] Error: connect ECONNREFUSED 127.0.0.1:18081
+[WebServer]     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2084:16)
+  ✓   43 [firefox] › e2e/boundary.spec.ts:106:1 › op-123 from a Start is an unknown outcome: not followed, not stored, not repeated (4.5s)
+  ✓   44 [firefox] › e2e/close.spec.ts:71:1 › DVR player: Zatvori while playing (4.8s)
+  ✓   45 [firefox] › e2e/close.spec.ts:85:1 › Live player: leaving the page while playing (4.8s)
+  ✓   46 [firefox] › e2e/close.spec.ts:99:1 › player closed while reconnecting (10.7s)
+  ✓   47 [firefox] › e2e/close.spec.ts:135:1 › close during a slow ticket renewal: the request in flight is aborted, none starts afterwards (16.0s)
+  ✓   48 [firefox] › e2e/demo.spec.ts:33:1 › connect screen (369ms)
+  ✓   49 [firefox] › e2e/demo.spec.ts:38:1 › multiview plays the synthetic live signal (1.1s)
+  ✓   50 [firefox] › e2e/demo.spec.ts:53:1 › channel pages (754ms)
+  ✓   51 [firefox] › e2e/demo.spec.ts:63:1 › lifecycle stays unconfirmed until the operation finishes (3.7s)
+  ✓   52 [firefox] › e2e/demo.spec.ts:73:1 › DVR playback and switch to Live (1.9s)
+  ✓   53 [firefox] › e2e/demo.spec.ts:83:1 › monitoring pages (1.5s)
+  ✓   54 [firefox] › e2e/demo.spec.ts:98:1 › narrow screen has no horizontal page scroll (526ms)
+  ✓   55 [firefox] › e2e/demo.spec.ts:129:1 › ten channels, Proxy preview only, no credentials on media requests (721ms)
+  ✓   56 [firefox] › e2e/demo.spec.ts:146:1 › Proxy preview recovers after the signed URL is refused (7.7s)
+  ✓   57 [firefox] › e2e/demo.spec.ts:169:1 › a permanently refused Proxy preview ends in a visible error with retry (16.3s)
+  ✓   58 [firefox] › e2e/demo.spec.ts:180:1 › a short-lived URL is renewed while playing, with a bounded freeze (42.5s)
+  ✓   59 [firefox] › e2e/demo.spec.ts:224:1 › opening and closing players leaves no media resources behind (8.9s)
+  ✓   60 [firefox] › e2e/isolation.spec.ts:7:1 › API mode ignores fixture-ttl, fixture-fail-after and fixture-delay on /dvr (2.5s)
+  ✓   61 [firefox] › e2e/isolation.spec.ts:34:1 › demo -> sign-out -> API -> DVR without a reload leaves no fixture object, parameter or callback active (2.6s)
+  ✓   62 [firefox] › e2e/playback.spec.ts:85:1 › UI-1: a ticket shorter than the minimum is refused, never renewed in a loop (26.0s)
+  ✓   63 [firefox] › e2e/playback.spec.ts:101:1 › UI-1: a short valid ticket renews at a bounded rate with one stream at a time (20.9s)
+  ✓   64 [firefox] › e2e/playback.spec.ts:119:1 › UI-2: a renewal that always fails does not stop valid playback; it ends clearly after expiry (36.1s)
+  ✓   65 [firefox] › e2e/playback.spec.ts:144:1 › UI-2: a slow backend never produces parallel requests and playback comes back (39.6s)
+  ✓   66 [firefox] › e2e/playback.spec.ts:158:1 › a refused stream and an exhausted retry show no playback URL anywhere (16.1s)
+  ✓   67 [firefox] › e2e/playback.spec.ts:168:1 › players closed during renewal churn leave no media resource behind (23.7s)
+  ✓   68 [firefox] › e2e/resume.spec.ts:57:1 › Live: playback continues after a fatal network event during a ticket renewal (40.2s)
+  ✓   69 [firefox] › e2e/resume.spec.ts:83:1 › DVR: reconnect returns to the position the operator was at (38.1s)
+  ✓   70 [firefox] › e2e/resume.spec.ts:106:1 › Live: a deliberate pause survives a reconnect (13.1s)
+  ✓   71 [firefox] › e2e/resume.spec.ts:126:1 › changing channel leaves exactly one stream and no leftover media (1.5s)
+  -   72 [firefox] › e2e/stall.spec.ts:49:1 › DVR playback starts; on a stall the evidence is kept
+  -   73 [webkit] › e2e/api.spec.ts:13:1 › create, edit with revisions and queue a Start through the REST API
+  ✓   74 [webkit] › e2e/audio-tracks.spec.ts:53:1 › a recording with two audio tracks offers both and the operator can switch (6.2s)
+  -   75 [webkit] › e2e/audio-tracks.spec.ts:73:1 › the chosen track is the one that is audible (440 Hz first, 880 Hz second)
+  ✓   76 [webkit] › e2e/boundary.spec.ts:55:1 › CHANNEL_CANARY as channel.id: the connection is refused and nothing of it is kept (606ms)
+[WebServer] 11:17:14 PM [vite] http proxy error: /api/v1/channels/7a1d2c3e-4b5f-4a6b-8c7d-9e0f1a2b3c4d/telemetry
+[WebServer] Error: connect ECONNREFUSED 127.0.0.1:18081
+[WebServer]     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2084:16)
+  ✓   77 [webkit] › e2e/boundary.spec.ts:64:1 › CHANNEL_CANARY arriving in a later refresh never reaches the page, a link or storage (5.3s)
+[WebServer] 11:17:19 PM [vite] http proxy error: /api/v1/channels/7a1d2c3e-4b5f-4a6b-8c7d-9e0f1a2b3c4d/telemetry
+[WebServer] Error: connect ECONNREFUSED 127.0.0.1:18081
+[WebServer]     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2084:16)
+  ✓   78 [webkit] › e2e/boundary.spec.ts:83:1 › a legacy snapshot with CHANNEL_CANARY, KEY_CANARY and op-123 is cleaned on load (1.3s)
+[WebServer] 11:17:21 PM [vite] http proxy error: /api/v1/channels/7a1d2c3e-4b5f-4a6b-8c7d-9e0f1a2b3c4d/telemetry
+[WebServer] Error: connect ECONNREFUSED 127.0.0.1:18081
+[WebServer]     at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2084:16)
+  ✓   79 [webkit] › e2e/boundary.spec.ts:106:1 › op-123 from a Start is an unknown outcome: not followed, not stored, not repeated (4.9s)
+  ✓   80 [webkit] › e2e/close.spec.ts:71:1 › DVR player: Zatvori while playing (6.1s)
+  ✓   81 [webkit] › e2e/close.spec.ts:85:1 › Live player: leaving the page while playing (5.7s)
+  ✓   82 [webkit] › e2e/close.spec.ts:99:1 › player closed while reconnecting (10.8s)
+  ✓   83 [webkit] › e2e/close.spec.ts:135:1 › close during a slow ticket renewal: the request in flight is aborted, none starts afterwards (17.4s)
+  ✓   84 [webkit] › e2e/demo.spec.ts:33:1 › connect screen (736ms)
+  ✓   85 [webkit] › e2e/demo.spec.ts:38:1 › multiview plays the synthetic live signal (6.1s)
+  ✓   86 [webkit] › e2e/demo.spec.ts:53:1 › channel pages (3.1s)
+  ✓   87 [webkit] › e2e/demo.spec.ts:63:1 › lifecycle stays unconfirmed until the operation finishes (4.5s)
+  ✓   88 [webkit] › e2e/demo.spec.ts:73:1 › DVR playback and switch to Live (3.8s)
+  ✓   89 [webkit] › e2e/demo.spec.ts:83:1 › monitoring pages (8.7s)
+  ✓   90 [webkit] › e2e/demo.spec.ts:98:1 › narrow screen has no horizontal page scroll (745ms)
+  ✓   91 [webkit] › e2e/demo.spec.ts:129:1 › ten channels, Proxy preview only, no credentials on media requests (993ms)
+  ✓   92 [webkit] › e2e/demo.spec.ts:146:1 › Proxy preview recovers after the signed URL is refused (8.6s)
+  ✓   93 [webkit] › e2e/demo.spec.ts:169:1 › a permanently refused Proxy preview ends in a visible error with retry (17.3s)
+  ✓   94 [webkit] › e2e/demo.spec.ts:180:1 › a short-lived URL is renewed while playing, with a bounded freeze (36.5s)
+  ✓   95 [webkit] › e2e/demo.spec.ts:224:1 › opening and closing players leaves no media resources behind (18.7s)
+  ✓   96 [webkit] › e2e/isolation.spec.ts:7:1 › API mode ignores fixture-ttl, fixture-fail-after and fixture-delay on /dvr (3.3s)
+  ✓   97 [webkit] › e2e/isolation.spec.ts:34:1 › demo -> sign-out -> API -> DVR without a reload leaves no fixture object, parameter or callback active (4.2s)
+  ✓   98 [webkit] › e2e/playback.spec.ts:85:1 › UI-1: a ticket shorter than the minimum is refused, never renewed in a loop (27.7s)
+  ✓   99 [webkit] › e2e/playback.spec.ts:101:1 › UI-1: a short valid ticket renews at a bounded rate with one stream at a time (21.5s)
+  ✓  100 [webkit] › e2e/playback.spec.ts:119:1 › UI-2: a renewal that always fails does not stop valid playback; it ends clearly after expiry (37.5s)
+  ✓  101 [webkit] › e2e/playback.spec.ts:144:1 › UI-2: a slow backend never produces parallel requests and playback comes back (39.1s)
+  ✓  102 [webkit] › e2e/playback.spec.ts:158:1 › a refused stream and an exhausted retry show no playback URL anywhere (16.4s)
+  ✓  103 [webkit] › e2e/playback.spec.ts:168:1 › players closed during renewal churn leave no media resource behind (24.1s)
+  ✘  104 [webkit] › e2e/resume.spec.ts:57:1 › Live: playback continues after a fatal network event during a ticket renewal (3.1m)
+  ✓  105 [webkit] › e2e/resume.spec.ts:83:1 › DVR: reconnect returns to the position the operator was at (38.9s)
+  ✓  106 [webkit] › e2e/resume.spec.ts:106:1 › Live: a deliberate pause survives a reconnect (13.0s)
+  ✓  107 [webkit] › e2e/resume.spec.ts:126:1 › changing channel leaves exactly one stream and no leftover media (2.2s)
+  -  108 [webkit] › e2e/stall.spec.ts:49:1 › DVR playback starts; on a stall the evidence is kept
+
+
+  1) [webkit] › e2e/resume.spec.ts:57:1 › Live: playback continues after a fatal network event during a ticket renewal 
+
+    Test timeout of 180000ms exceeded.
+
+    Error: locator.click: Test timeout of 180000ms exceeded.
+    Call log:
+      - waiting for getByRole('link', { name: 'Otvori' }).first()
+        - locator resolved to <a data-discover="true" href="/channels/00000000-0000-4000-8000-000000000001">Otvori</a>
+      - attempting click action
+        - waiting for element to be visible, enabled and stable
+
+
+      43 | const openChannel = async (page: Page, index = 0) => {
+      44 |   await page.getByRole('link', { name: 'Kanali', exact: true }).click();
+    > 45 |   await page.getByRole('link', { name: 'Otvori' }).nth(index).click();
+         |                                                               ^
+      46 | };
+      47 | const waitPlaying = (page: Page, timeout = 40_000) =>
+      48 |   expect.poll(async () => (await phase(page)) === 'playing' && (await media(page)).time > 1, { timeout }).toBe(true);
+        at openChannel (/repo/frontend/e2e/resume.spec.ts:45:63)
+        at /repo/frontend/e2e/resume.spec.ts:61:3
+
+    Error Context: test-results/resume-Live-playback-conti-1db83-ent-during-a-ticket-renewal-webkit/error-context.md
+
+  1 failed
+    [webkit] › e2e/resume.spec.ts:57:1 › Live: playback continues after a fatal network event during a ticket renewal 
+  8 skipped
+  99 passed (23.2m)

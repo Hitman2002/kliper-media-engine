@@ -1,0 +1,17 @@
+test_reference_pts_and_checksums (dev.test_qa_media.ExistingDvrFixtures.test_reference_pts_and_checksums) ... ok
+test_all_channels_and_tracks (dev.test_qa_media.MediaFixtures.test_all_channels_and_tracks) ... ok
+test_checksum (dev.test_qa_media.MediaFixtures.test_checksum) ... ok
+test_corrupt_counter (dev.test_qa_media.MediaFixtures.test_corrupt_counter) ... ok
+test_foreign_audio (dev.test_qa_media.MediaFixtures.test_foreign_audio) ... ok
+test_missing_audio (dev.test_qa_media.MediaFixtures.test_missing_audio) ... ok
+test_repeat (dev.test_qa_media.MediaFixtures.test_repeat) ... ok
+test_retimed (dev.test_qa_media.MediaFixtures.test_retimed) ... ok
+test_short_video (dev.test_qa_media.MediaFixtures.test_short_video) ... ok
+test_swapped_audio (dev.test_qa_media.MediaFixtures.test_swapped_audio) ... ok
+test_wrong_channel (dev.test_qa_media.MediaFixtures.test_wrong_channel) ... ok
+test_wrong_second_audio (dev.test_qa_media.MediaFixtures.test_wrong_second_audio) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 7.492s
+
+OK
