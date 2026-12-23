@@ -1,0 +1,37 @@
+test_abort_order (dev.test_soak.Soak.test_abort_order) ... ok
+test_balance (dev.test_soak.Soak.test_balance) ... ok
+test_channels (dev.test_soak.Soak.test_channels) ... ok
+test_cleanup_refuses_foreign_endpoint (dev.test_soak.Soak.test_cleanup_refuses_foreign_endpoint) ... ok
+test_foreign_network_and_changed_id (dev.test_soak.Soak.test_foreign_network_and_changed_id) ... ok
+test_hls_gap (dev.test_soak.Soak.test_hls_gap) ... ok
+test_launch_contract (dev.test_soak.Soak.test_launch_contract) ... ok
+test_no_go_never_starts (dev.test_soak.Soak.test_no_go_never_starts) ... /tmp/tmp2yu_2t27/kliper-soak-aaaaaaaaaaaaaaaa/kliper-soak-7e9e1ff3cc37d5ff
+/tmp/tmp2yu_2t27/kliper-soak-aaaaaaaaaaaaaaaa/kliper-soak-7e9e1ff3cc37d5ff {"status": "NO-GO", "reason": "RAM", "samples": 0, "seconds": 0, "resources": {"available": 0, "cpu_busy_percent": 0, "disk_free": 1, "disk_required": 2}}
+ok
+test_observer_is_charged_once (dev.test_soak.Soak.test_observer_is_charged_once) ... ok
+test_remote_hls_rejected (dev.test_soak.Soak.test_remote_hls_rejected) ... ok
+test_thresholds (dev.test_soak.Soak.test_thresholds) ... ok
+test_track_mixing (dev.test_soak.Soak.test_track_mixing) ... ok
+test_missing_io_distinct_from_zero (dev.test_soak_acceptance.Evidence.test_missing_io_distinct_from_zero) ... ok
+test_no_pass_without_hls (dev.test_soak_acceptance.Evidence.test_no_pass_without_hls) ... ok
+test_services (dev.test_soak_acceptance.Evidence.test_services) ... ok
+test_cookie_redirect (dev.test_soak_acceptance.HTTP.test_cookie_redirect) ... ok
+test_refuse_redirect (dev.test_soak_acceptance.HTTP.test_refuse_redirect) ... ok
+test_audio_packet_missing_at_boundary (dev.test_soak_acceptance.Sequence.test_audio_packet_missing_at_boundary) ... ok
+test_corrupt_access_units (dev.test_soak_acceptance.Sequence.test_corrupt_access_units) ... ok
+test_half_audio (dev.test_soak_acceptance.Sequence.test_half_audio) ... ok
+test_real_batch_sizes_and_wrap (dev.test_soak_acceptance.Sequence.test_real_batch_sizes_and_wrap) ... ok
+test_video_tail_loss (dev.test_soak_acceptance.Sequence.test_video_tail_loss) ... ok
+test_fallback (proxy.test_proxy.ProxyTests.test_fallback) ... ok
+test_isolation (proxy.test_proxy.ProxyTests.test_isolation) ... ok
+test_lookup (proxy.test_proxy.ProxyTests.test_lookup) ... ok
+test_b_frames_across_wrap (proxy.test_v2.ClockTests.test_b_frames_across_wrap) ... ok
+test_limits (proxy.test_v2.ClockTests.test_limits) ... ok
+test_restart_in_timeline (proxy.test_v2.ClockTests.test_restart_in_timeline) ... ok
+test_version (proxy.test_v2.ClockTests.test_version) ... ok
+test_wrap_restarts_reconnect (proxy.test_v2.ClockTests.test_wrap_restarts_reconnect) ... ok
+
+----------------------------------------------------------------------
+Ran 30 tests in 2.539s
+
+OK
