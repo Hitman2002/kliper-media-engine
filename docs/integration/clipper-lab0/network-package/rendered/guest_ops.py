@@ -34,6 +34,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 
@@ -82,11 +83,24 @@ def run(*command, check=True):
     return result
 
 
-def atomic_write(target, data, mode=0o644):
+def atomic_write(target, data, mode=0o644, keep=False):
+    """Replace `target` atomically. With keep, an existing file keeps its owner, group and mode (F-1)."""
     target = Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
+    original = os.stat(target) if keep and target.exists() else None
     temporary = target.with_name(f".{target.name}.{os.getpid()}.tmp")
-    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        if original is not None:
+            # Private until ownership and mode match the original; a failure leaves the original untouched.
+            os.fchown(descriptor, original.st_uid, original.st_gid)
+            os.fchmod(descriptor, stat.S_IMODE(original.st_mode))
+        else:
+            os.fchmod(descriptor, mode)
+    except OSError as error:
+        os.close(descriptor)
+        os.unlink(temporary)
+        stop(7, f"cannot keep the owner and mode of {target}: {error.strerror}")
     with os.fdopen(descriptor, "wb") as handle:
         handle.write(data if isinstance(data, bytes) else data.encode())
         handle.flush()
@@ -240,6 +254,27 @@ def table_present():
     return f"table inet {TABLE}" in ruleset()
 
 
+def normal_rules(text):
+    """Comparable form: stripped lines, and the priority spelling that `nft list` prints for a plain number."""
+    lines_ = (line.strip() for line in text.strip().splitlines() if line.strip())
+    return "\n".join(re.sub(r"priority filter - (\d+)", r"priority -\1", line) for line in lines_)
+
+
+def table_is_ours_by_content():
+    """The live table is exactly the package rules. A table of the same name with other content is never ours."""
+    listed = run("nft", "list", "table", "inet", TABLE, check=False)
+    return listed.returncode == 0 and normal_rules(listed.stdout) == normal_rules(
+        (HERE / "guest-rules.nftconf").read_text()
+    )
+
+
+def rules_owned(scope):
+    """Some attempt journaled the intent to create the table and did not void it (it lost the creation race)."""
+    return any(
+        "rules:intent" in lines(a) and "rules:void" not in lines(a) for a in scope
+    )
+
+
 def unit_text(name):
     return (HERE / name).read_text()
 
@@ -258,7 +293,7 @@ def foreign(attempt):
             MARKER not in unit.read_text() or unit_intent(name) not in own
         ):
             found.append(f"{unit} exists and was not created by this attempt")
-    if table_present() and "rules:intent" not in own:
+    if table_present() and not rules_owned([attempt]):
         found.append(f"nft table {TABLE} exists and was not created by this attempt")
     return found
 
@@ -290,7 +325,7 @@ def tokens_load(file):
 
 def tokens_store(file, data, items):
     document = items if isinstance(data, list) else {**data, "tokens": items}
-    atomic_write(file, json.dumps(document, indent=2) + "\n", 0o600)
+    atomic_write(file, json.dumps(document, indent=2) + "\n", 0o600, keep=True)
 
 
 def cmd_apply(attempt):
@@ -313,9 +348,7 @@ def cmd_apply(attempt):
         if not target.exists() or target.read_text() != text:
             atomic_write(target, text, 0o644)
     run("nft", "-c", "-f", str(HERE / "guest-rules.nftconf"))
-    if "rules:intent" not in lines(attempt):
-        journal(attempt, "rules:intent")  # the table was seen absent by foreign() above
-    run("nft", "-f", str(HERE / "guest-rules.load.nftconf"))
+    load_rules(attempt)
     point()
     run("systemctl", "daemon-reload")
     run("systemctl", "enable", "--now", UNITS[0])
@@ -323,6 +356,30 @@ def cmd_apply(attempt):
     numbered(base.parent, "ss.after-apply", run("ss", "-ltn").stdout)
     journal(attempt, "apply:complete")
     print("applied; record the listeners and the rules as evidence")
+
+
+def load_rules(attempt):
+    """Create the table exclusively (F-2). Nothing is ever deleted here: a table that appears in the gap
+    between the check and the load makes the creation fail as a whole, so a foreign table is never touched."""
+    if table_present():
+        # foreign() let it pass only because this attempt journaled the intent: it is ours if it is exactly ours.
+        if not table_is_ours_by_content():
+            stop(
+                4,
+                f"STOP, nothing changed: nft table {TABLE} differs from the package rules and is left alone",
+            )
+        return
+    if "rules:intent" not in lines(attempt):
+        journal(attempt, "rules:intent")
+    result = run("nft", "-f", str(HERE / "guest-rules.load.nftconf"), check=False)
+    if result.returncode != 0:
+        if table_present():
+            journal(attempt, "rules:void")  # another table won the race: never ours, never deleted
+            stop(
+                4,
+                f"STOP, nothing deleted: nft table {TABLE} appeared before the load and is not ours",
+            )
+        stop(7, f"nft load failed: {result.stderr.strip()[:200]}")
 
 
 def entry_digest():
@@ -450,12 +507,12 @@ def cmd_rollback(attempt, explicit=None):
             point()
         run("systemctl", "daemon-reload")
     if table_present():
-        if proven(scope, "rules:intent"):
+        if rules_owned(scope) and table_is_ours_by_content():
             run("nft", "delete", "table", "inet", TABLE)
             point()
         else:
             left.append(
-                f"nft table {TABLE} is not recorded as created by this attempt and was left alone"
+                f"nft table {TABLE} is not recorded as created by this attempt, or was changed, and was left alone"
             )
     if os.environ.get("LAB0A_TOKENS_JSON"):
         left += remove_identity(scope, attempt)

@@ -117,7 +117,8 @@ GUEST_APPLY = WRAPPER.replace("{command}", "apply")
 GUEST_ROLLBACK = WRAPPER.replace("{command}", "rollback")
 GUEST_IDENTITY_ADD = WRAPPER.replace("{command}", "identity-add")
 GUEST_IDENTITY_REMOVE = WRAPPER.replace("{command}", "identity-remove")
-NFT_LOAD = f"table inet {TABLE}\ndelete table inet {TABLE}\n" + NFT_RULES
+# `create` fails as a whole when the table exists, so the load can never delete or merge into a foreign table.
+NFT_LOAD = f"create table inet {TABLE}\n" + NFT_RULES
 
 FILES = {
     "kliper-lab0a-proxy.socket": SOCKET_UNIT,

@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -784,12 +785,23 @@ if tool == "nft":
         print(rules, end="")
     elif args[:1] == ["-f"]:
         text = pathlib.Path(args[1]).read_text()
+        if os.environ.get("FAKE_FOREIGN_APPEARS") and text.startswith("create table"):
+            rules += "table inet kliper_lab0a {\\n\\tchain foreign { }\\n}\\n"  # created by someone else in the gap
+            write("ruleset", rules)
+        if text.startswith("create table inet kliper_lab0a") and TABLE.search(rules):
+            sys.stderr.write("Error: File exists\\n")
+            sys.exit(1)
         if "delete table inet kliper_lab0a" in text:
             rules = TABLE.sub("", rules)
         found = TABLE.search(text)
         if found and not TABLE.search(rules):
             rules += found.group(0)
         write("ruleset", rules)
+    elif args[:3] == ["list", "table", "inet"]:
+        found = TABLE.search(rules)
+        if not found:
+            sys.exit(1)
+        print(found.group(0).replace("priority -10", "priority filter - 10"), end="")
     elif args[:3] == ["delete", "table", "inet"]:
         write("ruleset", TABLE.sub("", rules))
 elif tool == "ss":
@@ -2249,6 +2261,154 @@ class GuestOwnership(unittest.TestCase):
             lab0a.config_digest(adapter),
             "key order is not content",
         )
+
+
+class GuestCorrections(unittest.TestCase):
+    """Phase 3A.2.7: F-1 (tokens.json owner and mode) and F-2 (no foreign nftables table is ever deleted)."""
+
+    ops = GuestOps.ops
+    env = GuestOps.env
+    snapshot = GuestOps.snapshot
+    setUp = GuestOps.setUp
+    BASE_RULES = GuestOps.BASE_RULES
+    TOKENS = GuestOps.TOKENS
+    calls = GuestOwnership.calls
+    FOREIGN_TABLE = GuestOwnership.FOREIGN_TABLE
+
+    def ruleset(self):
+        return (self.root / "fake/ruleset").read_text()
+
+    def other_group(self):
+        mine = os.stat(self.tokens).st_gid
+        return next((g for g in os.getgroups() if g != mine), None)
+
+    def test_f1_tokens_json_keeps_owner_group_and_mode_through_apply_identity_and_rollback(
+        self,
+    ):
+        group = self.other_group()
+        if group is not None:
+            os.chown(self.tokens, -1, group)
+        self.tokens.chmod(0o640)
+        before = os.stat(self.tokens)
+        self.assertEqual(self.ops("apply").returncode, 0)
+        added = self.ops("identity-add")
+        self.assertEqual(added.returncode, 0, added.stderr)
+        for stage in ("after identity-add",):
+            now = os.stat(self.tokens)
+            self.assertEqual(
+                (now.st_uid, now.st_gid, stat.S_IMODE(now.st_mode)),
+                (before.st_uid, before.st_gid, 0o640),
+                stage,
+            )
+        self.assertEqual(self.ops("rollback").returncode, 0)
+        now = os.stat(self.tokens)
+        self.assertEqual(
+            (now.st_uid, now.st_gid, stat.S_IMODE(now.st_mode)),
+            (before.st_uid, before.st_gid, 0o640),
+        )
+        self.assertEqual(json.loads(self.tokens.read_text()), self.TOKENS)
+        self.assertEqual(
+            sorted(p.name for p in self.tokens.parent.iterdir()), ["tokens.json"]
+        )
+
+    def test_f1_a_file_that_cannot_keep_its_ownership_is_left_untouched(self):
+        self.tokens.chmod(0o640)
+        original = self.tokens.read_bytes()
+        self.assertEqual(self.ops("apply").returncode, 0)
+        # An owner we cannot reproduce (not root): the replacement must stop before the original is touched.
+        code = (
+            "import os,sys;sys.path.insert(0,sys.argv[1]);import guest_ops as g;"
+            "os.fchown=lambda *a:(_ for _ in ()).throw(PermissionError(1,'Operation not permitted'));"
+            "g.atomic_write(sys.argv[2],'x',0o600,keep=True)"
+        )
+        result = subprocess.run(
+            [sys.executable, "-B", "-c", code, str(RENDERED), str(self.tokens)],
+            capture_output=True, text=True,
+            env={**self.env(), "LAB0A_ROOT": str(self.root), "LAB0A_SHIM_DIR": str(self.shim)},
+        )  # fmt: skip
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertEqual(self.tokens.read_bytes(), original)
+        self.assertEqual(stat.S_IMODE(os.stat(self.tokens).st_mode), 0o640)
+        self.assertEqual(
+            sorted(p.name for p in self.tokens.parent.iterdir()), ["tokens.json"]
+        )
+
+    def test_f2_a_table_created_in_the_gap_is_never_deleted_or_merged(self):
+        refused = self.ops("apply", FAKE_FOREIGN_APPEARS="1")
+        self.assertEqual(refused.returncode, 4, refused.stderr)
+        self.assertIn("not ours", refused.stderr)
+        foreign = (
+            self.BASE_RULES + "table inet kliper_lab0a {\n\tchain foreign { }\n}\n"
+        )
+        self.assertEqual(self.ruleset(), foreign)
+        for command in ("apply", "rollback", "rollback"):
+            result = self.ops(command)
+            self.assertIn(result.returncode, (4, 6), (command, result.stderr))
+            self.assertEqual(self.ruleset(), foreign, command)
+        self.assertFalse(
+            [c for c in self.calls() if c.startswith("nft delete")], self.calls()
+        )
+        self.assertFalse(any("delete table" in c for c in self.calls()))
+        journal = (
+            self.root / "var/lib/kliper-lab0a/attempts/attempt-0001/journal"
+        ).read_text()
+        self.assertIn("rules:void", journal)
+
+    def test_f2_repeated_apply_of_our_own_table_loads_nothing_and_deletes_nothing(self):
+        self.assertEqual(self.ops("apply").returncode, 0)
+        loaded = self.ruleset()
+        loads = [c for c in self.calls() if c.startswith("nft -f")]
+        for _ in range(2):
+            again = self.ops("apply")
+            self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(self.ruleset(), loaded)
+        self.assertEqual([c for c in self.calls() if c.startswith("nft -f")], loads)
+        self.assertEqual(self.ops("rollback").returncode, 0)
+        self.assertEqual(self.ruleset(), self.BASE_RULES)
+
+    def test_f2_our_table_changed_by_someone_else_is_left_alone_by_apply_and_rollback(
+        self,
+    ):
+        self.assertEqual(self.ops("apply").returncode, 0)
+        changed = self.ruleset().replace('iifname "lo" accept', 'iifname "lo" drop', 1)
+        (self.root / "fake/ruleset").write_text(changed)
+        self.assertEqual(self.ops("apply").returncode, 4)
+        rolled = self.ops("rollback")
+        self.assertEqual(rolled.returncode, 6, rolled.stderr)
+        self.assertEqual(self.ruleset(), changed)
+        self.assertFalse([c for c in self.calls() if c.startswith("nft delete")])
+
+    def test_f2_the_load_file_creates_exclusively_and_never_deletes(self):
+        text = (RENDERED / "guest-rules.load.nftconf").read_text()
+        self.assertTrue(text.startswith(f"create table inet {lab0a.TABLE}\n"))
+        self.assertNotIn("delete", text)
+        self.assertNotIn("flush", text)
+
+    def test_f2_with_the_real_nft_the_load_fails_as_a_whole_and_keeps_a_foreign_table(
+        self,
+    ):
+        if (
+            os.environ.get("KLIPER_TEST_NETNS") != "user"
+            or not shutil.which("nft")
+            or not shutil.which("unshare")
+        ):
+            self.skipTest("needs KLIPER_TEST_NETNS=user, nft and unshare")
+        script = (
+            f"nft add table inet {lab0a.TABLE} && nft add chain inet {lab0a.TABLE} foreign && "
+            f"before=$(nft list ruleset) && ! nft -f {RENDERED / 'guest-rules.load.nftconf'} 2>/dev/null && "
+            '[ "$before" = "$(nft list ruleset)" ] && echo KEPT'
+        )
+        result = subprocess.run(
+            ["unshare", "--map-root-user", "--mount", "--net", "sh", "-c", script],
+            capture_output=True, text=True, timeout=30,
+        )  # fmt: skip
+        self.assertIn("KEPT", result.stdout, result.stderr)
+        script = f"nft -f {RENDERED / 'guest-rules.load.nftconf'} && nft list table inet {lab0a.TABLE} | grep -c 'tcp dport'"
+        result = subprocess.run(
+            ["unshare", "--map-root-user", "--mount", "--net", "sh", "-c", script],
+            capture_output=True, text=True, timeout=30,
+        )  # fmt: skip
+        self.assertEqual(result.stdout.strip(), "1", result.stderr)
 
 
 if __name__ == "__main__":

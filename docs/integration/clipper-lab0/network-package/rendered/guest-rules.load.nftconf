@@ -1,5 +1,4 @@
-table inet kliper_lab0a
-delete table inet kliper_lab0a
+create table inet kliper_lab0a
 table inet kliper_lab0a {
 	chain input {
 		type filter hook input priority -10; policy drop;
