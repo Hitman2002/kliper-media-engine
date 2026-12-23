@@ -19,6 +19,7 @@ class Settings:
     proxy_target_seconds: int = 8  # fixed TARGETDURATION of the proxy playlist
     proxy_lease_seconds: int = 60  # a generation's owner must renew within this
     idle_close_seconds: float = 5.0
+    feed_close_seconds: float = 2.0  # one deadline for closing the proxy feed journal
     retention_days: int = 30
     archive_root: str | None = None
     public_base_url: str = "http://127.0.0.1:18880"

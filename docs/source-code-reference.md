@@ -163,6 +163,15 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 ## Phase 2B · DVR
 
 Putanje, odgovornosti, javni interfejsi i testovi svih novih i izmenjenih fajlova su u [dvr-architecture.md](dvr-architecture.md#novi-i-izmenjeni-fajlovi). Zavisnosti: `gateway/dvr_sink.c` koristi `queue_lock.h`; `dvr/api.py` koristi FastAPI i `control_plane/secret_file.py`; ostatak `dvr/` samo standardnu biblioteku.
+ADAPTER-1 F1 ([adapter1-f1.md](adapter1-f1.md)):
+
+| Putanja | Odgovornost | Test |
+|---|---|---|
+| dvr/feed_journal.py | JournalWriter (nit pisca, red, aktivna grupa, envelope-i, S2–S5, E3), read_journal, evidence | dvr/tests/test_feed_journal.py |
+| dvr/failpoint.py | hit(ime) šalje SIGKILL kad je KLIPER_FAILPOINT jednak imenu | A1CrashTest, A2CrashTest |
+| dvr/tests/feed_crash.py | podproces za scenarije pada i stvaran ENOSPC | dvr/tests/test_feed_journal.py |
+| dvr/tests/test_feed_locks.py | brave 0,35/3/7/30 s, maksimalno opterećenje, latencija | isto |
+
 ## Phase 2A · Administratorski panel
 
 Putanje, javni interfejsi i testovi po modulu su u [dokumentaciji panela](admin-frontend.md#struktura-i-komponente). Phase 2D.1 dodaje `frontend/src/api/monitoring.ts`, `http-monitoring.ts`, `playback.ts`, `mock/monitoring.ts`, `mock/playback.ts`, `mock/signing.ts` i prepisan `components/Player.tsx`; ugovor je u [admin-frontend-api-contract.md](admin-frontend-api-contract.md).

@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import feed_journal
 from .catalog import ENDED, Catalog, Conflict, now_us
 from .playlist import render, render_proxy, utc_text
 from .proxy_store import ProxyStore
@@ -173,6 +174,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "state": session["archive_state"],
                 "error": session["archive_error"],
             },
+            # Added in ADAPTER-1 F1: three independent facts. Media availability
+            # says nothing about how far the loss evidence can be trusted.
+            "original_media": {
+                "availability": "available" if totals["segments"] else "none",
+                "reason": None if totals["segments"] else "no_segments",
+            },
+            "proxy_media": {
+                "availability": "available"
+                if proxy_playlist(catalog, session)
+                else "none"
+            },
+            "proxy_loss_evidence": feed_journal.evidence(
+                session,
+                storage.session_directory(session["id"]),
+                catalog.all(
+                    "SELECT * FROM proxy_feed_events WHERE session_id=? ORDER BY id",
+                    session["id"],
+                ),
+            ),
         }
 
     def submit(catalog, actor, key, kind, body) -> Accepted:
