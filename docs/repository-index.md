@@ -7,6 +7,7 @@
 | `frontend/` | Administratorski web panel | [Dokumentacija panela](admin-frontend.md), [API ugovor](admin-frontend-api-contract.md) · [Playback pouzdanost 2D.2](admin-frontend.md#phase-2d2--pouzdanost-playbacka) |
 | `gateway/` | Prihvaćeni native SRT gateway i njegove regresije | [Gateway](../gateway/) · [Lokalni pipeline](local-media-pipeline.md) |
 | `gateway/tests/` | SRT trke, oporavak i izbor adrese | [GW-FLAKE-1](source-code-reference.md#gw-flake-1--adresa-testnog-peer-a) · [Dijagnostika CI pada](gateway-ci-diagnostics.md) · [Ispravke D1/D2](evidence/gateway-ci-diagnostics-corrections/after-fixed-module.txt) · [Oporavak Listener-a](gateway-listener-recovery.md) · [Stabilnost testa peer_gone](gateway-peer-gone-test-stability.md) · [Linger sintetičkog pošiljaoca](gateway-sender-linger.md) · [Konačno stanje Gateway Reliability faze](gateway-reliability-final-state.md) · [GATEWAY-SEC-1 libsrt](gateway-sec-1-libsrt.md) |
+| `dev/standalone/` | Izolovani lab sa jednim SRT signalom: Gateway, DVR, Proxy, Control Plane API, frontend | [STANDALONE-LAB-1](standalone-lab.md) · [Nedostajuće veze](standalone-lab-integration-gaps.md) |
 | `dev/` | Zaštite lokalnog Docker-a i soak harness | [Operativni vodič 1A.3](phase1a3.md) |
 | `docs/` | API ugovor, arhitektura, odluke, vodiči i roadmap | [API ugovor](api-contract.md) · [Razvojni plan](roadmap.md) |
 | `docs/reviews/`, `docs/evidence/` | Originalne revizije i objavljivi dokazi | [Revizija 1A.3](reviews/phase1a3-final-acceptance-2026-12-14.md) · [Rezultati 1A.3](phase1a3-final-results.md) |
