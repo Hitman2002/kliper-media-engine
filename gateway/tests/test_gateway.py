@@ -10,6 +10,11 @@ import time
 import unittest
 import uuid
 
+try:
+    import ci_diagnostics
+except ImportError:  # run as a package rather than from the tests directory
+    from . import ci_diagnostics
+
 IMAGE = os.environ.get("KLIPER_TEST_GATEWAY_IMAGE", "kliper-gateway:phase1a1-test")
 PEER_IMAGE = os.environ.get("KLIPER_TEST_PEER_IMAGE", "kliper-srt-peer:phase1a1-test")
 MEDIA_IMAGE = "bluenviron/mediamtx:1.21.2-ffmpeg@sha256:c0feb4acc548d5f410d57d9046f62dfa355e2abc4098f5243de9e86430c77a95"
@@ -643,11 +648,34 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), "ready")
         self.assertEqual(result.returncode, 10, result.stderr)
 
+    def failure_evidence(self, mode, attempt, timeline):
+        """Evidence for a failed handshake; reads state, never waits or changes the test."""
+        evidence = {"mode": mode, "attempt": attempt, "at": ci_diagnostics.now(),
+                    "host_load": ci_diagnostics.host_load(),
+                    "health": ci_diagnostics.health_subset(self.path / "health.json"),
+                    "timeline": timeline[-6:]}
+        try:
+            code = self.proc.poll() if self.proc is not None else None
+            evidence["gateway_exit_code"] = code  # None while the gateway still runs
+            if code is None:
+                logs = run(["docker", "logs", "--tail", "25", self.container_name], timeout=10)
+                evidence["gateway_log"] = ci_diagnostics.scrub(logs.stdout + logs.stderr, 2500)
+            else:  # the container is already gone (`--rm`); its output is what the pipes hold
+                out, err = self.proc.communicate(timeout=5)
+                evidence["gateway_stdout"] = ci_diagnostics.scrub(out, 1500)
+                evidence["gateway_stderr"] = ci_diagnostics.scrub(err, 1500)
+        except Exception as error:  # evidence is best effort; the assertion still reports
+            evidence["gateway_evidence_error"] = type(error).__name__
+        saved = ci_diagnostics.save_json(f"aborted-disconnect-{mode}-{attempt}", evidence)
+        return " EVIDENCE=" + json.dumps(evidence, sort_keys=True) + (f" saved={saved}" if saved else "")
+
     def test_aborted_and_rapid_disconnect_recovery(self):
         host = self.start_race_gateway()
+        timeline = []
         for mode in ("abort", "disconnect"):
             for attempt in range(10):
                 barrier = self.path / f"{mode}-{attempt}"
+                record = {"mode": mode, "attempt": attempt, "started": ci_diagnostics.now()}
                 peer = subprocess.Popen([
                     "docker", "run", "--rm", "--network", self.network,
                     "-v", f"{self.path}:/sync:ro", "--entrypoint", "/race",
@@ -655,6 +683,7 @@ class GatewayTest(unittest.TestCase):
                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
                 try:
                     line = peer.stdout.readline()
+                    record["ready"] = ci_diagnostics.now()
                     detail = f"mode={mode} attempt={attempt} image={PEER_IMAGE}"
                     if line.strip() != "ready":
                         try:
@@ -665,9 +694,19 @@ class GatewayTest(unittest.TestCase):
                             detail += " terminated_by_test=True"
                         detail += (f" exit={peer.returncode} stdout={(line + out)[:512]!r}"
                                    f" stderr={err[-1500:]!r}")
+                    if line.strip() != "ready":
+                        detail += self.failure_evidence(mode, attempt, timeline)
                     self.assertEqual(line.strip(), "ready", detail)
                     barrier.touch()
+                    record["barrier"] = ci_diagnostics.now()
                     out, err = peer.communicate(timeout=8)
+                    record.update(ended=ci_diagnostics.now(), rc=peer.returncode,
+                                  gateway_exit=self.proc.poll() if self.proc is not None else None,
+                                  health=ci_diagnostics.health_subset(self.path / "health.json"))
+                    timeline.append({k: record[k] for k in ("mode", "attempt", "started", "ready", "barrier", "ended", "rc", "gateway_exit")}
+                                    | {k: record["health"].get(k) for k in ("state", "rejected", "last_reject_reason")})
+                    if peer.returncode != 0:
+                        detail += self.failure_evidence(mode, attempt, timeline)
                     self.assertEqual(peer.returncode, 0, f"{detail} {out}{err}")
                 finally:
                     if peer.poll() is None:

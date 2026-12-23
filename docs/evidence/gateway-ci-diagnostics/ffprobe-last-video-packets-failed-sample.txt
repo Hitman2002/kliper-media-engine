@@ -1,0 +1,8 @@
+# ffprobe -select_streams v:0 -show_entries packet=pts_time,size : last six video packets of the failed synthetic sample
+# (the 64 MiB sample itself is not committed; CI uploads such samples as an artifact on failure)
+60.961333,19724
+60.981333,19926
+61.001333,19392
+61.021333,19860
+61.041333,19885
+61.061333,7162   <- final frame is about 36 % of its neighbours: the stream ends inside a frame
