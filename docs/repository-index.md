@@ -98,3 +98,7 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 ## Phase 2C.3
 
 [Plan i dijagram](proxy-integration.md) · [Benchmark](proxy-benchmark.md) · [CLI](../proxy/bench.py) · [Monitoring, interfejsi i šeme](../proxy/prep/) · [Testovi](../proxy/test_bench.py)
+
+## QA-1.1
+
+[Medijski fixture-i i nezavisni oracle](qa-1.1-media-fixtures.md) · [Manifest](../dev/qa_media/sources.json) · [Dokazni paket](evidence/qa-1.1/) · [Testovi](../dev/test_qa_media.py).
