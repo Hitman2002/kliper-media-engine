@@ -1,0 +1,36 @@
+worker.py Git input agrees True
+slot_authority.py Git input agrees True
+lab_service.py Git input agrees True
+gateway_elf historical reference agrees, local binary not measured
+runtime_rootfs historical reference agrees, local binary not measured
+mediamtx historical reference agrees, local binary not measured
+complete demo accepted False expected True DIFFERENCE
+blank template accepted False expected False MATCH
+missing installed worker.py accepted False expected False MATCH
+missing installed slot_authority.py accepted False expected False MATCH
+missing installed lab_service.py accepted False expected False MATCH
+missing installed gateway_elf accepted False expected False MATCH
+missing installed runtime_rootfs accepted False expected False MATCH
+missing installed mediamtx accepted False expected False MATCH
+missing build_artifact_sha256 accepted False expected False MATCH
+missing client_config_sha256 accepted False expected False MATCH
+missing commit accepted False expected False MATCH
+missing version accepted False expected False MATCH
+pre-signature document accepted False expected False MATCH
+phase durations differ from 15/15/20/10 accepted False expected False MATCH
+equal timestamps accepted False expected False MATCH
+two different probe digests accepted False expected False MATCH
+pre-network actual time unknown accepted False expected False MATCH
+GET fixture accepted True expected True MATCH
+declared POST accepted False expected False MATCH
+declared PUT accepted False expected False MATCH
+declared DELETE accepted False expected False MATCH
+declared PATCH accepted False expected False MATCH
+role monitor accepted True expected True MATCH
+role manage accepted False expected False MATCH
+role None accepted False expected False MATCH
+wrong phase QEMU accepted False expected False MATCH
+remaining listeners accepted False expected False MATCH
+missing proxy listener accepted False expected False MATCH
+host forwarding still present accepted False expected False MATCH
+closure 64/64: one complete, 63 incomplete rejected

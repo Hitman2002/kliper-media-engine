@@ -40,13 +40,15 @@ Clipper backend, isti domaćin ──TCP── 127.0.0.1:18181 (domaćin, samo l
 
 ## 4. Kako se paket koristi (po koracima, svaki posebno odobren)
 
-1. **Pregled** (sada): `python3 -I lab/network/lab0a/lab0a.py render OUT` pa `diff -r OUT rendered`; `cd rendered && sha256sum -c SHA256SUMS`.
-2. **Preflight** ([06](06-preflight-i-verifikacija-builda.md)): A (domaćin, bez gosta), pa B (konzola gosta, tek posle B2 i B4).
-3. **Apply** (kategorija C, svaka stavka posebno): domaćin dodaje `qemu-net-apply.args` pri novom startu VM-a; gost izvršava `guest-apply.sh --apply` uz `LAB0A_APPROVAL_REF`; vlasnik dodaje unos `clipper-lab0` ([`tokens-entry.template.json`](rendered/tokens-entry.template.json)) i restartuje samo `kliper-api`. Skripte bez `--apply` i bez `LAB0A_APPROVAL_REF` samo ispišu plan i ne menjaju ništa.
-4. **Prozor** 60 min ([07](07-zajednicki-runbook.md)).
-5. **Rollback i zatvaranje** ([06, 3](06-preflight-i-verifikacija-builda.md#3-rollback-i-potpuno-zatvaranje-pristupa)).
+Redosled i faze manifesta (`draft` → `consent` → `record`) su u [06](06-preflight-i-verifikacija-builda.md) i [07](07-zajednicki-runbook.md); ovde samo veza sa paketom:
 
-Dalje: [07 runbook](07-zajednicki-runbook.md) · [08 B1–B6](08-b2-b6-preduslovi.md) · [09 poruka Clipper Quick](09-poruka-clipper-quick.md) · [10 preostali preduslovi](10-preostali-preduslovi.md) · [PACKAGE-SHA256SUMS](PACKAGE-SHA256SUMS)
+1. **Pregled** (sada): `python3 -I lab/network/lab0a/lab0a.py render OUT` pa `diff -r OUT rendered`; `cd rendered && sha256sum -c SHA256SUMS`; `lab0a.py check inventory PACKAGE-SHA256SUMS --root .` mora dati 0 (svih isporučenih fajlova: dokumenti 06–10, README, `rendered/*`, generator, `guest_ops.py`, test).
+2. **Pre termina** (07): B2 → B4 (boot bez mreže) → čitanje sa konzole → B5 → adapter/identitet → manifest `draft` → B6 potpis (`consent`) → B3 odobrenje primene.
+3. **Apply** (kat. C, svaka stavka posebno): `guest-apply.sh --apply` i `guest-identity-add.sh --apply` uz `LAB0A_ATTEMPT_ID`, `LAB0A_APPROVAL_REF` i `LAB0A_PACKAGE_SHA`. Bez `--apply` skripte samo ispišu plan. Prekid, delimična primena i ponavljanje: [06, 3a](06-preflight-i-verifikacija-builda.md#3a-prekid-delimična-primena-i-ponavljanje-n3).
+4. **Prozor** 60 min ([07](07-zajednicki-runbook.md)).
+5. **Zatvaranje** ([06, 3](06-preflight-i-verifikacija-builda.md#3-rollback-i-zatvaranje-pristupa-dogovoreni-redosled-i-dokazi-n4)); hitno zatvaranje (`guest-rollback.sh`, `guest-identity-remove.sh`) ne zavisi od odobrenja.
+
+**Veza sa pregledanom verzijom (N5).** Pregledana i odobrena verzija je određena tačnim git SHA i [PACKAGE-SHA256SUMS](PACKAGE-SHA256SUMS) (SHA-256 svih isporučenih fajlova); oba se upisuju u manifest (`package.git_commit`, `package.inventory_sha256`), zajedno sa referencom odobrenja (`package.approval_ref`). Skripte gosta odbijaju rad ako `LAB0A_PACKAGE_SHA` nije SHA-256 `rendered/SHA256SUMS` ili ako se neka isporučena datoteka razlikuje od njega. Objava izvoza: `lab0a.py check export …` odbija kredencijale, pune UUID-ove i nepoznate 64-heks vrednosti; sirovi operativni zapisnik se ne objavljuje.
 
 ## 5. Granice ovog paketa (iskreno)
 

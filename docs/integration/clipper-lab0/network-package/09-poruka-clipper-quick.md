@@ -6,7 +6,7 @@
 
 Zdravo,
 
-PR #28 (Clipper LAB-0A: dokumentacija, probe, testovi) je nezavisno prihvaćen i čeka integraciju (merge ide posle završetka PR #35). Pripremili smo i zaseban nacrt mrežnog paketa za prvi zajednički termin. **Ništa još nije primenjeno i stvarni LAB-0A nije odobren**; čekamo zatvaranje preduslova B2–B6.
+PR #28 (Clipper LAB-0A: dokumentacija, probe, testovi) je nezavisno prihvaćen i čeka integraciju. Pripremili smo i zaseban nacrt mrežnog paketa za prvi zajednički termin. **Ništa još nije primenjeno i stvarni LAB-0A nije odobren**; čekamo zatvaranje preduslova B2–B6.
 
 Šta je dogovoreno i fiksno:
 - samo `http://127.0.0.1:18181` na istom domaćinu, samo GET, samo šest ruta (`/health/live`, `/health/ready`, `/api/v1/channels`, `/api/v1/channels/{id}`, `.../status`, `.../telemetry`), bez preusmerenja i proksija;
@@ -19,8 +19,9 @@ PR #28 (Clipper LAB-0A: dokumentacija, probe, testovi) je nezavisno prihvaćen i
 Šta tražimo od vas:
 1. Potvrdu predloženih kriterijuma: najmanje 95 % OK očitavanja i najviše dva uzastopna ne-OK. Do vaše potvrde ostaju samo predlog.
 2. Token generišete sami (`secrets.token_hex(32)`, fajl 0600 na vašem domaćinu) i šaljete nam **samo SHA-256 digest** kanalom koji vlasnik odredi. Ne u repozitorijum, PR ni komentar.
-3. Podatke za manifest: verzija, commit (vaš `09af1933…` ili noviji), hash build artefakta, hash probe i klijentske konfiguracije.
-4. Potvrdu da ćete posle prozora uništiti fajl tokena.
+3. Podatke za manifest (potpisujemo ga **pre** nego što se mreža uključi; izvršenje se upisuje posle): verzija, commit (vaš `09af1933…` ili noviji), hash build artefakta, hash probe i klijentske konfiguracije.
+4. Na kraju prozora, **posle** što vlasnik ukloni vaš unos i ponovo učita API, a **pre** zatvaranja puta: jedan `GET /api/v1/channels` starim tokenom i javite samo ishod (status, telo, vreme). Očekuje se HTTP 401 sa telom `{"detail":"Authentication required"}`. Token ne šaljete nikome. Zatim uništite fajl tokena i potvrdite vreme.
+4a. Fajl tokena: običan fajl, mod 0600, vaš vlasnik (`lab0a.py check token-file`, pokrećete vi na svom domaćinu).
 5. Predloge termina (60 min: 15 preflight, 15 komunikacija, 20 monitoring, 10 zatvaranje).
 
 Hvala!

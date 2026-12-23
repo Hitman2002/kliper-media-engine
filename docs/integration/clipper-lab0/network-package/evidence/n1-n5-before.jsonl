@@ -1,0 +1,9 @@
+{"finding": "N1", "case": "signed before the network, network time still empty", "accepted": false, "should_be_accepted": true, "defect": true}
+{"finding": "N1", "case": "a planned network time written as an event that has not happened (now is 09:30)", "accepted": true, "should_be_accepted": false, "defect": true}
+{"finding": "N1", "case": "a complete document without signatures", "accepted": false, "should_be_accepted": false, "defect": false}
+{"finding": "N2", "case": "phases 15/20/15/10", "accepted": true, "should_be_accepted": false, "defect": true}
+{"finding": "N2", "case": "two different probe digests", "accepted": true, "should_be_accepted": false, "defect": true}
+{"finding": "N2", "case": "signature is only a name", "accepted": true, "should_be_accepted": false, "defect": true}
+{"finding": "N4", "case": "closure.json with six booleans set to true: no order, no times, no evidence hashes, no revocation report", "accepted": true, "should_be_accepted": false, "defect": true}
+{"finding": "N3", "fixed_baseline_names_overwritten_on_rerun": true, "baseline_written_exclusively": false, "ownership_marker": false, "errors_ignored_with_or_true": true}
+{"finding": "N5", "files_covered_by_PACKAGE-SHA256SUMS": 3, "package_files_delivered": 16, "operational_documents_covered": false, "has_export_check": false, "has_uuid_binding": false}

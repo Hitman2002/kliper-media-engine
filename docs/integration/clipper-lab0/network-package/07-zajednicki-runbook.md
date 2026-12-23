@@ -12,15 +12,29 @@
 | C | Clipper Quick | klijent/adapter, digest tokena, probe na svojoj strani |
 | R | nezavisni posmatrač (opciono) | prati zapisnik |
 
-## Vremenska linija
+## Pre termina (redosled je uslov, N1)
+
+| # | Šta | Ko | Dokaz | Zaustavlja sledeći korak ako |
+|---|---|---|---|---|
+| 1 | **B2** rotacija lozinke gosta, lokalno preko konzole | V | vreme `rotation.done_at_utc` (bez vrednosti i bez hasha) | nije završena |
+| 2 | **B4** odobren boot **bez mreže** (`-nic none`), `qemu-img check`, kopija i hash diska | V | `disk_sha256_before` | boot bez B4 |
+| 3 | Čitanje sa konzole (kategorija B): hashevi šest fajlova, `AUTO_RECOVERY`, šest servisa, `ready`, slot 01 `stopped`, **pun UUID slota 01**, `ss -ltn`, `nft list ruleset` (početni snimak) | V | izlazi + njihovi SHA-256 | bilo šta ≠ očekivanom |
+| 4 | **B5** token generiše Clipper (0600), šalje samo digest; `check token-entry`, `check token-file` (Clipper na svom domaćinu) | C | izlazi provera | digest kratak, duplikat, fajl nije 0600 |
+| 5 | Clipper adapter konfiguracija sa tim jednim UUID-om; `check adapter`, `check identity manifest.json adapter.json uuid.txt` | C, V | izlaz 0 | UUID se ne poklapa |
+| 6 | Manifest `draft`: `check manifest --stage draft` = 0 (jedan hash sonde na obe strane, pun commit, faze 15/15/20/10, vezivanje za pregledani paket: `package.git_commit`, `package.inventory_sha256`, `package.approval_ref`) | V, C | izlaz 0 | bilo koja kontradikcija |
+| 7 | **B6** potpis: svaka strana potpisuje `statement_sha256` (SHA-256 sadržaja) a drugu stranu identifikuje nezavisno (`identity_confirmed_by`); `check manifest --stage consent` = 0 | V, C | potpisan manifest | potpis pre rotacije, posle početka prozora, drugačiji sadržaj, neidentifikovan potpisnik |
+| 8 | **B3** pisano odobrenje primene; `LAB0A_APPROVAL_REF` = `package.approval_ref`; `LAB0A_PACKAGE_SHA` = SHA-256 `rendered/SHA256SUMS`; `check inventory PACKAGE-SHA256SUMS --root .` = 0 na isporučenom stablu | vlasnik | odobrenje | isporuka ≠ odobrenom SHA |
+
+Tek tada se zakazuje prozor. Mreža se **ne** omogućava dok koraci 1–8 nisu zatvoreni; planirano vreme (`window.*`) nikad nije stvaran događaj.
+
+## Vremenska linija prozora
 
 | Min | Faza | Korak | Ko | Dokaz | Prekid ako |
 |---|---|---|---|---|---|
-| T−N | pre termina | B2–B6 zatvoreni i upisani; `check manifest` bez `signed_off_by` daje samo očekivane praznine | V, C | [08](08-b2-b6-preduslovi.md) | bilo koji B otvoren |
-| 0–15 | Preflight | P0–P10 iz [06](06-preflight-i-verifikacija-builda.md); manifest popunjen i potpisan; **rotacija završena pre mreže**; zatim (kat. C) novi start VM-a sa `qemu-net-apply.args`, `guest-apply.sh --apply`, unos `clipper-lab0` + restart samo `kliper-api`; `check guest-listeners --phase during`, `check host-ports --phase during`, `check nft --phase during` | V, C | zapisnik, izlazi provera | bilo koja provera ≠ 0, hash ≠ očekivanom, `AUTO_RECOVERY≠False`, UDP 12020 zauzet |
-| 15–30 | Komunikacija | C pokreće `probe` u režimu `live` (21 provera), čita UUID slota 01 iz odgovora; V nezavisno čita isti `id` na konzoli; C konfiguriše adapter sa tim jednim UUID-om (`check adapter`); jednom pogrešan token → 401 prikazan kao greška čitanja; Clipper klijent čita šest ruta svojim kodom | V, C | `summary.json mode=live missing=[]`, `id8` jednak na obe strane | izlaz probe ≠ 0, 403 na GET za `monitor`, bilo koji zahtev izvan šest GET ruta |
-| 30–50 | Monitoring | `probe --poll-seconds 1200 --interval 5`; V na konzoli samo posmatra (bez radnji) | C (probe), V (posmatra) | `poll-summary.json` (`execution` i `acceptance` odvojeno) | nevalidan odgovor, 503, prekid veze → odmah prekid, bez ponavljanja |
-| 50–60 | Zatvaranje | [06, 3](06-preflight-i-verifikacija-builda.md#3-rollback-i-potpuno-zatvaranje-pristupa): rollback, `-nic none`, unos uklonjen, stari token 401, C uništava token, hash diska posle, `check closure`, potpis manifesta | V, C | šest kriterijuma a–f | — (zatvaranje ima prednost nad svim) |
+| 0–15 | Preflight | P0–P10 iz [06](06-preflight-i-verifikacija-builda.md) ponovo (stanje se nije promenilo od pre termina); zatim, svaka stavka posebno (kat. C): novi start VM-a sa `qemu-net-apply.args`, `guest-apply.sh --apply`, `guest-identity-add.sh --apply`; **tek tada** se upisuje `rotation.network_enabled_at_utc`; `check guest-listeners/host-ports/nft --phase during` | V | izlazi provera, hash `ss`/`nft` izlaza | bilo koja provera ≠ 0, `REVIEW` nft, hash ≠ očekivanom |
+| 15–30 | Komunikacija | C pokreće `probe` u režimu `live` (21 provera); jednom pogrešan token → 401 prikazan kao greška čitanja; Clipper klijent čita šest ruta svojim kodom | C, V | `summary.json mode=live missing=[]` | izlaz probe ≠ 0, 403 na GET za `monitor`, zahtev izvan šest GET ruta |
+| 30–50 | Monitoring | `probe --poll-seconds 1200 --interval 5`; V na konzoli samo posmatra | C, V | `poll-summary.json` (`execution` i `acceptance` odvojeno) | nevalidan odgovor, 503, prekid veze → odmah prekid, bez ponavljanja |
+| 50–60 | Zatvaranje | redosled iz [06, 3](06-preflight-i-verifikacija-builda.md#3-rollback-i-zatvaranje-pristupa-dogovoreni-redosled-i-dokazi-n4): identitet uklonjen → API ponovo učitan → Clipper dokazuje 401 starim tokenom dok put još postoji → token uništen → jedinice i pravila uklonjeni → VM zaustavljen → `-nic none` → host/gost/ruleset/disk dokazi; `check closure`; `check manifest --stage record` | V, C | `closure.json` | — (zatvaranje ima prednost) |
 
 ## Pravila
 

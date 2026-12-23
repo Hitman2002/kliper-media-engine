@@ -1,0 +1,13 @@
+render1==render2
+render==committed
+qemu-net-apply.args: OK
+qemu-net-rollback.args: OK
+tokens-entry.template.json: OK
+{
+  "kind": "inventory",
+  "phase": "before",
+  "stage": "record",
+  "ok": true,
+  "problems": []
+}
+inventory-rc=0
