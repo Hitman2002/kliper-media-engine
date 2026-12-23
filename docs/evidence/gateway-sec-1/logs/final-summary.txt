@@ -1,0 +1,24 @@
+### builds
+locktest build ok
+### libsrt binary verification (release, peer, sanitizer)
+libsrt-version rc=0  Ran 6 tests in 3.278s OK 
+### full gateway suite on the release image (Listener, Caller, recovery, handshakes, broadcast 60 s with -xerror)
+full-release rc=1  Ran 107 tests in 972.673s FAILED (failures=1, skipped=17) 
+### hooks image
+hooks-partial_disk_writes rc=0  Ran 1 test in 3.881s OK 
+hooks-peer_gone rc=0  Ran 2 tests in 7.752s OK 
+hooks-writer_lock rc=0  Ran 8 tests in 110.442s OK 
+hooks-remediation rc=0  Ran 8 tests in 103.448s OK 
+### ASan/UBSan
+asan-hooks-writer_lock rc=0  Ran 8 tests in 111.698s OK 
+asan-hooks-remediation rc=0  Ran 8 tests in 103.346s OK 
+asan-hooks-peer_gone rc=0  Ran 2 tests in 7.823s OK 
+asan-r4 rc=0  Ran 1 test in 13.428s OK 
+asan-r5 rc=0  Ran 1 test in 6.438s OK 
+asan-shutdown rc=0  Ran 1 test in 7.387s OK 
+asan-acceptance rc=0  Ran 11 tests in 89.219s OK 
+asan-caller_limit rc=0  Ran 6 tests in 30.955s OK 
+### 60 s stream integrity, SHA-256 of sent and received (linger=5), 2 runs
+integrity run 1 identical= True bytes 67523960 67523960 decode_rc 0 0 b01e094c8f7cd674fe55b8930de31ad0a940b12da64454222b1a75436e9047d2
+integrity run 2 identical= True bytes 67524148 67524148 decode_rc 0 0 214f70ad767018cb11613badb0188117a3ad9212f9e585047745ea81f95def24
+finished

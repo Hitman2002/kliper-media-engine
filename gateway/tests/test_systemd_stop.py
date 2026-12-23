@@ -1,6 +1,6 @@
 """L-2: stopping the real gateway binary under real systemd with the reviewed KillMode.
 
-The binary and its musl libraries are copied out of the test image and run by their own
+The binary and its musl libraries (libsrt is built into /usr/local/lib since GATEWAY-SEC-1) are copied out of the test image and run by their own
 loader in one throwaway unit. SRT stays on loopback. No lab unit, marker or lifecycle is
 involved. Set KLIPER_TEST_SYSTEMD to "sudo" (CI) or "user" (a developer's user manager).
 """
@@ -55,7 +55,8 @@ class SystemdStopTest(unittest.TestCase):
             subprocess.run(["docker", "export", "-o", str(archive), cid], check=True, timeout=120)
             (cls.work / "rootfs").mkdir()
             subprocess.run(["tar", "-xf", str(archive), "-C", str(cls.work / "rootfs"),
-                            "lib", "usr/lib", "usr/local/bin/kliper-gateway"], check=True)
+                            "lib", "usr/lib", "usr/local/lib",
+                            "usr/local/bin/kliper-gateway"], check=True)
         finally:
             subprocess.run(["docker", "rm", cid], stdout=subprocess.DEVNULL, check=True)
         receiver = f"kliper-l2-{uuid.uuid4().hex[:8]}"
@@ -85,7 +86,7 @@ class SystemdStopTest(unittest.TestCase):
              *(x for p in properties for x in ("-p", p)),
              *([f"--uid={os.getuid()}"] if MODE == "sudo" else []),
              str(next(root.glob("lib/ld-musl-*"))), "--library-path",
-             f"{root}/lib:{root}/usr/lib", str(root / "usr/local/bin/kliper-gateway"),
+             f"{root}/lib:{root}/usr/lib:{root}/usr/local/lib", str(root / "usr/local/bin/kliper-gateway"),
              "--config", str(self.dir / "channel.json")], check=True, timeout=30)
         self.addCleanup(self.ctl, "reset-failed", self.unit)
         self.addCleanup(self.ctl, "stop", self.unit)

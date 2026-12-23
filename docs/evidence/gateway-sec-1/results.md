@@ -10,8 +10,12 @@ Osnova: `265d0fd` (`feature/local-media-pipeline`). Lokalni image-i nose tag `kl
 
 ## Dve serije
 
-1. **Prva serija** je pokrenuta na image-ima izgrađenim pre izmene za reproducibilnost build-a (libsrt SHA-256 `da2802ff…`). Izvor, verzija i opcije su iste; razlika je samo putanja u debug informacijama i build-id. Logovi: `first-full-suite-release.log`, `hooks.log`, `asan.log`, `integrity-60s.jsonl`.
-2. **Završna serija** (`run-regressions.sh`) je pokrenuta na konačnim image-ima. Logovi `final-*` i `hooks-*` u `logs/`; stanje u trenutku otvaranja PR-a je navedeno u opisu PR-a.
+1. **Prva serija** je pokrenuta na image-ima izgrađenim pre izmene za reproducibilnost build-a (libsrt SHA-256 `da2802ff…`). Izvor, verzija i opcije su iste; razlika je samo putanja u debug informacijama i build-id.
+2. **Završna serija** (`run-regressions.sh`, `logs/final-summary.txt`) je pokrenuta na konačnim image-ima iz `logs/artifact-identity.txt`. Rezultat: sve grupe `rc=0` osim pune serije, gde je jedini pad `test_pilot_isolation`. Hooks 19/19, ASan/UBSan 37/37, integritet 60 s 2/2 identičan (67.523.960 i 67.524.148 B, decode rc 0/0).
+
+## Ispravka posle prvog CI-ja
+
+Prvi GitHub CI je pao u koraku „Stop the real gateway under real systemd" (4 testa, `gateway did not reach the expected state`). Uzrok je moja izmena: `test_systemd_stop.py` kopira iz image-a samo `lib`, `usr/lib` i binarni fajl, a libsrt je sada u `/usr/local/lib`, pa loader nije mogao da ga nađe. Test je ispravljen (kopira `usr/local/lib` i dodaje ga u putanju biblioteka). **Moje lokalne serije ovaj test nisu izvršavale** (traži `KLIPER_TEST_SYSTEMD`); to je bila rupa u mojoj proveri. Sada: `logs/systemd-stop.log`, 4/4 OK sa `KLIPER_TEST_SYSTEMD=user`.
 
 ## Prva serija
 
