@@ -1,0 +1,325 @@
+[
+  {
+    "case": "preflight/live",
+    "request": "GET /health/live",
+    "identity": "none",
+    "expected": 200,
+    "got": 200,
+    "ok": true
+  },
+  {
+    "case": "preflight/ready",
+    "request": "GET /health/ready",
+    "identity": "none",
+    "expected": 200,
+    "got": 200,
+    "ok": true
+  },
+  {
+    "case": "auth/list none",
+    "request": "GET /api/v1/channels",
+    "identity": "none",
+    "expected": 401,
+    "got": 401,
+    "ok": true
+  },
+  {
+    "case": "auth/list wrong",
+    "request": "GET /api/v1/channels",
+    "identity": "wrong",
+    "expected": 401,
+    "got": 401,
+    "ok": true
+  },
+  {
+    "case": "list/monitor",
+    "request": "GET /api/v1/channels",
+    "identity": "monitor",
+    "expected": 200,
+    "got": 200,
+    "ok": true
+  },
+  {
+    "case": "slot01/identity",
+    "request": "GET /api/v1/channels",
+    "identity": "monitor",
+    "expected": "exactly one slot 01 with a valid UUID, expected identity, unique ids and slots",
+    "got": "slots=1 uuid_ok=True unique=True identity_ok=True pinned_ok=True",
+    "ok": true
+  },
+  {
+    "case": "channel/monitor",
+    "request": "GET /api/v1/channels/b6c0d063\u2026",
+    "identity": "monitor",
+    "expected": 200,
+    "got": 200,
+    "ok": true
+  },
+  {
+    "case": "stable/unchanged slot01",
+    "request": "GET /api/v1/channels/b6c0d063\u2026",
+    "identity": "monitor",
+    "expected": "list and channel agree",
+    "got": true,
+    "ok": true
+  },
+  {
+    "case": "stable/etag",
+    "request": "GET /api/v1/channels/b6c0d063\u2026",
+    "identity": "monitor",
+    "expected": "ETag \"1\"",
+    "got": "match",
+    "ok": true
+  },
+  {
+    "case": "status/monitor",
+    "request": "GET /api/v1/channels/b6c0d063\u2026/status",
+    "identity": "monitor",
+    "expected": 200,
+    "got": 200,
+    "ok": true
+  },
+  {
+    "case": "status/shape",
+    "request": "GET /api/v1/channels/b6c0d063\u2026/status",
+    "identity": "monitor",
+    "expected": "strict shape",
+    "got": "ok",
+    "ok": true
+  },
+  {
+    "case": "telemetry/monitor",
+    "request": "GET /api/v1/channels/b6c0d063\u2026/telemetry",
+    "identity": "monitor",
+    "expected": 200,
+    "got": 200,
+    "ok": true
+  },
+  {
+    "case": "telemetry/contract",
+    "request": "GET /api/v1/channels/b6c0d063\u2026/telemetry",
+    "identity": "monitor",
+    "expected": "available=false, supervisor_not_connected (not Gateway metrics)",
+    "got": "ok",
+    "ok": true
+  },
+  {
+    "case": "auth/channel none",
+    "request": "GET /api/v1/channels/b6c0d063\u2026",
+    "identity": "none",
+    "expected": 401,
+    "got": 401,
+    "ok": true
+  },
+  {
+    "case": "auth/status wrong",
+    "request": "GET /api/v1/channels/b6c0d063\u2026/status",
+    "identity": "wrong",
+    "expected": 401,
+    "got": 401,
+    "ok": true
+  },
+  {
+    "case": "auth/telemetry none",
+    "request": "GET /api/v1/channels/b6c0d063\u2026/telemetry",
+    "identity": "none",
+    "expected": 401,
+    "got": 401,
+    "ok": true
+  },
+  {
+    "case": "channel/unknown",
+    "request": "GET /api/v1/channels/00000000\u2026",
+    "identity": "monitor",
+    "expected": 404,
+    "got": 404,
+    "ok": true
+  },
+  {
+    "case": "status/unknown",
+    "request": "GET /api/v1/channels/00000000\u2026/status",
+    "identity": "monitor",
+    "expected": 404,
+    "got": 404,
+    "ok": true
+  },
+  {
+    "case": "telemetry/unknown",
+    "request": "GET /api/v1/channels/00000000\u2026/telemetry",
+    "identity": "monitor",
+    "expected": 404,
+    "got": 404,
+    "ok": true
+  },
+  {
+    "case": "channel/malformed",
+    "request": "GET /api/v1/channels/not-a-uuid",
+    "identity": "monitor",
+    "expected": 422,
+    "got": 422,
+    "ok": true
+  },
+  {
+    "case": "mutation/POST monitor",
+    "request": "POST /api/v1/channels",
+    "identity": "monitor",
+    "expected": 403,
+    "got": 403,
+    "ok": true
+  },
+  {
+    "case": "mutation/POST none",
+    "request": "POST /api/v1/channels",
+    "identity": "none",
+    "expected": 401,
+    "got": 401,
+    "ok": true
+  },
+  {
+    "case": "mutation/POST wrong",
+    "request": "POST /api/v1/channels",
+    "identity": "wrong",
+    "expected": 401,
+    "got": 401,
+    "ok": true
+  },
+  {
+    "case": "mutation/PUT monitor",
+    "request": "PUT /api/v1/channels/b6c0d063\u2026/configuration",
+    "identity": "monitor",
+    "expected": 403,
+    "got": 403,
+    "ok": true
+  },
+  {
+    "case": "mutation/PUT none",
+    "request": "PUT /api/v1/channels/b6c0d063\u2026/configuration",
+    "identity": "none",
+    "expected": 401,
+    "got": 401,
+    "ok": true
+  },
+  {
+    "case": "mutation/PUT wrong",
+    "request": "PUT /api/v1/channels/b6c0d063\u2026/configuration",
+    "identity": "wrong",
+    "expected": 401,
+    "got": 401,
+    "ok": true
+  },
+  {
+    "case": "mutation/PATCH monitor",
+    "request": "PATCH /api/v1/channels/b6c0d063\u2026/configuration",
+    "identity": "monitor",
+    "expected": 403,
+    "got": 403,
+    "ok": true
+  },
+  {
+    "case": "mutation/PATCH none",
+    "request": "PATCH /api/v1/channels/b6c0d063\u2026/configuration",
+    "identity": "none",
+    "expected": 401,
+    "got": 401,
+    "ok": true
+  },
+  {
+    "case": "mutation/PATCH wrong",
+    "request": "PATCH /api/v1/channels/b6c0d063\u2026/configuration",
+    "identity": "wrong",
+    "expected": 401,
+    "got": 401,
+    "ok": true
+  },
+  {
+    "case": "mutation/start monitor",
+    "request": "POST /api/v1/channels/b6c0d063\u2026/start",
+    "identity": "monitor",
+    "expected": 403,
+    "got": 403,
+    "ok": true
+  },
+  {
+    "case": "mutation/start none",
+    "request": "POST /api/v1/channels/b6c0d063\u2026/start",
+    "identity": "none",
+    "expected": 401,
+    "got": 401,
+    "ok": true
+  },
+  {
+    "case": "mutation/start wrong",
+    "request": "POST /api/v1/channels/b6c0d063\u2026/start",
+    "identity": "wrong",
+    "expected": 401,
+    "got": 401,
+    "ok": true
+  },
+  {
+    "case": "mutation/stop monitor",
+    "request": "POST /api/v1/channels/b6c0d063\u2026/stop",
+    "identity": "monitor",
+    "expected": 403,
+    "got": 403,
+    "ok": true
+  },
+  {
+    "case": "mutation/stop none",
+    "request": "POST /api/v1/channels/b6c0d063\u2026/stop",
+    "identity": "none",
+    "expected": 401,
+    "got": 401,
+    "ok": true
+  },
+  {
+    "case": "mutation/stop wrong",
+    "request": "POST /api/v1/channels/b6c0d063\u2026/stop",
+    "identity": "wrong",
+    "expected": 401,
+    "got": 401,
+    "ok": true
+  },
+  {
+    "case": "mutation/restart monitor",
+    "request": "POST /api/v1/channels/b6c0d063\u2026/restart",
+    "identity": "monitor",
+    "expected": 403,
+    "got": 403,
+    "ok": true
+  },
+  {
+    "case": "mutation/restart none",
+    "request": "POST /api/v1/channels/b6c0d063\u2026/restart",
+    "identity": "none",
+    "expected": 401,
+    "got": 401,
+    "ok": true
+  },
+  {
+    "case": "mutation/restart wrong",
+    "request": "POST /api/v1/channels/b6c0d063\u2026/restart",
+    "identity": "wrong",
+    "expected": 401,
+    "got": 401,
+    "ok": true
+  },
+  {
+    "case": "mutation/DELETE monitor",
+    "request": "DELETE /api/v1/channels/b6c0d063\u2026",
+    "identity": "monitor",
+    "expected": [
+      403,
+      405
+    ],
+    "got": 405,
+    "ok": true
+  },
+  {
+    "case": "stable/unchanged channels",
+    "request": "final proof",
+    "identity": "monitor",
+    "expected": "all stable data and ETags identical",
+    "got": "identical",
+    "ok": true
+  }
+]

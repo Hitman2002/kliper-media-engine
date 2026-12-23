@@ -6,7 +6,7 @@
 | `control_plane/` | FastAPI, PostgreSQL migracije, autentikacija i API testovi | [Source Code Reference](source-code-reference.md) |
 | `frontend/` | Administratorski web panel | [Dokumentacija panela](admin-frontend.md), [API ugovor](admin-frontend-api-contract.md) · [Playback pouzdanost 2D.2](admin-frontend.md#phase-2d2--pouzdanost-playbacka) |
 | `gateway/` | Prihvaćeni native SRT gateway i njegove regresije | [Gateway](../gateway/) · [Lokalni pipeline](local-media-pipeline.md) |
-| `gateway/tests/` | SRT trke, oporavak i izbor adrese | [GW-FLAKE-1](source-code-reference.md#gw-flake-1--adresa-testnog-peer-a) · [Dijagnostika CI pada](gateway-ci-diagnostics.md) · [Ispravke D1/D2](evidence/gateway-ci-diagnostics-corrections/after-fixed-module.txt) · [Oporavak Listener-a](gateway-listener-recovery.md) · [Stabilnost testa peer_gone](gateway-peer-gone-test-stability.md) · [Linger sintetičkog pošiljaoca](gateway-sender-linger.md) |
+| `gateway/tests/` | SRT trke, oporavak i izbor adrese | [GW-FLAKE-1](source-code-reference.md#gw-flake-1--adresa-testnog-peer-a) · [Dijagnostika CI pada](gateway-ci-diagnostics.md) · [Ispravke D1/D2](evidence/gateway-ci-diagnostics-corrections/after-fixed-module.txt) · [Oporavak Listener-a](gateway-listener-recovery.md) · [Stabilnost testa peer_gone](gateway-peer-gone-test-stability.md) · [Linger sintetičkog pošiljaoca](gateway-sender-linger.md) · [Konačno stanje Gateway Reliability faze](gateway-reliability-final-state.md) |
 | `dev/` | Zaštite lokalnog Docker-a i soak harness | [Operativni vodič 1A.3](phase1a3.md) |
 | `docs/` | API ugovor, arhitektura, odluke, vodiči i roadmap | [API ugovor](api-contract.md) · [Razvojni plan](roadmap.md) |
 | `docs/reviews/`, `docs/evidence/` | Originalne revizije i objavljivi dokazi | [Revizija 1A.3](reviews/phase1a3-final-acceptance-2026-12-14.md) · [Rezultati 1A.3](phase1a3-final-results.md) |
@@ -98,6 +98,10 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 ## Phase 2C.3
 
 [Plan i dijagram](proxy-integration.md) · [Benchmark](proxy-benchmark.md) · [CLI](../proxy/bench.py) · [Monitoring, interfejsi i šeme](../proxy/prep/) · [Testovi](../proxy/test_bench.py)
+
+## Phase 3A.1 · Clipper LAB-0A
+
+[Pregled](integration/clipper-lab0/README.md) · [Build i hashovi](integration/clipper-lab0/01-build-i-artefakti.md) · [Mreža i identiteti](integration/clipper-lab0/02-mreza-i-identiteti.md) · [API ugovor](integration/clipper-lab0/03-api-ugovor.md) · [Plan testa](integration/clipper-lab0/04-lab0a-test-plan.md) · [LAB-0B predlog](integration/clipper-lab0/05-lab0b-playback-grant.md) · [Probe](integration/clipper-lab0/probe/clipper_lab0a_probe.py) · [Test](../control_plane/tests/test_clipper_lab0a.py)
 
 ## QA-1.1
 

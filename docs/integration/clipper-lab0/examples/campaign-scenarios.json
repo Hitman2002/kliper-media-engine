@@ -1,0 +1,38 @@
+{
+  "author (50 % OK, 12 in a row)": [
+    {
+      "OK": 121,
+      "STALE": 0,
+      "UNKNOWN": 120
+    },
+    12,
+    false
+  ],
+  "positive boundary (95.02 %)": [
+    {
+      "OK": 229,
+      "STALE": 0,
+      "UNKNOWN": 12
+    },
+    1,
+    true
+  ],
+  "below 95 % (94.61 %)": [
+    {
+      "OK": 228,
+      "STALE": 0,
+      "UNKNOWN": 13
+    },
+    1,
+    false
+  ],
+  "three in a row (98.76 %)": [
+    {
+      "OK": 238,
+      "STALE": 0,
+      "UNKNOWN": 3
+    },
+    3,
+    false
+  ]
+}

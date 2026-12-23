@@ -1,0 +1,5 @@
+{"idx": 1, "route": "/health/live", "ok": false, "reason": "preflight/live (body): expected documented body, got other", "automatic_after": 0, "closed": true, "manual_extra": 0}
+{"idx": 2, "route": "/health/ready", "ok": false, "reason": "preflight/ready (body): expected documented body, got other", "automatic_after": 0, "closed": true, "manual_extra": 0}
+{"idx": 3, "route": "/api/v1/channels", "ok": false, "reason": "auth/list none: expected 401, got 403", "automatic_after": 0, "closed": true, "manual_extra": 0}
+{"idx": 6, "route": "/api/v1/channels/5b0e1d1a-6c0e-4f6f-9a43-6b7e0c2f1a01", "ok": false, "reason": "stable/etag: expected ETag \"1\", got mismatch", "automatic_after": 0, "closed": true, "manual_extra": 0}
+{"idx": 8, "route": "/api/v1/channels/5b0e1d1a-6c0e-4f6f-9a43-6b7e0c2f1a01/telemetry", "ok": false, "reason": "telemetry/contract: expected available=false, supervisor_not_connected (not Gateway metrics), got contract changed", "automatic_after": 0, "closed": true, "manual_extra": 0}
