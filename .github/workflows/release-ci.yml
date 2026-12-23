@@ -25,6 +25,14 @@ jobs:
       - run: python -m ruff format --check release
       - name: Manifest tests (positive, negative, atomic output, real tree)
         run: python -m unittest discover -s release/tests -t . -v
+      - name: Lock grammar against the supported pip releases
+        run: |
+          for release in 24 25; do
+            python -m venv "$RUNNER_TEMP/pip$release"
+            "$RUNNER_TEMP/pip$release/bin/python" -m pip install --require-hashes -r "release/requirements-pip$release.lock"
+            "$RUNNER_TEMP/pip$release/bin/python" -m pip --version
+            "$RUNNER_TEMP/pip$release/bin/python" -m unittest -v release.tests.test_pip_reference.PipReference
+          done
       - name: Same bytes from two clones; validate and verify
         run: |
           head=$(git rev-parse HEAD)

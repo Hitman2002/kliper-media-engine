@@ -293,6 +293,8 @@ Phase 2D.2.3: `api/validate.ts` (strogi parseri odgovora: UUID identifikatori, p
 | release/tests/test_generate.py | determinizam, poreklo, potpunost, odbijanje izvora, stvarno stablo | Stvarno stablo traži punu istoriju |
 | release/tests/test_validate.py | parser, šema, semantika, slaganje sa nezavisnim validatorom | `jsonschema` iz release lock-a; bez njega se slaganje preskače |
 | release/tests/test_verify.py | verify, artefakti, prioritet kodova, atomski upis | Prekid procesa oko svakog rename-a; greška drugog upisa |
-| release/requirements-test.lock | CI i razvoj → `pip --require-hashes` | ruff i jsonschema; CPython 3.12 Linux x86_64 |
+| release/requirements-test.lock | CI i razvoj → `pip --require-hashes` | ruff, jsonschema, packaging; CPython 3.12 Linux x86_64 |
+| release/requirements-pip24.lock, release/requirements-pip25.lock | CI → posebna okruženja za poređenje sa pip 24.0 i 25.3 | Hash-pinovani; upisani u `components.json` |
+| release/tests/test_pip_reference.py | gramatika lock reda naspram pip i packaging | Koristi pip interne funkcije bez indeksa; alat ne sme prihvatiti više ni zabeležiti manje |
 | .github/workflows/release-ci.yml | PR i push na integracionu granu | Testovi, ruff, dva klona, izveštaj blocker-a; `contents: read` |
 

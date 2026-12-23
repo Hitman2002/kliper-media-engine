@@ -93,6 +93,8 @@ def fixture(repository: Path) -> tuple[str, str]:
             "control_plane/migrations/001_a.sql": "select 1;\n",
             RUNTIME_LOCK: f"pkg==1.0 \\\n    --hash=sha256:{HASH}\n",
             "control_plane/requirements-test.lock": f"tst==2.0 --hash=sha256:{HASH}\n",
+            "release/requirements-pip24.lock": f"pip==24.0 --hash=sha256:{HASH}\n",
+            "release/requirements-pip25.lock": f"pip==25.3 --hash=sha256:{HASH}\n",
             "release/requirements-test.lock": f"lnt==3.0 --hash=sha256:{HASH}\n",
             NPM_LOCK: json.dumps(lock),
             "dvr/catalog.py": "c = 1\n",

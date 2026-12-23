@@ -444,7 +444,7 @@ MARKER_TOKEN = re.compile(
     r"""[ \t]*(?:
         (?P<open>\() | (?P<close>\))
       | (?P<operator><=|>=|===|==|!=|~=|<|>)
-      | (?P<string>'[^'\x00-\x1f]*'|"[^"\x00-\x1f]*")
+      | (?P<string>'[^'\\\x00-\x1f]*'|"[^"\\\x00-\x1f]*")
       | (?P<word>[A-Za-z_][A-Za-z0-9_]*)
     )""",
     re.VERBOSE,
@@ -511,13 +511,27 @@ def is_marker(text: str) -> bool:
     return either(0) and take("end")
 
 
-REQUIREMENT = re.compile(
-    r"(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)(\[[A-Za-z0-9._,-]+\])?=="
-    r"(?P<version>[A-Za-z0-9.+!_-]+)"
-    r"(?P<before>[ \t]*;.*?)??"  # marker ahead of the hashes: what pip-compile writes
-    r"(?P<hashes>([ \t]+--hash=sha256:[0-9a-f]{64})+)"
-    r"(?P<after>[ \t]*;.*)?"
+# PEP 508 names and PEP 440 versions. Deliberately not packaging.requirements: it is not in the
+# standard library, and what it accepts depends on the installed release, which would make the
+# exit code depend on the machine. The tests compare this grammar with packaging and with pip.
+NAME = r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?"
+VERSION = (
+    r"(?i:v?(?:[0-9]+!)?[0-9]+(?:\.[0-9]+)*"
+    r"(?:[-_.]?(?:alpha|a|beta|b|preview|pre|c|rc)[-_.]?[0-9]*)?"
+    r"(?:-[0-9]+|[-_.]?(?:post|rev|r)[-_.]?[0-9]*)?"
+    r"(?:[-_.]?dev[-_.]?[0-9]*)?"
+    r"(?:\+[a-z0-9]+(?:[-_.][a-z0-9]+)*)?)"
 )
+REQUIREMENT = re.compile(
+    rf"(?P<name>{NAME})(?:\[{NAME}(?:,{NAME})*\])?==(?P<version>{VERSION})"
+    r"(?P<before>[ \t]*;.*?)??"  # marker ahead of the hashes: what pip-compile writes
+    # pip splits options off at a space: a TAB alone would glue the hash to the requirement
+    r"(?P<hashes>(?:[ \t]* --hash=sha256:[0-9a-f]{64})+)"
+    r"(?P<after>[ \t]+;.*)?"
+)
+COMMENT = re.compile(r"(^|\s+)#.*$")  # pip's own expression
+# Anything else that str.splitlines() treats as a line break, and the remaining controls.
+FORBIDDEN = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]")
 
 
 def parse_requirement(line: str):
@@ -529,11 +543,47 @@ def parse_requirement(line: str):
     match = REQUIREMENT.fullmatch(line)
     if not match:
         return None
-    markers = [m for m in (match["before"], match["after"]) if m is not None]
-    if len(markers) > 1 or not all(is_marker(m.lstrip(" \t")[1:]) for m in markers):
+    markers = [
+        m.lstrip(" \t")[1:] for m in (match["before"], match["after"]) if m is not None
+    ]
+    if len(markers) > 1:
         return None
+    for marker in markers:
+        # pip reads a word starting with "-" as an option, even inside a quoted string.
+        if re.search(r"(?<!\S)-", marker) or not is_marker(marker):
+            return None
     hashes = re.findall(r"sha256:[0-9a-f]{64}", match["hashes"])
     return match["name"].lower(), match["version"], hashes
+
+
+def pip_logical_lines(path: str, text: str) -> list[str]:
+    """Join and strip lines as pip does; refuse what pip would read in a surprising way."""
+
+    def refuse():
+        raise Failure(EXIT_INPUT, "pip_lock_line:" + path)
+
+    if FORBIDDEN.search(text):
+        refuse()
+    lines = text.split("\n")
+    for line in lines[:2]:  # pip honours a coding declaration and would read other text
+        declared = re.match(r"#.*?coding[:=]\s*([-\w.]+)", line)
+        if declared and declared[1].lower() not in ("utf-8", "utf8"):
+            refuse()
+    result, pending = [], ""
+    for line in lines:
+        if re.match(r"\s*#", line):
+            # A comment never continues, whatever it ends with; it does end a continuation.
+            result.append(pending)
+            pending = ""
+        elif line.endswith("\\"):
+            if COMMENT.search(line):
+                refuse()  # the comment would swallow the next line
+            pending += line[:-1]
+        else:
+            result.append(pending + line)
+            pending = ""
+    result.append(pending)
+    return [s for s in (COMMENT.sub("", r).strip(" \t") for r in result) if s]
 
 
 def is_integrity(value) -> bool:
@@ -572,12 +622,7 @@ def _source_text(path: str, body: bytes) -> str:
 
 def read_pip_lock(path: str, body: bytes) -> list[dict]:
     found = {}
-    for line in _source_text(path, body).replace("\\\n", " ").split("\n"):
-        line = re.sub(r"(^|[ \t]+)#.*", "", line).strip(
-            " \t"
-        )  # comments as pip strips them
-        if not line:
-            continue
+    for line in pip_logical_lines(path, _source_text(path, body)):
         parsed = parse_requirement(line)
         if not parsed:
             raise Failure(EXIT_INPUT, "pip_lock_line:" + path)

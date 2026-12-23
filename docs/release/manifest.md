@@ -57,10 +57,18 @@ exactly those bytes. `product.version` exists only if the target commit holds `r
 - **Dependencies.** Only the listed sources. A listed source that is absent, or an unlisted
   `requirements*.lock` / `package-lock.json`, blocks. A source that exists but cannot be read
   exactly is exit 2.
-  - pip lock: `name==version`, at least one `--hash=sha256:<64 hex>`, at most one complete
-    PEP 508 marker before or after the hashes, optional comment. Nothing else. pip itself honours
-    only a marker **before** the hashes (the `pip-compile` layout); a marker after them is
-    accepted because the approved contract allows it, so prefer the first layout.
+  - pip lock, a strict subset of what pip reads: `name[extra,…]==version`, at least one
+    `--hash=sha256:<64 hex>`, at most one complete PEP 508 marker before or after the hashes,
+    optional comment. Names and extras follow PEP 508, versions PEP 440 (no wildcard). Lines
+    are joined as pip joins them: a comment line never continues onto the next one. Refused
+    (exit 2): control characters other than LF and TAB, U+2028 and U+2029, a non-UTF-8 coding
+    declaration, an inline comment before a trailing backslash, a backslash or a word starting
+    with `-` inside a marker, no space before the first hash. pip honours only a marker
+    **before** the hashes (the `pip-compile` layout); one after them is accepted because the
+    approved contract allows it, so prefer the first layout.
+    `packaging` is not used by the tool: it is not in the standard library and what it accepts
+    depends on its release. The tests compare the grammar with `packaging` and with pip 24.0
+    and 25.3, the supported releases.
   - npm: lockfile version 3; `integrity`, when present, must be a well formed SRI value.
   - apk: `apk add` in the gateway Dockerfile. A version pin without a content hash is a warning.
 - **Images.** `FROM` lines, YAML `image:` and `repo:<digit…>` tokens of known repositories outside

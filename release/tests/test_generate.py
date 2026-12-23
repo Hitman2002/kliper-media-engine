@@ -31,6 +31,7 @@ from release.tests.support import (
 
 PROJECT = Path(manifest.__file__).resolve().parent.parent
 TOOL = Path(manifest.__file__).resolve()
+WRITTEN = ["manifest.json", "manifest.json.sha256"]
 
 
 class Determinism(RepositoryTest):
@@ -204,11 +205,12 @@ class PipLock(RepositoryTest):
     MARKER = "python_version >= '3.12'"
 
     def codes(self, line):
+        """``(exit code, names of files left in the empty output directory)`` of both modes."""
         repository, head = self.variant({RUNTIME_LOCK: line + "\n"})
         results = []
         for extra in ((), ("--strict",)):
-            code, document, path = self.generate(repository, head, *extra)
-            results.append((code, path.exists()))
+            code, _, path = self.generate(repository, head, *extra)
+            results.append((code, sorted(p.name for p in path.parent.iterdir())))
         return results
 
     def test_rejected_lines(self):
@@ -242,7 +244,7 @@ class PipLock(RepositoryTest):
         }
         for name, line in cases.items():
             with self.subTest(name):
-                self.assertEqual(self.codes(line), [(2, False), (2, False)])
+                self.assertEqual(self.codes(line), [(2, []), (2, [])])
 
     def test_accepted_lines(self):
         marker = self.MARKER
@@ -258,7 +260,104 @@ class PipLock(RepositoryTest):
         }
         for name, line in cases.items():
             with self.subTest(name):
-                self.assertEqual(self.codes(line), [(0, True), (0, True)])
+                self.assertEqual(self.codes(line), [(0, WRITTEN), (0, WRITTEN)])
+
+    def records(self, body):
+        repository, head = self.variant({RUNTIME_LOCK: body})
+        code, document, path = self.generate(repository, head, "--strict")
+        self.assertEqual(code, 0)
+        self.assertEqual(run("validate", path), 0)
+        self.assertEqual(run("verify", path, "--repo", repository), 0)
+        return [
+            (d["name"], d["version"], d["hashes"])
+            for d in document["dependencies"]
+            if d["source_file"] == RUNTIME_LOCK
+        ]
+
+    def test_r3a_comment_ending_in_backslash_hides_nothing(self):
+        pinned = f"attrs==26.1.0 --hash=sha256:{HASH}"
+        expected = [("attrs", "26.1.0", ["sha256:" + HASH])]
+        for comment in ("# comment \\", "   # comment \\", "#\\", "# a \\\n# b \\"):
+            with self.subTest(comment=comment):
+                self.assertEqual(self.records(f"{comment}\n{pinned}\n"), expected)
+                refused = self.codes(f"{comment}\nattrs==26.1.0")
+                self.assertEqual(refused, [(2, []), (2, [])])
+
+    def test_continuations_follow_pip(self):
+        first, second = HASH, "c" * 64
+        both = [("p", "1", ["sha256:" + first, "sha256:" + second])]
+        body = f"p==1 \\\n    --hash=sha256:{first} \\\n    --hash=sha256:{second}\n"
+        self.assertEqual(self.records(body), both)
+        # A comment or an empty line ends a continuation.
+        for end in ("# done", ""):
+            body = f"p==1 --hash=sha256:{first} \\\n{end}\nq==2 --hash=sha256:{second}"
+            with self.subTest(end=end):
+                self.assertEqual([r[0] for r in self.records(body + "\n")], ["p", "q"])
+
+    def test_r3b_and_line_handling_refusals(self):
+        h = f" --hash=sha256:{HASH}"
+        cases = {
+            "empty extras with comma": "attrs[,]==26.1.0" + h,
+            "empty extra between": "attrs[a,,b]==26.1.0" + h,
+            "trailing comma": "attrs[a,]==26.1.0" + h,
+            "extra ends in dash": "attrs[a-]==26.1.0" + h,
+            "name ends in dash": "attrs-==26.1.0" + h,
+            "name ends in dot": "attrs.==26.1.0" + h,
+            "not a version": "attrs==not-a-version" + h,
+            "wildcard": "attrs==26.*" + h,
+            "backslash in marker": "attrs==1 ; sys_platform == 'linux\\'" + h,
+            "dash word in marker": "attrs==1 ; sys_platform != 'a -b'" + h,
+            "tab before first hash": "attrs==1\t" + h.lstrip(),
+            "marker glued to hash": "attrs==1" + h + "; os_name == 'posix'",
+            "comment swallows next line": "attrs==1" + h + " # x \\\nq==2" + h,
+            "carriage return hides a line": "# x\rattrs==1",
+            "line separator hides a line": "# x\u2028attrs==1",
+            "form feed": "# x\x0cattrs==1",
+            "other encoding": "# coding: utf-7\nattrs==1" + h,
+        }
+        for name, body in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.codes(body), [(2, []), (2, [])])
+
+    def test_refusal_keeps_an_earlier_output(self):
+        repository, head = self.variant({RUNTIME_LOCK: "attrs-==1 --hash=sha256:x\n"})
+        _, _, path = self.generate()
+        before = {p.name: p.read_bytes() for p in path.parent.iterdir()}
+        code = run("generate", head, "--output", path.parent, "--repo", repository)
+        self.assertEqual(code, 2)
+        self.assertEqual(
+            {p.name: p.read_bytes() for p in path.parent.iterdir()}, before
+        )
+
+    def test_independent_review_lines(self):
+        """The line cases of the RE-1.2 review, with the outcome pip 24.0 and 25.3 showed."""
+        h = f" --hash=sha256:{HASH}"
+        line, python = "attrs==26.1.0", "python_version"
+        valid = f" ; {python} >= '3.12'"
+        accepted = {
+            "plain": line + h,
+            "extras": "attrs[demo,second]==26.1.0" + h,
+            "false marker before": f"{line} ; {python} < '2'{h}",
+            "false marker after": f"{line}{h} ; {python} < '2'",
+            "valid marker": line + h + valid,
+            "empty marker value": f"{line} ; sys_platform != ''{h}",
+            "arbitrary equality": f"{line} ; {python} === '3.12'{h}",
+            "and": f"{line} ; {python} >= '3.12' and os_name == 'posix'{h}",
+        }
+        rejected = {
+            "bad hash after marker": line + h + valid + " --hash=sha256:xyz",
+            "empty marker": line + h + " ;",
+            "word after marker": line + h + valid + " junk",
+            "missing hash": line,
+            "hash in comment": line + " #" + h,
+            "second hash bad": line + h + " --hash=sha256:xyz",
+        }
+        for name, body in accepted.items():
+            with self.subTest(name):
+                self.assertEqual(self.codes(body), [(0, WRITTEN), (0, WRITTEN)])
+        for name, body in rejected.items():
+            with self.subTest(name):
+                self.assertEqual(self.codes(body), [(2, []), (2, [])])
 
     def test_markers_never_exceed_the_reference_parser(self):
         try:
