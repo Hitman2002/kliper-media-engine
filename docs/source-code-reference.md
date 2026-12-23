@@ -175,6 +175,15 @@ ADAPTER-1 F1 ([adapter1-f1.md](adapter1-f1.md)):
 | dvr/tests/feed_crash.py | podproces za scenarije pada i stvaran ENOSPC | dvr/tests/test_feed_journal.py |
 | dvr/tests/test_feed_locks.py | brave 0,35/3/7/30 s, maksimalno opterećenje, latencija | isto |
 
+DVR-TAIL-1 ([dvr-tail-1.md](dvr-tail-1.md)):
+
+| Putanja | Odgovornost | Test |
+|---|---|---|
+| dvr/segmenter.py | `Segment.follow`, `Segment.pes_whole`, `SessionWriter._trim_tail`, `close_segment(stop=True)`: poslednji segment Stop-a završava na celim PES paketima | dvr/tests/test_tail.py |
+| dvr/tests/tailcheck.py | samo čitanje: `pes_report`, `strict_decode`, `video_frames` | dvr/tests/test_tail.py |
+| dvr/tests/tailrig.py | rig: pravi `Channel` i API, Stop na zadatom bajtu | dvr/tests/test_tail.py |
+| docs/evidence/dvr-tail-1/ | `reproduce_tail.py` (stari i novi kod, isti rezovi), `bench_packet.py`, logovi | isto |
+
 ## Phase 2A · Administratorski panel
 
 Putanje, javni interfejsi i testovi po modulu su u [dokumentaciji panela](admin-frontend.md#struktura-i-komponente). Phase 2D.1 dodaje `frontend/src/api/monitoring.ts`, `http-monitoring.ts`, `playback.ts`, `mock/monitoring.ts`, `mock/playback.ts`, `mock/signing.ts` i prepisan `components/Player.tsx`; ugovor je u [admin-frontend-api-contract.md](admin-frontend-api-contract.md).

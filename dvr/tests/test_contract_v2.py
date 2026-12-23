@@ -204,6 +204,7 @@ class WrapTest(V2Case):
         self.assertGreater(self.catalog.segments(self.sid)[-1]["pts_start"], WRAP)
         fixture = v2.case("wrap")
         checked = 0
+        last_pts = fixture["segments"][-1]["frames"][-1][1]
         for segment in fixture["segments"]:
             for _, original, proxy in segment["frames"]:
                 found = self.store.resolve(
@@ -216,8 +217,18 @@ class WrapTest(V2Case):
                 )
                 self.assertEqual(found["original_pts"], original)
                 self.assertEqual(found["utc_us"], expected)
-                self.assertEqual(found["original"]["status"], "READY", (original,))
-                self.assertEqual(found["original"]["verification"], "CONFIRMED")
+                if original == last_pts:
+                    # DVR-TAIL-1: a Stop ends the Original before a video unit that cannot be
+                    # proven whole (no declared PES length); the frame is said to be missing,
+                    # never READY from an unproven tail.
+                    self.assertEqual(found["original"]["status"], "UNVERIFIED")
+                    self.assertEqual(
+                        found["original"]["reason"],
+                        "frame_not_found_in_original_segment",
+                    )
+                else:
+                    self.assertEqual(found["original"]["status"], "READY", (original,))
+                    self.assertEqual(found["original"]["verification"], "CONFIRMED")
                 checked += 1
         self.assertEqual(checked, 150)
         # The frame exactly at the wrap: one second after the start.

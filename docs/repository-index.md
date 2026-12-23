@@ -106,3 +106,7 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 ## QA-1.1
 
 [Medijski fixture-i i nezavisni oracle](qa-1.1-media-fixtures.md) · [Manifest](../dev/qa_media/sources.json) · [Dokazni paket](evidence/qa-1.1/) · [Testovi](../dev/test_qa_media.py).
+
+## DVR-TAIL-1
+
+[Kraj poslednjeg segmenta na Stop-u](dvr-tail-1.md) · [Kod](../dvr/segmenter.py) · [Testovi](../dvr/tests/test_tail.py) · [Provera](../dvr/tests/tailcheck.py) · [Dokazi](evidence/dvr-tail-1/).

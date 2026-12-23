@@ -83,6 +83,8 @@ Prekid nikad nije skriven: otvoreni segment se objavljuje, beleži se razlog, a 
 | `recorder_restart` | recorder je nastavio postojeću sesiju |
 | `low_disk_space`, `quota_exceeded`, `write_error`, `catalog_error` | storage je odbio upis |
 
+**Stop (DVR-TAIL-1).** Prekidi iznad završavaju segment onako kako je primljen. Stop je jedini kraj kad izvor još šalje, pa pisac staje između dva TS paketa, a to je obično usred PES paketa. Zato `finalize` završava poslednji segment na granici celih PES paketa: ako svaki PES paket u toku ima deklarisanu dužinu i primljen je do kraja, segment ostaje kakav jeste; inače se odseca na početku poslednje video jedinice ispred koje nijedan audio PES nije u toku (video PES bez deklarisane dužine ne može se dokazati celim, pa se ta jedinica i audio noviji od te tačke ne čuvaju). Trošak je izmeren: jedan video kadar (0,04 s pri 25 fps) i audio uz njega, najviše 19,4 KB u 155 uporedivih probnih Stop-ova; u 5 slučajeva je odbačen ceo segment od jednog kadra ([dvr-tail-1.md](dvr-tail-1.md)). Segment bez ijedne dokazano cele video jedinice se ne objavljuje (ostaje kao `orphan…`). PTS, `utc_us` i sidro se ne menjaju; `duration`, `bytes` i `sha256` opisuju bajtove koji su zaista u fajlu. Putanje `signal_lost`, `data_loss`, `source_reconnect` i gašenje recorder-a **nisu izmenjene**.
+
 Obrisan ili skraćen fajl segmenta ostaje na svom mestu u plejlisti sa `#EXT-X-GAP` (verzija 8), a sam segment vraća 410. Podrška playera za GAP nije testirana.
 
 ### Plejlista
@@ -187,6 +189,14 @@ Konfiguracija mora biti `0600`. U gateway konfiguraciju dodati `"dvr_sink": {"en
 | `dvr/archiver.py`, `settings.py` | `put_proxy`, timeline-i u `session.json`, `proxy_target_seconds` | `test_archive_keeps_every_map_and_epoch_reference` |
 | `dev/dvr_proxy_lab.py`, `dev/dvr_pts_probe.py` (novi) | integracija sa Proxy modulom, merenje PTS kroz MediaMTX | ručno pokretanje |
 | `dvr/tests/fixtures/dvr-2c/` (novo) | 14 mapa i popis iz Proxy predaje | |
+
+### DVR-TAIL-1
+
+| Fajl | Promena |
+|---|---|
+| `dvr/segmenter.py` | `Segment.follow/pes_whole` (praćenje PES paketa po PID-u), `whole_until`, `SessionWriter._trim_tail`, `close_segment(stop=True)` iz `finalize` |
+| `dvr/tests/test_tail.py`, `tailcheck.py`, `tailrig.py` | regresioni testovi Stop-a, provera PES/ADTS/`-xerror`, rig sa pravim `Channel` |
+| `dvr/tests/test_dvr.py`, `test_contract_v2.py` | tri očekivanja prilagođena odseku od jednog kadra (vidi [dvr-tail-1.md](dvr-tail-1.md#promenjena-očekivanja)) |
 
 ### Phase 2B.3
 

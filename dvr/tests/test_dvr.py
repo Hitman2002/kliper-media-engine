@@ -192,7 +192,9 @@ class RecordingTest(Base):
         self.assertTrue(final.startswith(later) and final.endswith("#EXT-X-ENDLIST\n"))
         self.assertNotIn("DISCONTINUITY", final)
         durations = [s["duration"] for s in self.catalog.segments(session)]
-        self.assertEqual(durations, [2.0, 2.0, 2.0, 2.0])
+        # DVR-TAIL-1: a Stop ends the last segment before the video unit that cannot be proven
+        # whole (its PES packet has no declared length): one frame (0.04 s at 25 fps) is not kept.
+        self.assertEqual(durations, [2.0, 2.0, 2.0, 1.96])
 
     def test_media_packets_are_original_and_both_audio_tracks_kept(self):
         channel = self.channel()
@@ -208,8 +210,15 @@ class RecordingTest(Base):
             packets = [data[i : i + 188] for i in range(0, len(data), 188)]
             return [p for p in packets if mpegts.pid_of(p) in (0x100, 0x101, 0x102)]
 
-        self.assertEqual(media(recorded), media(self.first)[-len(media(recorded)) :])
-        self.assertGreater(len(media(recorded)), 0.98 * len(media(self.first)))
+        # Media packets are the original ones, in order, from the first keyframe up to the last
+        # whole video unit (DVR-TAIL-1: a Stop does not keep a unit that cannot be proven whole).
+        original, kept = media(self.first), media(recorded)
+        start = original.index(kept[0])
+        self.assertEqual(kept, original[start : start + len(kept)])
+        self.assertGreater(len(kept), 0.98 * len(original))
+        self.assertLess(
+            len(original) - start - len(kept), 80
+        )  # less than one video unit and its audio
         probe = subprocess.check_output(
             [
                 "ffprobe",

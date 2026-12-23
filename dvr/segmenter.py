@@ -82,11 +82,41 @@ class Segment:
         self.handle = open(partial, "xb", buffering=1 << 16)
         self.digest = hashlib.sha256()
         self.bytes = 0
+        # PES packets with a declared length (audio) that are in flight: pid -> [size, received].
+        self.open_pes = {}
+        # (offset, dts) of the latest video unit start at which every such PES was whole: the end of
+        # the whole video units before it. Only a Stop cuts here (SessionWriter._trim_tail).
+        self.whole_until = None
 
     def write(self, data: bytes):
         self.handle.write(data)
         self.digest.update(data)
         self.bytes += len(data)
+
+    def follow(self, pid: int, packet: bytes):
+        """Track the PES packet that ``packet`` belongs to, for a PID with declared lengths."""
+        control = packet[3] >> 4 & 3
+        start = 4 if control == 1 else 5 + packet[4] if control == 3 else 188
+        if start >= 188:
+            return
+        if packet[1] & 0x40:
+            body = packet[start:]
+            if len(body) >= 6 and body[:3] == b"\x00\x00\x01":
+                declared = body[4] << 8 | body[5]
+                # size 0: no declared length, so its end cannot be proven here
+                self.open_pes[pid] = [declared + 6 if declared else 0, len(body)]
+            else:
+                self.open_pes.pop(pid, None)  # not a PES start: nothing to prove
+        elif pid in self.open_pes:
+            self.open_pes[pid][1] += 188 - start
+
+    def pes_whole(self, ignore=None) -> bool:
+        """Every tracked PES packet (except PID ``ignore``) has its declared length."""
+        return all(
+            size and got >= size
+            for pid, (size, got) in self.open_pes.items()
+            if pid != ignore
+        )
 
 
 class SessionWriter:
@@ -218,6 +248,9 @@ class SessionWriter:
             packet = program.renumber(packet)
         try:
             self.segment.write(packet)
+            number = mpegts.pid_of(packet)
+            if number in program.streams:
+                self.segment.follow(number, packet)
             if self.tapping:
                 self._tap(packet)
             self.unchecked += len(packet)
@@ -263,6 +296,10 @@ class SessionWriter:
             self.tap_from = min(self.tap_from, pts)
             self.tap_high = max(self.tap_high, pts)
         if self.segment:
+            if self.segment.pes_whole(ignore=program.video_pid):
+                # Everything before this unit is whole PES packets (the unit before it is
+                # closed by this one); a Stop may end the segment exactly here.
+                self.segment.whole_until = (self.segment.bytes, dts)
             elapsed = (dts - self.segment.dts) / CLOCK
             # EXTINF rounded to an integer must never exceed TARGETDURATION.
             limit = (
@@ -646,11 +683,63 @@ class SessionWriter:
         self.tap.clear()
         self.fps = None
 
-    def close_segment(self, next_dts=None):
-        """Make the current segment durable, then list it."""
+    def _trim_tail(self, segment):
+        """A Stop reached the writer between two packets of a stream that goes on. End the
+        segment where every PES packet is whole, so that it decodes under ``-xerror``:
+
+        * as it is, if every PES packet that is in flight has its declared length (audio always,
+          video when its PES packet declares one): nothing is dropped;
+        * else at the start of the latest video unit before which no PES packet is in flight
+          (``whole_until``). The video unit that follows has no declared length, so it cannot be
+          proven whole, and the audio newer than that point goes with it.
+
+        Returns ``(publish, dts)``: ``dts`` ends the segment (None: the end of the last unit);
+        ``publish`` is False if no whole video unit can be proven, and the unfinished file is
+        then to be set aside like any unfinished file. Raises OSError."""
+        segment.handle.flush()
+        if segment.pes_whole():
+            return True, None
+        cut = segment.whole_until
+        if cut is None:
+            log.warning(
+                "session %s: stop: no whole video unit in the last segment", self.id
+            )
+            segment.handle.close()
+            return False, None
+        offset, dts = cut
+        dropped = segment.bytes - offset
+        segment.handle.truncate(offset)
+        digest = hashlib.sha256()
+        with open(segment.partial, "rb") as written:
+            remaining = offset
+            while remaining:
+                block = written.read(min(1 << 20, remaining))
+                if not block:
+                    raise OSError("segment shorter than recorded")
+                digest.update(block)
+                remaining -= len(block)
+        segment.digest, segment.bytes = digest, offset
+        log.info(
+            "session %s: stop: %d bytes of an unfinished tail dropped", self.id, dropped
+        )
+        return True, dts
+
+    def close_segment(self, next_dts=None, stop=False):
+        """Make the current segment durable, then list it. ``stop``: the session ends here,
+        so the segment ends on a whole PES boundary (``_trim_tail``)."""
         segment, self.segment = self.segment, None
         if not segment:
             return
+        if stop:
+            try:
+                publish_it, next_dts = self._trim_tail(segment)
+            except OSError:
+                self.segment = segment
+                self._fail("write_error")
+                return
+            if not publish_it:
+                self._set_aside_leftovers()
+                return
         end = next_dts if next_dts is not None else self.max_dts + self.frame
         duration = round(max(end - segment.dts, self.frame) / CLOCK, 3)
         try:
@@ -733,7 +822,7 @@ class SessionWriter:
 
     def finalize(self):
         """Publish the last segment and end the session."""
-        self.close_segment()
+        self.close_segment(stop=True)
         self._end_epoch()
         crc = self.feed_finish(confirm=True)  # E1-E4; None unless CLOSED is durable
         state = "completed" if self.next_seq else "failed"
