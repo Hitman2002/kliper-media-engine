@@ -1,0 +1,64 @@
+# Pre-fix (d564c48) run of tests/hardening-failclosed.test.tsx. Note: some failures are the missing `isControlled` export; the leak assertions fail independently (canary in message).
+⎯⎯⎯⎯⎯⎯ Failed Tests 182 ⎯⎯⎯⎯⎯⎯
+ Test Files  1 failed (1)
+      Tests  182 failed | 17 passed (199)
+     × double serialised JSON (HTTP 400) 15ms
+     × double serialised JSON (HTTP 401) 1ms
+     × double serialised JSON (HTTP 403) 2ms
+     × double serialised JSON (HTTP 409) 1ms
+     × double serialised JSON (HTTP 422) 1ms
+     × double serialised JSON (HTTP 500) 1ms
+     × double serialised JSON (HTTP 502) 1ms
+     × double serialised JSON (HTTP 503) 1ms
+     × triple serialised string (HTTP 400) 2ms
+     × triple serialised string (HTTP 401) 1ms
+     × triple serialised string (HTTP 403) 1ms
+     × triple serialised string (HTTP 409) 0ms
+     × triple serialised string (HTTP 422) 0ms
+     × triple serialised string (HTTP 500) 0ms
+     × triple serialised string (HTTP 502) 0ms
+     × triple serialised string (HTTP 503) 0ms
+     × nested objects (HTTP 400) 0ms
+     × nested objects (HTTP 401) 0ms
+     × nested objects (HTTP 403) 0ms
+     × nested objects (HTTP 409) 0ms
+     × nested objects (HTTP 422) 0ms
+     × nested objects (HTTP 500) 0ms
+     × nested objects (HTTP 502) 0ms
+     × nested objects (HTTP 503) 0ms
+     × nested detail strings (HTTP 400) 0ms
+     × nested detail strings (HTTP 401) 0ms
+     × nested detail strings (HTTP 403) 0ms
+     × nested detail strings (HTTP 409) 0ms
+     × nested detail strings (HTTP 422) 0ms
+     × nested detail strings (HTTP 500) 0ms
+     × nested detail strings (HTTP 502) 0ms
+     × nested detail strings (HTTP 503) 0ms
+     × multi-word passphrase in text (HTTP 400) 1ms
+     × multi-word passphrase in text (HTTP 401) 0ms
+     × multi-word passphrase in text (HTTP 403) 1ms
+     × multi-word passphrase in text (HTTP 409) 1ms
+     × multi-word passphrase in text (HTTP 422) 1ms
+     × multi-word passphrase in text (HTTP 500) 0ms
+     × multi-word passphrase in text (HTTP 502) 0ms
+     × multi-word passphrase in text (HTTP 503) 0ms
+     × multi-word passphrase in JSON text (HTTP 400) 0ms
+     × multi-word passphrase in JSON text (HTTP 401) 0ms
+     × multi-word passphrase in JSON text (HTTP 403) 0ms
+     × multi-word passphrase in JSON text (HTTP 409) 0ms
+     × multi-word passphrase in JSON text (HTTP 422) 0ms
+     × multi-word passphrase in JSON text (HTTP 500) 0ms
+     × multi-word passphrase in JSON text (HTTP 502) 0ms
+     × multi-word passphrase in JSON text (HTTP 503) 0ms
+     × single-quoted structure (HTTP 400) 1ms
+     × single-quoted structure (HTTP 401) 0ms
+     × single-quoted structure (HTTP 403) 1ms
+     × single-quoted structure (HTTP 409) 1ms
+     × single-quoted structure (HTTP 422) 1ms
+     × single-quoted structure (HTTP 500) 1ms
+     × single-quoted structure (HTTP 502) 0ms
+     × single-quoted structure (HTTP 503) 1ms
+     × python repr of validation list (HTTP 400) 0ms
+     × python repr of validation list (HTTP 401) 0ms
+     × python repr of validation list (HTTP 403) 1ms
+     × python repr of validation list (HTTP 409) 0ms

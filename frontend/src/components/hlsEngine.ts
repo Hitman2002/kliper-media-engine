@@ -1,5 +1,6 @@
 /** Binds an HLS URL to a video element. The URL is the only credential the player ever gets. */
 import Hls from 'hls.js/light';
+import { redact } from '../api/redact';
 
 export interface HlsFatal {
   kind: 'network' | 'media' | 'other';
@@ -16,6 +17,35 @@ export type AttachHls = (
   options: { startPosition?: number; onFatal: (error: HlsFatal) => void },
 ) => HlsHandle;
 
+/**
+ * Optional diagnostics for an automated browser run. Present only if a test created
+ * `window.__kliperHls` before the page loaded; the application never creates it. It records the
+ * HLS instances and a bounded log of their events (codes and counters, never a URL).
+ */
+interface HlsProbe {
+  instances: Hls[];
+  log: { t: number; event: string; detail?: string; fatal?: boolean; status?: number; sn?: number | string }[];
+}
+function probe(hls: Hls): void {
+  const target = (window as unknown as { __kliperHls?: HlsProbe }).__kliperHls;
+  if (!target) return;
+  target.instances.push(hls);
+  for (const event of Object.values(Hls.Events)) {
+    hls.on(event, (_name: string, data: unknown) => {
+      const d = (data ?? {}) as { details?: string; fatal?: boolean; response?: { code?: number }; frag?: { sn?: number | string } };
+      if (target.log.length >= 600) target.log.shift();
+      target.log.push({
+        t: performance.now(),
+        event,
+        detail: typeof d.details === 'string' ? d.details : undefined,
+        fatal: d.fatal,
+        status: d.response?.code,
+        sn: d.frag?.sn,
+      });
+    });
+  }
+}
+
 export const attachHls: AttachHls = (video, url, { startPosition, onFatal }) => {
   if (Hls.isSupported()) {
     // Deliberately no `xhrSetup`: no header, token or cookie is added to media requests.
@@ -25,6 +55,7 @@ export const attachHls: AttachHls = (video, url, { startPosition, onFatal }) => 
       backBufferLength: 30,
       startPosition: startPosition ?? -1,
     });
+    probe(hls);
     let recovered = false;
     hls.on(Hls.Events.ERROR, (_event, data) => {
       if (!data.fatal) return;
@@ -41,7 +72,7 @@ export const attachHls: AttachHls = (video, url, { startPosition, onFatal }) => 
               ? 'media'
               : 'other',
         httpStatus: data.response?.code,
-        detail: `${data.type}: ${data.details}`,
+        detail: redact(`${data.type}: ${data.details}`),
       });
     });
     hls.loadSource(url);
