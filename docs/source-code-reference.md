@@ -307,3 +307,12 @@ Phase 2D.2.3: `api/validate.ts` (strogi parseri odgovora: UUID identifikatori, p
 | [dev/engine_e2e/run.py](../dev/engine_e2e/run.py), [recorder.py](../dev/engine_e2e/recorder.py) | Izolovani E2E sa jednim sintetičkim SRT signalom; recorder sa Proxy granom i Live linkom | Docker (lokalni), FFmpeg; [izveštaj](evidence/engine-e2e/run1/report.json) |
 
 [Vodič i rezultati](engine-e2e.md).
+
+## QA-1.2 · Proxy semantička provera
+
+| Putanja | Odgovornost i interfejs | Zavisnosti i provera |
+|---|---|---|
+| [qa_proxy.py](../dev/qa_proxy.py) | `run`, `verified_input`, `produce`, `validate_case`, `picture`, `validate_playlist` — stvaran CPU Proxy 2.0, nezavisno mapiranje PTS, semantički video i audio copy | QA-1.1, Proxy Generation, FFmpeg/FFprobe |
+| [test_qa_proxy.py](../dev/test_qa_proxy.py) | Pozitivna matrica 10 kanala × 2 profila i negativni sadržaj, mape, HLS PDT i kontinuitet | unittest, lokalni sintetički TS |
+
+[Vodič i izmereni rezultati](qa-1.2-proxy-content.md).

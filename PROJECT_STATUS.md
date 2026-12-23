@@ -171,3 +171,7 @@ gh run list --branch feature/local-media-pipeline --event push --limit 5 --json 
 ## QA-1.1 · Deterministic Media Fixtures
 
 Na zasebnoj QA grani implementiran i lokalno proveren referentni skup deset kratkih izvora sa dve audio trake, nezavisnim validatorima i PTS ugovorom. 12 QA testova i 30 ciljanih postojećih regresija prolazi. [Vodič, ograničenja i dokazi](docs/qa-1.1-media-fixtures.md). Predmet je nezavisne revizije draft PR-a.
+
+## QA-1.1 integracija i QA-1.2
+
+QA-1.1 je prihvaćen na `70f5639eea2cbb68c4a38d30bf9322d27e800087` i integrisan kroz PR #34 na `0d16d52b470e38afea8c239d710e7f1fbc62cc65` nakon zelenog post-merge CI-ja PR #28. Gateway, Channel Manager, DVR i Admin Frontend post-merge CI su uspešni. DVR-T ostaje otvoren i prag se ne menja. QA-1.2 lokalni draft uvodi [stvarnu Proxy semantičku proveru](docs/qa-1.2-proxy-content.md) sa 20 sesija source/half i očuvanim QA-1.1 referencama. Nezavisna revizija QA-1.2 je sledeća kontrolna tačka.

@@ -65,3 +65,7 @@ PR #8 je integrisan u 1076155. [1B.2.4](phase1b2.4-results.md) uvodi kod za sist
 ## Phase 2C.2
 
 [Proxy 2.0](proxy-contract-v2.md) · Lokalno provereni odmotani PTS, restart, ograničeni ACK red i završni status. Sledi usaglašavanje sa DVR v2.
+
+## QA-1.2 · Proxy referentni sadržaj
+
+[Odobreni lokalni obim i kriterijumi](qa-1.2-proxy-content.md): stvarni CPU H.264 Proxy 2.0 nad svih deset prihvaćenih QA-1.1 izvora, source/half, obe audio trake, nezavisno semantičko poređenje i precizna originalna/Proxy PTS mapa. Poseban draft PR, nezavisna revizija pre integracije.

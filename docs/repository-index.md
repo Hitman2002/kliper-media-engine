@@ -110,3 +110,7 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 ## ENGINE-E2E
 
 [Vodič, ugovor i rezultati](engine-e2e.md) · [Kod](../control_plane/telemetry.py) · [Playback](../control_plane/playback.py) · [Testovi](../control_plane/tests/test_engine_e2e.py) · [E2E](../dev/engine_e2e/run.py) · [Izveštaj](evidence/engine-e2e/run1/report.json).
+
+## QA-1.2 · Proxy referentni sadržaj
+
+[QA vodič i rezultati](qa-1.2-proxy-content.md) · [Harness](../dev/qa_proxy.py) · [Testovi](../dev/test_qa_proxy.py) · [Dokazi](evidence/qa-1.2/).
