@@ -86,4 +86,4 @@ Ostaju otvoreni i vode se odvojeno: PR11-GW-1 i B2-LAB-1 (Start i produkcija), N
 
 ## 10. Izvršeno ovde i planirano
 
-Izvršeno lokalno, bez VM-a i gosta: `test_clipper_lab0a.py`, 85 testova nad pravom aplikacijom i PostgreSQL-om i skriptovanim Engine-om (fixture matrica 40/40, `live` 21/21, 20 min monitoringa na simuliranom satu, pravi HTTP transport prema pravom Engine-u, reprodukcije L-1 do L-3). Planirano, nije izvršeno: sve iz odeljaka 2 i 5.
+Izvršeno lokalno, bez VM-a i gosta: `test_clipper_lab0a.py`, 91 test nad pravom aplikacijom i PostgreSQL-om i skriptovanim Engine-om (fixture matrica 40/40, `live` 21/21, 20 min monitoringa na simuliranom satu, pravi HTTP transport prema pravom Engine-u, reprodukcije L-1 do L-3). Planirano, nije izvršeno: sve iz odeljaka 2 i 5.

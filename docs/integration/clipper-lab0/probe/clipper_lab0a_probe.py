@@ -443,18 +443,24 @@ class Run:
         return ok
 
     def http(self, case, method, path, token, expected, body=None):
+        """One request with an expected answer. FAIL CLOSED: the only way out of this method that lets the run go on
+        is an answer whose status is one of the expected ones AND whose body is the documented one for that status.
+        Every other answer (another code, an empty, unreadable or different body) is recorded, the Session is closed
+        and the run stops before another request is sent."""
         code, text, headers = self.session.request(method, path, token, body)
-        ok = code in expected if isinstance(expected, tuple) else code == expected
-        self.record(case, ok, f"{method} {path}", self.names.get(token, "other"), expected, code)
         wanted = expected if isinstance(expected, tuple) else (expected,)
-        if ok and code in NEGATIVE_BODIES:
-            self._negative_body(case, code, text)
-        if not ok and (code == 0 or 300 <= code < 400 or code >= 500) and code not in wanted:
+        ok = code in wanted
+        self.record(case, ok, f"{method} {path}", self.names.get(token, "other"), expected, code)
+        if not ok:
             self.session.close()
+            if code in (200, 201, 202, 204) and 200 not in wanted:
+                raise Halt(f"{case}: the request was accepted, the run is stopped")
             raise Halt(f"{case}: unexpected HTTP {code}, the run is stopped")
-        if not ok and code in (200, 201, 202, 204) and 200 not in wanted:
-            self.session.close()  # a mutation or a forbidden read was accepted: nothing more is sent
-            raise Halt(f"{case}: the request was accepted, the run is stopped")
+        if code in NEGATIVE_BODIES:
+            self._negative_body(case, code, text)
+        elif code != 200:
+            self.session.close()  # an expected code this probe has no documented body for: not accepted
+            raise Halt(f"{case}: HTTP {code} has no documented body, the run is stopped")
         return code, text, headers
 
     def _negative_body(self, case, code, text):

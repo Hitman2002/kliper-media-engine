@@ -1,12 +1,14 @@
-# python Python 3.12.3, PostgreSQL 18.7 local ephemeral container, 2026-12-23T15:43:02Z
+# python Python 3.12.3, PostgreSQL 18.7 local ephemeral container, 2026-12-23T16:34:24Z
 test_a_changed_final_etag_over_real_http_fails_the_run_and_the_monitoring (test_clipper_lab0a.Lab0A.test_a_changed_final_etag_over_real_http_fails_the_run_and_the_monitoring)
 The ETag header of the second AUTHORISED read of slot 01 is changed; the body stays identical. ... ok
 test_a_stopped_slot_without_observation_is_unknown_never_ok (test_clipper_lab0a.Lab0A.test_a_stopped_slot_without_observation_is_unknown_never_ok) ... ok
 test_classification_rules (test_clipper_lab0a.Lab0A.test_classification_rules) ... ok
 test_every_required_check_runs_and_passes_on_the_real_engine (test_clipper_lab0a.Lab0A.test_every_required_check_runs_and_passes_on_the_real_engine) ... ok
+test_l3b_over_real_http_a_changed_code_with_an_empty_unreadable_or_wrong_body_stops_the_run (test_clipper_lab0a.Lab0A.test_l3b_over_real_http_a_changed_code_with_an_empty_unreadable_or_wrong_body_stops_the_run) ... ok
 test_nothing_secret_or_configuration_is_recorded (test_clipper_lab0a.Lab0A.test_nothing_secret_or_configuration_is_recorded) ... ok
 test_ready_is_503_when_the_database_is_unreachable_and_the_preflight_fails (test_clipper_lab0a.Lab0A.test_ready_is_503_when_the_database_is_unreachable_and_the_preflight_fails) ... event=control_database_unavailable
 ok
+test_the_content_of_all_tables_is_known_and_unchanged_after_every_matrix_case (test_clipper_lab0a.Lab0A.test_the_content_of_all_tables_is_known_and_unchanged_after_every_matrix_case) ... ok
 test_the_fixture_mode_is_the_only_one_that_sends_mutations (test_clipper_lab0a.Lab0A.test_the_fixture_mode_is_the_only_one_that_sends_mutations) ... ok
 test_the_joint_test_mode_sends_only_the_six_confirmed_get_routes (test_clipper_lab0a.Lab0A.test_the_joint_test_mode_sends_only_the_six_confirmed_get_routes) ... ok
 test_the_real_http_transport_against_the_real_engine (test_clipper_lab0a.Lab0A.test_the_real_http_transport_against_the_real_engine)
@@ -27,7 +29,7 @@ test_an_unexecuted_required_check_is_a_failure_not_a_skip (test_clipper_lab0a.Pr
 test_an_unknown_mode_is_refused (test_clipper_lab0a.ProbeContract.test_an_unknown_mode_is_refused) ... ok
 test_duplicate_slot_01_fails (test_clipper_lab0a.ProbeContract.test_duplicate_slot_01_fails) ... ok
 test_l1_a_fixture_transport_needs_the_declared_isolated_environment (test_clipper_lab0a.ProbeContract.test_l1_a_fixture_transport_needs_the_declared_isolated_environment) ... ok
-test_l1_the_command_line_cannot_reach_the_fixture_transport_or_another_endpoint (test_clipper_lab0a.ProbeContract.test_l1_the_command_line_cannot_reach_the_fixture_transport_or_another_endpoint) ... /home/stankovic/Projects/kliper-wt-caller/control_plane/tests/test_clipper_lab0a.py:1488: ResourceWarning: unclosed file <_io.TextIOWrapper name='/home/stankovic/Projects/kliper-wt-caller/docs/integration/clipper-lab0/probe/clipper_lab0a_probe.py' mode='r' encoding='UTF-8'>
+test_l1_the_command_line_cannot_reach_the_fixture_transport_or_another_endpoint (test_clipper_lab0a.ProbeContract.test_l1_the_command_line_cannot_reach_the_fixture_transport_or_another_endpoint) ... /home/stankovic/Projects/kliper-wt-caller/control_plane/tests/test_clipper_lab0a.py:1725: ResourceWarning: unclosed file <_io.TextIOWrapper name='/home/stankovic/Projects/kliper-wt-caller/docs/integration/clipper-lab0/probe/clipper_lab0a_probe.py' mode='r' encoding='UTF-8'>
   and "fixture_call" in open(probe.__file__).read().split("def main")[1]
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
 ok
@@ -65,6 +67,10 @@ test_l3a_telemetry_must_be_exactly_the_documented_body_with_a_real_boolean (test
 test_l3a_the_documented_boolean_false_still_passes_in_both_modes (test_clipper_lab0a.ProbeContract.test_l3a_the_documented_boolean_false_still_passes_in_both_modes) ... ok
 test_l3b_an_expected_refusal_without_its_documented_body_stops_the_run (test_clipper_lab0a.ProbeContract.test_l3b_an_expected_refusal_without_its_documented_body_stops_the_run) ... ok
 test_l3b_fixture_refusals_403_and_405_are_checked_the_same_way (test_clipper_lab0a.ProbeContract.test_l3b_fixture_refusals_403_and_405_are_checked_the_same_way) ... ok
+test_l3b_matrix_every_negative_probe_fails_closed_for_every_status_and_body (test_clipper_lab0a.ProbeContract.test_l3b_matrix_every_negative_probe_fails_closed_for_every_status_and_body) ... ok
+test_l3b_matrix_the_monitoring_stops_on_every_status_and_body_of_every_read (test_clipper_lab0a.ProbeContract.test_l3b_matrix_the_monitoring_stops_on_every_status_and_body_of_every_read) ... ok
+test_l3b_matrix_the_valid_expected_refusals_still_pass (test_clipper_lab0a.ProbeContract.test_l3b_matrix_the_valid_expected_refusals_still_pass) ... ok
+test_l3b_minimal_reproduction_of_the_review_three_requests_in_total (test_clipper_lab0a.ProbeContract.test_l3b_minimal_reproduction_of_the_review_three_requests_in_total) ... ok
 test_l3b_other_unexpected_codes_still_behave_as_before (test_clipper_lab0a.ProbeContract.test_l3b_other_unexpected_codes_still_behave_as_before) ... ok
 test_l3b_valid_refusals_are_preserved_including_the_real_405_for_delete (test_clipper_lab0a.ProbeContract.test_l3b_valid_refusals_are_preserved_including_the_real_405_for_delete) ... ok
 test_live_mode_never_sends_a_mutation_and_passes_on_a_correct_engine (test_clipper_lab0a.ProbeContract.test_live_mode_never_sends_a_mutation_and_passes_on_a_correct_engine) ... ok
@@ -93,6 +99,6 @@ test_l1_only_the_six_get_routes_can_be_requested (test_clipper_lab0a.Transport.t
 test_l1_the_response_size_is_bounded (test_clipper_lab0a.Transport.test_l1_the_response_size_is_bounded) ... ok
 
 ----------------------------------------------------------------------
-Ran 85 tests in 46.115s
+Ran 91 tests in 45.116s
 
 OK

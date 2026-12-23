@@ -68,6 +68,61 @@ class Lab0A(DatabaseFixture):
                 for name in ("channels", "lifecycle.operations", "lifecycle.snapshots")
             }
 
+    def content(self):
+        """Count and content digest of every base table in schemas public and lifecycle."""
+        with connect(self.admin) as db:
+            tables = db.execute(
+                "SELECT table_schema s, table_name t FROM information_schema.tables "
+                "WHERE table_type = 'BASE TABLE' AND table_schema IN ('public', 'lifecycle') ORDER BY 1, 2"
+            ).fetchall()
+            return {
+                f"{t['s']}.{t['t']}": tuple(
+                    db.execute(
+                        f"SELECT count(*) c, md5(coalesce(string_agg(x::text, '|' ORDER BY x::text), '')) h "
+                        f"FROM {t['s']}.{t['t']} x"
+                    )
+                    .fetchone()
+                    .values()
+                )
+                for t in tables
+            }
+
+    def test_the_content_of_all_tables_is_known_and_unchanged_after_every_matrix_case(
+        self,
+    ):
+        self.seed()
+        before = self.content()
+        self.assertEqual(len(before), 15, sorted(before))
+        for body in (b"", b"\xff", b"{}"):
+            seen = []
+
+            def wrap(app, body=body, seen=seen):
+                async def inner(scope, receive, send):
+                    seen.append(scope["path"])
+                    hit = len(seen) == 3
+
+                    async def respond(event):
+                        if hit and event["type"] == "http.response.start":
+                            event = {
+                                "type": "http.response.start",
+                                "status": 403,
+                                "headers": [
+                                    (b"content-length", str(len(body)).encode())
+                                ],
+                            }
+                        elif hit and event["type"] == "http.response.body":
+                            event = {"type": "http.response.body", "body": body}
+                        await send(event)
+
+                    await app(scope, receive, respond)
+
+                return inner
+
+            result = probe.run(probe.fixture_call(self.serve_app(wrap=wrap)), MONITOR)
+            self.assertFalse(result.ok)
+            self.assertEqual(len(seen), 3)
+            self.assertEqual(self.content(), before)
+
     def test_every_required_check_runs_and_passes_on_the_real_engine(self):
         self.seed()
         before = self.counts()
@@ -249,6 +304,40 @@ class Lab0A(DatabaseFixture):
                 self.assertFalse(watched.ok)
                 self.assertFalse(watched.final_verified)
             self.assertGreaterEqual(seen["n"], 2)
+
+    def test_l3b_over_real_http_a_changed_code_with_an_empty_unreadable_or_wrong_body_stops_the_run(
+        self,
+    ):
+        self.seed()
+        for body in (b"", b"\xff", b"{}"):
+            seen = []
+
+            def wrap(app, body=body, seen=seen):
+                async def inner(scope, receive, send):
+                    seen.append(scope["path"])
+                    hit = len(seen) == 3
+
+                    async def respond(event):
+                        if hit and event["type"] == "http.response.start":
+                            event = {
+                                "type": "http.response.start",
+                                "status": 403,
+                                "headers": [
+                                    (b"content-length", str(len(body)).encode())
+                                ],
+                            }
+                        elif hit and event["type"] == "http.response.body":
+                            event = {"type": "http.response.body", "body": body}
+                        await send(event)
+
+                    await app(scope, receive, respond)
+
+                return inner
+
+            transport = probe.fixture_call(self.serve_app(wrap=wrap))
+            result = probe.run(transport, MONITOR)
+            self.assertFalse(result.ok)
+            self.assertEqual(len(seen), 3)
 
     def test_the_real_http_transport_never_sends_a_mutation(self):
         self.seed()
@@ -1300,6 +1389,154 @@ class ProbeContract(unittest.TestCase):
                 )
                 self.assertFalse(result.ok)
                 self.assertEqual(after, 0)
+
+    # ---- Phase 3A.1.8: L-3b closed for every status/body combination, not just the reviewed examples
+
+    DOC = {
+        401: '{"detail":"Authentication required"}',
+        403: '{"detail":"Management permission required"}',
+        404: '{"detail":"Channel not found"}',
+        405: '{"detail":"Method Not Allowed"}',
+        422: '{"detail":"Invalid request configuration"}',
+    }
+    BODIES = {
+        "empty": "", "unreadable": "\ufffd\x00\ufffd", "broken JSON": "{", "list": "[]", "number": "0", "null": "null",
+        "string": '"refused"', "empty object": "{}", "other detail": '{"detail":"other"}', "detail number": '{"detail":0}',
+        "extra key": '{"detail":"%s","x":1}', "wrong key": '{"message":"%s"}',
+    }  # fmt: skip
+
+    def drive(self, mode, hook):
+        """One run in `mode` ("live", "fixture", "poll") with an answer rewriter; returns (engine, result)."""
+        engine = FakeEngine(hook=hook)
+        if mode == "poll":
+            clock = [0.0]
+            engine.o["now"] = lambda: clock[0]
+            result = probe.poll(
+                engine.call, "monitor-token", 10.0, 5.0, now=lambda: clock[0],
+                sleep=lambda n: clock.__setitem__(0, clock[0] + n),
+            )  # fmt: skip
+        else:
+            result = probe.run(engine.call, "monitor-token", mode=mode)
+        return engine, result
+
+    def trace(self, mode):
+        seen = []
+
+        def hook(engine, method, path, code, text, headers):
+            seen.append((method, path, code, text))
+
+        engine, result = self.drive(mode, hook)
+        self.assertTrue(result.ok, result.failures)
+        return seen
+
+    def inject(self, mode, index, code, body):
+        count = {"n": 0}
+
+        def hook(engine, method, path, got, text, headers):
+            count["n"] += 1
+            if count["n"] == index + 1:
+                return code, body, headers
+
+        engine, result = self.drive(mode, hook)
+        self.assertGreater(
+            len(engine.requests), index, "the request to replace was never made"
+        )
+        return len(engine.requests) - (index + 1), result
+
+    def test_l3b_matrix_every_negative_probe_fails_closed_for_every_status_and_body(
+        self,
+    ):
+        for mode in ("live", "fixture"):
+            clean = self.trace(mode)
+            negatives = [(i, c) for i, (_, _, c, _) in enumerate(clean) if c != 200]
+            self.assertGreaterEqual(len(negatives), 7)
+            firsts = {}
+            for i, c in negatives:
+                firsts.setdefault(c, i)
+            for index, expected in negatives:
+                full = (
+                    index == firsts[expected]
+                )  # the full grid for one probe per expected code
+                for got in (401, 403, 404, 405, 422, 200, 500, 302, 0):
+                    for name, body in self.BODIES.items() if full else [("empty", "")]:
+                        for documented in (False, True):
+                            if not documented and not full and got != expected:
+                                continue
+                            text = (
+                                self.DOC.get(got, "")
+                                if documented
+                                else body.replace("%s", self.DOC.get(got, "x{}")[11:-2])
+                            )
+                            accepted = (
+                                (403, 405)
+                                if clean[index][0] == "DELETE"
+                                else (expected,)
+                            )
+                            if documented and got in accepted:
+                                continue  # the one valid answer: covered by the positive test below
+                            with self.subTest(
+                                mode=mode,
+                                probe=index,
+                                expected=expected,
+                                got=got,
+                                body=name,
+                                documented=documented,
+                            ):
+                                after, result = self.inject(mode, index, got, text)
+                                self.assertFalse(result.ok)
+                                self.assertEqual(
+                                    after,
+                                    0,
+                                    "a request followed an invalid or unexpected answer",
+                                )
+                                self.assertNotIn("telemetry", result.examples)
+                                self.assertNotIn("status", result.examples)
+
+    def test_l3b_matrix_the_valid_expected_refusals_still_pass(self):
+        for mode in ("live", "fixture"):
+            clean = self.trace(mode)
+            self.assertTrue(
+                all(c in (200, 401, 403, 404, 405, 422) for _, _, c, _ in clean)
+            )
+            for _, _, c, text in clean:
+                if c != 200:
+                    self.assertEqual(
+                        text.replace(" ", ""), self.DOC[c].replace(" ", "")
+                    )
+
+    def test_l3b_matrix_the_monitoring_stops_on_every_status_and_body_of_every_read(
+        self,
+    ):
+        clean = self.trace("poll")
+        for index in range(len(clean)):
+            for got, name, body in [
+                (c, "documented", self.DOC.get(c, ""))
+                for c in (401, 403, 404, 405, 422, 500, 302, 0)
+            ] + [(200, n, b) for n, b in self.BODIES.items()]:
+                with self.subTest(read=index, got=got, body=name):
+                    after, result = self.inject(
+                        "poll", index, got, body.replace("%s", "x")
+                    )
+                    self.assertFalse(result.ok)
+                    self.assertFalse(result.final_verified)
+                    self.assertEqual(after, 0)
+
+    def test_l3b_minimal_reproduction_of_the_review_three_requests_in_total(self):
+        for body in ("", "\xff", "{}"):
+            seen = []
+            engine = FakeEngine()
+
+            def call(method, path, token, payload=None, body=body):
+                code, raw, headers = engine.call(method, path, token, payload)
+                seen.append(path)
+                if len(seen) == 3:
+                    assert code == 401
+                    return 403, body, headers
+                return code, raw, headers
+
+            result = probe.run(call, "monitor-token")
+            self.assertFalse(result.ok)
+            self.assertEqual(len(seen), 3)
 
     def test_l3_a_session_that_is_closed_sends_nothing_even_if_asked(self):
         seen = []
