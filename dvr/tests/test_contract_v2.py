@@ -55,6 +55,7 @@ class Player:
         self.clock_us = now_us()
 
     def play(self, data, *, until=None):
+        self.channel.feed_wait()  # the feed gate (S5-S7) is open before media flows
         position = 0
         while position < len(data):
             self.channel.record(
@@ -932,8 +933,13 @@ class StalledStorageTest(V2Case):
         snapshot = worker.snapshot()
         self.assertEqual(snapshot["acknowledged"], 0)
         gate.set()
-        for _ in range(100):
-            if worker.snapshot()["queued"] == 0:
+        for _ in range(100):  # "queued" leaves out the pair being written
+            snap = worker.snapshot()
+            if (
+                snap["queued"] == 0
+                and not snap["writing"]
+                and snap["acknowledged"] == 3
+            ):
                 break
             threading.Event().wait(0.1)
         self.assertEqual(

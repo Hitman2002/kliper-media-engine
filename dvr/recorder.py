@@ -51,6 +51,12 @@ class Channel:
         if self.writer:
             self.writer.attach_observer(observer)
 
+    def feed_wait(self, timeout=5.0):
+        """Wait until the proxy feed of the active session is open (tests and
+        start-up only: the recording itself never waits for it)."""
+        if self.writer:
+            self.writer.feed_advance(wait=timeout)
+
     def record(self, record):
         """Consume one gateway record, marking every break before its data."""
         reason = None
@@ -83,6 +89,7 @@ class Channel:
         """Apply what the catalog asks for; runs a few times per second."""
         session = self.catalog.active_session(self.id)
         if self.writer and (not session or session["id"] != self.writer.id):
+            self.writer.release_feed()
             self.writer = None
         if session and not self.writer:
             self.writer = SessionWriter(
@@ -122,6 +129,7 @@ class Channel:
         if self.writer:
             self.writer.close_segment()
             self.writer._end_epoch()
+            self.writer.release_feed()
 
 
 def serve(settings: Settings, channel_id: str, stop=lambda: False):

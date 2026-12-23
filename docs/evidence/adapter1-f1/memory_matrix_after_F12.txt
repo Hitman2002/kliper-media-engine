@@ -1,0 +1,16 @@
+timelines 0..299             peak  118953 envelopes 256 size 98464 closed False
+256 timelines >cache         peak  118370 envelopes 256 size 98416 closed False
+300 timelines >cache         peak  118330 envelopes 256 size 98464 closed False
+full journal 0..299          peak  118726 envelopes 256 size 245824 closed False
+full journal >cache          peak  118338 envelopes 256 size 245776 closed False
+timelines 0..299             peak  118150 envelopes 256 size 98464 closed False
+256 timelines >cache         peak  117962 envelopes 256 size 98416 closed False
+300 timelines >cache         peak  117914 envelopes 256 size 98464 closed False
+full journal 0..299          peak  117886 envelopes 256 size 245824 closed False
+full journal >cache          peak  117882 envelopes 256 size 245776 closed False
+timelines 0..299             peak  118034 envelopes 256 size 98464 closed False
+256 timelines >cache         peak  117866 envelopes 256 size 98416 closed False
+300 timelines >cache         peak  117858 envelopes 256 size 98464 closed False
+full journal 0..299          peak  118138 envelopes 256 size 245824 closed False
+full journal >cache          peak  117838 envelopes 256 size 245776 closed False
+max 118953

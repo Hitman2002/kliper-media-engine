@@ -1,0 +1,23 @@
+{
+ "decode_all_errors": "[vist#0:0/h264 @ 0x75cdb65cfcc0] [dec:h264 @ 0x75cdb62a2fc0] corrupt decoded frame\n",
+ "decode_all_errors_rc": 0,
+ "decode_stderr": "[vist#0:0/h264 @ 0x706322786cc0] [dec:h264 @ 0x706322459fc0] corrupt decoded frame\n[vist#0:0/h264 @ 0x706322786cc0] [dec:h264 @ 0x706322459fc0] Error processing packet in decoder: Invalid data found when processing input\n[vist#0:0/h264 @ 0x706322786cc0] [dec:h264 @ 0x706322459fc0] Task finished with error code: -1094995529 (Invalid data found when processing input)\n[vist#0:0/h264 @ 0x706322786cc0] [dec:h264 @ 0x706322459fc0] Terminating thread with return code -1094995529 (Invalid data found when processing input)\n",
+ "sample": "/tmp/claude-1000/s/094285274752/scratchpad/diag24b/samples/pilot-decode-failed-4be0826f.ts",
+ "ts": {
+  "cc_errors": 0,
+  "first_cc_errors": [],
+  "first_sync_errors": [],
+  "packets": 357055,
+  "pids": {
+   "0x0": 598,
+   "0x100": 329248,
+   "0x1000": 598,
+   "0x101": 5579,
+   "0x11": 120,
+   "0x1fff": 20912
+  },
+  "size": 67126340,
+  "size_mod_188": 0,
+  "sync_errors": 0
+ }
+}

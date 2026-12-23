@@ -1,0 +1,7 @@
+Sent vs received, packet by packet (framecrc), same synthetic sender (testsrc2 1280x720@50, 8 Mb/s, -t 10), tee to SRT and to a local file.
+Receiver                              runs  bit-identical prefix  missing final video frames  last frame cut  decode -xerror
+plain FFmpeg SRT receiver             36    35                    18-19 (median 19)           1  (906 of 19432 B)   1 failed (rc 183)
+Gateway (fixed image)                 60    60                    18-19 (median 19)           0                      0 failed
+plain FFmpeg, sender with linger=5    18    18                    0                            0                      0 failed
+Earlier same-day runs: 2/48 plain FFmpeg decode failures (10 s), 1/6 Gateway (60 s, instrumented), 0/32 sender writing a file (no SRT).
+In every run every earlier frame (video and audio) is bit-identical to what the sender produced.

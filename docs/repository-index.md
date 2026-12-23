@@ -6,7 +6,7 @@
 | `control_plane/` | FastAPI, PostgreSQL migracije, autentikacija i API testovi | [Source Code Reference](source-code-reference.md) |
 | `frontend/` | Administratorski web panel | [Dokumentacija panela](admin-frontend.md), [API ugovor](admin-frontend-api-contract.md) · [Playback pouzdanost 2D.2](admin-frontend.md#phase-2d2--pouzdanost-playbacka) |
 | `gateway/` | Prihvaćeni native SRT gateway i njegove regresije | [Gateway](../gateway/) · [Lokalni pipeline](local-media-pipeline.md) |
-| `gateway/tests/` | SRT trke, oporavak i izbor adrese | [GW-FLAKE-1](source-code-reference.md#gw-flake-1--adresa-testnog-peer-a) |
+| `gateway/tests/` | SRT trke, oporavak i izbor adrese | [GW-FLAKE-1](source-code-reference.md#gw-flake-1--adresa-testnog-peer-a) · [Dijagnostika CI pada](gateway-ci-diagnostics.md) · [Ispravke D1/D2](evidence/gateway-ci-diagnostics-corrections/after-fixed-module.txt) · [Oporavak Listener-a](gateway-listener-recovery.md) · [Stabilnost testa peer_gone](gateway-peer-gone-test-stability.md) · [Linger sintetičkog pošiljaoca](gateway-sender-linger.md) |
 | `dev/` | Zaštite lokalnog Docker-a i soak harness | [Operativni vodič 1A.3](phase1a3.md) |
 | `docs/` | API ugovor, arhitektura, odluke, vodiči i roadmap | [API ugovor](api-contract.md) · [Razvojni plan](roadmap.md) |
 | `docs/reviews/`, `docs/evidence/` | Originalne revizije i objavljivi dokazi | [Revizija 1A.3](reviews/phase1a3-final-acceptance-2026-12-14.md) · [Rezultati 1A.3](phase1a3-final-results.md) |
@@ -60,6 +60,10 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 ### Phase 2B.1
 
 [Ugovor DVR / Proxy / Clipper](dvr-proxy-contract.md) · [Proxy skladište](../dvr/proxy_store.py) · [Prijemni testovi](../dvr/tests/test_proxy_store.py) · [Proxy lab](../dev/dvr_proxy_lab.py) · [PTS proba](../dev/dvr_pts_probe.py) · [Dokazi](evidence/phase2b1)
+
+### ADAPTER-1 · F1
+
+[Trajni dnevnik feed događaja](adapter1-f1.md) · [Prihvaćeni dizajn](adapter1-corrected-design.md) · [Raniji dokument](adapter1-nonblocking-feed.md) · [Dokazi dizajna](evidence/adapter1/) · [Dnevnik](../dvr/feed_journal.py) · [Testovi](../dvr/tests/test_feed_journal.py) · [Brave i opterećenje](../dvr/tests/test_feed_locks.py) · [Dokazi](evidence/adapter1-f1/) · dizajn: SHA `dcbdd78835ba586badf10eb14c3aab677bb8f953`
 
 ### Phase 2B.2
 

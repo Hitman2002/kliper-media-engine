@@ -1,0 +1,2 @@
+# Same synthetic sender, written to a file (no SRT, no Gateway), 20 s, 8 parallel x 4 batches, decode with -xerror
+32 runs: 32 decoded without error

@@ -147,6 +147,20 @@ Digest bez gubitka: [dvr-contract-v2.md, odeljak 18](dvr-contract-v2.md#18-phase
 
 Nije izvršeno: GPU, VM, ISO, staging, radni server, produkcioni adapter; PR #14 i #13 nisu menjani.
 
+## ADAPTER-1 · F1
+
+Trajni dnevnik feed događaja: [adapter1-f1.md](adapter1-f1.md). Dizajn: `dcbdd78835ba586badf10eb14c3aab677bb8f953`. F1 uklanja blokiranje recordera evidencijom feed događaja; **ne zatvara ADAPTER-1 u celini** (deljena SQLite brava je F2).
+
+| Provera | Ishod |
+|---|---|
+| DVR skup | vidi [adapter1-f1.md, odeljak 7](adapter1-f1.md#7-testovi) ([log](evidence/adapter1-f1/dvr-tests.log)) |
+| Scenariji A1.1–A1.10, A2.1–A2.10 (pravi `SIGKILL`) | svih 20 reprodukovano ([tabela](adapter1-f1.md#5-scenariji-pada-procesa-stvaran-sigkill-u-podprocesu)) |
+| Brava 0,35 / 3 / 7 / 30 s | put događaja ≤ 0,073 ms; `record()` razlika naspram kontrole ≤ 7,1 ms ([merenja](adapter1-f1.md#6-merenja)) |
+| Memorija po sesiji | 111 936 B (granica 131 072) |
+| Stvaran `ENOSPC` | `unverified`, bez izuzetka |
+
+Nije izvršeno: F2, F3, produkcioni adapter, GPU, VM, ISO, staging, radni server. `test_dvr_sink.py`: 4/4 sa svežom slikom (običnom i ASan), uzrok ranijeg pada je zastarela podrazumevana slika.
+
 ## Šta nije dirano
 
 PR #13, lifecycle moduli, migracije, laboratorijski VM, staging, serveri i postojeći servisi. ISO nije pravljen. `PROJECT_STATUS.md` i `NEXT_TASK.md` nisu menjani, da se izbegne konflikt sa PR #13.

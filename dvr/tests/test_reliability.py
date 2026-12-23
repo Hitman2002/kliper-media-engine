@@ -504,7 +504,7 @@ class FeedTest(V2Case):
         self.assertEqual(self.observer.blocks[0][0], 0x47)
         self.assertEqual(len(self.catalog.timelines(self.sid)), 1)
         self.assertEqual(self.catalog.events(self.sid), [])
-        self.assertEqual(self.catalog.all("SELECT * FROM proxy_feed_events"), [])
+        self.assertEqual(self.store.feed_events(self.sid), [])
 
     def test_a_refused_block_is_recorded_and_the_original_is_untouched(self):
         class Refusing(Capture):
@@ -516,9 +516,7 @@ class FeedTest(V2Case):
         self.channel.attach_observer(self.observer)
         self.player.play(v2.original("restart"))
         self.stop()
-        events = self.catalog.all(
-            "SELECT * FROM proxy_feed_events WHERE session_id=?", self.sid
-        )
+        events = self.store.feed_events(self.sid)  # the journal, read after stop
         # One merged event, however many blocks were refused: bounded.
         self.assertEqual([(e["kind"], e["reason"]) for e in events],
                          [("unconfirmed", "offer_refused")])  # fmt: skip
@@ -579,9 +577,7 @@ class FeedTest(V2Case):
         self.channel.attach_observer(self.observer)
         self.player.play(v2.original("restart"))
         self.stop()
-        events = self.catalog.all(
-            "SELECT * FROM proxy_feed_events WHERE session_id=?", self.sid
-        )
+        events = self.store.feed_events(self.sid)  # the journal, read after stop
         self.assertEqual(
             [(e["kind"], e["reason"]) for e in events],
             [("unconfirmed", "observer_failed")],
@@ -603,12 +599,11 @@ class FeedTest(V2Case):
             self.player.sequence += 1
             biggest = max(biggest, len(writer.tap))
         self.assertLessEqual(biggest, segmenter.PRE_ANNOUNCE_BYTES + 4 * 1316)
-        events = self.catalog.all(
-            "SELECT * FROM proxy_feed_events WHERE session_id=?", self.sid
-        )
-        self.assertEqual([e["reason"] for e in events], ["announce_timeout"])
         self.assertIsNone(writer.observer)
         self.assertGreater(writer.segment.bytes, 8 << 20)  # the original kept recording
+        self.stop()  # closes the journal: the range is durable and readable
+        events = self.store.feed_events(self.sid)
+        self.assertEqual([e["reason"] for e in events], ["announce_timeout"])
 
 
 class QueueTest(V2Case):

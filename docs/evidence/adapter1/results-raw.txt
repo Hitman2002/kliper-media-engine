@@ -1,0 +1,24 @@
+== none 
+{"mode": "none", "hold_s": 0, "refused_blocks": 6, "feed_event_calls": 6, "feed_event_max_s": 0.005, "feed_event_total_s": 0.026, "record_max_s": 0.026, "record_calls_over_100ms": 0, "run_total_s": 0.088, "segments": 3, "session": "completed", "feed_events_in_catalog": [{"kind": "unconfirmed", "reason": "offer_refused", "from_pts": 1184400, "to_pts": 1526400}], "proto": false, "healthy": false}
+== none proto
+{"mode": "none", "hold_s": 0, "refused_blocks": 6, "feed_event_calls": 0, "feed_event_max_s": 0, "feed_event_total_s": 0, "record_max_s": 0.025, "record_calls_over_100ms": 0, "run_total_s": 0.07, "segments": 3, "session": "completed", "feed_events_in_catalog": [{"kind": "unconfirmed", "reason": "offer_refused", "from_pts": 1184400, "to_pts": 1526400}], "proto": true, "healthy": false}
+== none healthy
+{"mode": "none", "hold_s": 0, "refused_blocks": 0, "feed_event_calls": 0, "feed_event_max_s": 0, "feed_event_total_s": 0, "record_max_s": 0.023, "record_calls_over_100ms": 0, "run_total_s": 0.068, "segments": 3, "session": "completed", "feed_events_in_catalog": [], "proto": false, "healthy": true}
+== 350 
+{"mode": "350", "hold_s": 0.35, "refused_blocks": 6, "feed_event_calls": 6, "feed_event_max_s": 0.436, "feed_event_total_s": 0.457, "record_max_s": 0.436, "record_calls_over_100ms": 1, "run_total_s": 0.514, "segments": 3, "session": "completed", "feed_events_in_catalog": [{"kind": "unconfirmed", "reason": "offer_refused", "from_pts": 1184400, "to_pts": 1526400}], "proto": false, "healthy": false}
+== 350 proto
+{"mode": "350", "hold_s": 0.35, "refused_blocks": 6, "feed_event_calls": 0, "feed_event_max_s": 0, "feed_event_total_s": 0, "record_max_s": 0.452, "record_calls_over_100ms": 1, "run_total_s": 0.496, "segments": 3, "session": "completed", "feed_events_in_catalog": [{"kind": "unconfirmed", "reason": "offer_refused", "from_pts": 1184400, "to_pts": 1526400}], "proto": true, "healthy": false}
+== 350 healthy
+{"mode": "350", "hold_s": 0.35, "refused_blocks": 0, "feed_event_calls": 0, "feed_event_max_s": 0, "feed_event_total_s": 0, "record_max_s": 0.455, "record_calls_over_100ms": 1, "run_total_s": 0.498, "segments": 3, "session": "completed", "feed_events_in_catalog": [], "proto": false, "healthy": true}
+== 3000 
+{"mode": "3000", "hold_s": 3.0, "refused_blocks": 6, "feed_event_calls": 6, "feed_event_max_s": 3.036, "feed_event_total_s": 3.059, "record_max_s": 3.037, "record_calls_over_100ms": 1, "run_total_s": 3.124, "segments": 3, "session": "completed", "feed_events_in_catalog": [{"kind": "unconfirmed", "reason": "offer_refused", "from_pts": 1184400, "to_pts": 1526400}], "proto": false, "healthy": false}
+== 3000 proto
+{"mode": "3000", "hold_s": 3.0, "refused_blocks": 6, "feed_event_calls": 0, "feed_event_max_s": 0, "feed_event_total_s": 0, "record_max_s": 3.156, "record_calls_over_100ms": 1, "run_total_s": 3.21, "segments": 3, "session": "completed", "feed_events_in_catalog": [{"kind": "unconfirmed", "reason": "offer_refused", "from_pts": 1184400, "to_pts": 1526400}], "proto": true, "healthy": false}
+== 3000 healthy
+{"mode": "3000", "hold_s": 3.0, "refused_blocks": 0, "feed_event_calls": 0, "feed_event_max_s": 0, "feed_event_total_s": 0, "record_max_s": 3.061, "record_calls_over_100ms": 1, "run_total_s": 3.107, "segments": 3, "session": "completed", "feed_events_in_catalog": [], "proto": false, "healthy": true}
+== 7000 
+{"mode": "7000", "hold_s": 7.0, "refused_blocks": 6, "feed_event_calls": 6, "feed_event_max_s": 5.008, "feed_event_total_s": 7.067, "record_max_s": 5.008, "record_calls_over_100ms": 2, "run_total_s": 7.126, "segments": 3, "session": "completed", "feed_events_in_catalog": [{"kind": "unconfirmed", "reason": "offer_refused", "from_pts": 1267200, "to_pts": 1526400}], "proto": false, "healthy": false}
+== 7000 proto
+{"mode": "7000", "hold_s": 7.0, "refused_blocks": 6, "feed_event_calls": 0, "feed_event_max_s": 0, "feed_event_total_s": 0, "record_max_s": 7.069, "record_calls_over_100ms": 1, "run_total_s": 7.121, "segments": 2, "session": "completed", "feed_events_in_catalog": [{"kind": "unconfirmed", "reason": "offer_refused", "from_pts": 1184400, "to_pts": 1350000}, {"kind": "unconfirmed", "reason": "offer_refused", "from_pts": 1378800, "to_pts": 1526400}], "proto": true, "healthy": false}
+== 7000 healthy
+{"mode": "7000", "hold_s": 7.0, "refused_blocks": 0, "feed_event_calls": 0, "feed_event_max_s": 0, "feed_event_total_s": 0, "record_max_s": 7.062, "record_calls_over_100ms": 1, "run_total_s": 7.112, "segments": 2, "session": "completed", "feed_events_in_catalog": [], "proto": false, "healthy": true}

@@ -10,6 +10,11 @@ import time
 import unittest
 import uuid
 
+try:
+    import ci_diagnostics
+except ImportError:  # run as a package rather than from the tests directory
+    from . import ci_diagnostics
+
 IMAGE = os.environ.get("KLIPER_TEST_GATEWAY_IMAGE", "kliper-gateway:phase1a1-test")
 PEER_IMAGE = os.environ.get("KLIPER_TEST_PEER_IMAGE", "kliper-srt-peer:phase1a1-test")
 MEDIA_IMAGE = "bluenviron/mediamtx:1.21.2-ffmpeg@sha256:c0feb4acc548d5f410d57d9046f62dfa355e2abc4098f5243de9e86430c77a95"
@@ -204,6 +209,22 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
         return result.stdout
 
+    def wait_state(self, expected, attempts=100):
+        """Bounded wait for the published state: 100 x 0.1 s = 10 s, the budget that
+        `test_acceptance.py` and `test_writer_lock.py` already allow for "source did not end".
+
+        health.json is written by the gateway after it has already logged a transition, so a read
+        taken right after the sender has gone can still show the previous state. A gateway that
+        really stays in another state still fails here, with the state it was stuck in.
+        """
+        state = None
+        for _ in range(attempts):
+            state = self.health()["state"]
+            if state == expected:
+                return
+            time.sleep(.1)
+        self.assertEqual(state, expected, f"gateway still reports {state!r} after {attempts * .1:.1f} s")
+
     def wait_rejected(self):
         for _ in range(30):
             if self.health()["rejected"]:
@@ -338,6 +359,8 @@ class GatewayTest(unittest.TestCase):
             {"unexpected_key": 1},
             {"allow_public_cidr": False},
             {"test_output_delay_ms": 100},
+            {"test_accept_delay_ms": 100},
+            {"test_accept_option_fault": 1},
         ]
         for changes in variants:
             with self.subTest(changes=changes):
@@ -371,6 +394,57 @@ class GatewayTest(unittest.TestCase):
                       IMAGE, "--config", "/config/channel.json"])
         self.assertEqual(result.returncode, 3)
         self.assertIn("output unavailable", result.stderr)
+
+    def run_race_peer(self, host, mode, name):
+        """One synchronized race peer; returns its (returncode, stdout, stderr)."""
+        barrier = self.path / name
+        peer = subprocess.Popen([
+            "docker", "run", "--rm", "--network", self.network,
+            "-v", f"{self.path}:/sync:ro", "--entrypoint", "/race",
+            PEER_IMAGE, str(self.port), "A", f"/sync/{barrier.name}", host, mode],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(peer.stdout.readline().strip(), "ready")
+            barrier.touch()
+            out, err = peer.communicate(timeout=10)
+            return peer.returncode, out, err
+        finally:
+            if peer.poll() is None:
+                peer.terminate(); peer.communicate(timeout=5)
+            barrier.unlink(missing_ok=True)
+
+    @unittest.skipUnless(os.environ.get("KLIPER_TEST_HOOKS") == "1", "requires test-only image")
+    def test_peer_gone_after_accept_keeps_the_listener(self):
+        """A client that breaks while the accepted socket is being set up is only a stale accept."""
+        self.config["test_accept_delay_ms"] = 800  # the peer (250 ms) is gone before the options are set
+        host = self.start_race_gateway()
+        code, out, err = self.run_race_peer(host, "linger", "gone-0")
+        self.assertEqual(code, 0, f"{out}{err}")
+        time.sleep(1.5)  # the delayed accept path has run by now
+        self.assertIsNone(self.proc.poll(), "the gateway process exited after a client broke early")
+        self.assertEqual(self.health()["state"], "Listening")
+        logs = run(["docker", "logs", self.container_name]).stdout
+        self.assertIn('"reason":"peer_gone"', logs)
+        self.assertNotIn("socket_options_failed", logs)
+        # The reservation was released: the next valid client connects and its media arrives.
+        self.assertEqual(ffmpeg_sender(self.port, self.network, seconds=1, host=host).returncode, 0)
+        self.assert_received()
+        self.wait_state("Listening")
+
+    @unittest.skipUnless(os.environ.get("KLIPER_TEST_HOOKS") == "1", "requires test-only image")
+    def test_fatal_option_failure_is_not_reported_as_a_clean_stop(self):
+        """An option failure on a live socket is fatal and must say so: Error state, non-zero exit."""
+        self.config["test_accept_option_fault"] = 1
+        host = self.start_race_gateway()
+        self.run_race_peer(host, "linger", "fatal-0")
+        try:
+            code = self.proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.fail("the gateway kept running after a fatal option failure")
+        self.assertEqual(code, 3)
+        self.assertEqual(self.health()["state"], "Error")
+        out, _ = self.stop_gateway()
+        self.assertIn('"reason":"socket_options_failed"', out)
 
     @unittest.skipUnless(os.environ.get("KLIPER_TEST_HOOKS") == "1", "requires test-only image")
     def test_partial_disk_writes_preserve_media(self):
@@ -643,11 +717,34 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), "ready")
         self.assertEqual(result.returncode, 10, result.stderr)
 
+    def failure_evidence(self, mode, attempt, timeline):
+        """Evidence for a failed handshake; reads state, never waits or changes the test."""
+        evidence = {"mode": mode, "attempt": attempt, "at": ci_diagnostics.now(),
+                    "host_load": ci_diagnostics.host_load(),
+                    "health": ci_diagnostics.health_subset(self.path / "health.json"),
+                    "timeline": timeline[-6:]}
+        try:
+            code = self.proc.poll() if self.proc is not None else None
+            evidence["gateway_exit_code"] = code  # None while the gateway still runs
+            if code is None:
+                logs = run(["docker", "logs", "--tail", "25", self.container_name], timeout=10)
+                evidence["gateway_log"] = ci_diagnostics.scrub(logs.stdout + logs.stderr, 2500)
+            else:  # the container is already gone (`--rm`); its output is what the pipes hold
+                out, err = self.proc.communicate(timeout=5)
+                evidence["gateway_stdout"] = ci_diagnostics.scrub(out, 1500)
+                evidence["gateway_stderr"] = ci_diagnostics.scrub(err, 1500)
+        except Exception as error:  # evidence is best effort; the assertion still reports
+            evidence["gateway_evidence_error"] = type(error).__name__
+        saved = ci_diagnostics.save_json(f"aborted-disconnect-{mode}-{attempt}", evidence)
+        return " EVIDENCE=" + json.dumps(evidence, sort_keys=True) + (f" saved={saved}" if saved else "")
+
     def test_aborted_and_rapid_disconnect_recovery(self):
         host = self.start_race_gateway()
+        timeline = []
         for mode in ("abort", "disconnect"):
             for attempt in range(10):
                 barrier = self.path / f"{mode}-{attempt}"
+                record = {"mode": mode, "attempt": attempt, "started": ci_diagnostics.now()}
                 peer = subprocess.Popen([
                     "docker", "run", "--rm", "--network", self.network,
                     "-v", f"{self.path}:/sync:ro", "--entrypoint", "/race",
@@ -655,6 +752,7 @@ class GatewayTest(unittest.TestCase):
                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
                 try:
                     line = peer.stdout.readline()
+                    record["ready"] = ci_diagnostics.now()
                     detail = f"mode={mode} attempt={attempt} image={PEER_IMAGE}"
                     if line.strip() != "ready":
                         try:
@@ -665,9 +763,19 @@ class GatewayTest(unittest.TestCase):
                             detail += " terminated_by_test=True"
                         detail += (f" exit={peer.returncode} stdout={(line + out)[:512]!r}"
                                    f" stderr={err[-1500:]!r}")
+                    if line.strip() != "ready":
+                        detail += self.failure_evidence(mode, attempt, timeline)
                     self.assertEqual(line.strip(), "ready", detail)
                     barrier.touch()
+                    record["barrier"] = ci_diagnostics.now()
                     out, err = peer.communicate(timeout=8)
+                    record.update(ended=ci_diagnostics.now(), rc=peer.returncode,
+                                  gateway_exit=self.proc.poll() if self.proc is not None else None,
+                                  health=ci_diagnostics.health_subset(self.path / "health.json"))
+                    timeline.append({k: record[k] for k in ("mode", "attempt", "started", "ready", "barrier", "ended", "rc", "gateway_exit")}
+                                    | {k: record["health"].get(k) for k in ("state", "rejected", "last_reject_reason")})
+                    if peer.returncode != 0:
+                        detail += self.failure_evidence(mode, attempt, timeline)
                     self.assertEqual(peer.returncode, 0, f"{detail} {out}{err}")
                 finally:
                     if peer.poll() is None:

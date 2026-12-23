@@ -88,6 +88,9 @@ Putanje su od korena repozitorijuma. RT označava control_plane/tests/test_runti
 ## GW-FLAKE-1 · Adresa testnog peer-a
 
 - [gateway/tests/test_gateway.py](../gateway/tests/test_gateway.py) · GatewayTest.setUp čuva ID novog internog bridge-a. start_race_gateway poziva start_gateway sa privatnim Docker cidfile van mount-a, proverava puni ID i čita jedan docker inspect zapis. race_ipv4 proverava ID, ime, Running, status i NetworkID na traženoj mreži. Vraća numeričku adresu preko ipaddress.IPv4Address. Nedostajući ili nevažeći podaci prekidaju test. RaceAddressTest proverava i drugi interfejs, pogrešan identitet, zamenjenu mrežu i neaktivan proces.
+- [gateway/tests/test_wait_state.py](../gateway/tests/test_wait_state.py) · unit test za `GatewayTest.wait_state` (ograničeno čekanje na objavljeno stanje, 100 × 0,1 s): kasno stanje se prihvata, zaglavljeno stanje pada. Dokaz: [gateway-peer-gone-test-stability.md](gateway-peer-gone-test-stability.md); bez Docker-a.
+- [gateway/tests/broadcast_probe.py](../gateway/tests/broadcast_probe.py) · `sender_url()` dodaje `linger=5` samo SRT URL-u sintetičkog pošiljaoca probe; kriterijum dekodiranja `-xerror` i asercije nisu menjani. Dokaz: [gateway-sender-linger.md](gateway-sender-linger.md).
+- [gateway/tests/test_broadcast_sender_url.py](../gateway/tests/test_broadcast_sender_url.py) · unit test URL-a pošiljaoca (`mode`, `latency`, `linger=5`) i da probe koristi `-xerror`; bez Docker-a.
 - test_aborted_and_rapid_disconnect_recovery prosleđuje istu adresu za abort, disconnect i završni ffmpeg_sender → ffmpeg_sender_cmd. Ostali pozivaoci zadržavaju podrazumevani host gateway. test_100_synchronized_handshakes_no_payload_mixing daje istu adresu obema stranama trke A/B. Provera je trenutni snimak posle pokretanja. Promena endpoint-a kasnije ne pokreće novu pretragu.
 - [gateway/tests/race.c](../gateway/tests/race.c) · main prima port, marker, putanju barijere, IPv4 i opcioni režim. strtol i inet_pton formiraju sockaddr_in za libsrt. Neispravan unos daje 2 pre ready, inicijalizacija 3, barijera 4, neuspešno povezivanje u send/disconnect 10, slanje 11. Abort i dalje odmah zatvara socket. test_race_rejects_hostname_and_reports_failed_connect proverava odbijanje pogrešnih argumenata i stvarni kod 10 na portu bez Listener-a.
 
@@ -163,6 +166,15 @@ Putanje ispod su relativne korenu. Ugovorni testovi su u control_plane/tests/tes
 ## Phase 2B · DVR
 
 Putanje, odgovornosti, javni interfejsi i testovi svih novih i izmenjenih fajlova su u [dvr-architecture.md](dvr-architecture.md#novi-i-izmenjeni-fajlovi). Zavisnosti: `gateway/dvr_sink.c` koristi `queue_lock.h`; `dvr/api.py` koristi FastAPI i `control_plane/secret_file.py`; ostatak `dvr/` samo standardnu biblioteku.
+ADAPTER-1 F1 ([adapter1-f1.md](adapter1-f1.md)):
+
+| Putanja | Odgovornost | Test |
+|---|---|---|
+| dvr/feed_journal.py | JournalWriter (nit pisca, red, aktivna grupa, envelope-i, S2–S5, E3), read_journal, evidence | dvr/tests/test_feed_journal.py |
+| dvr/failpoint.py | hit(ime) šalje SIGKILL kad je KLIPER_FAILPOINT jednak imenu | A1CrashTest, A2CrashTest |
+| dvr/tests/feed_crash.py | podproces za scenarije pada i stvaran ENOSPC | dvr/tests/test_feed_journal.py |
+| dvr/tests/test_feed_locks.py | brave 0,35/3/7/30 s, maksimalno opterećenje, latencija | isto |
+
 ## Phase 2A · Administratorski panel
 
 Putanje, javni interfejsi i testovi po modulu su u [dokumentaciji panela](admin-frontend.md#struktura-i-komponente). Phase 2D.1 dodaje `frontend/src/api/monitoring.ts`, `http-monitoring.ts`, `playback.ts`, `mock/monitoring.ts`, `mock/playback.ts`, `mock/signing.ts` i prepisan `components/Player.tsx`; ugovor je u [admin-frontend-api-contract.md](admin-frontend-api-contract.md).
@@ -250,3 +262,20 @@ Phase 2D.2.2: `api/sanitize.ts` je fail-closed (zatvorene liste poruka, polja i 
 
 
 Phase 2D.2.3: `api/validate.ts` (strogi parseri odgovora: UUID identifikatori, polja konfiguracije i statusa, operacija), `api/http.ts` (`checked()` validira svaki odgovor), `domain/lifecycle.ts` (`IdPolicy` `api|demo`, `poll` ne prati nevalidan zapis), `api/mock/playback.ts` (generacija i interni `AbortController` za `deactivate()`), `components/hlsEngine.ts` (opciona dijagnostika `window.__kliperHls`, samo ako je test napravi). Testovi: `tests/api-boundary.test.tsx`, `tests/mock-deactivation.test.ts`, `e2e/boundary.spec.ts`, `e2e/stall.spec.ts` (dijagnostička proba, `KLIPER_STALL_PROBE=1`).
+
+## Gateway CI · dijagnostika pada (bez izmena produkcionog koda)
+
+| Putanja | Pozivalac, interfejs i rezultat | Zavisnosti, greške i test |
+|---|---|---|
+| gateway/tests/ci_diagnostics.py | `broadcast_probe.py` i `test_gateway.py` → `scrub`, `health_subset`, `ts_report`, `save_sample`, `save_json` samo pri padu (best-effort: nikad ne baca izuzetak); bez zapisa ako nema `KLIPER_DIAG_DIR` | Bez Docker-a i mreže. Tajne i putanje se ne kopiraju (allowlist). Test: test_ci_diagnostics.py |
+| gateway/tests/test_ci_diagnostics.py | unittest → redakcija, allowlist health-a, TS izveštaj (prekid brojača, gubitak sync-a, skraćenje), nema zapisa bez direktorijuma | 15 testova (uključuje regresije D1/D2), bez Docker-a |
+| gateway/tests/broadcast_probe.py | `decode_rc != 0` → dodaje `diagnostics` (stderr dekodera, TS izveštaj, drugi prolaz bez `-xerror`, uzorak); uvek `host_load`, `sender_stderr` | `docker run … cat` čita fajl koji je upisao Gateway; greška prikupljanja ne skriva pad |
+| gateway/tests/test_gateway.py `failure_evidence` | pad u `test_aborted_and_rapid_disconnect_recovery` → health, izlazni kod i izlaz Gateway-a, vremenska linija poslednjih 6 pokušaja | Ne čeka, ne ponavlja, ne menja asercije. Test: Docker, peer slika |
+
+## Gateway Listener · oporavak posle nestalog klijenta (PR #31)
+
+| Putanja | Pozivalac, interfejs i rezultat | Zavisnosti, greške i test |
+|---|---|---|
+| gateway/gateway.c `run_listener` (petlja prihvatanja) | `srt_accept` → posle neuspeha `srt_setsockflag`: `SRT_ECONNLOST` ili stanje BROKEN/CLOSING/CLOSED/NONEXIST = `peer_gone` (zatvori, oslobodi rezervaciju, `rejected/peer_gone`, nastavi); druga greška = `Error/socket_options_failed`, `options_fatal`, povratak −1 | `main` upisuje `Error` i izlazi sa 3. Autorizacija i rezervacija vlasnika nepromenjeni. Test: test_peer_gone_after_accept_keeps_the_listener, test_fatal_option_failure_is_not_reported_as_a_clean_stop |
+| gateway/gateway.c `test_accept_delay_ms`, `test_accept_option_fault` | samo `KLIPER_TEST_HOOKS` image → zadržava prvi prihvaćeni soket, odnosno simulira grešku opcija | Release image odbija ključeve (kod 2). Test: test_invalid_config |
+| gateway/tests/race.c režim `linger` | peer → poveže se, drži 250 ms, zatvori, kod 0 | Koristi `run_race_peer` u test_gateway.py |
