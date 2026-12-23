@@ -1,0 +1,5 @@
+# Full control_plane suite on the Q-1/N-1 changes, local, PostgreSQL 18.7 pinned image, KLIPER_TEST_NETNS=user, 2026-12-21T19:09:27Z
+Ran 293 tests in 784.596s
+
+OK (skipped=2)
+# new tests: test_q1_* (5), test_n1_ready_is_200_on_006_even_with_a_leftover_caller_network_profile, test_the_profile_check_tells_listener_caller_and_neither_apart

@@ -77,3 +77,32 @@ Uslovi: VM `-nic none`, bez UPDATE ISO-a, bez markera, **bez REST Start-a**, bez
 - Faza C opterećuje isti kanal koji se sumnjiči. Zato je ograničena blokovima i uslovom prekida.
 - Prvi boot posle isključenja ponovo daje događaj iz H3, pa se bazna linija računa tek posle prvih 2 min.
 - Rezultat u stanju `stopped` ne dokazuje ponašanje pod Live opterećenjem. To je odvojeno pitanje.
+
+## 6. Ciljana dijagnostika u stanju `stopped`: kapije i kriterijumi (dopuna 1B.2.12.3)
+
+Ovo je plan, ništa nije izvršeno. Svaka kapija traži posebno odobrenje vlasnika posle nezavisne revizije prethodne.
+
+| Kapija | Šta dozvoljava | Šta ostaje zabranjeno |
+|---|---|---|
+| K0 | D0: samo čitanje postojećih dokaza na hostu. Bez VM-a. | sve ostalo |
+| K1 | D1: PR sa `reason=` u upozorenju. Samo kod i testovi, bez primene. Menja kod prihvaćenih paketa, pa kasnije traži novi paket. | primena paketa, VM |
+| K2 | Boot gosta bez NIC-a za D2 faze A, B, D (mirovanje, žurnal u datoteku u gostu, mirovanje posle). Slot `stopped`, bez REST Start-a, bez markera, bez izvora. | faza C, Caller profil, Start |
+| K3 | Faza C (ograničen serijski izlaz) samo ako B ne objasni događaje. | veći blokovi od 64 KiB |
+
+Uslovi koji važe za svaku fazu D2:
+
+- Pre početka: `quiet-check.sql` ([procedura](phase1b2.12-caller-lab-profile.md#72-redosled-rollback-a)) daje „quiet“ (strogi režim ako su pisci zaustavljeni, `running` ako rade). Nema prethodnog Caller conntrack stanja u `kl-gw01`.
+- Posle svake faze iz gosta izlazi samo sažetak: broj događaja po minutu, medijana/p99/maks `/status` i `/health/ready`, PSI `cpu`/`io`/`memory`. Ceo žurnal i serijski log se ne izvoze odjednom.
+- Pre svakog izvoza proveriti da ga izlaz neće udvostručiti u žurnalu (ne izvoziti dok traje merenje).
+- Granice 80 ms i 100 ms, `SAMPLE_BUDGET`, `AUTO_RECOVERY=False` i `Restart=no` se ne diraju.
+
+Kriterijumi prekida i ishoda, zapisani unapred:
+
+1. Prekid faze: dva uzastopna prolaza sa `evidence_unavailable`, ili bilo koji događaj uz nepouzdano stanje koje traje preko 30 s. Posle prekida VM se gasi i ništa se ne ponavlja bez novog odobrenja.
+2. Ishod „H3 podržana“: događaji samo u prvih 2 min posle boot-a, ni jedan kasnije. Mera: kašnjenje prvog prolaza (predlog, traži odobrenje).
+3. Ishod „H2 podržana“: ≥1 događaj tokom faze B, 0 u A.
+4. Ishod „H1 podržana“: 0 u A i B, ≥1 u C.
+5. Ishod „H4 podržana“: događaji u D bez ikakvog rada.
+6. Ništa od navedenog ili preklapanje: „uzrok nepoznat“, nastavlja se D1 da bi `reason=` razdvojio sloj.
+
+Izveštaj posle ishoda razdvaja izmereno, protumačeno i nepoznato. Ovaj odeljak ne menja nijednu granicu i ne odobrava ni boot VM-a.

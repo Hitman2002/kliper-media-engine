@@ -93,7 +93,7 @@ Svaki korak traži odobrenje vlasnika posle prethodne revizije. Ništa od ovoga 
 1. **Revizija ovog PR-a** (kod, migracija 007, nft, testovi, E2E).
 2. **Gradnja artefakta** po `lab/review/build_artifacts.sh` iz spojenog SHA (dve nezavisne gradnje, isti ELF hash). Nov `elf_sha256`. Zasebno odobrenje.
 3. **Ciljani paket 3** (gateway artefakt, `systemd_backend.py`, migracija 007, Caller datoteke, nft i jedinica izvora), po obrascu paketa 1 i 2: `check`/`apply`/`rollback`, rollback kopija prethodno, ISO. Zasebno odobrenje.
-4. **Primena u VM-u bez NIC-a** (kod, migracija 007, artefakt i mrežni profil se primenjuju kao jedna celina): provere heševa, `AUTO_RECOVERY=False`, `jit=off`/80 ms, 88 negativnih provera, nft (`nft -c`), migracija 007 na lab bazi. Slot ostaje `stopped`, bez Start-a.
+4. **Primena u VM-u bez NIC-a** (pre toga isti preduslovi kao u 7.2 koraci 1, 2 i 6: `quiet-check.sql` u režimu `running`, pa zaustavljanje pisaca i strogi režim, `conntrack_check.py` vezan za promenu profila, pisci zaustavljeni) (kod, migracija 007, artefakt i mrežni profil se primenjuju kao jedna celina): provere heševa, `AUTO_RECOVERY=False`, `jit=off`/80 ms, 88 negativnih provera, nft (`nft -c`), migracija 007 na lab bazi. Slot ostaje `stopped`, bez Start-a.
 5. **Test C (Caller), jedan pokušaj**, nakon posebnog odobrenja i uz uslove iz plana SRT testova: preflight 60 s, markeri, jedan REST Start, jedan izvor-Listener, dokaz odlazne konekcije, jedan prihvat na izvoru, mediji primljeni, `reconnect_attempts=0`, `connect_attempts=1`, kontrolisani Stop, STOP+60 i MARKERS_REMOVED+60. Ne sledi automatski posle Listener testa.
 6. Tek posle revizije ishoda razmatrati sledeće.
 
@@ -108,28 +108,109 @@ Jedan redosled svuda: **migraciona brava `(1263292240,1)`, pa lifecycle brava `(
 - Svi lifecycle pisci (`save_config`, `enqueue_operation`, `register_worker`, `claim_operation`, `certify_exit`, `confirm_empty`, `certify_vacant`) već uzimaju bravu 2 i drže je do commit-a. Niko ne uzima bravu 1 dok drži bravu 2, pa ciklus (deadlock) nije moguć.
 - `migrate()` (izmenjen) i `rollback-007.sql` uzimaju 1 pa 2 i drže obe do commit-a. Zahtev koji je već u toku završava pre njih i **vidi ga provera mirovanja**. Novi zahtev ne može da počne dok baza ne bude na 006.
 - Provera mirovanja (zakup, nezavršena operacija, Caller snimci) radi se posle obe brave, i ponovo neposredno pre brisanja reda 007 i `COMMIT`-a, još uvek pod obe brave.
+- **Izolacija READ COMMITTED i njen tačan obim.** Relevantni su svi učesnici koji uzimaju lifecycle bravu 2 ili čitaju stanje posle čekanja na nju. Spisak i ko garantuje:
+  - **API pisci** (`save_config`, `enqueue_operation`), **supervisor** (`register_worker`, `claim`, observe) i **`migrate`**: `database.connect()` traži `default_transaction_isolation=read committed` i eksplicitni `BEGIN ISOLATION LEVEL READ COMMITTED`; `migrate()` proverava nivo posle `SET LOCAL ROLE`. `register_worker` i `claim` ga dodatno proveravaju u SQL-u (migracija 003).
+  - **Authority** (`certify_exit`, `confirm_empty`, `certify_vacant`, kroz `slot_authority.Ledger`): sesija je autocommit, pa svaki poziv radi pod podrazumevanim nivoom uloge. **Izmena koda (F-1):** `Ledger._adopt` postavlja `default_transaction_isolation='read committed'` i odbija sesiju (`BackendError`) ako `transaction_isolation` nije READ COMMITTED. To su dve naredbe pri preuzimanju sesije (i pri svakom ponovnom povezivanju), nijedno po zahtevu, pa budžet 80/100 ms ostaje nepromenjen. Obrazloženje: te funkcije čekaju bravu 2 unutar jednog izraza i moraju da vide ono što je prethodni držalac potvrdio. Testovi: sesija sa `serializable` i uloga `kl_authority` sa `serializable`, uključujući ponovno povezivanje (`test_authority_session.py`); staro stanje pada na oba.
+  - **`rollback-007.sql`**: `BEGIN ISOLATION LEVEL READ COMMITTED` i provera u obe provere. **`quiet-check.sql`**: isto, samo čitanje.
+  - **Šta SQL ne proverava:** `save_config`, `enqueue_operation`, `certify_*` nemaju SQL potvrdu nivoa (promena bi tražila novu migraciju). DB-nivo odbijanje postoji za Caller snimke (`caller_profile_guard`), `register_worker` i `claim`. Svi klijenti su naš kod i ulogama sa lozinkom, pa se garancija oslanja na to da se ne dodaje drugi klijent bez ovih postavki.
+  - **Originalna reprodukcija:** REPEATABLE READ pisac je uzeo snimak dok je 007 bio u registru, rollback je potvrđen, pa je isti pisac ostavio Caller snimak u 006 bazi. Staro stanje (`bd06b1a`) ne podiže grešku, novo je odbija ([izlaz](evidence/phase1b2.12/rr-reproduction.txt)).
 - **Posle oslobađanja brave** čekajući pisac radi na 006. Obična operacija je tamo važeća i prolazi. Start Caller kanala bi ostavio Caller snimak u 006 bazi, pa to sprečava okidač `caller_profile_guard` (instalira ga rollback): dok 007 nije u registru, upis snimka sa `mode=caller` baca `caller profile is not installed`. Posle roll-forward-a (`migrate`) isti zahtev je opet važeći.
 - Dokaz: determinističke konkurentne regresije sa stvarnim ulogama i PostgreSQL transakcijama (`Concurrency007`): rollback čeka operaciju u toku pa je vidi i odbija, Caller Start koji čeka je odbijen posle rollback-a bez snimka i bez operacije, obična operacija prolazi, `migrate` čeka rollback pa ponovo primenjuje 007, `migrate` čeka pisca u toku, mešovito konkurentno korišćenje bez `40P01`. Stara verzija skripta (b4c23d2) pada na 3 od tih testova ([izlaz](evidence/phase1b2.12/r24-old-script-fails.txt)).
 
+### 7.2.0 Izvršavanje SQL-a
+
+Sve SQL datoteke se pokreću kao OS korisnik `postgres` preko lokalnog soketa, isto kao `lab/upgrade/upgrade.sh`, i **uvek sa `-v ON_ERROR_STOP=1`**:
+
+```
+PSQL='runuser -u postgres -- /usr/lib/postgresql/18/bin/psql -X -At -h /run/kl-pg -p 55432 -v ON_ERROR_STOP=1'
+# korak 1 (pisci rade):
+$PSQL -c "SET kliper.quiet_mode='running'" -f lab/upgrade/caller/quiet-check.sql kliper
+# koraci 2 i 7 (pisci zaustavljeni, podrazumevani strogi režim):
+$PSQL -f lab/upgrade/caller/quiet-check.sql kliper
+# korak 3 (ack samo ako Caller snimci postoje, tačan broj):
+$PSQL -c "SET kliper.rollback_007_ack='<broj>'" -f lab/upgrade/caller/rollback-007.sql kliper
+```
+
+- Uspeh je izlaz **0** i, za proveru mirovanja, izlazni red `quiet`. Odbijanje daje izlaz **3** i poruku `ERROR:`. Svaki izlaz različit od 0 ili izostanak reda `quiet` zaustavlja postupak.
+- **Zašto je flag obavezan:** bez `ON_ERROR_STOP=1` `psql` nastavlja posle greške i vraća izlaz 0 iako je provera odbijena. Test `test_without_on_error_stop_a_refusal_still_exits_zero` to dokazuje stvarnim `psql`-om.
+- `-c` i `-f` rade u istoj sesiji i po redosledu navođenja, pa `SET` stiže do skripta (isti test dokazuje to nevažećim režimom koji skript odbija).
+- **Uloga:** `postgres` (superuser) ili član `pg_read_all_stats`. `kl_owner` i aplikativne uloge **nisu** dozvoljene: PostgreSQL tada skriva stanje tuđih sesija, pa bi „idle in transaction“ ostalo nevidljivo. Skript to sam odbija porukom `run as the PostgreSQL superuser or a pg_read_all_stats member` i odbija i kad vidi sesiju čije je stanje skriveno, umesto da prođe (test `test_a_role_that_cannot_see_session_states_is_refused_not_passed`). Unutar `rollback-007.sql` se uloga prebacuje sa `SET LOCAL ROLE kl_owner` samo za DDL, a provere ne koriste podatke o sesijama.
+- **Q-1, stanja sesija koja se ne mogu pouzdano odrediti:** pored skrivenog stanja (`NULL`), skript odbija svaku tuđu klijentsku sesiju (u bilo kojoj bazi) čije stanje nije `idle`, `active` ili `idle in transaction`: `disabled` (sesija ima `track_activities=off`, pa PostgreSQL ne kaže da li je transakcija otvorena), `fastpath function call` i svako nepoznato stanje koje buduće izdanje doda. Ranije je otvorena Authority transakcija sa stanjem `disabled` davala lažno `quiet` i izlaz 0 u oba režima. Legitimne `idle` i `active` sesije (Authority i Broker koriste ulogu `kl_authority`, nisu pisci iz spiska) i dalje prolaze u oba režima. Poruka: `N session(s) have a state that is not reliably known`. Testovi: `test_q1_*` (stvarna reprodukcija sa `ALTER ROLE kl_authority SET track_activities=off`, kroz pravi `psql` izlaz različit od 0 bez reda `quiet`, svako nepoznato stanje kroz zamensku `pg_stat_activity`, legitimne sesije prolaze). Stara skripta pada na tim testovima ([izlaz](evidence/phase1b2.12/q1-old-script-fails.txt)).
+- Tačna komanda za datoteke se proverava testom sa pravim `psql`-om (`PsqlInvocation`) u kontejneru, sa istim flagovima osim načina povezivanja.
+
+### 7.2a Referentni mrežni profili, očekivani profil po fazi i nezavisne kapije (N-1)
+
+**Dva referentna profila, nikad jedan „sačuvani ispis“.** Ranije je jedan sačuvani `nft` ispis služio i kao stanje „pre paketa 3“ i kao cilj povratka. Kad se rollback pokrene iz Caller profila, to je davalo dve različite istine u koracima 1, 6 i 7. Sada postoje tačno dva referentna profila, svaki određen **fajlom**, a ne ispisom pamćenim sa neke prošle faze:
+
+- **Listener referenca:** `gateway.nft` (izvor `lab/review/gateway.nft.in`, bajt-identičan prihvaćenom, `sha256` pinovan u testu).
+- **Caller referenca:** `gateway-caller.nft` (izvor `lab/review/caller/gateway.nft.in`).
+- **Heš profila** je SHA-256 normalizovanog izlaza `nft list table inet kliper_slot` posle učitavanja tog fajla u prazan, privremen namespace **istim `nft` na istoj mašini** (`unshare -n`). Zato se heš ne prenosi između mašina (verzije `nft` mogu da daju drugačiji ispis), nego ga računa alat pri svakoj proveri i ispisuje skraćen u zapisnik. Obe reference se uvek računaju u gostu iz fajlova paketa.
+
+**Alat (samo čitanje):** `ip netns exec kl-gw01 python3 -I lab/upgrade/caller/profile_check.py --expect listener|caller --listener gateway.nft --caller gateway-caller.nft`. Poredi stvarnu tabelu u namespace-u slota sa obe reference. Izlaz **0**: tabela je tačno očekivani profil. Izlaz **1**: tabela je drugi profil ili nijedan (`matches=caller|listener|neither`). Izlaz **2**: ne može da se utvrdi (nema tabele, nema `nft`, referenca se ne učitava). I 1 i 2 zaustavljaju postupak. Ne piše, ne ispisuje pravila ni adrese. Testovi na pravom `nft`-u: prazan namespace daje 2; Listener, Caller i izmenjena tabela (`neither`) daju tačne kodove; prelazak i povratak; alat ništa ne menja (`test_the_profile_check_tells_listener_caller_and_neither_apart`).
+
+**Očekivani profil po fazi:**
+
+- Pre primene paketa 3 (stanje paketa 2): **Listener**.
+- Posle primene paketa 3, pre prvog Caller testa: **Listener** (paket ne menja podrazumevani profil).
+- Tokom Caller testa (samo dok je slot `stopped` pre prelaska i posle povratka bez izvora): **Caller**.
+- Početak rollback-a (korak 1): **bilo koji od dva**, ali se zapisuje koji (`matches=`) i `neither` zaustavlja postupak. Ovo je jedina faza u kojoj očekivani profil nije unapred jedan.
+- Posle koraka 6, korak 7, 7.4 i svako pokretanje pisaca: **Listener**. Cilj rollback-a je uvek Listener, bez obzira na početni profil.
+
+**Nezavisne obavezne kapije za nastavak.** Nijedna ne koristi API, supervisor ni `/health/ready`. Svaka mora biti zadovoljena, redom, i neuspeh bilo koje zaustavlja postupak:
+
+- **K1 mirovanje:** `quiet-check.sql` (korak 1 `running`, koraci 2 i 7 strogo).
+- **K2 profil pre promene (korak 1):** `profile_check` sa očekivanim profilom `listener` ili `caller`; zapisati koji; `neither` ili 2 stopira.
+- **K3 conntrack:** `conntrack_check.py --require-table --wait 150` neposredno pre promene profila (korak 6), vezan `&&`.
+- **K4 profil posle promene (korak 6):** `profile_check --expect listener`, izlaz 0.
+- **K5 artefakti:** heševi iz `MANIFEST`-a.
+- **K6 profil pre pokretanja pisaca (korak 7):** `profile_check --expect listener`, izlaz 0, uz ponovljeno strogo mirovanje.
+
+**API readiness ne dokazuje ni mrežni profil ni potpunost rollback-a.** Stvarni 006 kod sa bazom 006 odgovara HTTP 200 na `/health/ready` i kad je u namespace-u slota preostao Caller profil, jer `check_readiness` proverava samo bazu i skup migracija. To je ispravno za svrhu readiness-a i **semantika se ne menja**; zato je READY samo dodatna potvrda posle kapija, nikad kapija. Test `test_n1_ready_is_200_on_006_even_with_a_leftover_caller_network_profile` na pravoj bazi 006 i pravom `nft`-u pokazuje oba istovremeno: `/health/ready` 200, a K4/K6 izlaz 1 (`matches=caller expected=listener`). **Pogrešan mrežni profil blokira nastavak čak i kad API vraća READY.**
+
 ### 7.2 Redosled rollback-a
 
-1. **SQL preduslovi pre ikakvog vraćanja fajlova (samo čitanje, bez menjanja):** REST Stop potvrđen, zakup 0 (`lifecycle.runtime.runtime_generation IS NULL`), nijedna operacija queued/claimed/running, `MainPID=0`, UDP 12020 slobodan, markeri uklonjeni, broj Caller snimaka zabeležen. Ako nešto ne važi: STOP rollback-a, ništa nije menjano.
-2. **Kontrolisano zaustavljanje i blokiranje pisaca:** zaustaviti `kliper-source-listener`, zatim `kliper-supervisor` i `kliper-api` (to su jedini pisci; broker i authority ostaju za proveru). Bez pisaca nema zahteva u toku, a brava iz 7.1 pokriva svaki preostali.
-3. **Baza (jedan korak):** `lab/upgrade/caller/rollback-007.sql` kao vlasnik baze, sa `SET kliper.rollback_007_ack='<broj>'` samo ako Caller snimci postoje. Ako **odbije** (greška), ništa nije promenjeno: ostati u stanju 007/007, ne nastavljati sa fajlovima, ispraviti uzrok (npr. dovršiti operaciju) i ponoviti korak 3. Na uspeh baza je 006 i `check_readiness` sa 006 kodom je READY.
+1. **Preduslovi pre ikakvog vraćanja fajlova (samo čitanje, bez menjanja).** Ne oslanjaju se na API ni na `/health/ready`, koji su u međustanju NOT READY:
+   - `lab/upgrade/caller/quiet-check.sql` kao PostgreSQL superuser ([7.2.0](#720-izvršavanje-sql-a)) u režimu **`running`** (`SET kliper.quiet_mode = 'running';`), jer su pisci u ovom koraku još aktivni. Režim dozvoljava tačno očekivanu supervisor sesiju (sa sesijskom bravom 3) i `kl_api` sesije, a odbija sesiju „idle in transaction“, bilo koju `kl_migrator` sesiju, više od jedne supervisor sesije, držanu ili očekivanu lifecycle bravu 1 ili 2, zakup i nezavršenu operaciju. **Prolaz dokazuje samo da je slot miran i dozvoljava zaustavljanje pisaca, ne rollback.** (Ranije je ova provera bila stroga i protivrečila je stanju u kome se pokreće, jer pisci još rade.)
+   - Shell provere: `MainPID=0` za `kliper-gw@01`, UDP 12020 slobodan, markeri uklonjeni, `profile_check.py` ([7.2a](#72a-referentni-mrežni-profili-očekivani-profil-po-fazi-i-nezavisne-kapije-n-1), K2) pokrenut i zapisano koji profil je učitan (`matches=`; `neither` ili izlaz 2 stopira), heševi instaliranih artefakata (ELF, `systemd_backend.py`, `database.py`, jedinice) zapisani u poređenju sa `MANIFEST`, broj Caller snimaka zabeležen.
+   - **Prethodno Caller conntrack stanje se ovde ne proverava.** Izvor i gateway se tek u koraku 2 zaustavljaju, pa bi svaki rezultat ovde bio ili nepotreban ili obmanjujući. Jedina obavezna provera je ona u koraku 6, vezana za promenu profila, posle zaustavljanja izvora. Bez globalnog brisanja conntrack-a. Dozvoljena alternativa je svež namespace `kl-gw01` pod odobrenjem. Od N-24 loopback pravila ne koriste stanje konekcije, pa provera nije jedina zaštita.
+   - Ako bilo šta ne važi: STOP rollback-a, ništa nije menjano.
+2. **Kontrolisano zaustavljanje i završetak svih lifecycle pisaca.** Redom: `kliper-source-listener`, `kliper-supervisor`, `kliper-api` (`systemctl stop`, zatim `is-active` = inactive za svaku). Zatim pokrenuti `quiet-check.sql` u **strogom** režimu (podrazumevani, bez `quiet_mode`): nijedna `kl_api`/`kl_supervisor`/`kl_migrator` sesija i nijedna lifecycle brava bilo koje vrste. Samo strogi režim odobrava korak 3. On dokazuje da nijedna sesija pisca ne postoji i da nijedna lifecycle brava nije držana, dakle nijedan zahtev nije u toku. Tek tada sledi korak 3. Broker i Authority ostaju radi provere. Ručne `psql` sesije se ubrajaju: svaka sesija otvorena kao pisac se prekida samo kontrolisano (kraj transakcije), ne ubijanjem tuđih procesa.
+3. **Baza (jedan korak):** `lab/upgrade/caller/rollback-007.sql` kao PostgreSQL superuser ([7.2.0](#720-izvršavanje-sql-a); skript sam traži `BEGIN ISOLATION LEVEL READ COMMITTED` i proverava ga u obe provere; ne pokretati ga u već otvorenoj transakciji), sa `SET kliper.rollback_007_ack='<broj>'` samo ako Caller snimci postoje. Ako **odbije** (greška), ništa nije promenjeno: ostati u stanju 007/007, ne nastavljati sa fajlovima, ispraviti uzrok (npr. dovršiti operaciju) i ponoviti korak 3. Na uspeh baza je 006 i `check_readiness` sa 006 kodom je READY.
 4. **Aplikacija i venv** (ciljani `rollback` paketa 3 po obrascu paketa 1 i 2, heševi sa `MANIFEST`): `systemd_backend.py`, `database.py`, `systemd_slot`, venv kopije, Caller datoteke i jedinice. Ako ovaj korak ne uspe posle koraka 3: baza je 006, kod je 007, što je NOT READY i bezbedno (supervisor i API su zaustavljeni, Start nije moguć). Ponoviti `rollback` paketa; ako ne ide, vratiti rollback kopiju overlay-a napravljenu pre primene paketa 3.
 5. **Runtime artefakt** (ELF, rootfs, `verified-artifact` pin i jedinica): vraća se sa paketom (korak 4), pa se proverava `artifact_check` i heš ELF-a iz paketa 2 pre bilo kog pokretanja.
-6. **Mrežni profil:** `nft -c -f gateway-listener-restore.nft`, zatim isti fajl bez `-c` (atomska zamena tabele). Ispis pravila mora biti identičan onome sačuvanom pre primene paketa 3. Caller pravila u loopback-u ne koriste stanje konekcije (N-24), pa zaostali tokovi ne prelaze u Listener profil.
-7. **Pokretanje samo posle provere:** `kliper-api`, `kliper-supervisor`. Slot ostaje `stopped`.
+6. **Mrežni profil, uz dokaz prestanka Caller conntrack stanja neposredno pre promene.** Izvor (`kliper-source-listener`) i gateway su već zaustavljeni (korak 2 i provera `MainPID=0`). Dokaz i promena su jedna naredba, pa promena ne može da se izvrši bez dokaza: `ip netns exec kl-gw01 python3 -I lab/upgrade/caller/conntrack_check.py --require-table --wait 150 && nft -c -f gateway-listener-restore.nft && nft -f gateway-listener-restore.nft`. Alat samo čita `/proc/net/nf_conntrack` u namespace-u `kl-gw01`, čeka do 150 s da UDP unosi sa portom 12020 ili 12021 isteknu (podrazumevani UDP tajmeri su 30 s i 120 s za tok sa odgovorom), izlazi 0 samo kad ih nema, 1 ako ostanu i 2 ako se tabela ne može pročitati (tada ništa nije dokazano). Nikad ne briše conntrack, ne dira drugi namespace i ne menja sysctl. Posle promene se pokreće `profile_check --expect listener` (K4) i izlaz mora biti 0; ispis sačuvan u koraku 1 više nije mera, jer je mogao biti Caller. Isti postupak važi i u suprotnom smeru (Listener → Caller). Od N-24 loopback pravila ne koriste stanje konekcije, pa dokaz nije jedina zaštita.
+7. **Završna provera nezavisno od API readiness-a:** ponoviti `quiet-check.sql` u strogom režimu (pisci su još zaustavljeni; zakup 0, nijedna queued/claimed/running operacija), pokrenuti `profile_check --expect listener` (K6, izlaz 0) i uporediti heševe artefakata sa `MANIFEST`-om, tek zatim pokrenuti `kliper-api`, `kliper-supervisor`. Ako profil nije Listener, pisci se **ne** pokreću čak ni kad bi API bio READY. Slot ostaje `stopped`. Tek posle toga se `/health/ready` koristi kao dodatna potvrda, ne kao dokaz ni mreže ni potpunosti rollback-a.
 
 ### 7.3 Oporavak od prekida
 
 - Prekid pre koraka 3: ništa nije menjano, ponoviti od 1.
 - Prekid u koraku 3: transakcija je atomska (sve ili ništa). Proveriti `schema_migrations`: 7 redova = nije primenjeno, 6 redova = primenjeno. Postupiti po tome.
-- Prekid između koraka 3 i 4 ili 4 i 6: baza 006 + kod 007 ili mrežni profil Caller. Stanje je NOT READY i bez pisaca, što je bezbedno. Nastaviti od prvog nedovršenog koraka. Roll-forward (`migrate` + kod 007) je isto dozvoljen ako se odlučuje da se ostane u 007.
+- Prekid između koraka 3 i 4 ili 4 i 6: baza 006 + kod 007 ili mrežni profil Caller. Stanje je NOT READY i bez pisaca, što je bezbedno. **Posle koraka 4, ako je kod 006 na bazi 006, API je READY (HTTP 200) iako je profil još Caller**: to nije dokaz da je rollback gotov. Nastaviti se sme tek posle K6. Nastaviti od prvog nedovršenog koraka. Roll-forward (`migrate` + kod 007) je isto dozvoljen ako se odlučuje da se ostane u 007.
 - Nikada ne vraćati bazu iz kopije kao deo ovog postupka, i nikada brisati snimke.
 
 ### 7.4 Dokaz konzistentnog READY
 
-`check_readiness` sa kodom 006 = READY, `schema_versions` = 001–006, funkcija `authority_state` jednaka 005 telu (test poredi `prosrc`), `AUTO_RECOVERY=False`, `jit=off` i 80 ms, šest servisa active bez restarta, slot `stopped`/pouzdan, heševi ciljeva = `MANIFEST` paketa 2, ispis nft pravila = onaj pre paketa 3, UDP 12020 slobodan, markeri odsutni.
+`quiet-check.sql` = „quiet“ u strogom režimu pre pokretanja pisaca i u režimu `running` posle njihovog pokretanja, `check_readiness` sa kodom 006 = READY, `schema_versions` = 001–006, funkcija `authority_state` jednaka 005 telu (test poredi `prosrc`), `AUTO_RECOVERY=False`, `jit=off` i 80 ms, šest servisa active bez restarta, slot `stopped`/pouzdan, heševi ciljeva = `MANIFEST` paketa 2, `profile_check --expect listener` izlaz 0 (nezavisno od READY), UDP 12020 slobodan, markeri odsutni.
 
 **Zabrana destruktivnog vraćanja:** skript odbija ako postoji zakup, nezavršena operacija, novija migracija od 007 ili bilo koji Caller snimak bez tačnog `kliper.rollback_007_ack`. Snimci se zadržavaju kao istorija i nikada se ne brišu. Rollback kopija celog overlay-a (kao pre paketa 2) pravi se **pre** primene paketa 3 i ostaje krajnja zaštita.
+
+### 7.5 Kriterijumi buduće provere conntrack tabele u stvarnom gostu (F-4)
+
+**Plan, nije izvršeno, ne izvršava se bez posebnog odobrenja.** CI dokazuje logiku alata, ali ne čitanje prave tabele (`/proc/net/nf_conntrack` nije vidljiv neprivilegovanom user namespace-u, pa CI koristi brojač koji može samo da da lažno „nije čisto“). Prava tabela se prvi put čita u gostu, u prozoru koji vlasnik odobri, bez Start-a gateway-a i bez izvora.
+
+Preduslovi: odobren boot VM-a, SEC-INC-LAB-1 zatvoren, rollback kopija diska, slot `stopped`, zakup 0, `quiet-check.sql` u strogom režimu.
+
+Merenja (samo čitanje, u `kl-gw01`, kao root):
+
+1. **Čitljivost:** `ip netns exec kl-gw01 test -r /proc/net/nf_conntrack` i `ip netns exec kl-gw01 python3 -I lab/upgrade/caller/conntrack_check.py --require-table`. Kriterijum: izlaz 0 ili 1, ne 2. Izlaz 2 znači da tabela u gostu nije čitljiva i procedura se **ne** sme oslanjati na alat (nalaz se vraća na reviziju).
+2. **Okruženje:** zapisati `uname -r`, `sysctl net.netfilter.nf_conntrack_udp_timeout net.netfilter.nf_conntrack_udp_timeout_stream`, `nft list table inet kliper_slot` i verziju `python3`.
+3. **Negativna kontrola:** u `slot` stanju bez saobraćaja alat izlazi 0 i ne prijavljuje unose za 12020/12021. Ako prijavi unos bez ikakvog saobraćaja, zapisati pun red (bez adresa van `127.0.0.1`) i prekinuti.
+4. **Pozitivna kontrola (samo uz izričito odobrenje, menja stanje):** jedan UDP par `40111` ↔ `12020` na `127.0.0.1` između dva privremena soketa unutar `kl-gw01` pod Listener profilom, zatim zatvaranje soketa. Kriterijum: alat odmah izlazi 1 i broj unosa je ≥ 1. Ovo je dokaz da alat u gostu stvarno vidi unose.
+5. **Istek:** `--wait 150` posle pozitivne kontrole. Kriterijum: izlaz 0 u roku od 150 s i izmereno vreme isteka zapisano. Ako izlaz 1 ostane posle 150 s, prozor se ne sme skratiti nego se uzrok istražuje (jedinica tajmera iz tačke 2).
+6. **Vezivanje:** `... --wait 150 && nft -c -f ... && nft -f ...` ne menja ruleset kad alat izlazi 1 ili 2 (uporediti `nft list table` pre i posle).
+
+Zapisnik: sve izmerene vrednosti, ceo izlaz alata (brojevi, bez adresa), izlazni kodovi i razlika `nft` ispisa. Samo ako svih šest tačaka važi, procedura se smatra proverenom u gostu. Do tada se u izveštajima navodi „provera tabele u gostu: nije izvršena“.
+
+### 7.6 Napomena za pripremu paketa 3
+
+Izmena F-1 menja `control_plane/slot_authority.py`. Paket 2 je pinovan na `aed40df` i ostaje neizmenjen. Paket 3 mora da nosi nov heš `slot_authority.py` (kao i `database.py`), da ga unese u `MANIFEST`, da zadrži `AUTO_RECOVERY=False`, `jit=off` i 80/100 ms i da proveri da Authority u gostu posle primene prijavljuje `transaction_isolation=read committed`.

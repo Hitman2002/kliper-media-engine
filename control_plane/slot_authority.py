@@ -69,6 +69,15 @@ class Ledger:
         # defaults, far above jit_above_cost, and PostgreSQL then compiles the plan with
         # LLVM first: 30 to 50 ms per exchange that no query this small can ever win back.
         db.execute("SET jit=off")
+        # The functions the Authority calls (certify_exit, confirm_empty, certify_vacant) wait for lifecycle
+        # lock 2 inside one statement. They must see what the previous lock holder committed, which only
+        # READ COMMITTED guarantees. The session asks for it and refuses to continue if it did not get it,
+        # whatever default the role or the server carries. Two statements at adoption, none per request.
+        db.execute("SET default_transaction_isolation='read committed'")
+        require(
+            db.execute("SELECT current_setting('transaction_isolation')").fetchone()[0]
+            == "read committed"
+        )
         self.db = db
 
     def _run(self, sql, params):

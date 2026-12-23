@@ -1,0 +1,19 @@
+Phase 1B.2.12.5 corrections F-1 .. F-4 (local, own PostgreSQL 18.7 container, real roles; no VM).
+
+F-1 Authority READ COMMITTED (control_plane/tests/test_authority_session.py)
+  old slot_authority.py : FAIL test_authority_statements_run_read_committed_whatever_the_default
+                          FAIL test_a_role_default_of_serializable_does_not_reach_the_authority
+  new slot_authority.py : 6 tests OK (budget 80 ms / 100 ms unchanged, jit off, reconnect also read committed)
+F-2 quiet-check role (test_caller_rollback.py): as kl_owner and kl_api the script is refused
+  ("run as the PostgreSQL superuser or a pg_read_all_stats member") instead of passing with hidden session states;
+  a pg_read_all_stats member sees idle-in-transaction and is refused/accepted correctly.
+F-3 psql invocation (PsqlInvocation, real psql in the container, -v ON_ERROR_STOP=1):
+  quiet-check clean -> exit 0 + "quiet"; refusal -> exit 3 + ERROR; invalid -c SET proves -c reaches -f;
+  without ON_ERROR_STOP a refused check still exits 0 (why the flag is mandatory);
+  rollback refused -> exit 3, versions stay 7; then success -> exit 0, 6 versions.
+F-4 real conntrack table in the guest: criteria only (docs/phase1b2.12-caller-lab-profile.md 7.5). NOT executed.
+
+Suite: control_plane 286 tests. Two failures in the first full run, both addressed:
+  test_package_files_are_the_committed_ones compared package 2 to the branch HEAD; it now compares to the frozen
+  SOURCE aed40df (the change to slot_authority.py is intended, package 2 is untouched).
+  test_installation database.sh rc=141 (SIGPIPE in a container script) did not reproduce: 7/7 OK on rerun.

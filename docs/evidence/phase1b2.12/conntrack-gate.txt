@@ -1,0 +1,14 @@
+Conntrack proof before the profile switch (private user+net namespace, real nft, no global flush).
+Tests: CallerRuleEnforcementTests.test_conntrack_proof_gates_the_profile_switch, ConntrackToolTests.
+  - a flow on 12021 -> 12020 is created under the Listener plan
+  - conntrack_check.py (no wait)                      -> exit 1 "NOT clear"
+  - chained "check && nft -f switch"                  -> the ruleset is unchanged (the switch did not run)
+  - chained with an empty table in the kernel format  -> exit 0, the switch runs
+  - unreadable table with --require-table             -> exit 2 (nothing proven)
+  - parser: only UDP entries naming 12020/12021 count (kernel /proc/net/nf_conntrack line format)
+  - --wait: returns 0 as soon as the entries expire, returns 1 after the wait if they do not (timed unit tests)
+Limits, stated plainly: an unprivileged user namespace does not expose /proc/net/nf_conntrack. There the tool
+falls back to the namespace entry counter, which also counts entries that expired but are not collected yet.
+That can only give a false "not clear", never a false "clear", and its timing is not reproducible (measured:
+4 s to over 40 s), so the "clear" case is tested with an empty table. The per-port table is read in the guest
+(as root), where --require-table forbids the fallback. That path was not exercised on a real guest: no VM was booted.

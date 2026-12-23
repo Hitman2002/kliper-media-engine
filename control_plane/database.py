@@ -44,12 +44,20 @@ class InvalidStoredConfiguration(Exception):
 
 def connect(settings: Settings):
     """Open a bounded database connection without exposing its DSN."""
-    return psycopg.connect(
+    # READ COMMITTED is requested twice, on purpose: as the session default and as the explicit BEGIN
+    # level of every transaction. A writer that waits for lifecycle lock 2 must see what the previous
+    # lock holder committed. Under REPEATABLE READ its snapshot would predate the wait (R-24).
+    db = psycopg.connect(
         settings.dsn,
         row_factory=dict_row,
         connect_timeout=5,
-        options="-c statement_timeout=5000 -c lock_timeout=4000",
+        options=(
+            "-c statement_timeout=5000 -c lock_timeout=4000 "
+            "-c default_transaction_isolation=read\\ committed"
+        ),
     )
+    db.isolation_level = psycopg.IsolationLevel.READ_COMMITTED
+    return db
 
 
 def migration_files() -> dict[str, tuple[str, str]]:
@@ -106,6 +114,13 @@ def migrate(settings: Settings) -> None:
     with connect(settings) as db:
         db.execute("SET LOCAL ROLE kl_owner")
         db.execute("SET LOCAL search_path=public,pg_temp")
+        if (
+            db.execute("SELECT current_setting('transaction_isolation') v").fetchone()[
+                "v"
+            ]
+            != "read committed"
+        ):
+            raise RuntimeError("migrations require READ COMMITTED")
         db.execute("SELECT pg_advisory_xact_lock(1263292240, 1)")
         # Lifecycle writers hold lock 2. Migrations and the 007 rollback take 1 then 2, in that order
         # only, so a schema change never overlaps an in-flight lifecycle write (no cycle possible).
