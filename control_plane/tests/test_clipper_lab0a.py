@@ -560,7 +560,7 @@ class FakeEngine:
         if path == "/health/ready":
             return self.o["ready"], '{"status":"ready"}', {}
         if token != "monitor-token":
-            return 401, "{}", {}
+            return 401, '{"detail":"Authentication required"}', {}
         if method != "GET":
             if (
                 self.o["mutate"] == "silent"
@@ -571,15 +571,15 @@ class FakeEngine:
             if self.o["mutate"] == "accept":
                 self.revision[1] += 1
                 return 200, "{}", {}
-            return 403, "{}", {}
+            return 403, '{"detail":"Management permission required"}', {}
         if path == API:
             return 200, json.dumps([self.channel(s) for s in self.o["slots"]]), {}
         parts = path[len(API) + 1 :].split("/")
         if not parts[0] or parts[0] == "not-a-uuid":
-            return 422, "{}", {}
+            return 422, '{"detail":"Invalid request configuration"}', {}
         slot = next((s for s in self.o["slots"] if self.ids[s] == parts[0]), None)
         if slot is None:
-            return 404, "{}", {}
+            return 404, '{"detail":"Channel not found"}', {}
         if len(parts) == 1:
             self.gets = getattr(self, "gets", 0) + 1
             if self.o["drift"] and self.gets == 2:  # the final re-read
@@ -1111,6 +1111,195 @@ class ProbeContract(unittest.TestCase):
                     self.assertEqual(
                         after, 0, "the Engine saw a request after the faulty answer"
                     )
+
+    # ---- Phase 3A.1.6: L-3a (strict types) and L-3b (bodies of the expected refusals)
+
+    def telemetry_fault(self, mutate):
+        def fault(engine, method, path, code, text, headers, state):
+            if path.endswith("/telemetry") and code == 200:
+                return 200, json.dumps(mutate(json.loads(text))), headers
+
+        return fault
+
+    def test_l3a_telemetry_must_be_exactly_the_documented_body_with_a_real_boolean(
+        self,
+    ):
+        bad = {
+            "available 0": lambda t: {**t, "available": 0},
+            "available 0.0": lambda t: {**t, "available": 0.0},
+            "available 'false'": lambda t: {**t, "available": "false"},
+            "available ''": lambda t: {**t, "available": ""},
+            "available null": lambda t: {**t, "available": None},
+            "available []": lambda t: {**t, "available": []},
+            "available 1": lambda t: {**t, "available": 1},
+            "available true": lambda t: {**t, "available": True},
+            "reason changed": lambda t: {**t, "reason": "other"},
+            "reason missing": lambda t: {"available": False},
+            "extra key": lambda t: {**t, "extra": 1},
+            "not an object": lambda t: [t],
+        }
+        for name, mutate in bad.items():
+            for mode in ("run", "poll"):
+                with self.subTest(fault=name, mode=mode):
+                    after, result = self.after_fault(
+                        self.telemetry_fault(mutate), mode=mode
+                    )
+                    self.assertFalse(result.ok)
+                    self.assertEqual(
+                        after, 0, "a request followed the invalid telemetry"
+                    )
+                    if mode == "run":
+                        self.assertNotIn("telemetry", result.examples)
+                    else:
+                        self.assertFalse(result.final_verified)
+                        self.assertFalse(
+                            result.acceptance()["evaluated"],
+                            "a failed execution is not rated",
+                        )
+
+    def test_l3a_the_documented_boolean_false_still_passes_in_both_modes(self):
+        _, result = self.run_probe()
+        self.assertEqual(result.failures, [])
+        self.assertIs(result.examples["telemetry"]["available"], False)
+        _, watched = self.poll_engine()
+        self.assertTrue(watched.ok, watched.failures)
+
+    def test_l3a_no_comparison_lets_a_number_stand_for_a_boolean(self):
+        self.assertFalse(probe.strict_equal({"a": 0}, {"a": False}))
+        self.assertFalse(probe.strict_equal({"a": 1}, {"a": True}))
+        self.assertFalse(probe.strict_equal([0.0], [False]))
+        self.assertFalse(probe.strict_equal(1, 1.0))
+        self.assertFalse(probe.strict_equal({"a": 0}, {"a": 0, "b": 1}))
+        self.assertTrue(
+            probe.strict_equal(
+                {"a": False, "b": [1, "x", None]}, {"b": [1, "x", None], "a": False}
+            )
+        )
+
+    def test_l3a_a_boolean_that_turns_into_a_number_in_stable_data_is_a_change(self):
+        def list_says_false_detail_says_zero(engine, method, path, code, text, headers):
+            if (
+                code == 200
+                and (path == API or path.startswith(API + "/"))
+                and not path.endswith(("/status", "/telemetry"))
+            ):
+                value = json.loads(text)
+                flag = 0 if path != API else False
+                for channel in value if isinstance(value, list) else [value]:
+                    channel["configuration"]["flag"] = flag
+                return 200, json.dumps(value), headers
+
+        for mode in ("run", "poll"):
+            with self.subTest(mode=mode):
+                engine = FakeEngine(hook=list_says_false_detail_says_zero)
+                if mode == "run":
+                    result = probe.run(engine.call, "monitor-token", mode="live")
+                else:
+                    clock = [0.0]
+                    engine.o["now"] = lambda: clock[0]
+                    result = probe.poll(
+                        engine.call, "monitor-token", 60.0, 5.0, now=lambda: clock[0],
+                        sleep=lambda n: clock.__setitem__(0, clock[0] + n),
+                    )  # fmt: skip
+                self.assertFalse(result.ok)
+                self.assertRegex(
+                    engine.requests[-1][1],
+                    rf"/channels/{UID}$",
+                    "stopped on the first detail read",
+                )
+
+    def refusal_fault(self, code, answer, method=None):
+        def fault(engine, method_, path, got, text, headers, state):
+            if got == code and (method is None or method_ == method):
+                return got, answer, headers
+
+        return fault
+
+    def test_l3b_an_expected_refusal_without_its_documented_body_stops_the_run(self):
+        wrong = {
+            "empty": "",
+            "empty object": "{}",
+            "not JSON": "refused",
+            "other detail": '{"detail":"nope"}',
+            "extra key": '{"detail":"%s","x":1}',
+            "detail not a string": '{"detail":0}',
+            "a list": "[]",
+        }
+        for code in (401, 404, 422):
+            for name, body in wrong.items():
+                with self.subTest(code=code, body=name):
+                    detail = probe.NEGATIVE_BODIES[code]["detail"]
+                    after, result = self.after_fault(
+                        self.refusal_fault(code, body.replace("%s", detail)), mode="run"
+                    )
+                    self.assertFalse(result.ok)
+                    self.assertEqual(
+                        after, 0, "a request followed the refusal without its body"
+                    )
+                    self.assertIn("(body)", " ".join(result.failures))
+
+    def test_l3b_fixture_refusals_403_and_405_are_checked_the_same_way(self):
+        for code, method in ((403, "POST"), (405, "DELETE")):
+            for body in ("", "{}", "forbidden"):
+                with self.subTest(code=code, body=body):
+                    state = {"n": 0, "at": None}
+
+                    def hook(
+                        engine,
+                        m,
+                        path,
+                        got,
+                        text,
+                        headers,
+                        state=state,
+                        code=code,
+                        method=method,
+                        body=body,
+                    ):
+                        state["n"] += 1
+                        if (
+                            m == method
+                            and got in (403, code)
+                            and state["at"] is None
+                            and (got == code or m == "DELETE" and code == 405)
+                        ):
+                            state["at"] = state["n"]
+                            return code, body, headers
+
+                    engine = FakeEngine(hook=hook)
+                    result = probe.run(engine.call, "monitor-token", mode="fixture")
+                    self.assertIsNotNone(state["at"])
+                    self.assertFalse(result.ok)
+                    self.assertEqual(len(engine.requests) - state["at"], 0)
+
+    def test_l3b_valid_refusals_are_preserved_including_the_real_405_for_delete(self):
+        def delete_405(engine, method, path, code, text, headers):
+            if method == "DELETE":
+                return 405, '{"detail":"Method Not Allowed"}', headers
+
+        engine = FakeEngine(hook=delete_405)
+        result = probe.run(engine.call, "monitor-token", mode="fixture")
+        self.assertEqual(result.failures, [])
+        self.assertEqual(set(probe.MODES["fixture"]) - result.executed, set())
+        _, live = self.run_probe(via="live")
+        self.assertEqual(live.failures, [])
+
+    def test_l3b_other_unexpected_codes_still_behave_as_before(self):
+        # a plain code mismatch is recorded, and 5xx / redirects / no answer still stop the run at once
+        for code in (500, 502, 302, 0):
+            with self.subTest(code=code):
+                after, result = self.after_fault(
+                    self.refusal_fault(401, "", None)
+                    if False
+                    else (
+                        lambda e, m, p, c, t, h, st, code=code: (
+                            (code, "", {}) if c == 401 else None
+                        )
+                    ),
+                    mode="run",
+                )
+                self.assertFalse(result.ok)
+                self.assertEqual(after, 0)
 
     def test_l3_a_session_that_is_closed_sends_nothing_even_if_asked(self):
         seen = []

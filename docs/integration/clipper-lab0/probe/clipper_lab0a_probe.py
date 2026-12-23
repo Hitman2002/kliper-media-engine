@@ -56,6 +56,16 @@ UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
 ABSENT = "00000000-0000-4000-8000-000000000000"
 FRESH_SECONDS = 15.0  # the Engine's own freshness window (migration 005); the boundary is inclusive
 TELEMETRY = {"available": False, "reason": "supervisor_not_connected"}
+# The documented bodies of the expected negative answers (package 2: app.py, request_guard.py). A status code alone
+# is not the contract: the body must be exactly this, otherwise the run stops. 405 is the framework's own answer
+# for a method the route does not define (DELETE).
+NEGATIVE_BODIES = {
+    401: {"detail": "Authentication required"},
+    403: {"detail": "Management permission required"},
+    404: {"detail": "Channel not found"},
+    405: {"detail": "Method Not Allowed"},
+    422: {"detail": "Invalid request configuration"},
+}
 EXPECTED_IDENTITY = {"mode": "listener", "bind_host": "127.0.0.1", "bind_port": 12020}
 LAB_ENDPOINT = "http://127.0.0.1:18181"  # the only endpoint the real transport accepts
 FIXTURE_ENV = "KLIPER_LAB0A_FIXTURE_ENV"  # must equal FIXTURE_ENV_VALUE for fixture_call
@@ -163,6 +173,20 @@ def valid_timestamp(value):
     except ValueError:
         return False
     return True
+
+
+def strict_equal(left, right):
+    """Equality that never lets Python's bool == int (False == 0, True == 1) or int == float hide a difference.
+
+    Types must be identical all the way down; dictionaries need the same keys, lists the same length.
+    """
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(strict_equal(left[k], right[k]) for k in left)
+    if isinstance(left, list):
+        return len(left) == len(right) and all(strict_equal(a, b) for a, b in zip(left, right))
+    return left == right
 
 
 def _number(value):
@@ -357,7 +381,7 @@ def health_ok(session, token):
     for path, body in (("/health/live", {"status": "ok"}), ("/health/ready", {"status": "ready"})):
         text, _ = session.read(path, None)
         try:
-            if parse_json(text) != body:
+            if not strict_equal(parse_json(text), body):
                 raise Invalid("not the documented body")
         except Invalid as error:
             session.close()
@@ -379,7 +403,7 @@ def verify_all(session, monitor, baseline=None):
         session.close()
         raise Violation("stable/unchanged channels", f"list: {error}") from error
     current = {c["id"]: stable(c) for c in channels}
-    if baseline is not None and current != baseline:
+    if baseline is not None and not strict_equal(current, baseline):
         session.close()
         raise Violation("stable/unchanged channels", "stable data of a channel changed")
     for channel_id, before in current.items():
@@ -389,7 +413,7 @@ def verify_all(session, monitor, baseline=None):
         except Invalid as error:
             session.close()
             raise Violation("stable/unchanged channels", f"channel: {error}") from error
-        if stable(channel) != before:
+        if not strict_equal(stable(channel), before):
             session.close()
             raise Violation("stable/unchanged channels", "a channel differs between the list and its own read")
         if etag_of(headers) != f'"{before["revision"]}"':
@@ -423,6 +447,8 @@ class Run:
         ok = code in expected if isinstance(expected, tuple) else code == expected
         self.record(case, ok, f"{method} {path}", self.names.get(token, "other"), expected, code)
         wanted = expected if isinstance(expected, tuple) else (expected,)
+        if ok and code in NEGATIVE_BODIES:
+            self._negative_body(case, code, text)
         if not ok and (code == 0 or 300 <= code < 400 or code >= 500) and code not in wanted:
             self.session.close()
             raise Halt(f"{case}: unexpected HTTP {code}, the run is stopped")
@@ -430,6 +456,17 @@ class Run:
             self.session.close()  # a mutation or a forbidden read was accepted: nothing more is sent
             raise Halt(f"{case}: the request was accepted, the run is stopped")
         return code, text, headers
+
+    def _negative_body(self, case, code, text):
+        """An expected refusal must carry its documented body; an empty or different one ends the run."""
+        try:
+            good = strict_equal(parse_json(text), NEGATIVE_BODIES[code])
+        except Invalid:
+            good = False
+        if not good:
+            self.record(case + " (body)", False, "", "", f"documented HTTP {code} body", "empty or different body")
+            self.session.close()
+            raise Halt(f"{case}: HTTP {code} without its documented body, the run is stopped")
 
     def must_read(self, case, path, token, validator):
         """A 200 read with a validated body. A bad code or body records the failure and ends the run."""
@@ -487,7 +524,7 @@ def _run(r):
         if code != 200:
             raise Halt(f"{case}: HTTP {code}, the run is stopped")
         try:
-            ok = parse_json(text) == body
+            ok = strict_equal(parse_json(text), body)
         except Invalid:
             ok = False
         if not ok:
@@ -501,7 +538,7 @@ def _run(r):
     slot1 = [c for c in channels if c["slot"] == 1]
     cid = slot1[0]["id"] if len(slot1) == 1 else None
     config = slot1[0]["configuration"] if len(slot1) == 1 else {}
-    identity = all(config.get(k) == v for k, v in r.expect.items())
+    identity = all(k in config and strict_equal(config[k], v) for k, v in r.expect.items())
     pinned = r.pinned is None or cid == r.pinned
     good = len(slot1) == 1 and identity and pinned
     r.record(
@@ -517,7 +554,7 @@ def _run(r):
 
     # 3. the per-channel reads and their contracts
     channel, headers = r.must_read("channel/monitor", f"{API}/{cid}", r.monitor, lambda t: check_channel(parse_json(t)))
-    consistent = stable(channel) == before
+    consistent = strict_equal(stable(channel), before)
     r.record("stable/unchanged slot01", consistent, f"GET {API}/{cid}", "monitor", "list and channel agree", consistent)
     etag_ok = etag_of(headers) == f'"{before["revision"]}"'
     r.record("stable/etag", etag_ok, f"GET {API}/{cid}", "monitor", f'ETag "{before["revision"]}"', "match" if etag_ok else "mismatch")
@@ -531,10 +568,10 @@ def _run(r):
         raise Halt("status/shape: " + problems[0])
     telemetry, _ = r.must_read("telemetry/monitor", f"{API}/{cid}/telemetry", r.monitor, parse_json)
     r.record(
-        "telemetry/contract", telemetry == TELEMETRY, f"GET {API}/{cid}/telemetry", "monitor",
-        "available=false, supervisor_not_connected (not Gateway metrics)", "ok" if telemetry == TELEMETRY else "contract changed",
+        "telemetry/contract", strict_equal(telemetry, TELEMETRY), f"GET {API}/{cid}/telemetry", "monitor",
+        "available=false, supervisor_not_connected (not Gateway metrics)", "ok" if strict_equal(telemetry, TELEMETRY) else "contract changed",
     )  # fmt: skip
-    if telemetry != TELEMETRY:
+    if not strict_equal(telemetry, TELEMETRY):
         raise Halt("telemetry/contract: changed")
     r.http("auth/channel none", "GET", f"{API}/{cid}", None, 401)
     r.http("auth/status wrong", "GET", f"{API}/{cid}/status", r.wrong, 401)
@@ -654,7 +691,7 @@ def poll(call, monitor, duration=1200.0, interval=5.0, expect=None, channel_id=N
             if len(slot1) != 1:
                 session.close()
                 raise Halt("list: slot 01 is not unique")
-            if any(slot1[0]["configuration"].get(k) != v for k, v in wanted.items()):
+            if any(k not in slot1[0]["configuration"] or not strict_equal(slot1[0]["configuration"][k], v) for k, v in wanted.items()):
                 session.close()
                 raise Halt("list: slot 01 identity does not match the plan")
             if channel_id is not None and slot1[0]["id"] != channel_id:
@@ -686,7 +723,7 @@ def poll(call, monitor, duration=1200.0, interval=5.0, expect=None, channel_id=N
                 result.max_age = max(result.max_age or 0, round(status["age_seconds"]))
             text, _ = session.read(f"{API}/{cid}/telemetry", monitor)
             try:
-                same = parse_json(text) == TELEMETRY
+                same = strict_equal(parse_json(text), TELEMETRY)
             except Invalid:
                 same = False
             if not same:
