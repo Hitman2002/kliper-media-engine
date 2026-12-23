@@ -10,6 +10,7 @@ Priprema (izolovan venv): `python3 -m venv v && v/bin/pip install fastapi httpx 
 | `python3 docs/evidence/adapter1-f2-v4/f2_migration_model.py` | `f2_migration_model.log` |
 | `PYTHONPATH=. python3 docs/evidence/adapter1-f2-v4/f2_space_probe.py` | `f2_space_probe.log` |
 | `PYTHONPATH=. python3 docs/evidence/adapter1-f2-v4/f2_trigger_probe.py` | `f2_trigger_probe.log` |
+| `PYTHONPATH=. python3 docs/evidence/adapter1-f2-v4/f2_include_unlisted_probe.py` | `f2_include_unlisted_probe.log` (prototip tela playliste, O-4; nije kod rute) |
 | `python3 docs/evidence/adapter1-f2-v4/f2_capability_probe.py` | `f2_capability_probe.log` (samo lokalni fajl-sistem; nije dokaz A3) |
 
 `reviewer_*.reproduced.*` su izlazi recenzentovih skripti (`reviewer_scripts.sha256`) pokrenutih nad našim `dvr/`; `existing_code_facts.log` su reference `file:line` u zatečenom kodu. Ograničenja svake provere su u odeljku 12 dizajna.

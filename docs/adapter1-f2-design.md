@@ -1,4 +1,4 @@
-# ADAPTER-1 F2 — dizajn razdvajanja SQLite kataloga (verzija 4, ispravke posle revizije `b26484f` i izvršena provera dizajna)
+# ADAPTER-1 F2 — dizajn razdvajanja SQLite kataloga (verzija 4, ispravke posle revizije `b26484f`, izvršena provera dizajna i odluka O-4)
 
 **Status: PREDLOG za nezavisnu reviziju. Ništa nije implementirano; implementacija F2.1–F2.5 nije odobrena.** Ova verzija zamenjuje verziju na `b26484f` (NO-GO: B2 ostaje zatvoren; otvoreni B1 i B3–B7). **Promena metodologije:** pre isporuke su izvršeni nezavisni matematički i stanjski modeli i lokalne probe nad postojećim `dvr/` kodom (`docs/evidence/adapter1-f2-v4/`, Dodatak B); svi protivprimeri recenzenta su reprodukovani, formule ispravljene i ponovo proverene na diskretnom modelu. Osnova: F1 spojen u `feature/local-media-pipeline` (`8427130`), [prihvaćeni dizajn](adapter1-corrected-design.md) (`dcbdd78`). Proxy Contract v2.0, PTS/UTC model i Original DVR ostaju neizmenjeni. Van opsega: F3, produkcioni adapter, VM, ISO, deployment, radni server, `main`. Osnovna arhitektura (Original u `catalog.sqlite3`, Proxy u `proxy.sqlite3`) i prihvaćene odluke vlasnika se ne menjaju.
 
@@ -8,14 +8,14 @@ Nezavisni izveštaji: `cc066f9`, `44acb59` i `b26484f` (`…/outputs/F2-v3/Izves
 |---|---|---|
 | B1 obračun prostora | [3](#3-b1--obračun-prostora) | potpun skup kategorija (`X_s`, `X_o`, `C`, `L`), javni zbir vs osnovica, snimak schema 3, znak `delta`, jedna korekcija pri restore-u, tabela S1–S6 |
 | B2 izolacija | [4](#4-b2--granica-neblokirajućeg-puta) | zatvoren; samo usklađen sadržaj snimka (schema 3) |
-| B3 arhiva, playlist, operater | [5](#5-b3--vlasništvo-arhiviranje-finalizacija-playliste-i-pristup-operatera) | `proxy_conflicts` u reviziji, poređenje arhive umesto slepe revizije 1, UPSERT okidači, zamrznuti Original dokazi, tačno ponašanje posle latch-a, izvor latch-a pri svakom prelazu, pristup operatera (5.9) |
+| B3 arhiva, playlist, operater | [5](#5-b3--vlasništvo-arhiviranje-finalizacija-playliste-i-pristup-operatera) | `proxy_conflicts` u reviziji, poređenje arhive umesto slepe revizije 1, UPSERT okidači, zamrznuti Original dokazi, tačno ponašanje posle latch-a, izvor latch-a pri svakom prelazu, pristup operatera (5.9, 5.10: `include_unlisted=1`) |
 | B4 migracija i oporavak | [6](#6-b4--migracija-i-oporavak) | odvojeni preduslovi fresh/resume/abort/merge, `LAYOUT.aborted.<id>`, `.partial` pa objava, šema markera po fazi, formule prostora iz merenja, model stanja (31 + 15, 0 nepokrivenih) |
 | B5 merge-back | [7](#7-b5--merge-back) | G5 u tri reda, dovršetak posle COMMIT-a G3, arhivsko pravilo samo za `archived`, zamrznut identitet, trajan karantin, G4 samo trenutni `merge_id`, per-fajl G1 |
 | B6 kvote | [9](#9-b6--kvote-zastareli-snimak-i-prioritet-originala) | teorema TG (zamena T1–T3), knjiga obaveza `L`, procedura za započet segment, durable `K`/bootstrap `K=0`, model: 89 narušenja negativne kontrole, 0 u 6 konfiguracija |
 | B7 start i kapije | [10](#10-b7--start-restart-i-fazne-kapije) | R samo lokalni dokaz, politika iz trajne datoteke, arhiva bez P → `failed`, A1 na izlazu F2.1, A3 po `st_dev`, A4, mapa testova 1–21 → faza, zastavica ≠ prihvatanje ≠ dozvola |
 | reconciliation | [8](#8-reconciliation) | usklađeno |
 
-Potvrđene odluke vlasnika koje ostaju na snazi: **D-F2-1** Original `catalog.sqlite3`; **D-F2-2** Proxy `proxy.sqlite3`; **D-F2-3** `--merge-back` obavezan pre migracije koja dozvoljava nove upise; **D-F2-4** administrator Engine-a određuje `proxy_quota_bytes`; **D-F2-5** Proxy samostalno sprovodi svoju kvotu; **D-F2-6** Original ima prioritet i rezervisan kapacitet; **D-F2-7** Clipper ne upravlja katalozima ni kvotama; **D-F2-8** bez novih REST ruta; **O-1, O-2, O-3** (odeljak 0) su potvrđene; **D-F2-9** legacy režim zadržava ukupnu kvotu 0,95 Q kao podrazumevano ponašanje, a split režim zahteva eksplicitno validiran `P` i rezervu `R ≥ M` bez podrazumevanog `P`. **Nova odluka koju ova verzija traži od vlasnika: O-4 (0.2).**
+Potvrđene odluke vlasnika koje ostaju na snazi: **D-F2-1** Original `catalog.sqlite3`; **D-F2-2** Proxy `proxy.sqlite3`; **D-F2-3** `--merge-back` obavezan pre migracije koja dozvoljava nove upise; **D-F2-4** administrator Engine-a određuje `proxy_quota_bytes`; **D-F2-5** Proxy samostalno sprovodi svoju kvotu; **D-F2-6** Original ima prioritet i rezervisan kapacitet; **D-F2-7** Clipper ne upravlja katalozima ni kvotama; **D-F2-8** bez novih REST ruta; **O-1, O-2, O-3** (odeljak 0) su potvrđene; **D-F2-9** legacy režim zadržava ukupnu kvotu 0,95 Q kao podrazumevano ponašanje, a split režim zahteva eksplicitno validiran `P` i rezervu `R ≥ M` bez podrazumevanog `P`. **O-4** je potvrđena kao projektni pravac, opcija B (0.2, 5.10); konačna promena API ugovora čeka bilateralno prihvatanje sa Clipper Quick timom.
 
 ## 0. Odluke vlasnika i izvršljiva provera dizajna
 
@@ -29,16 +29,11 @@ Vlasnik je potvrdio O-1, O-2 i O-3 (uz navedene uslove). Odluke su **potvrđene 
 | **O-2** | Original DVR ima prioritet i ne zaustavlja se **isključivo** zbog zastarelosti snimka ili nedostupnosti Proxy procesa; prihvaćeno je matematički ograničeno prekoračenje **meke logičke** kvote | granica precizna i nezavisno proverljiva; bajtovi u letu, paralelni kanali, oporavak, nasleđeni višak; nikakva vremenska granica bez dokaza; logička rezerva nije garancija fizičkog prostora; fizička zaštita i `ENOSPC` eksplicitni | 9.3, 9.6, 9.10, 9.11 |
 | **O-3** | Pri smanjenju `P` postojeći snimci se ne brišu; Proxy odbija nove prijeme dok zauzetost ne dozvoli prijem po novoj kvoti; Original zadržava **novu** logičku rezervu | precizne granice ukupnog prekoračenja; TG (zamena T1–T3) primenljiva pri paralelnim upisima, restartu, oporavku, promeni konfiguracije i otvorenim segmentima; bajtovi u letu uključeni | 9.5, 9.6, 9.11 |
 
-### 0.2 Nova odluka vlasnika koju ova verzija traži: O-4
+### 0.2 Potvrđena odluka vlasnika O-4 (opcija B, projektni pravac)
 
-**O-4 — pristup operatera Proxy materijalu posle ENDLIST (poslovno kritičan zahtev).** Lokalna proba nad **postojećim** DVR kodom (`evidence/…/reviewer_operator_check.reproduced.log`) pokazuje da kasno stigli validni parovi ostaju sačuvani i mapirani na Original (150/150 kadrova), ali `GET /proxy/{id}/index.m3u8` vraća **HTTP 409 `no_segment_available`** kad nijedan par nije listovan, i **200 sa delimičnom listom** kad je listovan samo deo. To je današnje (legacy) ponašanje, ne posledica F2; F2 ga ne menja.
+Vlasnik je potvrdio **opciju B** kao **projektni pravac**: Proxy DVR je poslovno kritičan (operateri gledaju prenos, premotavaju, označavaju IN/OUT i pripremaju klipove za eksport iz Original DVR-a), pa validan Proxy materijal ne sme ostati nedostupan samo zato što je pristigao posle ENDLIST-a. **Ovo nije formalno prihvatanje kompletnog F2 dizajna.** **Konačna promena API ugovora zahteva bilateralno prihvatanje sa Clipper Quick timom** (5.10, uslov kapije F2.3); do tog prihvatanja izmena je predlog, ne ugovor. Opcija A (dokumentovani put preko postojećih ruta, 5.9) ostaje **obavezno važeća** u svakom slučaju i kao rezerva.
 
-| Opcija | Šta menja | Ugovor |
-|---|---|---|
-| **A (podrazumevano, primenjeno u dizajnu)** | ništa; operater i Clipper dolaze do **svih** parova postojećim rutama: `GET /api/v1/sessions/{id}/availability` (`proxy`, `proxy_complete`, `proxy_gaps`), `GET …/proxy/segments` (svaki par sa `in_event_playlist`, `unlisted_reason`, `media_url`, `map_url`), `GET …/proxy/segments/{epoch}/{seq}/resolve?proxy_pts=` i `GET /proxy/{id}/{epoch}/{seq}.ts` | nepromenjen |
-| **B (zahteva odobrenje)** | **opcioni** parametar upita na **postojećoj** HLS ruti (npr. `?include_unlisted=1`) vraća zatvorenu VOD listu svih validnih parova u poretku UTC sa `EXT-X-DISCONTINUITY`; bez parametra odgovor je bajt-za-bajt isti | aditivno proširenje, nema nove rute (D-F2-8 očuvano), ali menja HLS ugovor |
-
-Dok vlasnik ne odluči i dok potrošači (operaterski alat, Clipper) pisano ne potvrde da im opcija A zadovoljava premotavanje i označavanje van HLS-a (pretpostavka **A4**, 10.7), F2.3 ne počinje. Ništa se ne briše ni ne gubi ni u jednoj opciji.
+Uslovi vlasnika i gde su sprovedeni: postojeća HLS ruta i podrazumevano ponašanje nepromenjeni (5.10.1); opcioni `include_unlisted=1` na **postojećoj** ruti, bez nove rute, D-F2-8 očuvano (5.10.1); stabilna verzionisana VOD playlista sa svim validnim segmentima (5.10.2–5.10.3); monotonost ENDLIST-a, UTC/PTS mapiranje, kontinuitet, identitet audio traka (5.10.4); naknadni segmenti, diskontinuiteti, praznine, revizije, keširanje, autorizacija (5.10.5); konflikt i nevalidni segmenti nisu validan materijal (5.10.6); scenariji 0+3 i 1+2 (5.10.7); merljivi kriterijumi 150/150, premotavanje, označavanje, Clipper Quick (5.10.8).
 
 ### 0.3 Izvršljiva provera dizajna (`docs/evidence/adapter1-f2-v4/`)
 
@@ -328,7 +323,7 @@ Sve tabele `proxy.sqlite3` pišu isključivo Proxy writer uloga i maintenance al
 - **Testovi (planirani):** oba slučaja iz `reviewer_recovery_check.reproduced.log` (konflikt menja `complete`; `RUNNING→COMPLETED` + `end_digest` posle arhiviranja) → u split-u 0 lažno `archived`, u legacy-u opisani nedostatak ostaje; trka `R`/`R+1`; neuspeh kopiranja; ponavljanje istog i novog ključa; `NULL` i regresija revizije; legacy arhiva sa poklapanjem i bez; V1≠V2; UPSERT brojač (S2); okidači (probe); lease-only; svaka kolona generacije; latch trka (injektovana) i pad pre/posle COMMIT-a; matrica **0/1 prethodno listovanih × kasni prijem × već odobrena generacija × nova rezervacija × restore × pad pre/posle latch-a i objave para × dva ciklusa** (5.7a) — svako validno mapiranje sačuvano (`resolve` 150/150), lista se ne produžava posle latch-a, pokriće se ne prikazuje lažno potpuno.
 - **Merljivo:** 0 lažno `archived`/retention odluka; 0 prepisanih novijih potvrda; 0 promena liste posle ENDLIST; 0 pokrivenih promena bez revizije (generisan test nad putanjama upisa i šemom); 0 izgubljenih validnih parova.
 
-### 5.9 Pristup operatera posle ENDLIST (poslovno kritično; odluka O-4)
+### 5.9 Pristup operatera posle ENDLIST (poslovno kritično; opcija A kao rezerva)
 
 **Činjenice (izvršena proba nad postojećim kodom, `reviewer_operator_check.reproduced.log`):** Contract v2.0 uzorak „wrap“, dva redosleda prijema, terminalna generacija pre kasnih prijema.
 
@@ -341,8 +336,65 @@ U oba slučaja: `proxy_media.availability = available`, `proxy_complete = true`,
 
 **Pravilo dizajna.** Posle latch-a HLS lista se **ne produžava** (O-1), a validni kasni parovi **nikad nisu nedostupni**. Operater i Clipper do njih dolaze **postojećim** rutama (bez novih ruta i bez novih polja): (1) `GET /api/v1/sessions/{id}/availability` prikazuje `proxy` opsege svih READY parova (listovanih i nelistovanih), `proxy_gaps`, `proxy_time_gaps`, `proxy_complete`, `proxy_conflicts`; (2) `GET …/proxy/segments` vraća **svaki** par sa `in_event_playlist`, `unlisted_reason`, `status`, `media_url`, `map_url`, UTC i tikovima; (3) `GET …/proxy/segments/{epoch}/{seq}/resolve?proxy_pts=` mapira kadar na Original; (4) `GET /proxy/{id}/{epoch}/{seq}.ts` isporučuje TS; (5) Original ostaje autoritet za PTS/UTC. HTTP 409 na HLS ruti bez listovanih parova je **dokumentovano postojeće ponašanje**, ne gubitak podataka.
 
-**Granice garancije.** Dostupnost preko tih ruta ne dokazuje da je operaterski alat koristi pri premotavanju i označavanju van HLS-a; zato je potrebna **pisana potvrda potrošača (A4)** i odluka **O-4** (opcija A podrazumevano, opcija B aditivni parametar). F2 ne sme da ukine nijednu od pet ruta niti da promeni njihov sadržaj; zlatni testovi F2.3 ih pokrivaju (10.6).
+**Granice garancije.** Opcija A ne dokazuje da operaterski alat tim putem premotava i označava; zato je potvrđena opcija B (5.10), a opcija A ostaje rezerva i važi bez ikakve promene ugovora. F2 ne sme da ukine nijednu od pet ruta niti da promeni njihov sadržaj.
 
+### 5.10 Opcija B (potvrđena O-4): `include_unlisted=1` na postojećoj HLS ruti
+
+**Status ugovora:** projektni pravac potvrđen od vlasnika; **konačna promena API ugovora zahteva bilateralno prihvatanje sa Clipper Quick timom (A4)**. Do tada: opcija A (5.9) i **nijedna izmena koda rute**. Ništa u 5.10 ne uvodi novu rutu, novi kod greške, novo polje u JSON odgovorima ni izmenu Contract v2.0, PTS/UTC modela ili Original DVR-a.
+
+**5.10.1 Ruta i parametar.** `GET /proxy/{session_id}/index.m3u8?include_unlisted=1` (postojeća ruta, isti `Reader`). Parametar odsutan ili `0` → **postojeća putanja koda; odgovor bajt-za-bajt isti** (uključujući 409 `no_segment_available`, zaglavlja i telo), pre i posle F2 koda, u legacy i split rasporedu. Vrednost van `{0,1}` → postojeća validaciona greška (HTTP 422). Parametar važi samo za ovu rutu.
+
+**5.10.2 Sadržaj „proxy-all“ playliste.** Svi redovi `proxy_segments` te sesije (listovani i nelistovani) u poretku `(epoch, seq)`, čitani **jednom kratkom RO transakcijom zajedno sa latch-om** (5.7 tačka 4). Red postoji u `proxy_segments` samo ako je prošao validaciju prijema (sesija, PTS/UTC, heševi). Zaglavlje: `#EXTM3U`, `#EXT-X-VERSION:6` (8 ako postoji `GAP`), `#EXT-X-INDEPENDENT-SEGMENTS`, `#EXT-X-TARGETDURATION` (kao danas), `#EXT-X-MEDIA-SEQUENCE:0`. **Pre latch-a:** `#EXT-X-PLAYLIST-TYPE:EVENT`, bez ENDLIST. **Posle latch-a:** `#EXT-X-PLAYLIST-TYPE:VOD` i `#EXT-X-ENDLIST`. Unosi: `#EXT-X-PROGRAM-DATE-TIME` iz `utc_us` reda (isto formatiranje kao danas), `#EXTINF` iz `duration`, URI `epoch/seq.ts`; `#EXT-X-DISCONTINUITY` po postojećem pravilu (ključ nije sledeći u istoj epohi); `#EXT-X-GAP` za red čiji `status ≠ READY`. **Nula validnih redova → 409 `no_segment_available`** kao danas; nepoznata sesija 404 kao danas; Proxy nedostupan → isto kao podrazumevana ruta u tom stanju (10.3), bez novog koda.
+
+**5.10.3 Stabilnost i verzionisanje.**
+- **Format `v1`:** drugi red tela je komentar `# KLIPER-PLAYLIST v1 revision=<16 hex>` (red koji ne počinje sa `#EXT` je komentar po RFC 8216 i klijenti ga ignorišu). `revision` = prvih 16 hex SHA-256 kanonskog tela **bez** tog reda; **isto izračunavanje u legacy i split rasporedu** (ne zavisi od brojača revizije), pa je ista ulazna građa → isti bajtovi i isti `revision`.
+- Telo je **deterministično** (bez vremenskih oznaka generisanja). Odgovor nosi `ETag: "<revision>"`; `If-None-Match` sa istom vrednošću → `304`. `Cache-Control: private, no-cache` (kao danas za listu); posrednički keševi se ne koriste.
+- **Monotonost skupa:** unos se ne uklanja (osim brisanja po retention-u) i ne menja identitet `(epoch, seq)`; skup unosa nove revizije je nadskup prethodne. Podrazumevana lista je uvek **podniz** proxy-all liste (testira se). Klijent novu reviziju tretira kao **novi dokument** (ponovo učitava VOD), ne kao live dodavanje; medijski URI su nepromenljivi (isti bajtovi, heš provereni).
+- Promena formata zahteva novu verziju (`v2`) i novo bilateralno prihvatanje; klijent mora da ignoriše nepoznata polja komentara.
+
+**5.10.4 Očuvana svojstva.**
+- **ENDLIST (O-1):** proxy-all lista prikazuje ENDLIST **ako i samo ako** postoji trajan latch; nikad pre podrazumevane liste i nikad se ne uklanja; nijedan naknadni par ga ne briše; podrazumevana lista se ne menja (5.7a).
+- **UTC/PTS:** `PROGRAM-DATE-TIME` je tačno `utc_us` reda; mapiranje na Original ostaje isključivo postojeće (`…/resolve`, `…/map`); proxy-all lista ga ne menja i ne interpoliše (0 tikova greške, probano).
+- **Kontinuitet:** uzastopni `seq` u istoj epohi nema prekida; rupa u `seq` ili promena epohe daje `DISCONTINUITY`; prazna vremenska praznina je vidljiva kao skok `PROGRAM-DATE-TIME` i u `availability.proxy_time_gaps`; praznina se **nikad ne popunjava**.
+- **Audio trake:** segmenti su multipleksirani TS; playlista **ne deklariše** audio renditions i ne bira trake. Identitet traka je svojstvo epohe; promena rasporeda traka mora početi novu epohu (`DISCONTINUITY`). Contract v2.0 fixtures nemaju audio, pa identitet traka **nije dokazan** (pretpostavka **A5**, 10.7) i ne tvrdi se.
+
+**5.10.5 Ponašanje.**
+
+| Situacija | Ponašanje |
+|---|---|
+| naknadni segment posle latch-a | nova `revision`/`ETag`, 200 sa nadskupom; ENDLIST ostaje |
+| naknadni segment sa nižim `seq` od postojećih | ubacuje se na mesto po `(epoch, seq)`; ostali unosi zadržavaju identitet; nova revizija |
+| diskontinuitet / nova epoha | `DISCONTINUITY` po pravilu; nijedan unos se ne spaja između epoha |
+| praznina (nedostajući `seq`) | `DISCONTINUITY` + skok PDT; nikad lažni unos |
+| oštećen ili nedostajući fajl para | `GAP`; nije dostupan kao validan; ne ulazi u `availability.proxy` |
+| `restore` ranije oštećenog para | par se vraća kao READY u sledećoj reviziji |
+| konflikt (`proxy_conflicts`) | **nikad** u listi (5.10.6) |
+| pad/restart/merge-back/ponovni split | lista je funkcija redova i latch-a; posle oporavka isti redovi → ista `revision` |
+| autorizacija | ista kao podrazumevana ruta (`Reader`, isti mehanizam potpisanih URL-ova); ako potpis vezuje query string, **parametar je deo potpisanog materijala** (token za podrazumevanu listu ne važi za proxy-all; test); nema novog privilegija jer `…/proxy/segments` već izlaže iste redove istim ulogama; medijske rute nepromenjene |
+| keširanje | `ETag` revalidacija; bez deljenog keša; medijski URI nepromenljivi |
+
+**5.10.6 Šta nikad nije validan materijal.** Parovi iz `proxy_conflicts` (odbijeni, nikad objavljeni kao red); redovi sa `status ≠ READY` (samo `GAP`, ne broje se kao dostupni); fajlovi bez reda (`.tmp-*`, zaostali nekatalogizovani — tek posle `recover` i validacije); redovi sesije sa `identity_conflict` ili siročadi (404 kao danas).
+
+**5.10.7 Obavezni scenariji (izvršeni prototipom `f2_include_unlisted_probe.py`, dizajn-dokaz).**
+
+| Scenario | Podrazumevana ruta (nepromenjena) | Proxy-all (prototip tela) |
+|---|---|---|
+| **0 listovanih + 3 naknadna** | 409 pre i posle kasnih parova | 3 unosa, `VOD` + `ENDLIST`, 0 diskontinuiteta, **150/150 kadrova**, IN/OUT preko granice 0 tikova greške |
+| **1 listovan + 2 naknadna** | 200 sa 1 unosom; bajtovi pre i posle kasnih parova **identični** | 3 unosa (podrazumevana lista je podniz), `VOD` + `ENDLIST`, **150/150** |
+| 1 + 2 + 1 oštećen | kao gore | `GAP` za oštećeni, 100 validnih kadrova, oštećeni nije predstavljen kao validan |
+| sintetički konflikt | — | lista nepromenjena (3 `.ts`) |
+
+**5.10.8 Merljivi kriterijumi i planirani testovi (F2.3; nijedan nije izvršen nad implementacijom).**
+1. **Podrazumevana ruta:** zlatni bajt-za-bajt (200 i 409; sa i bez kasnih parova; legacy i split; pre i posle F2 koda) = 0 razlika.
+2. **Dostupnost:** 150/150 validnih kadrova dostupno kroz proxy-all listu (dekodiranje TS + `map`, `resolve` za **svaki** kadar) u oba scenarija; 0 validnih kadrova izvan liste.
+3. **Premotavanje:** N ciljeva po segmentu, uključujući prvi/poslednji kadar i granicu listovan/naknadni i epohe; 0 kadrova odstupanja od Originala.
+4. **Precizno označavanje:** IN/OUT unutar segmenta, preko granice listovan/naknadni i preko diskontinuiteta; opseg klipa za eksport iz Original DVR-a jednak **kadar-za-kadar** (0 kadrova razlike).
+5. **ENDLIST monotonost:** nizovi {naknadni par, pad, restore, ponovni split, merge-back, restart}: ENDLIST se nikad ne gubi, podrazumevani unosi se ne menjaju, `revision` determinističan; unakrsno legacy/split zlatno.
+6. **Revizije/keš:** `ETag`/`304`, isti ulaz → isti bajtovi; nova revizija je nadskup.
+7. **Autorizacija:** nepotpisan/neovlašćen = isti odgovor kao podrazumevana ruta; opseg potpisa.
+8. **Nevalidno:** konflikt i oštećen par nikad kao validni unosi.
+9. **Clipper Quick:** ugovorni testovi sa fixture-ima koje dostavi Clipper Quick tim (učitavanje VOD, ponovno učitavanje pri novoj `revision`, ignorisanje komentara, `GAP`/`DISCONTINUITY`, seek i IN/OUT) **i** pisano bilateralno prihvatanje (A4); bez toga ruta se ne menja.
+10. **Opterećenje (predlog, nije izmereno):** proxy-all za 10.000 redova unutar granice koju F2.3 izmeri i prijavi; nije ugovorna.
 
 ## 6. B4 — migracija i oporavak
 
@@ -726,7 +778,7 @@ Tri putanje: (1) `ProxyStore.open_readonly` (`mode=ro`, `query_only=1`, bez DDL/
 |---|---|---|---|
 | **F2.1** šema, `ProxyStore` na posebnom fajlu | nezavisan GO dizajna | autorizatori (0 upisa preko granice fajla), `proxy.writer.lock` + **dvoprocesni negativni test A1**, latch (5.7) i trka, okidači revizije (5.4), ACK posle TS+map+commit-a, legacy bajt-za-bajt isti; 271 DVR + Contract v2.0/PTS/UTC/`end_digest` | (2), (10) |
 | **F2.2** migracija i merge-back | F2.1 prihvaćen; A3 po `st_dev` (M0a) | matrica 6.5 i 7.3, dva ciklusa, `ENOSPC`, abort pa legacy, nijedno uklanjanje iz živog Originala; `LAYOUT` zatvoren | (11), (13) |
-| **F2.3** API/archiver | F2.2 prihvaćen; **A2** i **A4** potvrđeni; **O-4 odlučeno** | tabela 10.5, route diff = 0, zlatni odgovori 10.1/10.3, matrica 5.8, trke arhive, projekcije | — |
+| **F2.3** API/archiver | F2.2 prihvaćen; **A2**, **A4** (bilateralno prihvatanje 5.10) i **A5** potvrđeni; opcija A ostaje rezerva | tabela 10.5, route diff = 0, zlatni odgovori 10.1/10.3, matrica 5.8, trke arhive, projekcije | — |
 | **F2.4** kvote | F2.3 prihvaćen | `quota_model` nad implementacijom, `S_o`/`ρ_p`/`M` mereni | (1)–(10), (12), (14)–(21) |
 | **F2.5** reconciliation i izolacija | F2.4 prihvaćen | odeljak 8; 4.6; 271 DVR, 102 F1 crash probe, memorija F1 ≤ 131.072 B; sva tri CI posla na istom SHA; tek tada `layout_split_enabled` | ponovo (11), (12) pre zastavice |
 
@@ -741,7 +793,8 @@ Proveravaju se samo u M0a fresh (pri `--resume` samo ono iz 6.4). Neispunjen usl
 | A1 | jedan Proxy writer | `proxy.writer.lock` (sprovedeno) | **dvoprocesni negativni test** | **izlaz F2.1** |
 | A2 | nijedan potrošač ne čita `bytes` iz arhivskog manifesta | inventar u repou + pisana potvrda vlasnika potrošača | `docs/` zapis sa SHA | ulaz F2.3 |
 | A3 | `renameat2(RENAME_NOREPLACE)` i `flock` na ciljnom fajl-sistemu | `--probe-capabilities` u našem korenu, `capabilities.json` vezan za `st_dev`, ponavlja se pri **svakoj** aktivaciji | izlaz alata po `st_dev` | **M0a, svaka aktivacija** (lokalna proba u ovom PR-u: samo lokalni dokaz) |
-| **A4** | operater i Clipper dolaze do svih validnih parova posle ENDLIST postojećim rutama (5.9) | pisana potvrda potrošača, zasebno od A2; ili odluka O-4 opcija B | `docs/` zapis | ulaz F2.3 |
+| **A4** | Clipper Quick i operaterski alat prihvataju ugovor 5.10 (parametar `include_unlisted=1`, VOD playlista, verzionisanje); do tada opcija A (5.9) | **bilateralno prihvatanje sa Clipper Quick timom** (potpisan zapis sa SHA ugovora 5.10 i rezultatom ugovornih testova 5.10.8), zasebno od A2 | `docs/` zapis | ulaz F2.3 (bez njega se ruta ne menja) |
+| **A5** | identitet audio traka nepromenjen unutar epohe (5.10.4); Contract v2.0 fixtures nemaju audio | proveriti uz Clipper Quick i Proxy tim; do tada playlista ne obećava audio selekciju | pisana potvrda | ulaz F2.3 |
 
 ### 10.8 Contract v2.0, PTS/UTC, Clipper
 
@@ -753,7 +806,7 @@ Poruke, `proxy/contract-v2.schema.json`, PTS/UTC i HLS bajt-za-bajt isti. ACK os
 |---|---|
 | I-B1.1–5 | brojači bez dvostrukog obračuna; preračun iz redova; `U = O + x_sessions`; `Z = X_s+X_o+C+L`, razlika `Z − (U−O) = X_o+C+L`; jedna korekcija razlike pri restore-u; `U` pre/posle = 0 B ili tačno `−delta` |
 | I-B2.1–2 | recorder nit ne dodiruje Proxy fajl/bravu/IPC; nijedna Original RW transakcija ne obuhvata Proxy operaciju |
-| I-B3.1–7 | jedan pisac po (kolona, operacija); nijedna transakcija u oba fajla; `archived` samo za pročitanu ili poklopljenu reviziju; nema DDL nad Proxy-jem u reader putanji; nijedna pokrivena promena (uključujući `proxy_conflicts` i `generations`) bez porasta revizije; posle latch-a nijedan novi listovan par; nijedan validan par nije izgubljen |
+| I-B3.1–7 | jedan pisac po (kolona, operacija); nijedna transakcija u oba fajla; `archived` samo za pročitanu ili poklopljenu reviziju; nema DDL nad Proxy-jem u reader putanji; nijedna pokrivena promena (uključujući `proxy_conflicts` i `generations`) bez porasta revizije; posle latch-a nijedan novi listovan par; nijedan validan par nije izgubljen; **I-B3.8** podrazumevana HLS ruta bajt-za-bajt nepromenjena, proxy-all lista (`include_unlisted=1`) je nadskup podrazumevane, ENDLIST monoton, konflikt/oštećen par nikad validan unos |
 | I-B4.1–4 | svako stanje prepoznatljivo: tačno jedan ishod ili `UNKNOWN`; izvor i završene kopije se ne brišu; `--abort` samo dok je P neobjavljen i uz trajan dokaz `LAYOUT.aborted.<id>`; fresh/resume/abort preduslovi odvojeni |
 | I-B5.1–3 | merge-back ne gubi red/konflikt, ne obračunava bajtove dvaput; identitet zamrznut pri prvom prijemu i nikad osvežen; karantin trajno blokira automatski ponovni uvoz |
 | I-B6.1–6 | Original: `O < Q − min(K,P_r)`, `K` proizvoljan, starost ne ulazi; Proxy: `Z + b ≤ P_w` i `O + Z + b ≤ Q_w`; obaveza se oslobađa samo na trajnom ishodu; ukupno ≤ TG; legacy K5 nepromenjen; split nikad bez validiranog `P` i `R ≥ M`; nikakva vremenska granica |
@@ -761,13 +814,13 @@ Poruke, `proxy/contract-v2.schema.json`, PTS/UTC i HLS bajt-za-bajt isti. ACK os
 
 ## 12. Ograničenja, otvorena pitanja i izvršeno naspram planirano
 
-- **Odluka O-4** (0.2) nije doneta; do odluke važi opcija A. **Pretpostavke A2, A3, A4** nisu potvrđene; A1 se dokazuje na izlazu F2.1.
-- **Zatečeni nedostaci legacy koda (prijavljeni, ne popravljaju se u F2):** (a) arhiva ostaje `archived` iako se `complete` promeni (konflikt) ili generacija `RUNNING→COMPLETED` sa novim `end_digest` posle arhiviranja; (b) HLS 409 kad nijedan par nije listovan; (c) izuzetak posle objave oslobađa rezervaciju (leak do `recover`). F2 u split-u zatvara (a) i (c), (b) postoji kao opisano ponašanje; legacy režim ostaje nepromenjen (D-F2-9).
+- **O-4** (0.2) je potvrđena kao projektni pravac, ali **bilateralno prihvatanje ugovora 5.10 sa Clipper Quick timom nije dato**; do tada važi opcija A. **Pretpostavke A2, A3, A4, A5** nisu potvrđene; A1 se dokazuje na izlazu F2.1.
+- **Zatečeni nedostaci legacy koda (prijavljeni, ne popravljaju se u F2):** (a) arhiva ostaje `archived` iako se `complete` promeni (konflikt) ili generacija `RUNNING→COMPLETED` sa novim `end_digest` posle arhiviranja; (b) HLS 409 kad nijedan par nije listovan (rešava se opcijom B, 5.10, uz bilateralno prihvatanje); (c) izuzetak posle objave oslobađa rezervaciju (leak do `recover`). F2 u split-u zatvara (a) i (c), (b) postoji kao opisano ponašanje; legacy režim ostaje nepromenjen (D-F2-9).
 - **Brojke** (4 KiB, 5 uparenih prolaza, medijana ≤ 20 ms / najgori ≤ 50 ms, tik ≤ 1 s, φ = 1,25, μ = 1 MiB) su **predlozi**; nijedna nije izmerena na ciljnom skladištu; nijedna se ne koristi kao dokaz granice kvote.
 - **Trajnost:** dokazi su `SIGKILL`; nestanak napajanja je spoljni uslov (6.6).
 - **Clipper** nije proveren sa stvarnim klijentom (10.8).
 - **Modeli** pokrivaju male parametre i apstrakciju efekata; dopunjuju, ne zamenjuju planirane testove nad implementacijom.
-- **Izvršeno u ovoj reviziji (dizajn, bez F2 koda):** `f2_quota_model.py` (9.11), `f2_migration_model.py` (6.3), `f2_space_probe.py` (6.7), `f2_trigger_probe.py` (5.4), `f2_capability_probe.py` (6.1, lokalno), reprodukcija recenzentovih skripti nad našim `dvr/` (Dodatak B), postojeći DVR testovi `test_contract_v2` + `test_proxy_store` (38 OK). **Planirano (nije izvršeno):** svi testovi iz odeljaka 3.8, 5.8, 6.8, 7.7, 9.9, 10; F2.1–F2.5 nisu implementirani i nisu odobreni.
+- **Izvršeno u ovoj reviziji (dizajn, bez F2 koda):** `f2_quota_model.py` (9.11), `f2_migration_model.py` (6.3), `f2_space_probe.py` (6.7), `f2_trigger_probe.py` (5.4), `f2_capability_probe.py` (6.1, lokalno), `f2_include_unlisted_probe.py` (5.10), reprodukcija recenzentovih skripti nad našim `dvr/` (Dodatak B), postojeći DVR testovi `test_contract_v2` + `test_proxy_store` (38 OK). **Planirano (nije izvršeno):** svi testovi iz odeljaka 3.8, 5.8, 6.8, 7.7, 9.9, 10; F2.1–F2.5 nisu implementirani i nisu odobreni.
 
 ## Dodatak A — prethodna kontradikcija → korekcija (po nalazu)
 
@@ -793,4 +846,5 @@ Sve naredbe se izvršavaju iz korena repozitorijuma sa `PYTHONPATH=<koren> PYTHO
 | `f2_capability_probe.py` / `.log` | `renameat2` i `flock` (samo lokalno) | EEXIST bez gubitka; SH/EX po očekivanju; **ne važi za ciljni fajl-sistem (A3)** | `a1068fa8d07c52e0e17cdb48e91a8b8a684b50d44f96ccc3621f9904eb8f16d7` |
 | `reviewer_*.reproduced.*`, `reviewer_scripts.sha256` | reprodukcija recenzentovih skripti nad našim `dvr/` | svi protivprimeri reprodukovani (140/135/150, 850/800/260, 409, `delta_map=1516`, stale arhiva) | `reviewer_scripts.sha256` |
 | `existing_code_facts.log` | reference u zatečenom kodu | `file:line` pregled | — |
+| `f2_include_unlisted_probe.py` / `.log` | prototip tela playliste za O-4 (5.10): 0+3, 1+2, 1+2+oštećen, konflikt | 3/3 unosa, VOD+ENDLIST, 0 diskontinuiteta, 150/150 kadrova, 0 tikova greške IN/OUT, default nepromenjen; oštećen par → GAP, 100/100 | `df75c0a184f2b078f1cbce0322684951c11bf172d00988ef43e98a133d281b48` |
 | `README.md` | naredbe za ponavljanje | — | — |
