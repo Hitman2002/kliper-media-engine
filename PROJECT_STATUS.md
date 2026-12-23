@@ -1,3 +1,7 @@
+# ENGINE-E2E · jedan identitet, stvarna telemetrija i autorizovan Proxy playback · draft PR, čeka nezavisnu reviziju
+
+Opciona integracija Control Plane-a (`KLIPER_INTEGRATION_FILE`) generiše Gateway i DVR konfiguraciju iz jednog UUID-a, čita stvarnu telemetriju (Gateway health, DVR API, Proxy snapshot; zastarelo ili nedostupno je `available=false` sa razlogom) i izdaje HMAC tikete za Proxy Live i Proxy DVR. Bez integracije ugovor je nepromenjen. Izolovani E2E sa jednim SRT signalom: 26 provera, 0 palih ([vodič](docs/engine-e2e.md)). Puni CI nad finalnim kandidatom se tek pokreće; nema merge-a, deploy-a ni pristupa radnom serveru.
+
 # Phase 3A.1.10 · Clipper LAB-0A trajno zatvaranje sesije · draft PR #28, čeka završnu nezavisnu reviziju
 
 `run()` i `poll()` na jednom mestu zatvaraju sesiju kad izvršenje nije uspešno (svaka semantička provera, transport, neočekivan odgovor, neočekivana greška); `result.session.closed` je tačno, a eksplicitan naknadni zahtev podiže `Halt` bez poziva transporta. Regresije ne zatvaraju sesiju ručno. 95 testova, matrica 40/40, zamrznuti paket 2 95/95, sadržaj 15 tabela nepromenjen. Dokazi: [evidence/phase3a110](docs/integration/clipper-lab0/evidence/phase3a110/README.md). Bez komunikacije sa gostom, mreže, VM-a, merge-a.

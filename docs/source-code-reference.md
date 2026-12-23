@@ -293,3 +293,17 @@ Phase 2D.2.3: `api/validate.ts` (strogi parseri odgovora: UUID identifikatori, p
 | [test_qa_media.py](../dev/test_qa_media.py) | Lokalni pozitivni i negativni testovi, ponovljivost i prethodni DVR 2C.1 artefakti | unittest, FFmpeg, FFprobe |
 
 [Vodič i rezultati](qa-1.1-media-fixtures.md).
+
+## ENGINE-E2E · identitet, telemetrija i playback
+
+| Putanja | Odgovornost i interfejs | Zavisnosti i provera |
+|---|---|---|
+| [control_plane/integration.py](../control_plane/integration.py) | `Integration.load` — opciona podešavanja (`KLIPER_INTEGRATION_FILE`), vlasnički fajl, bez duplikata ključeva | `secret_file`; testovi u `test_engine_e2e.py` |
+| [control_plane/links.py](../control_plane/links.py) | `render_gateway_config`, `render_dvr_channels`, `verify_links` — jedan UUID za Control Plane, Gateway i DVR | `models`; identitet 3/3 i svaka nepodudarnost |
+| [control_plane/telemetry.py](../control_plane/telemetry.py) | `Sources` (Gateway health, DVR API, Proxy snapshot), `Reading`, `monitor_channel`, `monitor_all` — vrednost ili razlog, nikad poslednja poznata | `integration`, `links`; zastarelo, neispravno, tuđe, nedostupno |
+| [control_plane/playback.py](../control_plane/playback.py) | `sign`, `check`, `issue`, `edge` — HMAC tiket u putanji i `/play` ivica samo za Proxy | `integration`, DVR API; negativni skup bez medijskih bajtova |
+| [control_plane/app.py](../control_plane/app.py) | `create_app(..., integration, clock, fetch)`; rute `monitoring/channels`, `playback`, `/play` samo uz integraciju | bez integracije `openapi` je jednak `docs/openapi.json` |
+| [frontend/src/api/http-playback.ts](../frontend/src/api/http-playback.ts) | `HttpPlaybackApi` — tiket kroz REST, token nikad u medijskom URL-u | `tests/engine-e2e-adapters.test.ts` |
+| [dev/engine_e2e/run.py](../dev/engine_e2e/run.py), [recorder.py](../dev/engine_e2e/recorder.py) | Izolovani E2E sa jednim sintetičkim SRT signalom; recorder sa Proxy granom i Live linkom | Docker (lokalni), FFmpeg; [izveštaj](evidence/engine-e2e/run1/report.json) |
+
+[Vodič i rezultati](engine-e2e.md).

@@ -106,3 +106,7 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 ## QA-1.1
 
 [Medijski fixture-i i nezavisni oracle](qa-1.1-media-fixtures.md) · [Manifest](../dev/qa_media/sources.json) · [Dokazni paket](evidence/qa-1.1/) · [Testovi](../dev/test_qa_media.py).
+
+## ENGINE-E2E
+
+[Vodič, ugovor i rezultati](engine-e2e.md) · [Kod](../control_plane/telemetry.py) · [Playback](../control_plane/playback.py) · [Testovi](../control_plane/tests/test_engine_e2e.py) · [E2E](../dev/engine_e2e/run.py) · [Izveštaj](evidence/engine-e2e/run1/report.json).
