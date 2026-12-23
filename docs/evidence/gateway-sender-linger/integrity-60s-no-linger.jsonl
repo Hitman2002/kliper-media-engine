@@ -1,0 +1,1 @@
+{"linger": "none", "run": 1, "duration": 60, "sender_rc": 0, "sender_seconds": 60.0, "sent_bytes": 67523960, "received_bytes": 67117880, "sent_sha256": "434f041762bfe745ccfae61436ad7913d368f76c3cdc33c34dd17378449da724", "received_sha256": "d136aef14fd255db267955d97d0dc16ca63ed31061ae6c240fb6392d35a6287d", "identical": false, "decode_rc_sent": 0, "decode_rc_received": 0}
