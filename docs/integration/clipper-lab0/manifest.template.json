@@ -1,0 +1,27 @@
+{
+  "_comment": "Shared LAB-0A manifest. Filled in by both sides at the start of the 60-minute window and signed off in the log. No tokens, digests, passwords or URLs with credentials. Hashes are copied from the real files, never from this template.",
+  "window": {"start_utc": null, "end_utc": null, "phases_minutes": {"preflight": 15, "communication": 15, "monitoring": 20, "closure": 10}},
+  "engine": {
+    "installed_package": "package 2",
+    "package_sha256_expected": "6f9b74ff9ea9e2cc1e7c9e1587e00bf125c6bbab35369298f2c0b95a833e7738",
+    "package_sha256_installed": null,
+    "base_commit": "3581146",
+    "source_commit": "aed40df84f1843a43cdf5f1ad66e026eb4e4eaf0",
+    "files_installed": {
+      "worker.py": {"expected": "48ea206635dc975a137131fe940355804b92b02e3c2242ff6b14399558915112", "installed": null},
+      "slot_authority.py": {"expected": "ce109c5a9081ea18467ad5b97474f383b9c7eb0db7b5ba6d1297e51f4a944677", "installed": null},
+      "lab_service.py": {"expected": "add68ed583d491391e30231bdf4cc1eac430ef961e50be4ef796002e52b039b6", "installed": null},
+      "gateway_elf": {"expected": "fe7287f8e27ce9397f692afc011268b8f9e0aac22422b04767c9a9129e016d8b", "installed": null},
+      "runtime_rootfs": {"expected": "7aff1ed1fb11a1802b41e4ea153d5405de92e805ff3340e8d05db0b32e5fa956", "installed": null},
+      "mediamtx": {"expected": "0ffb7f18210d08ee38cb16668c4f3a2c96622e69d401119c0026d078a2b89523", "installed": null}
+    },
+    "disk_sha256_before": null,
+    "migrations": "001-006",
+    "auto_recovery": null
+  },
+  "clipper": {"version": null, "commit": null, "build_artifact_sha256": null, "probe_sha256": null, "client_config_sha256": null},
+  "probe": {"file": "probe/clipper_lab0a_probe.py", "sha256": null, "repo_commit": null, "mode": "live"},
+  "slot01": {"id8": null, "expected_mode": "listener", "expected_bind_host": "127.0.0.1", "expected_bind_port": 12020},
+  "rotation": {"sec_inc_lab_1_done_before_network": null, "done_at_utc": null, "network_enabled_at_utc": null},
+  "signed_off_by": {"engine": null, "clipper": null}
+}

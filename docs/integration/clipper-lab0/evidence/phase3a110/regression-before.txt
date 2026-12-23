@@ -1,0 +1,10 @@
+# BEFORE: probe of 4dcaf40 against the Phase 3A.1.10 tests (full suite with DB), 2026-12-23T18:21:59Z
+    320 ERROR: test_l3c_every_failed_execution_leaves_a_closed_session_in_run_and_poll
+     86 FAIL: test_l3c_every_failed_execution_leaves_a_closed_session_in_run_and_poll
+      7 ERROR: test_l3c_the_named_failures_of_the_review_close_the_session
+      4 ERROR: test_l3c_over_real_http_a_failed_run_or_monitoring_closes_its_session_and_the_database_is_unchanged
+      3 FAIL: test_l3c_the_named_failures_of_the_review_close_the_session
+      3 FAIL: test_l3c_over_real_http_a_failed_run_or_monitoring_closes_its_session_and_the_database_is_unchanged
+      1 Ran 95 tests in 47.346s
+      1 FAILED (failures=92, errors=332)
+      1 ERROR: test_l3c_a_transport_that_raises_or_refuses_closes_the_session_and_a_valid_run_keeps_working

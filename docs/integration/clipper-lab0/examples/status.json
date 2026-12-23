@@ -1,0 +1,10 @@
+{
+  "desired_state": "stopped",
+  "observed_state": "unknown",
+  "process_health": "unknown",
+  "reliable": false,
+  "quarantined": false,
+  "exit_confirmed": false,
+  "age_seconds_rounded": null,
+  "verdict": "UNKNOWN"
+}

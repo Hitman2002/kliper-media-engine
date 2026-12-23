@@ -1,0 +1,10 @@
+{"mode": "run", "case": "normal", "ok": true, "requests": 20, "injected_at": [], "after": null, "original_200_tags": ["\"1\"", "\"1\""], "failures": []}
+{"mode": "run", "case": "tag", "ok": false, "requests": 19, "injected_at": [19], "after": 0, "original_200_tags": ["\"1\"", "\"1\""], "failures": ["stable/unchanged channels: expected stable data and ETags identical, got ETag does not name the revision"]}
+{"mode": "run", "case": "zero", "ok": true, "requests": 20, "injected_at": [8], "after": 12, "original_200_tags": ["\"1\"", "\"1\""], "failures": []}
+{"mode": "run", "case": "401", "ok": true, "requests": 20, "injected_at": [3], "after": 17, "original_200_tags": ["\"1\"", "\"1\""], "failures": []}
+{"mode": "run", "case": "404", "ok": true, "requests": 20, "injected_at": [12], "after": 8, "original_200_tags": ["\"1\"", "\"1\""], "failures": []}
+{"mode": "run", "case": "422", "ok": true, "requests": 20, "injected_at": [15], "after": 5, "original_200_tags": ["\"1\"", "\"1\""], "failures": []}
+{"mode": "poll", "case": "normal", "ok": true, "requests": 14, "injected_at": [], "after": null, "original_200_tags": ["\"1\"", "\"1\""], "failures": []}
+{"mode": "poll", "case": "tag", "ok": false, "requests": 13, "injected_at": [13], "after": 0, "original_200_tags": ["\"1\"", "\"1\""], "failures": ["ETag does not name the revision"]}
+{"mode": "poll", "case": "zero", "ok": true, "requests": 14, "injected_at": [7], "after": 7, "original_200_tags": ["\"1\"", "\"1\""], "failures": []}
+{"unchanged": {"channels": 2, "lifecycle.operations": 0, "lifecycle.snapshots": 0}}
