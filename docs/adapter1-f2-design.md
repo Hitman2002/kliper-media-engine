@@ -1,504 +1,658 @@
-# ADAPTER-1 F2 — dizajn razdvajanja SQLite kataloga (verzija 2, ispravke B1–B7)
+# ADAPTER-1 F2 — dizajn razdvajanja SQLite kataloga (verzija 3, ispravke posle revizije `44acb59`)
 
-**Status: PREDLOG za nezavisnu reviziju. Ništa nije implementirano; implementacija F2.1–F2.5 nije odobrena.** Ova verzija zamenjuje verziju na `cc066f9` (NO-GO, nalazi B1–B7). Osnova: F1 spojen u `feature/local-media-pipeline` (`8427130`), [prihvaćeni dizajn](adapter1-corrected-design.md) (`dcbdd78`). Proxy Contract v2.0, PTS/UTC model i Original DVR ostaju neizmenjeni. Van opsega: F3, produkcioni adapter, VM, ISO, deployment, radni server, `main`.
+**Status: PREDLOG za nezavisnu reviziju. Ništa nije implementirano; implementacija F2.1–F2.5 nije odobrena.** Ova verzija zamenjuje verziju na `44acb59` (NO-GO: B2 zatvoren, B1 i B3–B7 imali preostale kontradikcije). Osnova: F1 spojen u `feature/local-media-pipeline` (`8427130`), [prihvaćeni dizajn](adapter1-corrected-design.md) (`dcbdd78`). Proxy Contract v2.0, PTS/UTC model i Original DVR ostaju neizmenjeni. Van opsega: F3, produkcioni adapter, VM, ISO, deployment, radni server, `main`. Osnovna arhitektura (Original u `catalog.sqlite3`, Proxy u `proxy.sqlite3`) i prihvaćene odluke vlasnika se ne menjaju.
 
-Nezavisni izveštaj (NO-GO, PR #30 `cc066f9`): `/home/stankovic/Documents/Codex/2026-12-21/kliper-drugi-deo/outputs/f2-design-review/Izvestaj.md` (SHA-256 `53f23e4f7ada8a64fe971f81948c8354e2828f394d65eae31a55f3c10a298aa5`). Reference na kod: stanje na `8427130` (`dvr/*` je isti na `19c25d6`).
+Nezavisni izveštaji: `cc066f9` (SHA-256 `53f23e4f…aa5`) i `44acb59` (`/home/stankovic/Documents/Codex/2026-12-17/files-pasted-by-the-user-kliper/outputs/F2-30/Izvestaj.md`, SHA-256 `7c2c97df…f72`). Reference na kod: stanje na `8427130`; `dvr/*` je bajt-za-bajt isti na trenutnoj osnovi (`c668e22`).
 
-| Nalaz | Odeljak ovog dokumenta |
-|---|---|
-| B1 evidencija zauzeća | [3](#3-b1--evidencija-zauzeća-prostora) |
-| B2 stvarna izolacija blokada | [4](#4-b2--granica-neblokirajućeg-puta) |
-| B3 vlasništvo nad podacima | [5](#5-b3--vlasništvo-nad-podacima-i-procesima) |
-| B4 migracija i crash recovery | [6](#6-b4--protokol-migracije-i-oporavak) |
-| B5 merge-back | [7](#7-b5--merge-back) |
-| B6 kvote i prioritet | [9](#9-b6--kvote-i-prioritet-original-dvr-a) |
-| B7 API kompatibilnost i fazne kapije | [10](#10-b7--kompatibilnost-i-fazne-kapije) |
-| reconciliation (dopune B3/B5/B6) | [8](#8-reconciliation) |
+| Nalaz | Odeljak | Šta je ispravljeno u v3 (prethodna kontradikcija je u Dodatku A) |
+|---|---|---|
+| B1 obračun prostora | [3](#3-b1--obračun-prostora) | dve izričite osnovice (javni zbir, osnovica Proxy kvote), jedan vlasnik za `C`, tačne očekivane vrednosti |
+| B2 izolacija | [4](#4-b2--granica-neblokirajućeg-puta) | zatvoren; samo ograničen uvodni iskaz i dopune merenja |
+| B3 vlasništvo, arhiva, playlist | [5](#5-b3--vlasništvo-arhiviranje-i-finalizacija-playliste) | matrica po operaciji, `failed`/retry, zatvoreni manifesti, okidači revizije, latch finalizacije |
+| B4 migracija i oporavak | [6](#6-b4--migracija-i-oporavak) | jedan marker, ukinuta alternativa link/unlink, potpuna tabela stanja, M0a/M0b |
+| B5 merge-back | [7](#7-b5--merge-back) | mapiranje po tabelama, jedinica klasifikacije = sesija, G1/G5 međustanja, prostor |
+| B6 kvote | [9](#9-b6--kvote-zastareli-snimak-i-prioritet-originala) | matematički dokazane granice, nasleđeni višak, promena politike, rezervacije |
+| B7 start i kapije | [10](#10-b7--start-restart-i-fazne-kapije) | jednokratni M0a uslovi odvojeni od starta uloga, tabela ishoda, kapije F2.1–F2.5 |
+| reconciliation | [8](#8-reconciliation) | usklađeno |
 
-Potvrđene odluke vlasnika koje ostaju na snazi: **D-F2-1** Original `catalog.sqlite3`; **D-F2-2** Proxy `proxy.sqlite3`; **D-F2-3** `--merge-back` obavezan pre migracije koja dozvoljava nove upise; **D-F2-4** administrator Engine-a određuje politiku `proxy_quota_bytes`; **D-F2-5** Proxy proces samostalno sprovodi svoju kvotu; **D-F2-6** Original ima prioritet i rezervisan kapacitet; **D-F2-7** Clipper ne upravlja internim katalozima ni kvotama; **D-F2-8** bez novih REST ruta; **D-F2-9** (nova) postojeći model ukupne kvote 0,95 Q ostaje podrazumevano ponašanje u legacy režimu radi kompatibilnosti, a aktiviranje split režima zahteva eksplicitno validiranu politiku Proxy kvote i garantovanu Original rezervu (odeljak 9.1 i 10.7); F1 ostaje prihvaćen.
+Potvrđene odluke vlasnika koje ostaju na snazi: **D-F2-1** Original `catalog.sqlite3`; **D-F2-2** Proxy `proxy.sqlite3`; **D-F2-3** `--merge-back` obavezan pre migracije koja dozvoljava nove upise; **D-F2-4** administrator Engine-a određuje `proxy_quota_bytes`; **D-F2-5** Proxy samostalno sprovodi svoju kvotu; **D-F2-6** Original ima prioritet i rezervisan kapacitet; **D-F2-7** Clipper ne upravlja katalozima ni kvotama; **D-F2-8** bez novih REST ruta; **D-F2-9** legacy režim zadržava ukupnu kvotu 0,95 Q kao podrazumevano ponašanje, a split režim zahteva eksplicitno validiran `P` i rezervu `R ≥ M` bez podrazumevanog `P`.
+
+## 0. Odluke vlasnika koje ovaj dokument traži (nijedna ne menja prethodnu odluku)
+
+Dokument primenjuje podrazumevano rešenje koje je u skladu sa prihvaćenim odlukama. Svaka tačka ispod je **tumačenje** u kome vlasnik može izabrati alternativu; dok ne potvrdi, odgovarajuća podfaza ne počinje (ulazne kapije 10.6).
+
+| ID | Pitanje | Podrazumevano (primenjeno u dizajnu) | Alternativa i posledica | Blokira |
+|---|---|---|---|---|
+| **O-1** | Finalizacija Proxy playliste (5.7) | ENDLIST je **monoton**: kad ga Proxy writer jednom trajno zabeleži (latch), više se ne uklanja. ENDLIST se pojavljuje najkasnije jedan tik (≤ 1 s) posle trenutka u kome ga je legacy odredio. | Zadržati legacy „treperenje“ (`final` može da pređe iz `True` u `False` kad stigne nova generacija): ostavlja trku iz 5.7 ili zahteva proveru Originala unutar Proxy transakcije, što narušava B2. Ne preporučuje se. | F2.3 |
+| **O-2** | Nastavak Originala posle zastarevanja snimka (9.3) | Original **nastavlja** po poslednjoj poznatoj vrednosti (D-F2-6). Gornja granica ukupnog zauzeća je `Q + P − min(K,P) − 1 + tekući segmenti` (9.8, T1), **bez** vremenskog dokaza. | Kad snimak zastari duže od `τ`, granica Originala se vraća na `R`: ukupno ostaje ≤ `Q` (+ tekući segmenti), ali Original može biti **odbijen** zbog gubitka telemetrije Proxy-ja. Protivno tumačenju D-F2-6 da zastarelost ne zaustavlja Original. | F2.4 |
+| **O-3** | Smanjenje `P` ispod već zauzetog `Q_p` (9.6) | Garancija Originala je nova `R = Q − P` (D-F2-6), Proxy ništa ne prima dok ne padne ispod `P`, podaci se ne brišu. Ukupno ostaje `< Q + E`, `E = Q_p − P`. | Garancija Originala se privremeno umanjuje za `E`: ukupno ≤ `Q`, ali Original ima manje od `R` dok Proxy ne oslobodi prostor. | F2.4 |
 
 ## 1. Zašto F2 i stanje u kodu
 
-F1 je uklonio blokiranje recordera evidencijom feed događaja. Ostaje zajednički fajl: `Catalog.__init__` otvara `catalog.sqlite3` u WAL režimu sa `timeout=5` i izvršava šemu (`catalog.py:69–77`), `Catalog.transaction()` počinje `BEGIN IMMEDIATE` (`:109–116`), a `ProxyStore.__init__` na istoj konekciji izvršava svoju šemu i migracije (`proxy_store.py:565–610`). Proxy ingest i recorder su dakle pisci istog fajla i dele jednu pisarsku bravu. F2 razdvaja fajlove tako da nijedna Proxy transakcija ne može da uspori upis Originala.
+F1 je uklonio blokiranje recordera evidencijom feed događaja. Ostaje zajednički fajl: `Catalog.__init__` otvara `catalog.sqlite3` u WAL režimu sa `timeout=5` i izvršava šemu (`catalog.py:69–77`), `Catalog.transaction()` počinje `BEGIN IMMEDIATE` (`:109–116`), a `ProxyStore.__init__` na istoj konekciji izvršava svoju šemu i migracije (`proxy_store.py:565–610`). Proxy ingest i recorder su dakle pisci istog fajla i dele jednu pisarsku bravu.
 
-Činjenice iz koda na kojima dizajn počiva:
+**Cilj F2 (usko):** Original recorder put nema **softversku zavisnost** (SQLite brava, upit, čitanje fajla, IPC) od Proxy transakcija, Proxy brava i dostupnosti Proxy procesa. Zajednički CPU, GIL, disk, WAL I/O, `statvfs` i fizički prostor i dalje utiču na latenciju i ne obećavaju se; mere se (4.6). Original DVR segmenti, HLS izlaz, Contract v2.0 i PTS/UTC model ostaju bajt-za-bajt isti.
 
 | # | Činjenica | Izvor |
 |---|---|---|
 | K1 | `sessions.bytes` povećava recorder u istoj transakciji u kojoj upisuje `segments` red (samo Original bajtovi) | `segmenter.py:685–705` |
 | K2 | `sessions.bytes` povećava i `ProxyStore._commit` za TS + mapu proxy para, i u istoj transakciji vraća `archive_state` iz `archived` u `requested` | `proxy_store.py:1469–1473` |
-| K3 | `Catalog.used_bytes()` = `SUM(sessions.bytes)`, dakle Original + Proxy; koriste ga `Segmenter._open` (recorder nit), `POST …/recording/start`, `GET /api/v1/storage` i `ProxyStore` pri prijemu | `catalog.py:159`, `segmenter.py:283`, `api.py:217,646`, `proxy_store.py:1242` |
-| K4 | API `size_bytes` je `totals["bytes"]` = `SUM(segments.bytes)`, **samo Original**, ne `sessions.bytes` | `api.py:156`, `catalog.py:148–156` |
+| K3 | `Catalog.used_bytes()` = `SUM(sessions.bytes)` (Original + Proxy); koriste ga `Segmenter._open`, `POST …/recording/start`, `GET /api/v1/storage` i `ProxyStore` pri prijemu | `catalog.py:159`, `segmenter.py:283`, `api.py:217,646`, `proxy_store.py:1242` |
+| K4 | API `size_bytes` = `SUM(segments.bytes)`, **samo Original** | `api.py:156`, `catalog.py:148–156` |
 | K5 | Zatečeni Proxy limit: `used_total + payload + map > 0.95 · quota_bytes` → `quota_exceeded`; pre toga `storage.refusal(used)` (`quota_exceeded` ≥ `Q`, `low_disk_space`) | `proxy_store.py:1242–1246`, `storage.py:55–62` |
-| K6 | `_conflict` sme da sačuva do 8 odbijenih parova po sesiji i **ne** uvećava `sessions.bytes` | `proxy_store.py:1481–1498` |
+| K6 | `_conflict` čuva do 8 odbijenih parova po sesiji i **ne** uvećava `sessions.bytes`; bajtovi konflikta nigde nisu u bazi | `proxy_store.py:1475–1498` |
 | K7 | Zaključavanje po sesiji `_lock(sid)`; nema globalne serijalizacije prijema | `proxy_store.py` |
-| K8 | `Catalog` ne uključuje `PRAGMA foreign_keys=ON`; deklarisani `REFERENCES sessions(id)` se danas ne sprovode | `catalog.py:69–77` |
-| K9 | API `create_app` i `store()` konstruišu `ProxyStore` (DDL/DML u konstruktoru), archiver `run_once` isto | `api.py:67–76,118–124`, `archiver.py:116` |
-| K10 | `view()`: `proxy_media` ima samo `availability` (nema `reason`); `proxy_playlist()` vraća lokalni Proxy ako postoje redovi, inače postojeći `session.proxy_dvr_url` (spoljni URL) | `api.py:130–166` |
-| K11 | Arhivski `session.json` sadrži ceo red `sessions` (uključujući `bytes`, `feed_*`) | `archiver.py:99–107` |
-| K12 | Kodovi odbijanja koje Proxy već koristi: `quota_exceeded`, `low_disk_space`, `session_not_found`; prolazna greška skladišta (`OSError`/`sqlite3.Error`) se ponavlja do roka, zatim `storage_unavailable` | `proxy_store.py:621,1245`, `proxy_ingest.py:367–390` |
-| K13 | Recorder ima samo `run/<channel>.lock` (jedan recorder po kanalu); ne postoji globalni protokol zaključavanja kataloga | `recorder.py:137–138` |
-| K14 | `ProxyStore._ingest` zadržava validan, već objavljen kompletan par; `recover()` katalogizuje validne kompletne parove i čisti `.tmp-*` | `proxy_store.py:1196–1322,1517–1615` |
-
-Cilj F2: nijedna Proxy transakcija, njen pad ni njeno zaključavanje ne usporava ni ne zaustavlja upis Originala; Original DVR segmenti, HLS izlaz, Contract v2.0 i PTS/UTC model ostaju bajt-za-bajt isti.
+| K8 | `Catalog` ne uključuje `PRAGMA foreign_keys=ON`; deklarisani `REFERENCES sessions(id)` se ne sprovode | `catalog.py:69–77` |
+| K9 | API `create_app`/`store()` i archiver `run_once` konstruišu `ProxyStore` (DDL/DML u konstruktoru) | `api.py:67–76,118–124`, `archiver.py:116` |
+| K10 | `proxy_media` ima samo `availability` (bez `reason`); `proxy_playlist()` vraća lokalni Proxy ako postoje redovi, inače `session.proxy_dvr_url` | `api.py:130–166` |
+| K11 | `session.json` je ceo red `sessions` (`SELECT *`, uključujući `bytes`, `feed_*`); `catalog.json` sadrži `epochs`, `generations` (`SELECT *`, uključujući `lease_until_us`), `segments`, `gaps`, `time_gaps`, `drops`, `losses`, `feed_events`, `feed_evidence`, `complete`; konflikti se **ne** arhiviraju | `archiver.py:36–76,99–107` |
+| K12 | Kodovi odbijanja: `quota_exceeded`, `low_disk_space`, `session_not_found`; prolazna greška skladišta se ponavlja do roka, zatim `storage_unavailable` | `proxy_store.py:621,1245`, `proxy_ingest.py:367–390` |
+| K13 | Recorder ima samo `run/<channel>.lock`; ne postoji globalni protokol zaključavanja | `recorder.py:137–138` |
+| K14 | `_ingest` zadržava validan objavljen par; `recover()` katalogizuje validne parove i čisti `.tmp-*` | `proxy_store.py:1196–1322,1517–1615` |
+| K15 | `run_once` bira samo `archive_state IN ('requested','archiving')`; greška daje `failed` + `archive_copy_failed` za sesiju **i** operaciju (`finish_operations`); archiver sam ne ponavlja `failed`. Nova komanda sa **novim** ključem postavlja `requested` i briše grešku; isti ključ vraća istu (neuspelu) operaciju | `archiver.py:114–141`, `catalog.py:236–250` |
+| K16 | `final(session)` je **čista funkcija bez trajnog stanja** koju svaki čitalac računa iznova (ENDED ∧ (sve generacije terminalne ∨ `now − ended_us > DRAIN_US`)); `_commit` je poziva u istoj transakciji u kojoj upisuje par. Nova generacija posle terminalnih može da vrati `final` na `False` | `proxy_store.py:1407,1498–1506` |
+| K17 | Kolone `sessions` u `8427130`: `id, channel_id, external_event_id, assignment_id, state, health, created_us, started_us, ended_us, stop_requested, target_duration, error, archive_state, archive_error, proxy_dvr_url, bytes, feed_expected, feed_token, feed_journal, feed_closed, feed_final_crc` | `catalog.py:16–23` |
+| K18 | Proxy tabele: `proxy_epochs` (PK `session_id,epoch`), `proxy_segments` (PK `session_id,epoch,seq`), `proxy_conflicts` (PK `id`, 7 kolona), `proxy_generations` (PK `session_id,generation`, uključuje `end_digest`), `proxy_losses`, `proxy_drops`; migracijom dodate `proxy_segments.contract_version/original_timeline/unlisted_reason` | `proxy_store.py:63–106,592–600` |
 
 ## 2. Ciljni raspored
 
 | Fajl | Sadržaj |
 |---|---|
-| `catalog.sqlite3` (Original) | `sessions`, `segments`, `timelines`, `events`, `operations`, `recorders`, legacy `proxy_feed_events` (samo čitanje), nova `catalog_meta`, nova `proxy_orphans` (karantin, odeljak 7.6) |
-| `proxy.sqlite3` (Proxy) | `proxy_epochs`, `proxy_segments`, `proxy_conflicts` (+ `bytes`), `proxy_generations`, `proxy_losses`, `proxy_drops`, nova `proxy_accounting`, nova `recording_refs`, nova `proxy_meta` |
-| `proxy_usage` (mali JSON) | izvedeni snimak Proxy upotrebe za recorder (odeljak 4.3); ne sme se čitati na recorder niti |
-| `LAYOUT`, `LAYOUT.pending`, `MERGE.pending`, `catalog.lock` | trajni markeri i kooperativna brava životnog ciklusa (odeljak 6) |
+| `catalog.sqlite3` (Original) | `sessions` (+ `proxy_revision_archived`), `segments`, `timelines`, `events`, `operations`, `recorders`, legacy `proxy_feed_events` (samo čitanje), nova `catalog_meta`, nove `catalog_quarantine_orphans` i `catalog_quarantine_conflicts` (7.6) |
+| `proxy.sqlite3` (Proxy) | `proxy_epochs`, `proxy_segments`, `proxy_conflicts` (+ `bytes`), `proxy_generations`, `proxy_losses`, `proxy_drops`, nove `proxy_accounting`, `recording_refs`, `proxy_meta`, `proxy_playlist_state` |
+| `proxy_usage` | izvedeni snimak Proxy upotrebe za recorder (4.3); ne čita se na recorder niti |
+| `run/<channel>.proxy_snapshot` | poslednji validan snimak koji je recorderov **sopstveni** uzorkivač sačuvao radi bootstrap-a posle restarta recordera (9.3) |
+| `LAYOUT` | **jedan** trajni marker rasporeda i migracije (6.2) |
+| `catalog.lock`, `proxy.writer.lock` | kooperativna brava životnog ciklusa (6.1) i brava jedinog Proxy writer-a (5.1) |
 
-Fizičko ime Originala se ne menja (D-F2-1). Strani ključevi preko fajlova se ukidaju; oni ionako nisu sprovođeni (K8). Pravila o postojanju sesije su eksplicitna u odeljku 3.5.
+Tabele Originala čije ime počinje sa `proxy_` su samo `proxy_feed_events`; ostale `proxy_*` tabele u Originalu postoje samo u legacy rasporedu. Uklanjanje u M5 radi se po **izričitoj listi od šest tabela** (`proxy_epochs, proxy_segments, proxy_conflicts, proxy_generations, proxy_losses, proxy_drops`), nikad po prefiksu. Strani ključevi preko fajlova se ukidaju (K8); pravila o postojanju sesije su u 3.6.
 
-## 3. B1 — evidencija zauzeća prostora
+## 3. B1 — obračun prostora
 
-**Nalaz B1** (Izvestaj §1): `sessions.bytes` danas sadrži Original + Proxy; doslovni split bi ih sabrao dvaput (primer 600 + 200 MiB → 1.000 umesto 800 MiB), a rollback mora tačno jednom dodati Proxy bajtove.
+**Prethodna kontradikcija (v2):** §3.1 je uključivao `C` (konflikte) u `Q_p`, §3.4 je takav zbir izjednačavao sa legacy `used_bytes`, a §3.8 je tražila razliku 0 B; zatim je §9.4 dodavao i karantin u `C`. Poziv zatečene `_conflict` (8 B + mapa 2 B) ostavlja legacy `used_bytes` na 0 uz 10 B na disku, pa formula za svež snimak daje 10, a ne 0. M3 je tražio I-B1.1 nad Originalom koji do M5 još sadrži `O + X`.
 
-### 3.1 Definicije i autoritativni izvori
+### 3.1 Veličine, vlasnici i osnovice
 
-| Veličina | Definicija | Autoritativni izvor | Keš |
+| Veličina | Definicija | Jedini autoritativni izvor | Vlasnik zapisa |
 |---|---|---|---|
-| `O(sid)` | bajtovi Original segmenata sesije | `SUM(segments.bytes)` u `catalog.sqlite3` | `sessions.bytes` posle split-a |
-| `X(sid)` | bajtovi Proxy parova sesije (TS + mapa) | `SUM(ts_bytes + map_bytes)` nad **svim** redovima `proxy_segments` u `proxy.sqlite3` (listovanim i nelistovanim) | `proxy_accounting.bytes` |
-| `C(sid)` | bajtovi sačuvanih konfliktnih parova | `SUM(proxy_conflicts.bytes)` (nova kolona; za stare redove izmereno po fajlu pri migraciji, nepoznato = 0 uz stavku u izveštaju) | `proxy_accounting.overhead_bytes` |
-| `Q_o` | Original logička upotreba | `SUM(sessions.bytes)` posle split-a | — |
-| `Q_p` | Proxy logička upotreba | `SUM(proxy_accounting.bytes + overhead_bytes)` | `proxy_usage.proxy_bytes` (izvedeno) |
+| `O(sid)` | bajtovi Original segmenata | `SUM(segments.bytes)` | recorder (keš `sessions.bytes`) |
+| `X(sid)` | bajtovi Proxy parova (TS + mapa), **svi** redovi `proxy_segments` (listovani i nelistovani) | `SUM(ts_bytes+map_bytes)` nad `proxy_segments` | Proxy writer (keš `proxy_accounting.x_bytes`) |
+| `C(sid)` | bajtovi sačuvanih konfliktnih parova | `SUM(proxy_conflicts.bytes)`; kolona `bytes` se upisuje u istoj transakciji u kojoj nastaje red; za redove iz migracije `stat` po fajlu (nedostajući fajl = 0 uz stavku u izveštaju) | Proxy writer (keš `proxy_accounting.c_bytes`) |
+| `K(q)` karantin | redovi u `catalog_quarantine_*` (Original) imaju samo `row_json`; **ne nose brojane bajtove** (fizički ih pokriva `M`/`statvfs`) | — | `split_catalog`/`merge-back` |
 
-Fizički neračunato u logičkim brojačima (pokriva ga `min_free_bytes`/`statvfs`): `.tmp-*` fajlovi, WAL fajlovi oba kataloga, dnevnici F1 (≤ 256 KiB po sesiji), arhivski prostor.
+Redovi `proxy_segments` i `proxy_conflicts` čija sesija ne postoji u Originalu (siročad, 3.6) i dalje pripadaju `X`, odnosno `C` **svoje** `sid` u `proxy_accounting` (oznaka `orphan=1`). Treća klasa ne postoji: bajt pripada tačno jednoj od `O`, `X`, `C`, a klasifikacija ide po izvornoj tabeli.
+
+Dve **izričite** osnovice (nijedna se ne izvodi iz druge pretpostavkom):
+
+| Osnovica | Formula | Gde se koristi |
+|---|---|---|
+| **Javni zbir** `U` | `Σ O + Σ X_sesija_koje_postoje` (isključuje `C` i siročad) = legacy `used_bytes()` | `GET /api/v1/storage` → `used_bytes`; poređenje pre/posle split-a |
+| **Osnovica Proxy kvote** `Q_p` | `Σ (x_bytes + c_bytes)` po **svim** `sid` u `proxy_accounting`, uključujući siročad | Proxy admission i snimak `proxy_usage` (9) |
+
+Dozvoljena razlika je tačno jedna i izričita: `Q_p − X_ukupno_postojećih = C_ukupno + X_siročadi`. Legacy ne broji `C` (K6) ni siročad; zato split-admission može biti **stroži** od legacy za iznos `C + X_siročadi` (nova F2 garancija, ne regresija legacy režima, koji ostaje nepromenjen — D-F2-9). Snimak `proxy_usage` nosi **oba** broja `x_bytes` i `c_bytes`, tako da `/storage` ostaje `U = Q_o + x_bytes_poznato` čak i kad Proxy nije čitljiv.
 
 ### 3.2 Semantika `sessions.bytes`
 
-- **Legacy raspored (bez `LAYOUT`)**: neizmenjeno — `sessions.bytes = O + X` (K1, K2).
-- **Razdvojeni raspored**: `sessions.bytes = O` (**samo Original**), povećava ga isključivo recorder u transakciji `close_segment` zajedno sa `segments` redom (K1, nepromenjeno). `ProxyStore` više ne piše u `sessions`.
-- `Catalog.used_bytes()` u razdvojenom rasporedu vraća `Q_o`. Zbir `Q_o + Q_p` računa samo kod koji ga zaista traži (3.4); nijedan potrošač ne sme da sabere `sessions.bytes` sa `proxy_accounting.bytes` ako je izvor već legacy zbir.
+- **Legacy:** neizmenjeno `sessions.bytes = O + X` (K1, K2); `C` nije u njemu (K6).
+- **Split:** `sessions.bytes = O`; povećava ga isključivo recorder u transakciji `close_segment` (K1). `ProxyStore` ne piše u `sessions`. `Catalog.used_bytes()` vraća `Q_o`.
 
 **Invarijante B1:**
-- **I-B1.1** posle split-a za svaku sesiju: `sessions.bytes = O(sid)` i `proxy_accounting.bytes = X(sid)`; nijedan bajt nije u oba brojača.
-- **I-B1.2** pre split-a: `sessions.bytes = O + X` osim istorijskog odstupanja koje migracija otkriva i prijavljuje (3.3).
-- **I-B1.3** ni migracija ni merge-back ne **uvećavaju** brojače nego ih **preračunavaju iz redova** (autoritativni izvor); zato ponovljen korak ne može dvaput obračunati bajtove.
+- **I-B1.1** posle M5 za svaku sesiju: `sessions.bytes = O`, `x_bytes = X`, `c_bytes = C`; nijedan fajl nije u dva brojača (preseci skupova imena fajlova Original i Proxy pari su prazni).
+- **I-B1.2** pre M5: `sessions.bytes = O + X` osim istorijskog odstupanja (3.3).
+- **I-B1.3** migracija i merge-back **preračunavaju iz redova**, nikad ne inkrementiraju; ponovljen preračun daje 0 B dodatka.
+- **I-B1.4** `U(split) = U(legacy)` za iste podatke, osim potvrđenog (`--ack-bytes-report`) odstupanja, koje je razlika **tačno** jednaka zabeleženom `delta`.
+- **I-B1.5** `Q_p = Σ X + Σ C` (po svim `sid`); razlika prema `U` je tačno zbir iz 3.1.
 
-### 3.3 Transformacija pri migraciji (korak M3/M5, odeljak 6)
+### 3.3 Transformacija pri migraciji
 
-Za svaku sesiju, pod maintenance bravom i na kopiji (ne na živom katalogu):
-1. `o = SUM(segments.bytes)`, `x = SUM(ts_bytes + map_bytes)` iz redova, `observed = sessions.bytes`.
-2. Očekivano `observed = o + x`. Ako jeste → novo `sessions.bytes = o`, `proxy_accounting.bytes = x`.
-3. Ako `observed ≠ o + x` (istorijsko odstupanje) → **ništa se ne prepisuje tiho**: red ulazi u `split_report.json` (`sid, observed, o, x, delta`) i migracija staje u stanju `NEEDS_ACK`. Nastavlja se tek komandom `split_catalog --ack-bytes-report <sha256>` koju izdaje administrator; tada se brojači svejedno postavljaju iz redova (`o`, `x`), a staro `observed` ostaje sačuvano u `catalog_meta.pre_split_bytes` (JSON) radi revizije.
-4. `proxy_conflicts.bytes` se računa `stat`-om postojećih fajlova; nedostajući fajl → 0 i stavka u izveštaju.
-5. Verifikacija (M3) ponavlja račun nad rezultatom i zahteva I-B1.1 za svaku sesiju.
+Za svaku sesiju (`o`, `x` iz redova; `observed = sessions.bytes`):
+1. Očekivano `observed = o + x` → ciljno `sessions.bytes = o`, `x_bytes = x`, `c_bytes = Σ stat(konflikt fajlova)`.
+2. `observed ≠ o + x` (istorijsko odstupanje) → **ništa se ne prepisuje tiho**: red u `split_report.json` (`sid, observed, o, x, delta = observed − (o+x)`), stanje `NEEDS_ACK`; nastavak tek komandom `--ack-bytes-report <sha256 izveštaja>`; tada se brojači postavljaju iz redova, a `observed` ostaje u `catalog_meta.pre_split_bytes` radi revizije.
+3. **M3** proverava **planiranu projekciju** u izgrađenom fajlu `B` i izveštaju (Original još ima `O + X`; zahteva se `o + x + 0 = observed` ili stavka izveštaja). **M5** proverava **stvarno stanje** posle COMMIT-a (I-B1.1, I-B1.4). Dve provere se ne mešaju.
 
-### 3.4 Potrošači `used_bytes`
+### 3.4 Tačne očekivane vrednosti (testovi)
 
-| Potrošač | Pre (K3) | Posle (razdvojeno) |
+| Scenario | legacy `sessions.bytes` | legacy `U` | M3 projekcija | stanje posle M5 (`sessions.bytes`; `x`; `c`; `U`; `Q_p`) | posle merge-back-a (`sessions.bytes`; `U`; razlika) |
+|---|---|---|---|---|---|
+| S1: `O/X/C = 600/200/10` (konflikt 8 B + mapa 2 B) | 800 | 800 | isto kao desno | 600; 200; 10; **800**; **210** | 800; 800; **0 B** |
+| S2: prazna sesija `0/0/0` | 0 | 0 | 0 | 0; 0; 0; 0; 0 (red `proxy_accounting` nije obavezan) | 0; 0; 0 |
+| S3: odstupanje `observed = 790`, `o+x = 800` | 790 | 790 | `delta = −10`, `NEEDS_ACK` | posle ACK: 600; 200; 0; **800**; 200 (`U` veći za tačno 10 = zabeleženi `delta`) | 800; 800; 0 |
+| S4: siroče `X=50` bez sesije | — | — | red u izveštaju | `x_bytes=50, orphan=1`; `U` bez nje; `Q_p` +50 | red ide u `catalog_quarantine_orphans`; `U` bez nje |
+| S5: zastareo snimak (`x_bytes=100` stariji od istine 200) | — | — | — | `/storage.used_bytes = Q_o + 100` (označeno zastarelim u dnevniku); brojači u katalozima su i dalje tačni; snimak nikad nije autoritativan | — |
+
+Ponovljen preračun (`reconcile`) nad svakim scenarijem: 0 B dodatka, 0 duplo obračunatih fajlova (presek skupova imena fajlova Original i Proxy parova = ∅).
+
+### 3.5 Potrošači obračuna
+
+| Potrošač | Pre (K3) | Posle (split) |
 |---|---|---|
-| `Segmenter._open` (recorder nit) | `used_bytes()` ukupno → `storage.refusal` | `Q_o` iz Original kataloga + keširani snimak (9.3); bez čitanja Proxy fajla |
-| `POST …/recording/start` | `storage.refusal(used_bytes())` | **isti** `original_admission()` kao recorder (9.3), da start i recorder ne daju različit odgovor |
-| `GET /api/v1/storage` | `used_bytes` = ukupno | `used_bytes = Q_o + Q_p_snimak` (isto značenje „ukupno zauzeto“ kao danas; izvor `proxy_usage` ili RO čitanje van recorder niti); `accepting`/`refusal` iz `original_admission()` |
-| `ProxyStore` prijem | ukupno iz `used_bytes()` | `Q_p` (svoj fajl) + `Q_o` RO (9.4) |
+| `Segmenter._open` (recorder nit) | `used_bytes()` ukupno | `original_admission()` (9.3): `Q_o` iz Originala + poslednja poznata vrednost iz memorije |
+| `POST …/recording/start` | `storage.refusal(used_bytes())` | **isti** `original_admission()` |
+| `GET /api/v1/storage` | `used_bytes` = ukupno | `used_bytes = Q_o + x_bytes` (`U`); `accepting`/`refusal` iz `original_admission()` |
+| `ProxyStore` prijem | ukupno | Proxy admission (9.4): `Q_p` + `Q_o` (RO) |
 
-### 3.5 Sesija, reference i strani ključevi
+### 3.6 Sesija, reference i strani ključevi
 
-Deklarisani `REFERENCES sessions(id)` nisu sprovođeni (K8) i uklanjaju se iz Proxy šeme. Pravila: (1) pri prijemu Proxy proverava postojanje sesije kratkim RO upitom na Original (autoritativno); sesija ne postoji → `session_not_found` (K12); Original nečitljiv → prolazna greška koja se ponavlja do roka pa `storage_unavailable` (K12), **nikad** prihvatanje na osnovu keša; (2) `recording_refs(session_id PK, channel_id, first_seen_us, last_checked_us, status)` je Proxy-ov keš za reconciliation i izveštaje, nikada za autorizaciju prijema; (3) red Proxy-ja čija sesija ne postoji u Originalu je **siroče**: obeležava se, prijavljuje i ostaje (odeljak 8); (4) izolacija sesije: `session_id` je UUID; svaki Proxy upit je ograničen na `session_id`, bez spajanja preko fajlova.
+(1) Pri prijemu Proxy proverava sesiju kratkim RO upitom na Original; sesija ne postoji → `session_not_found`; Original nečitljiv → prolazna greška do roka, zatim `storage_unavailable`; **nikad** prihvatanje na osnovu keša. (2) `recording_refs(session_id PK, channel_id, created_us, first_seen_us, last_checked_us, status)` je Proxy keš **stabilnog identiteta sesije** (`channel_id`, `created_us`) za reconciliation i merge-back; nikad za autorizaciju prijema. (3) Red Proxy-ja čija sesija ne postoji je **siroče**: obeležava se, prijavljuje i ostaje. (4) Svaki Proxy upit je ograničen na `session_id`.
 
-### 3.6 Kolone i ključevi pri kopiranju
+### 3.7 Kolone pri kopiranju i reconciliation brojača
 
-Kopiranje je po **eksplicitnoj listi kolona** dobijenoj iz `PRAGMA table_info` oba fajla (ne `SELECT *`); skupovi kolona se moraju poklapati sa očekivanom šemom (uključujući kolone dodate migracijama: `proxy_generations.end_digest`, `proxy_segments.contract_version/original_timeline/unlisted_reason`), inače migracija staje (fail closed). Čuvaju se svi primarni ključevi, `end_digest`, `listed`/`unlisted_reason`, vremenske oznake i karantinski redovi.
+Kopiranje je po **eksplicitnoj listi kolona** iz `PRAGMA table_info` oba fajla (ne `SELECT *`); skupovi kolona moraju odgovarati očekivanoj šemi (K18), inače fail closed. `reconcile` poredi `sessions.bytes` sa `O` i `x_bytes`/`c_bytes` sa `X`/`C`, svaki **unutar svog fajla**; neslaganje se ne popravlja tiho: izveštaj + preračun uz trag (`recount_at`, `before`, `after` u `catalog_meta`/`proxy_meta`).
 
-### 3.7 Reconciliation brojača
+### 3.8 Kriterijumi B1
 
-`reconcile` poredi `sessions.bytes` sa `O(sid)` (Original) i `proxy_accounting.bytes` sa `X(sid)` (Proxy), svaki **unutar svog fajla**; neslaganje se **ne popravlja tiho**: izveštaj + preračun iz redova uz upis traga (`catalog_meta`/`proxy_meta`: `recount_at`, `before`, `after`). `proxy_usage` se uvek izvodi iz `proxy_accounting`.
-
-### 3.8 Testovi i kriterijumi B1
-
-- **Testovi:** (1) primer 600/200 MiB: pre split-a 800, posle `sessions.bytes=600`, `proxy_accounting.bytes=200`, zbir 800 (ne 1.000); (2) istorijsko odstupanje (`observed ≠ o+x`) → `NEEDS_ACK`, bez tihog prepisivanja; (3) konfliktni parovi (`C>0`) ne ulaze u `sessions.bytes`; (4) merge-back: `sessions.bytes = O + X` iz redova i tačno jednom (ponovljen korak daje isti rezultat); (5) `size_bytes` u API odgovoru se ne menja (K4); (6) `/storage` `used_bytes` pre i posle split-a jednak za isti ulaz; (7) sesija arhivirana pre split-a i nova Proxy revizija posle.
-- **Merljivo:** I-B1.1 = 0 odstupanja za svaku sesiju u svakom scenariju; broj tihih prepisivanja = 0; razlika `used_bytes` pre/posle split-a = 0 B za identičan ulaz.
-- **Reference nalaza:** Izvestaj §1 (B1). Kod: K1–K6, K8, K11.
+- **Testovi:** tabela 3.4 (S1–S5) pre M3, posle M5 i posle merge-back-a; `_conflict` sa 8 B + 2 B (10 B na disku, legacy `U` nepromenjen, split `Q_p` +10, `U` nepromenjen); `NEEDS_ACK`; siroče; ponovljen `reconcile`; `size_bytes` nepromenjen (K4); `/storage.used_bytes` pre/posle jednak za isti ulaz; sesija arhivirana pre split-a.
+- **Merljivo:** odstupanje `U` pre/posle = 0 B (ili tačno potvrđeni `delta`); 0 tihih prepisivanja; 0 duplo obračunatih fajlova; ponovljen preračun 0 B.
 
 ## 4. B2 — granica neblokirajućeg puta
 
-**Nalaz B2** (Izvestaj §2): `mode=ro` ne dokazuje da API/archiver ne drže Original RW transakciju dok čekaju Proxy; običan `open/read/stat` `proxy_usage` na recorder niti može čekati; logovanje na istoj niti je I/O.
+**Status:** zatvoren na nivou dizajna (revizija `44acb59`). Ostaju dopune merenja i ograničen uvodni iskaz (odeljak 1).
 
 ### 4.1 Pravilo granice
 
-Na **recorder/segmenter niti** (svaki put kroz `Channel.record()`, `Segmenter.packet`, `_open`, `close_segment`, `finalize`) dozvoljeno je isključivo: (a) Original katalog preko vlastite konekcije (kao danas), (b) `statvfs` Original korena (kao danas, deo F1 prihvaćenog stanja), (c) **čitanje jedne već objavljene memorijske reference** na snimak Proxy upotrebe. **Zabranjeno** na toj niti: otvaranje/čitanje/`stat` fajla `proxy_usage`, otvaranje `proxy.sqlite3` ili bilo kog `proxy_*` fajla, bilo koja Proxy brava, `fsync` Proxy-ja, soket/cev/IPC ka Proxy-ju, `ATTACH`, i logovanje prelaza svežine snimka.
+Na **recorder/segmenter niti** (`Channel.record()`, `Segmenter.packet`, `_open`, `close_segment`, `finalize`) dozvoljeno je isključivo: (a) Original katalog preko vlastite konekcije, (b) `statvfs` Original korena, (c) čitanje **jedne već objavljene memorijske reference** na snimak. **Zabranjeno:** otvaranje/čitanje/`stat` `proxy_usage`, otvaranje `proxy.sqlite3`/`proxy_*`, bilo koja Proxy brava, `fsync` Proxy-ja, soket/cev/IPC ka Proxy-ju, `ATTACH`, logovanje prelaza svežine.
 
-### 4.2 Gde se radi pomoćni posao
+### 4.2 Nit uzorkovanja
 
-Zasebna **nit uzorkovanja** (jedna po recorder procesu, `daemon`): svakih 5 s otvara `proxy_usage` sa `O_RDONLY|O_NONBLOCK`, čita ≤ 4096 B, validira (4.3) i objavljuje **nepromenjiv** snimak jednom atomskom zamenom reference. Recorder nit čita referencu **jednom** po odluci. Nit uzorkovanja ne deli nijednu bravu sa recorder niti; njeno blokiranje (zakočen disk, neobična datoteka) ne menja nijednu odluku recordera jer snimak ostaje poslednji poznat. Logovanje prelaza svežine radi isključivo nit uzorkovanja. Ako nit uzorkovanja umre, snimak ostaje poslednji poznat.
+Zasebna `daemon` nit (jedna po recorder procesu) svakih 5 s otvara `proxy_usage` (`O_RDONLY|O_NONBLOCK`, ≤ 4096 B), validira (4.3) i objavljuje **nepromenjiv** snimak jednom atomskom zamenom reference; recorder nit čita referencu jednom po odluci. Ista nit (nikad recorder nit) čuva poslednji validan snimak u `run/<channel>.proxy_snapshot` (atomski `tmp` + `rename`, najviše jednom u 60 s ili pri promeni) i jedina loguje svežinu. 5 s je **period pokušaja**, ne granica zastarelosti (9.8).
 
 ### 4.3 Sadržaj i validacija `proxy_usage`
 
-`{schema:1, epoch, revision, proxy_bytes, proxy_quota_bytes, config_epoch, written_us}`; ≤ 4 KiB; **jedini publisher** je Proxy proces (atomski `tmp` + `rename`; trajnost nije potrebna jer se izvodi iz `proxy_accounting`). Validacija: tačan `schema`, `0 ≤ proxy_bytes ≤ 2^62`, `written_us` ne u budućnosti za više od 60 s, `(epoch, revision)` ne opada u odnosu na prethodni prihvaćen snimak; `epoch` se menja pri svakom split-u/merge-back-u i pri restartu Proxy procesa, čime se tolerišu legitimni „padovi“ revision-a posle restarta. Nevažeći fajl se **ignoriše** (snimak se ne menja).
+`{schema:2, epoch, revision, x_bytes, c_bytes, proxy_quota_bytes, config_epoch, written_us}`; ≤ 4 KiB; jedini publisher je Proxy writer (atomski `tmp` + `rename`, trajnost nije potrebna jer se izvodi iz `proxy_accounting`). Validacija: tačan `schema`, `0 ≤ x_bytes, c_bytes ≤ 2^62`, `(epoch, revision)` ne opada u odnosu na prethodni prihvaćeni; `epoch` se menja pri svakom restartu Proxy writer-a, split-u i merge-back-u. `written_us` služi **samo dijagnostici** (nikad odluci). Nevažeći fajl se ignoriše (snimak ostaje poslednji poznat).
 
-### 4.4 Šta ne sme da radi Original-strana u API/archiver procesu
+### 4.4 Šta Original-strana u API/archiver procesu ne sme
 
-- Original RW transakcija (`Catalog.transaction()`, `BEGIN IMMEDIATE`) **ne sme obuhvatiti** Proxy upit, Proxy kopiranje, Proxy čekanje ni retry. Rukovaoci rade u koracima: kratka Original transakcija, zatim Proxy operacija, zatim (po potrebi) nova kratka Original transakcija.
-- RO konekcije prema tuđem fajlu su **kratke**: jedan upit, `PRAGMA query_only=1`, zatvaranje odmah posle (nije dozvoljena dugotrajna RO konekcija koja bi držala WAL checkpoint).
-- `catalog.lock` je kooperativna brava **životnog ciklusa** (6.1), nikad brava po upisu; nijedan recorder upis ne čeka na nju posle starta.
-- API start (`create_app`) ne sme izvršavati Proxy DDL/migracije u razdvojenom rasporedu: koristi **read-only put** (10.3).
+- Original RW transakcija (`BEGIN IMMEDIATE`) **ne sme obuhvatiti** Proxy upit, kopiranje, čekanje ni retry; rukovaoci rade u koracima (kratka Original transakcija → Proxy operacija → po potrebi nova kratka Original transakcija).
+- Pravilo RO snimaka: **jedna kratka RO transakcija po fajlu**, zatvorena pre bilo kog kopiranja ili čekanja; unutar nje je dozvoljeno više `SELECT` (SQLite WAL daje dosledan snimak više tabela jednog fajla). Snimci **dva fajla nisu atomski jedan prema drugom** i dizajn nigde ne pretpostavlja suprotno (5.4).
+- `PRAGMA query_only=1` na svakoj RO konekciji; nikad dugotrajna RO konekcija.
+- `catalog.lock` je brava **životnog ciklusa** (6.1), nikad brava po upisu.
+- API u split rasporedu ne izvršava Proxy DDL: koristi `ProxyStore.open_readonly` (10.4).
 
 ### 4.5 Ostali resursi
 
-Odvojeni fajlovi ne ukidaju zajednički CPU, disk, WAL I/O ni stvarni `ENOSPC`. Garancija je zato formulisana usko: **Original recorder put nema softversku zavisnost (bravu, upit, čitanje fajla, IPC) od Proxy transakcija i Proxy brava**; fizičke latencije zajedničkog diska se mere, ne obećavaju.
+Odvojeni fajlovi ne ukidaju zajednički CPU, disk, WAL I/O ni `ENOSPC`. Garancija je ona iz odeljka 1: nema softverske zavisnosti recorder puta od Proxy-ja; fizičke latencije se mere.
 
 ### 4.6 Merljivi kriterijumi izolacije
 
-- **Metrika:** najveće trajanje jednog `Channel.record()` poziva i trajanje `close_segment`, merenje u procesu recordera.
-- **Postavka:** isti ulaz (fixture `restart`, ≥ 6 s medija), isti uslovi diska, **5 uparenih prolaza** (kontrola bez Proxy aktivnosti naspram ispitnog uslova); izveštaj sadrži hardver, jezgro, fajl-sistem i `PRAGMA` vrednosti.
-- **Prag:** medijana razlike najvećih trajanja ≤ 20 ms i najgori par ≤ 50 ms (poznata greška merenja GIL-a iz F1 testa `test_feed_locks`); nula izgubljenih kadrova i segmenata; Original segmenti bajt-za-bajt isti kao u kontroli.
-- **Uslovi:** Proxy brava (`BEGIN IMMEDIATE` na `proxy.sqlite3`) držana 0 / 350 ms / 3 s / 7 s / 30 s; `proxy.sqlite3` nedostaje; `proxy.sqlite3` nečitljiv (`chmod 000`) i pokvaren; `proxy_usage` nedostaje / pokvaren / cev bez pisca / nit uzorkovanja blokirana na čitanju; zagušen Proxy ingest (N paralelnih prijema); API i archiver pod opterećenjem; sve to istovremeno.
-- **Statički dokaz:** (a) test u kome se na recorder niti `builtins.open`, `os.open`, `os.stat` i `sqlite3.connect` zamenjuju čuvarima koji bacaju grešku za putanje `proxy.sqlite3*` i `proxy_usage*`; (b) SQLite autorizator na Original konekciji recordera nema nijedan upis u `proxy_*` tabele; (c) autorizator na Proxy konekciji nema nijedan upis u Original tabele; (d) test koji u API/archiver rukovaocima potvrđuje da nijedan Proxy poziv nije izvršen dok je Original transakcija otvorena (`sqlite3.Connection.in_transaction`).
-- **Reference nalaza:** Izvestaj §2 (B2). Kod: `segmenter.py:282–290`, `recorder.py:135–166`, `test_feed_locks.py`.
+- **Metrika:** najveće trajanje jednog `Channel.record()` poziva i trajanje `close_segment` u procesu recordera; **apsolutne** razlike se prijavljuju pored medijane.
+- **Postavka:** isti ulaz (fixture `restart`, ≥ 6 s medija), 5 uparenih prolaza (kontrola bez Proxy aktivnosti naspram ispitnog uslova); izveštaj sadrži hardver, jezgro, fajl-sistem, `PRAGMA` vrednosti. Zadati **vremenski prozor držanja brave mora preklapati ceo ispitivani interval** (posebno za 30 s), što test sam potvrđuje merenjem trenutaka početka/kraja.
+- **Prag (predlog, minimum za obe metrike):** medijana razlike ≤ 20 ms i najgori par ≤ 50 ms; nula izgubljenih kadrova i segmenata; Original segmenti bajt-za-bajt isti kao u kontroli; nula zabranjenih poziva (uključujući blokiran sampler, API i archiver).
+- **Uslovi:** Proxy brava držana 0 / 350 ms / 3 s / 7 s / 30 s; `proxy.sqlite3` nedostaje / nečitljiv / pokvaren; `proxy_usage` nedostaje / pokvaren / cev bez pisca / sampler blokiran; zagušen ingest; API i archiver pod opterećenjem; sve istovremeno.
+- **Statički dokaz:** čuvari nad `open`/`os.open`/`os.stat`/`sqlite3.connect` za `proxy.sqlite3*` i `proxy_usage*` na recorder niti; SQLite autorizator Original konekcije bez upisa u `proxy_*`; autorizator Proxy konekcije bez upisa u Original tabele; test koji u API/archiver rukovaocima potvrđuje `in_transaction == False` pri svakom Proxy pozivu.
 
-## 5. B3 — vlasništvo nad podacima i procesima
+## 5. B3 — vlasništvo, arhiviranje i finalizacija playliste
 
-**Nalaz B3** (Izvestaj §3): „jedini pisac: `ProxyStore`“ opisuje klasu, a ne proces; konstruktor `ProxyStore` radi DDL i kada je namena samo čitanje; arhivska revizija ne obuhvata promene generacija/gubitaka; vlasnik `archive_needed` nije određen.
+**Prethodna kontradikcija (v2):** matrica je dodeljivala `state` samo recorderu, iako API start/stop piše `pending`/`stopping`, a komanda arhive piše `archive_state`/`archive_error`; §5.4 je tvrdio da operacija `archive` „ostaje otvorena dok ne uspe“, a kod je ostavlja `failed` bez automatskog ponavljanja (K15); `generations()` je `SELECT *` sa `lease_until_us`; `SELECT *` za `sessions` bi izvezao novu kolonu; nije bilo početne revizije; `retention` je dopuštao `≥`, a §8 je tražio ponovno kopiranje kad je tekuća revizija niža; revizija je navođena za `proxy_conflicts` iako se ne arhivira; §10.5 je zatvarao Original snimak pre Proxy upisa, ali `_commit` danas proverava `final` u istoj transakciji (K16).
 
 ### 5.1 Procesi i uloge
 
-| Proces | Original (`catalog.sqlite3`) | Proxy (`proxy.sqlite3`) | `proxy_usage` |
+| Proces | Original | Proxy | Napomena |
 |---|---|---|---|
-| recorder (po kanalu) | **RW** (`sessions` stanje/zdravlje/`bytes`/`feed_*`, `segments`, `timelines`, `events`, `recorders`) | **nikad** | posredno (nit uzorkovanja, 4.2) |
-| API (komande i čitanje) | **RW** samo komande: `operations`, `sessions` (kreiranje sesije, `stop_requested`, `archive_state='requested'`, `proxy_dvr_url`) | **RW** kao *Proxy writer uloga* za prijem/generacije (postojeće Proxy rute); inače RO | čita za `/storage` (van recorder niti) |
-| archiver | **RW** samo `archive_state`, `archive_error`, `proxy_revision_archived`, `operations` (arhiviranje) | **RO** | ne |
-| Proxy writer uloga (u API procesu) | **RO** (kratke provere sesije/ankera, 4.4) | **RW** | **jedini publisher** |
-| `split_catalog`, `reconcile` (offline) | RW pod maintenance bravom | RW pod maintenance bravom | piše/briše |
+| recorder (po kanalu) | RW (po matrici 5.2) | **nikad** | nit uzorkovanja čita `proxy_usage` |
+| API (komande, čitanje) | RW samo komande (5.2) | RO (`open_readonly`) | |
+| Proxy writer uloga | **RO** (kratke provere, 4.4) | **RW** | jedina uloga sa `open_writer`; drži `proxy.writer.lock`; jedini publisher `proxy_usage` |
+| archiver | RW samo `archive_state`, `archive_error`, `proxy_revision_archived`, `operations`(archive) | **RO** | |
+| `split_catalog`, `reconcile` | RW pod `LOCK_EX` | RW pod `LOCK_EX` | offline |
 
-„Proxy writer uloga“ je funkcionalno ograničena celina (jedan proces koji drži RW konekciju na `proxy.sqlite3`); u početnom izdanju to je API proces u kome su danas Proxy rute. **Pretpostavka jednog Proxy writer procesa** je deo ugovora: ako se uvede više procesa, mora se ponovo odobriti jer `proxy_usage` ima jednog publisher-a i rezervacije prijema (9.4) su procesno-lokalne.
+**Jedan writer je proverljiv, ne pretpostavljen:** Proxy writer uloga pri startu uzima `flock(LOCK_EX|LOCK_NB)` na `proxy.writer.lock`; ako ne uspe, ne startuje kao writer (`proxy_missing`/`proxy_writer_busy`, 10.5) i **ne prima** pare. U početnom izdanju writer uloga je deo API procesa; više procesa zahteva novo odobrenje.
 
-### 5.2 Vlasnik po tabeli i koloni (Original)
+### 5.2 Matrica vlasništva po operaciji i koloni (Original)
 
-| Objekat | Vlasnik (jedini pisac) |
-|---|---|
-| `sessions.state, health, error, started_us, ended_us, target_duration, bytes, feed_*` | recorder |
-| `sessions.id, channel_id, external_event_id, assignment_id, created_us, stop_requested, proxy_dvr_url` | API (komande) |
-| `sessions.archive_state, archive_error, proxy_revision_archived` | archiver (`requested` postavlja API komanda) |
-| `segments`, `timelines`, `events` | recorder |
-| `operations` | API (kreiranje), recorder/archiver (završetak svako svoje vrste) |
-| `recorders` | recorder |
-| `proxy_feed_events` (legacy) | niko (samo čitanje) |
-| `catalog_meta`, `proxy_orphans` | `split_catalog`/`reconcile` (maintenance) |
+| Operacija | Proces | Šta piše (jedna Original transakcija) |
+|---|---|---|
+| kreiranje sesije (`start`) | API | `sessions` INSERT (`state='pending'`, `feed_expected=0`, `created_us`, identitet) + `operations` |
+| zahtev za zaustavljanje (`stop`) | API | `sessions.stop_requested=1`, `state='stopping'` (ako nije ENDED) + `operations` |
+| životni ciklus snimanja | recorder | `sessions.state` (osim vrednosti iz prethodna dva reda), `health`, `error`, `started_us`, `ended_us`, `target_duration`, `bytes`, `feed_*`; `segments`, `timelines`, `events`, `recorders` |
+| komanda `archive` | API | `sessions.archive_state='requested'`, `archive_error=NULL` (samo ENDED i ne `archived`); `archived` → operacija odmah `succeeded`; + `operations` |
+| izvršenje arhiviranja | archiver | transakcija 1: `archive_state='archiving'`; transakcija 2: `archive_state∈{archived,failed}`, `archive_error`, `proxy_revision_archived`, `finish_operations(archive)` |
+| ponovno otvaranje | archiver | CAS `UPDATE … SET archive_state='requested' WHERE archive_state='archived' AND proxy_revision_archived IS <pročitana vrednost>` kad se Proxy revizija razlikuje (5.4) |
+| `catalog_meta`, `catalog_quarantine_*` | maintenance alat | samo pod `LOCK_EX` |
+| `proxy_feed_events` (legacy) | niko | samo čitanje |
 
-### 5.3 Vlasnik po tabeli (Proxy)
+`state` i `archive_state` imaju **više pisaca po operaciji** (kao danas); jedinstvenost pisca važi za **(kolona, operacija)**, ne za kolonu. Postojeće trke legacy ponašanja (npr. komanda `requested` u toku `archiving`) se ne menjaju i nisu deo F2.
 
-Sve tabele `proxy.sqlite3` pišu isključivo Proxy writer uloga; izuzeci su maintenance alati pod bravom.
+### 5.3 Proxy tabele
 
-### 5.4 Arhivska revizija (zatvara kontradikciju K2)
+Sve tabele `proxy.sqlite3` pišu isključivo Proxy writer uloga i maintenance alati pod bravom. Sve Proxy transakcije su **jedna transakcija jednog fajla**; nijedna ne piše u oba fajla.
 
-Problem: danas `_commit` vraća `archive_state` iz `archived` u `requested` u istoj transakciji (K2), a arhiva kopira i `epochs, generations, losses, drops, gaps, feed evidence` i indeks (K11). U razdvojenom rasporedu Proxy **ne sme** da piše `sessions`.
+### 5.4 Arhivski ugovor: `failed`, retry, revizije i snimak
 
-- **Revizija obuhvata sve što arhiva kopira:** `proxy_accounting.revision` se uvećava u **svakoj** Proxy transakciji koja menja ma koju tabelu koju `put_proxy` kopira (`proxy_segments` upis i promena `listed`/`unlisted_reason`, `proxy_epochs`, `proxy_generations` (uključujući `end_digest`, stanje), `proxy_losses`, `proxy_drops`, `proxy_conflicts`), u istoj transakciji kao sama promena. Obnova lease-a koja ne menja manifest ne menja reviziju (lista polja koja ulaze u manifest je zatvorena i testirana).
-- **Protokol archiver-a (svaki prolaz):** (1) jednom kratkom RO transakcijom na Proxy-ju izvuče **dosledan skup** (redovi svih kopiranih tabela + `revision = R`) u memoriju i zatvori transakciju; (2) kopira fajlove i verifikuje SHA-256 i trajnost (`fsync`) bez ikakve otvorene transakcije; (3) u **jednoj Original transakciji** postavlja `archive_state='archived'` i `proxy_revision_archived = R` (revizija iz koraka 1, ne novija); (4) ako je tokom kopiranja stigla `R+1`, ona ostaje nekopirana i sledeći prolaz je detektuje (`revision > proxy_revision_archived`).
-- **Povratak u `requested`:** pri svakom prolazu archiver poredi `proxy_revision_archived` sa tekućom `revision` (RO). Ako je Proxy noviji → postavlja `archive_state='requested'` (archiver je jedini pisac `archive_state` osim API komande). Prozor između Proxy commit-a i sledećeg prolaza (≤ interval poll-a, 1 s) je dokumentovano ograničenje; za njega važi 5.5.
-- **Proxy nedostupan archiver-u:** archiver ne postavlja `archived` ako nije mogao da pročita Proxy reviziju (stanje `failed`, greška `archive_copy_failed` kao danas); Original arhiviranje i Original upisi ostaju nezavisni i nikad ne čekaju Proxy; Proxy neslaganje se **ne** prikazuje kao potvrđeno kompletno arhiviranje. Restart/retry: operacija `archive` ostaje otvorena dok ne uspe (postojeće ponašanje `finish_operations`).
-- **`archive_needed`** iz ranijeg dizajna se ukida: zamenjuje ga isključivo poređenje `proxy_revision_archived` ↔ `revision` (jedan izvor istine, jedan pisac po koloni). Prioritet: archiver obrađuje `requested` sesije kao danas; nema Proxy-strane prioriteta.
+**Očuvana semantika (K15):**
+1. Svaka greška arhiviranja (`OSError`, `Conflict`, **i nečitljiv Proxy ili njegova revizija**) → `archive_state='failed'`, `archive_error='archive_copy_failed'`, operacija `failed` sa istom greškom.
+2. Archiver **ne ponavlja** `failed` sam. Vlasnik ponovnog zakazivanja je isključivo API komanda: **novi** idempotency ključ → `requested`, greška obrisana; **isti** ključ → ista (neuspela) operacija, bez novog zakazivanja.
+3. Pad archiver-a u `archiving` ostavlja `archiving`; sledeći `run_once` ga preuzima.
+4. `failed` se **ne** pretvara u `archived` niti `requested` zbog promene Proxy revizije; samo `archived` se ponovo otvara.
+5. **Nedostupan Proxy nije „nema Proxy redova“:** `open_readonly` vraća različite ishode (`Unavailable` naspram praznog skupa); samo prazan skup uz uspešno čitanje znači „sesija nema Proxy podataka“ (`put_proxy` kao danas); `Unavailable` podiže `OSError` → tačka 1.
+
+**Revizija.** `proxy_accounting.revision(sid)` raste **uvek**, i to **okidačima u samoj Proxy šemi** (ne disciplinom koda): `AFTER INSERT/UPDATE/DELETE` okidači na pokrivenim tabelama izvršavaju `UPDATE proxy_accounting SET revision = revision + 1 WHERE session_id = …` u istoj transakciji; za `proxy_generations` okidač je `AFTER UPDATE OF <sve kolone osim lease_until_us>`. **Pokrivene tabele (zatvorena lista, podudara se sa K11):** `proxy_epochs`, `proxy_segments` (redovi, `listed`, `unlisted_reason`), `proxy_generations` (sve kolone osim `lease_until_us`, uključujući `end_digest` i `state`), `proxy_losses`, `proxy_drops`, `proxy_playlist_state`. **Nisu pokrivene:** `proxy_conflicts` (ne arhiviraju se), `proxy_accounting`, `recording_refs`, `proxy_meta`.
+
+**Zatvorena lista polja manifesta:**
+- `catalog.json`: ključevi iz K11. Sve vrednosti koje potiču iz Proxy fajla pokrivene su revizijom, **osim** `generations[].lease_until_us`: ta vrednost je „vrednost u trenutku snimka“, informativna, **izričito izuzeta** iz poređenja (zlatni testovi je maskiraju); obnova lease-a ne menja reviziju, a prelaz generacije u terminalno stanje (promena `state`) menja. `feed_events` i `feed_evidence` potiču iz Originala (`proxy_feed_events` je samo za čitanje, F1 dnevnik je nepromenljiv posle kraja sesije).
+- `index.m3u8`: funkcija listovanih redova, `target_seconds` i **latch-a** `proxy_playlist_state` (5.7), dakle isključivo Proxy snimka.
+- `session.json`: **izričita lista kolona K17 bez `proxy_revision_archived`** (nikad `SELECT *`); posle split-a jedina razlika prema legacy je vrednost `bytes` (Original-only).
+
+**Protokol archiver-a (po sesiji):** (1) **jedna kratka RO transakcija na Proxy-ju** izvuče sve pokrivene redove, latch i `R = revision`, zatvori se; (2) Original snimak sesije (zasebna kratka RO transakcija); (3) kopiranje fajlova i `fsync` bez otvorenih transakcija; (4) **jedna Original transakcija:** `archive_state='archived'`, `proxy_revision_archived = R` (revizija iz koraka 1, ne novija); (5) ako je stigla `R+1`, ona ostaje nekopirana i sledeći prolaz je otkriva. Manifesti zavise od dva snimka samo preko `session.id`; ništa iz `catalog.json`/`index.m3u8` ne zavisi od Original snimka.
+
+**Početna revizija i regresija:**
+- `proxy_revision_archived` je „nepoznata“ (`NULL`) dok je archiver ne upiše. Za sesije sa `archive_state='archived'` važi legacy garancija K2 (svaki kasniji Proxy commit je vratio `requested`): M2 u `B` postavlja `revision = 1`, a M5 u `F` postavlja `proxy_revision_archived = 1`; za ostale sesije sa Proxy redovima `revision = 1`, `proxy_revision_archived = NULL`. Sesije bez Proxy redova: `revision = 0`, `proxy_revision_archived = 0`.
+- Archiver otvara ponovo (`archived → requested`) kad je `proxy_revision_archived IS NULL` uz `revision > 0`, ili kad je `proxy_revision_archived ≠ revision` (u **oba** smera, uključujući regresiju).
+- **Retention** (5.5) traži **jednakost** `proxy_revision_archived = revision`, ne `≥`. Nepoznata ili regresirana revizija nikad ne daje podobnost.
 
 ### 5.5 Čitaoci
 
-`retention_eligible_sessions` (`api.py:646+`) dodatno traži `proxy_revision_archived ≥ revision` (RO); ako Proxy nije čitljiv, sesija se **ne** prijavljuje kao podobna (izveštaj, ništa se ne briše). Manifest `session.json` (K11) posle split-a ima `bytes = O` (10.4).
+`retention_eligible_sessions` (`api.py:646+`) dodatno zahteva čitljiv Proxy i `proxy_revision_archived = revision` (nenulta jednakost ili `0 = 0`); nečitljiv Proxy → sesija se **ne** prijavljuje (izveštaj; ništa se ne briše).
 
-### 5.6 Invarijante i testovi B3
+### 5.6 Granice transakcija (zbirno)
 
-- **Invarijante:** (I-B3.1) svaka tabela i kolona ima tačno jednog pisca iznad; (I-B3.2) nijedna transakcija ne piše u oba fajla; (I-B3.3) marker `archived` nikad ne potvrđuje reviziju koju nije kopirao; (I-B3.4) API/archiver ne izvršavaju DDL nad Proxy-jem.
-- **Testovi:** autorizatori iz 4.6; promena samo generacije/gubitka (bez novog segmenta) menja reviziju; Proxy menja podatke tokom arhiviranja (trka); pad archiver-a pre/posle Original commit-a; Proxy nedostupan; `archived` → `requested` posle nove revizije; manifesti arhive (K11) bajt-za-bajt isti osim `bytes`.
-- **Merljivo:** broj Proxy transakcija koje menjaju manifest bez povećanja revizije = 0 (generisani test nad svim putanjama upisa); nijedan upis u `sessions` iz Proxy koda (autorizator).
-- **Reference nalaza:** Izvestaj §3 (B3). Kod: K2, K9, K11, `archiver.py:35–141`, `api.py:67–76,118–124`.
+(1) Recorder: jedna Original transakcija po `close_segment` (nepromenjeno). (2) API komanda: jedna Original transakcija. (3) Proxy prijem: kratko RO čitanje Originala (zatvoreno) → admission lock → Proxy transakcija (par + brojač + revizija okidačem) → oslobađanje rezervacije. (4) archiver: RO Proxy, RO Original, kopiranje, jedna Original transakcija. (5) finalizacija: kratko RO čitanje Originala → jedna Proxy transakcija (5.7). Nijedna transakcija ne obuhvata dva fajla.
 
-## 6. B4 — protokol migracije i oporavak
+### 5.7 Finalizacija Proxy playliste (latch)
 
-**Nalaz B4** (Izvestaj §4): nema globalnog protokola zaključavanja; nepotpun diskovni i transakcioni protokol; „pad posle koraka N“ ne pokriva pad između efekta i markera; ne pretpostavljati atomarnost dve baze; razdvojiti `SIGKILL` od gubitka napajanja.
+**Problem (K16):** `final` je čista funkcija koju svako računa iznova. U split-u pisac bi odlučivao po starom snimku Originala: snimak `recording` → Original završi → protekne drain → ENDLIST je već objavljen → pisac po starom snimku lista još jedan par.
+
+**Rešenje:** trajno stanje u **Proxy** fajlu, `proxy_playlist_state(session_id PK, closed_us, original_ended_us, basis)`, jedan red = „playlista je zatvorena“.
+1. **Jedini postavljač** je Proxy writer. Redosled: (a) kratko RO čitanje Originala `(state, ended_us)` (zatvoreno); (b) u **Proxy transakciji** (`BEGIN IMMEDIATE`): ako red latch-a postoji → par se upisuje kao `unlisted_reason='playlist_closed'` (kao legacy za `final`); inače se računa `F(sid) = state∈ENDED ∧ ((postoji bar jedna generacija ∧ sve su terminalne) ∨ now − ended_us > DRAIN_US)` iz pročitanih vrednosti i **Proxy** generacija; ako je `F` istinit → upisuje latch i, ako je u toku prijem, par se u istoj transakciji upisuje **nelistovan** (`playlist_closed`, kao legacy).
+2. **Monotonost:** `ENDED` je monotono (sesija se ne „odzavršava“), pa je zastareo snimak Originala bezbedan: daje samo `F=False`, tj. **odlaže** latch; nikad ne daje lažno `True`. Pogrešan lista par je moguć samo dok latch ne postoji, a tada ENDLIST nije objavljen.
+3. **Tik:** Proxy writer svakih ≤ 1 s prolazi sesije sa završenim Originalom bez latch-a i postavlja latch kad je `F` istinit (bez para), da ENDLIST ne zavisi od dolaska novog para. Ako writer nije aktivan, ENDLIST se ne pojavljuje (u početnom izdanju je writer u API procesu, pa je dostupnost ista kao danas).
+4. **Čitaoci** (API, archiver, `render_proxy`) prikazuju ENDLIST **isključivo** ako red latch-a postoji u njihovom Proxy snimku; ne računaju `final` sami.
+5. **Poredak:** i latch i `_commit` su Proxy transakcije serijalizovane `BEGIN IMMEDIATE`-om nad jednim fajlom (jedan writer); posle COMMIT-a latch-a nijedan kasniji `_commit` ne može da liste par. **Nula promena liste posle ENDLIST-a** je posledica poretka, ne vremena.
+6. **Razlika prema legacy (O-1):** (i) ENDLIST kasni najviše jedan tik; (ii) „treperenje“ legacy `final` (`True → False` kad se doda nova generacija posle terminalnih) više ne postoji: nova generacija posle latch-a daje nelistovane parove.
+7. Latch je pokriven revizijom (5.4); archive kopija bez latch-a se posle postavljanja latch-a ponovo otvara.
+
+### 5.8 Invarijante i testovi B3
+
+- **Invarijante:** I-B3.1 svaki par (kolona, operacija) ima jednog pisca iz 5.2; I-B3.2 nijedna transakcija ne piše u oba fajla; I-B3.3 `archived` nikad ne potvrđuje reviziju koju archiver nije kopirao; I-B3.4 API/archiver ne izvršavaju DDL nad Proxy-jem; I-B3.5 nijedna pokrivena promena bez porasta revizije (okidači); I-B3.6 posle latch-a nijedan par nije listovan.
+- **Testovi:** promena samo generacije/gubitka menja reviziju; promena samo `lease_until_us` ne menja; Proxy se menja tokom arhiviranja (trka); pad pre/posle potvrde Original commit-a; Proxy nedostupan → `failed` (ne `archived`); isti ključ ponovljen posle `failed` vraća istu operaciju; novi ključ ponavlja; `archived` + nova revizija → `requested`; `NULL` i regresirana revizija → ne-podoban retention, ponovno kopiranje; latch između provere i commit-a (injektovana trka) → 0 parova posle ENDLIST; manifest `session.json` bajt-za-bajt isti osim `bytes`; `catalog.json` isti osim maskiranog `lease_until_us`.
+- **Merljivo:** 0 lažno potvrđenih arhiva; 0 promena liste posle ENDLIST; 0 nedozvoljenih upisa (autorizatori); generisan test nad svim putanjama upisa: 0 pokrivenih promena bez porasta revizije.
+
+## 6. B4 — migracija i oporavak
+
+**Prethodna kontradikcija (v2):** posle M4 `rename`, a pre markera, `P` postoji uz `step=M3`; pravilo `step < M4` je dozvoljavalo `--abort`, što bi ostavilo `P` bez markera; alternativa `link`+`unlink` daje stanje u kome su `B` i `P` isti inode; M1 prekid pre upisa SHA nije imao pravilo; `VACUUM INTO` ne garantuje fizičku jednakost; M5 COMMIT je izjednačen sa završenim checkpoint-om; M6 preimenuje marker, a §6.2 traži `step=done`; marker ne određuje kada su trajno upisani `config_epoch` i `Q/P/M`; start je tražio jednakost sa istorijskim hešom živog fajla; M0 je pisao WAL, a 10.7 obećavao 0 izmena.
 
 ### 6.1 Kooperativna brava životnog ciklusa
 
-`catalog.lock` (fajl u korenu): svaki proces (recorder, API, archiver, Proxy writer, alati) pri **startu**, **pre prve operacije nad bilo kojim katalogom**, uzima `flock(LOCK_SH)` i drži ga celog života; zatim, **pod tom bravom**, čita markere (`LAYOUT*`, `MERGE.pending`) i odlučuje sme li da radi. Migracija uzima `flock(LOCK_EX | LOCK_NB)`; ako ne uspe, ne radi ništa. Posle uspešnog `LOCK_EX` migrator je jedini proces koji sme da dira katalog; novi procesi čekaju (ili odbijaju start) dok on drži bravu. **Nema brave po upisu ni po paketu.** Stari binari koji protokol ne poznaju: preduslov migracije je njihovo zaustavljanje i **onemogućavanje ponovnog starta** (administratorska radnja, potvrđena komandom `split_catalog --confirm-stopped`; alat dodatno proverava da nijedan proces ne drži `run/*.lock` i da je WAL prazan posle checkpoint-a); `catalog_meta.layout_protocol` mora biti poznat svakom novom binarnom da bi započeo rad.
+`catalog.lock`: svaki proces pri startu, **pre prve operacije nad katalozima**, uzima `flock(LOCK_SH)` i drži ga celog života; zatim čita marker i odlučuje (6.3). Migrator uzima `flock(LOCK_EX|LOCK_NB)`; ako ne uspe, ne radi ništa. `LOCK_SH` je deljen: drugi proces **sme** da startuje dok prvi radi (10.5). Nema brave po upisu. Stari binari koji ne poznaju protokol: preduslov migracije je njihovo zaustavljanje i onemogućen ponovni start (administratorska radnja, komanda `--confirm-stopped`); `catalog_meta.layout_protocol` mora biti poznat svakom novom binarnom.
 
-### 6.2 Trajni markeri i stanja
+### 6.2 Jedan marker `LAYOUT` i klase efekata
 
-`LAYOUT.pending` je JSON `{migration_id (UUID), plan_sha256, step, started_us, source: {catalog_sha256}, files}` koji se menja **samo** atomskom zamenom (`tmp` u istom direktorijumu + `fsync` + `rename` + `fsync` direktorijuma). `LAYOUT` je isti sadržaj sa `step=done`. Neprepisujuća imena: `proxy.sqlite3.building.<migration_id>`, `catalog.pre-split.<migration_id>.sqlite3`.
+`LAYOUT` je JSON `{protocol, layout_id (UUID), seq, phase, plan_sha256, policy:{Q,P,M,config_epoch}, artifacts:{backup_f:{name,sha256_logical}, building:{name,sha256}, proxy:{sha256}}, history:[…]}` koji se menja **samo** atomskom zamenom (`tmp` u istom direktorijumu + `fsync` + `rename` + `fsync` direktorijuma); svaka zamena uvećava `seq`. **Postoji jedan marker**; ne postoje `LAYOUT.pending` ni `MERGE.pending`. `phase ∈ {M0..M5, active, G0..G5}` znači „svi efekti **zaključno sa ovim korakom** su trajni i verifikovani“; sledeći efekat može biti odsutan, delimičan ili završen (tabela 6.5). Terminalni dokaz merge-back-a je preimenovanje u `LAYOUT.merged.<layout_id>`; legacy = nema `LAYOUT`.
 
-**Tabela stanja pri startu** (sve ostalo = **fail closed**: odbij start, ispiši stanje i dozvoljenu komandu):
+**Klase efekata** (koriste se u M0a/M0b i 10.7):
+1. **izvorni podaci:** redovi i mediji oba kataloga, `sessions.bytes`;
+2. **tehničke promene:** `wal_checkpoint`, `-wal`/`-shm`, privremeni fajlovi sa imenom koje sadrži `layout_id` ili `.f2-probe.*`;
+3. **markeri:** `LAYOUT*`, `catalog_meta`, `proxy_meta`.
 
-| Stanje fajlova | Značenje | Radnja |
-|---|---|---|
-| nema markera, nema `proxy.sqlite3` | legacy | normalan rad (legacy) |
-| `LAYOUT.pending`, bilo koji `step` | migracija u toku/prekinuta | odbij start; dozvoljeno samo `--resume` / `--abort` (ako `step < M4`) |
-| `LAYOUT` i oba fajla odgovaraju planu | razdvojeno | normalan rad (samo ako je F2 omogućen, 10.6) |
-| `MERGE.pending` (sa ili bez `LAYOUT`) | merge-back u toku | odbij start; samo `--resume-merge` |
-| `LAYOUT` bez `proxy.sqlite3`, ili `proxy.sqlite3` bez `LAYOUT`/pending, ili nepoznato | nepoznato | odbij start, izveštaj |
+**Trajno aktivna konfiguracija** je isključivo `LAYOUT.phase='active'` sa `layout_id` jednakim u `LAYOUT`, `catalog_meta.layout_id` (Original) i `proxy_meta.layout_id` (Proxy), uz poznate `protocol` i `schema_version`. `policy` u markeru je **informativna** (stanje pri aktivaciji); politika se **ne** poredi pri redovnom startu (9.7). Pri redovnom startu se **ne** porede heševi sadržaja živih fajlova; heševi služe samo migratoru pod `LOCK_EX` nad mirnim fajlovima (M3, G4).
 
-### 6.3 Koraci i redosled trajnosti
+### 6.3 Funkcija `layout_state()` (totalna)
 
-Svaki korak je **idempotentan**, počinje **proverom stvarnih artefakata** (ne samo markera), i beleži napredak tek posle trajnog efekta.
+Ulaz: `LAYOUT` (odsutan | `phase`), prisustvo `proxy.sqlite3` (P), `proxy.sqlite3.building.<id>` (B), `catalog_meta` u Originalu (`layout`, `layout_id`), artefakti (rezervne kopije, `*.merged-*`). Izlaz je tačno jedno od: `LEGACY`, `MIGRATING(phase)`, `ACTIVE`, `ACTIVE_PROXY_MISSING`, `MERGING(phase)`, `UNKNOWN`. Svako stanje koje nije u tabeli 6.5 je `UNKNOWN` (fail closed: nijedna uloga ne startuje; izlaz sa opisom; nikad automatsko brisanje ni pravljenje fajla). Poznati završeni artefakti (rezervne kopije i `*.merged-*` čiji je `layout_id` u `catalog_meta.history` ili u `LAYOUT.merged.*`) ne dovode do `UNKNOWN`.
 
-- **M0 preduslovi:** svi uslovi aktivacije iz 10.7 (validiran `proxy_quota_bytes`, rezerva `R ≥ M`, `config_epoch`, prihvaćene podfaze, prostor); `LOCK_EX` na `catalog.lock`; potvrda zaustavljenosti (6.1); `PRAGMA wal_checkpoint(TRUNCATE)` mora vratiti `busy=0` (inače izlaz); `PRAGMA integrity_check`; upis `LAYOUT.pending` sa `step=M0` (`fsync` fajla i direktorijuma) **pre** bilo koje vidljive ili destruktivne promene.
-- **M1 rezervna kopija:** `VACUUM INTO catalog.pre-split.<id>.sqlite3`; `fsync` kopije i direktorijuma; SHA-256 u marker (`step=M1`). Kopija se ne briše automatski.
-- **M2 izgradnja:** kreira `proxy.sqlite3.building.<id>` sa ciljnom šemom, kopira `proxy_*` redove (`ATTACH` samo ovde, jedan proces, pod `LOCK_EX`), računa `proxy_accounting`, `recording_refs`, `proxy_conflicts.bytes` (3.3); `wal_checkpoint(TRUNCATE)` i `journal_mode=DELETE` na novom fajlu da ne postoje `-wal/-shm` pri imenovanju; `fsync` fajla (`step=M2`).
-- **M3 verifikacija:** puna provera ključeva i vrednosti po tabeli (heš nad poretkom po PK sa **svim** kolonama), I-B1.1 za svaku sesiju (3.3), referentna provera koja je danas implicitna (svaki `proxy_*` red sa postojećom sesijom ili u karantinu, 3.5), `integrity_check` oba fajla; `NEEDS_ACK` ako postoji odstupanje (3.3). Rezultat u marker (`step=M3`).
-- **M4 objavljivanje Proxy-ja:** neprepisujuće `building → proxy.sqlite3` (`link`+`unlink` ili `renameat2(RENAME_NOREPLACE)`; ako cilj postoji → fail closed), `fsync` direktorijuma (`step=M4`). Posle ovoga postoji **drugi katalog sa podacima**, ali Original još ima `proxy_*` redove; nijedan proces ne radi (brava je kod migratora).
-- **M5 uklanjanje iz Originala:** jedna Original transakcija: `DROP` svih `proxy_*` tabela (bez `proxy_feed_events`), preračun `sessions.bytes = O` (3.3), `catalog_meta.layout='split'`, `layout_epoch`, `pre_split_bytes`; `COMMIT`, `wal_checkpoint(TRUNCATE)` (`step=M5`).
-- **M6 finalizacija:** atomska zamena `LAYOUT.pending → LAYOUT` (`rename` + `fsync` direktorijuma). **Tek tada** su dozvoljeni novi upisi u Proxy fajl.
+### 6.4 Koraci
 
-### 6.4 Stanje oba kataloga i oporavak za svaki prekid
+**M0a — čista provera (nula izmena bilo koje klase; ni WAL, ni privremeni fajl):** konfiguracija i validacija politike (9.2), `layout_split_enabled` i `accepted_f2_ref` (10.6), podfaze i pretpostavke (10.7), `capabilities.json` (dokaz sposobnosti `renameat2(RENAME_NOREPLACE)` i `flock` za **ovaj** `st_dev`/fajl-sistem, nastao komandom `--probe-capabilities` koja je zasebna tehnička radnja klase 2 u sopstvenom direktorijumu `.f2-probe.<pid>` koji briše), prostor (6.7), `LOCK_EX|LOCK_NB`, nepostojanje `LAYOUT` i stranih artefakata. **Neuspeh u M0a: 0 izmena bilo koje klase.**
 
-`F` = Original (`catalog.sqlite3`), `P` = `proxy.sqlite3`, `B` = `proxy.sqlite3.building.<id>`; „legacy“ znači da F još ima `proxy_*` redove. Stanje se prepoznaje po **artefaktima**, ne samo po markeru.
+**M0b — priprema (klasa 2 i marker):** potvrda zaustavljenosti (`--confirm-stopped`, `run/*.lock` slobodni), `wal_checkpoint(TRUNCATE)` (busy ≠ 0 → izlaz; ostaju samo tehničke izmene), `integrity_check`, upis `LAYOUT phase=M0` (`fsync` fajla i direktorijuma). Neuspeh u M0b: 0 izmena klase 1 i 3 (osim eventualno već upisanog `M0`).
 
-| Prekid | F | P / B | Marker | Oporavak (`--resume`) |
-|---|---|---|---|---|
-| pre M0 markera | legacy, netaknut | nema | nema | ništa; normalan legacy rad |
-| posle M0, pre/u toku M1 | legacy | nema | `M0` | obriši samo delimičnu kopiju sa imenom ovog `migration_id`, ponovi M1 |
-| posle M1 efekta, pre `step=M1` | legacy | nema | `M0` | proveri SHA kopije; ako odgovara → upiši `M1`, inače ponovi |
-| tokom M2 | legacy | delimičan B | `M1` | obriši samo B ovog `migration_id`, ponovi M2 |
-| posle M2 efekta, pre `step=M2` | legacy | kompletan B | `M1` | proveri B (ključevi/heš); ako odgovara → `M2`, inače obriši B i ponovi |
-| tokom/posle M3 | legacy | B | `M2` | M3 je čista provera; ponovi |
-| posle M4 efekta, pre `step=M4` | legacy | P (= B), B ne postoji | `M3` | detektuj P bez B, proveri SHA P naspram plana; ako odgovara → `M4` |
-| M4 završen, pre M5 | legacy | P | `M4` | izvrši M5 |
-| tokom M5 transakcije | legacy **ili** split (atomski u F) | P | `M4` | SQLite vraća F ili u celosti legacy ili u celosti split; ponovi/preskoči M5 prema `catalog_meta.layout` |
-| posle M5 COMMIT, pre `step=M5` | split | P | `M4` | `catalog_meta.layout='split'` i `layout_epoch=id` → upiši `M5` |
-| posle M5, pre M6 | split | P | `M5` | izvrši M6 |
-| posle M6 | split | P | `LAYOUT` | normalan rad |
+- **M1 rezervna kopija:** `VACUUM INTO catalog.pre-split.<id>.partial` → `fsync` → objava neprepisujućim imenom → **logički heš** (po tabelama, redosled po PK, sve kolone) kopije i izvora u marker (`phase=M1`). Fizička jednakost se **ne** zahteva; poređenje je logičko. Završena kopija se ne briše automatski.
+- **M2 izgradnja:** `proxy.sqlite3.building.<id>`: ciljna šema, kopiranje redova (`ATTACH` samo ovde, jedan proces, `LOCK_EX`), `proxy_accounting`, `recording_refs`, `proxy_conflicts.bytes`, početna revizija (5.4), `proxy_meta` (`layout_id`, `schema_version`, `policy`); `wal_checkpoint(TRUNCATE)`, `journal_mode=DELETE`, **bez** `-wal/-shm`; `fsync` fajla i direktorijuma; SHA-256 fajla u marker (`phase=M2`).
+- **M3 provera (čista):** po tabeli heš nad redosledom PK sa **svim** kolonama; skup PK-ova (ne samo broj redova); I-B1.1 projekcija (3.3); referentne provere (3.6); `integrity_check`; `NEEDS_ACK` ako treba; SHA `B` mora odgovarati upisanom (`phase=M3`, `artifacts.proxy.sha256 = SHA(B)`).
+- **M4 objava Proxy-ja:** **isključivo** `renameat2(RENAME_NOREPLACE)` `B → proxy.sqlite3` (jedno ime, jedan inode); ako nije podržano → M0a nije prošao (nema `link`+`unlink` alternative); `fsync` direktorijuma; (`phase=M4`).
+- **M5 uklanjanje iz Originala:** jedna Original transakcija: `DROP` šest tabela po izričitoj listi (2), `sessions.bytes = O`, dodavanje kolone `proxy_revision_archived` (ako već ne postoji) i njena početna vrednost (5.4), `catalog_meta` (`layout='split'`, `layout_id`, `layout_protocol`, `schema_version`, `policy`, `k_boot = Σ x_bytes`, `pre_split_bytes`, `history`); `COMMIT`; **zatim** `wal_checkpoint(TRUNCATE)` sa `busy=0` i proverom da je `-wal` prazan; tek tada `phase=M5`.
+- **M6 aktivacija:** provera: `layout_id`, `schema_version`, `protocol` jednaki u `LAYOUT`, `catalog_meta`, `proxy_meta`; `phase=active`. **Tek tada** su dozvoljeni novi upisi u Proxy fajl i start ostalih uloga.
 
-**Granica `--abort`:** dozvoljen **samo dok je `step < M4`** (dok `proxy.sqlite3` nije objavljen); briše B i marker, F ostaje legacy. Posle M4 jedini put je `--resume`, a posle M6 uz nove upise `--merge-back` (odeljak 7).
+### 6.5 Tabela stanja i oporavka (ulaz za svaki prekid)
 
-### 6.5 Trajnost: `SIGKILL` naspram gubitka napajanja
+`F` = Original, `P` = `proxy.sqlite3`, `B` = building, „kopija“ = `catalog.pre-split.<id>`. Autoritativan podatak: **do COMMIT-a M5 jedini autoritativan je F** (P i B su izvedeni); od COMMIT-a M5 je F autoritativan za Original domen, P za Proxy domen; kopija je samo izvor oporavka. „Dozvoljeno“ = jedine operacije koje alat sme da izvrši; svaki start svake uloge je u ovim stanjima **odbijen**.
 
-- **`SIGKILL`/pad procesa:** oporavak iz 6.4 se zasniva na stvarnim artefaktima i trajnom markeru; ove garancije se **dokazuju testovima** (`failpoint` + pravi `SIGKILL` pre i posle svakog trajnog efekta i **između efekta i markera**), uz pretpostavku da jezgro ne gubi već vraćene `fsync`-ovane podatke.
-- **Gubitak napajanja:** garancije zavise od `fsync` fajlova **i direktorijuma** i od poštovanja barijera na datom fajl-sistemu; **ne dokazuju se `SIGKILL` testovima** i nisu izmerene na ciljnom skladištu. Redosled „efekat → `fsync` → marker“ je projektovan tako da gubitak neposlednjeg koraka vodi u prethodno stanje iz 6.4, ali ponašanje diska i keša je spoljni uslov i ostaje dokumentovano ograničenje. Merenje na radnom serveru nije dozvoljeno; ponavlja se lokalno ili u našem Compose projektu.
-- **Atomarnost:** ne pretpostavlja se atomarnost dve baze. Svaka ima svoju transakciju; korelaciju daju marker i plan. `rename` jednog fajla ne spaja dva fajla; M4 i M5 su dva odvojena trajna efekta sa odvojenim stanjima u tabeli.
+| # | `phase` | F | P | B / kopija | Stanje | Dozvoljeno | Ishod (jedan) |
+|---|---|---|---|---|---|---|---|
+| 1 | — | legacy, bez `catalog_meta.layout` | — | — | `LEGACY` | redovan legacy rad | — |
+| 2 | — | bilo koje | P ili B ili kopija koje `history` ne poznaje | | `UNKNOWN` | izveštaj | ništa se ne menja |
+| 3 | M0 | legacy | — | kopija: nema / delimična (`.partial`) / objavljena a ne zapisana | `MIGRATING` | `--resume`, `--abort` | objavljena kopija: logički heš jednak izvoru → zapiši `M1`; delimična (naše ime): obriši **samo** `.partial.<id>`, ponovi M1 |
+| 4 | M1 | legacy | — | B: nema / delimičan / kompletan a ne zapisan | `MIGRATING` | `--resume`, `--abort` | delimičan: obriši `B.partial.<id>`, ponovi M2; kompletan: puna M3 provera, odgovara → zapiši `M2`, inače obriši B i ponovi |
+| 5 | M2 | legacy | — | B zapisan | `MIGRATING` | `--resume`, `--abort` | M3 (čista) → `M3` |
+| 6 | M3 | legacy | — | B prisutan, P ne postoji | `MIGRATING` | `--resume`, `--abort` | M4 |
+| 7 | M3 | legacy | **P prisutan**, B ne postoji | | `MIGRATING` | `--resume` **samo** | SHA(P) = `artifacts.proxy.sha256` → zapiši `M4`; nejednak → `UNKNOWN`. **`--abort` odbijen jer je P objavljen** |
+| 8 | M3 | legacy | P **i** B prisutni | | `UNKNOWN` | izveštaj | spoljna smetnja; ništa se ne menja |
+| 9 | M4 | legacy | P | | `MIGRATING` | `--resume` | M5 |
+| 10 | M4 | **split** (COMMIT M5 trajan) | P | | `MIGRATING` | `--resume` | `catalog_meta.layout_id = layout_id` → checkpoint(TRUNCATE) → provera praznog `-wal` → zapiši `M5` |
+| 11 | M4 | **split** (WAL commit, checkpoint nezavršen) | P | | isto kao 10 | | isti ishod; checkpoint je potvrđen tek proverom, ne pretpostavkom |
+| 12 | M5 | split | P | | `MIGRATING` | `--resume` | M6 → `active` |
+| 13 | active | split, `layout_id` jednak | P, `layout_id` jednak | | `ACTIVE` | redovan rad uloga (10.5) | — |
+| 14 | active | split, `layout_id` jednak | **nema P** | | `ACTIVE_PROXY_MISSING` | Original uloge rade; writer uloga **ne** pravi prazan P | — (10.5) |
+| 15 | active | `layout_id` različit/odsutan | bilo | | `UNKNOWN` | izveštaj | ništa |
+| 16 | G0–G5, `LAYOUT.merged.*` | videti 7.3 | | | `MERGING` / `LEGACY` | `--resume-merge`, `--abort-merge` (samo pre G3 COMMIT-a; briše samo sopstvene scratch fajlove i vraća `phase=active`) | 7.3 |
 
-### 6.6 Testovi i kriterijumi B4
+**`--abort`:** dozvoljen **po stvarnom odsustvu objavljenog P** (i `F.layout` legacy, `phase ≤ M3`), ne po vrednosti polja `step`. Postupak: obriši **samo** sopstvene `.partial.<id>` i `B` (nezapisane/skriptne); **završene** rezervne kopije ostaju; poslednje uklanja `LAYOUT`. Za objavljeni P jedini put je `--resume`; posle aktivacije jedini put unazad je `--merge-back`.
 
-- **Testovi:** pravi `SIGKILL` (failpoint) pre i posle **svakog** trajnog efekta M0–M6 i između efekta i markera (po jedan test po redu tabele 6.4); I/O greška i `ENOSPC` (izolovani `tmpfs`) u M1, M2, M5; start sa svakim stanjem iz 6.2 (fail closed); drugi proces drži `LOCK_SH` → migrator ne počinje; `wal_checkpoint` busy → izlaz; ponovljen `--resume` konvergira; `--abort` posle M4 odbijen.
-- **Merljivo:** broj prekidnih tačaka pokrivenih testom = broj redova tabele 6.4 (100%); posle svakog oporavka heš po tabeli F i P jednak planu; nijedan red ni bajt Original ili Proxy medija nije izgubljen; vreme oporavka izmereno i prijavljeno.
-- **Reference nalaza:** Izvestaj §4 (B4). Kod: K13, `recorder.py:137–138`.
+**Idempotentnost:** svaki red ima tačno jedan dozvoljen ishod; ponovljen `--resume` iz istog stanja daje isto stanje; prekid samog oporavka vraća u isti red tabele.
+
+### 6.6 Trajnost: `SIGKILL` naspram gubitka napajanja
+
+- `SIGKILL`/pad procesa: garancije iz 6.5 se **dokazuju testovima** (`failpoint` + pravi `SIGKILL` pre i posle svakog efekta i **između efekta i markera**, i u toku samog `--resume`).
+- Gubitak napajanja: zavisi od `fsync` fajlova **i direktorijuma** i od barijera fajl-sistema; **nije dokazan** `SIGKILL` testovima i nije izmeren na ciljnom skladištu; ostaje dokumentovano ograničenje. Merenje na radnom serveru nije dozvoljeno.
+- Ne pretpostavlja se atomarnost dve baze; M4 i M5 su dva odvojena trajna efekta sa različitim redovima u 6.5. Gubitak `P` posle M5 (kvar medija) je van modela `SIGKILL`; kopija i `LAYOUT` ostaju, a oporavak je ručan.
+
+### 6.7 Prostor
+
+Potrebno slobodno mesto za M1–M5: `size(F) + size(B) + WAL_M5 + M ≤ 3·size(F) + M` (kopija ≤ `size(F)`, `B` ≤ veličina `proxy_*` redova u F ≤ `size(F)`, WAL za `DROP` ≤ `size(F)`); proverava se u M0a **i ponovo** pre M1, M2 i M5. Za merge-back: 7.8. Nedovoljan prostor = bezbedno odbijanje pre efekta; posle oslobađanja `--resume`.
+
+### 6.8 Kriterijumi i testovi B4
+
+- **Testovi:** pravi `SIGKILL` za **svaki** red tabele 6.5 i oba prelaza (efekat→marker, marker→sledeći efekat); `--abort` iz redova 3–6 uspeva, iz reda 7 odbijen; `UNKNOWN` redovi (2, 8, 15) ne menjaju nijedan fajl; start svake uloge u svakom stanju; `ENOSPC` u M1, M2, M5 (izolovani `tmpfs`); drugi proces drži `LOCK_SH` → migrator ne počinje; checkpoint busy → izlaz sa samo tehničkim izmenama; M0a neuspeh = 0 izmena (poređenje stabla pre/posle); ponovljen `--resume`, prekinut `--resume`; stvarno poređenje logičkih heševa po tabeli.
+- **Merljivo:** pokrivenost redova tabele 6.5 = 100%; tačno jedan dozvoljen ishod po stanju; 0 startova nad nepotpunom migracijom; 0 izgubljenih redova ili medija; broj redova nije imenilac pokrića — poredi se skup PK-ova i heš.
 
 ## 7. B5 — merge-back
 
-**Nalaz B5** (Izvestaj §5): nedostaju izvršivi koraci, pravila konflikata, `MERGE.pending`, oporavak od prekida i postupak sa karantinom i novim Original upisima.
+**Prethodna kontradikcija (v2):** G3 je zahtevao legacy šemu a G4 identičan heš svih kolona, iako `proxy_conflicts` ima 7 (legacy) naspram 8 (split) kolona; za `proxy_accounting`, `recording_refs`, `proxy_meta` nije postojao legacy ekvivalent; klasifikacija „identičan duplikat/konflikt“ pretpostavlja da F ima `proxy_*` redove, a M5 ih uklanja; karantinske tabele su nosile prefiks `proxy_` pa ih je M5 brisao; nije definisano kako razlikovati legitimnu promenu od zamene identiteta sesije; pad posle G0 pre kraja G1 nije imao nastavak; u G5 je postojao `LAYOUT.merged` dok je P imao staro ime; preduslov prostora `2·F+M` ne pokriva veliki P.
 
 ### 7.1 Svojstva
 
-Merge-back **ne gubi** nijedan validan red iz bilo kog kataloga (nove Original sesije, segmenti, operacije, F1 dnevnici; nove Proxy epohe, segmenti, generacije, gubici), sabira bajtove tačno jednom (preračunom iz redova, 3.2), može da se prekine u svakom koraku i nastavi, i **nikad ne briše izvor** dok rezultat nije proveren.
+Merge-back **ne gubi** nijedan validan red iz bilo kog kataloga, sabira bajtove tačno jednom (preračunom), može da se prekine u svakom koraku i nastavi, i **nikad ne briše izvor**. Standardni rollback je isključivo merge-back (D-F2-3); destruktivni rollback ne postoji (7.7).
 
-### 7.2 Koraci
+### 7.2 Mapiranje šeme u oba smera
 
-Preduslovi kao M0 (6.3): `LOCK_EX`, zaustavljeni procesi, `wal_checkpoint(TRUNCATE)` bez busy, `integrity_check` oba fajla. Marker `MERGE.pending` (oblik kao 6.2: `merge_id`, `step`, `plan_sha256`, SHA-256 oba kataloga u trenutku snimka).
+| Tabela | Ključ identiteta | Stabilna polja | Promenljiva polja | Samo split | Smer nazad (legacy) |
+|---|---|---|---|---|---|
+| `proxy_epochs` | `session_id, epoch` | `fps, original_pts, elapsed_us, frame_step, mux_offset` | `finished, last_sequence, failure` | — | iste kolone |
+| `proxy_segments` | `session_id, epoch, seq` | sve osim donjih | `listed, unlisted_reason` | — | iste kolone (uključujući `contract_version`, `original_timeline`) |
+| `proxy_conflicts` | `id` | svih 7 | — | **`bytes`** | **7 kolona**, `bytes` se ne prenosi (ostaje u `*.merged-*` i izveštaju; pri sledećem split-u se računa `stat`-om) |
+| `proxy_generations` | `session_id, generation` | `contract_version, original_timeline, start_original_pts, backend, active_backend, device, profile, fps, owner, reserved_us, started_us` | `state, lease_until_us, finished_us, last_sequence, dropped, last_range, exit_code, failure, confirmed_end, end_digest` | — | iste kolone |
+| `proxy_losses` | `session_id, generation, seq_from` | sve | — | — | iste |
+| `proxy_drops` | `session_id, generation, seq` | sve | — | — | iste |
+| `proxy_accounting`, `recording_refs`, `proxy_meta`, `proxy_playlist_state` | — | — | — | **izvedene/tehničke** | nemaju legacy ekvivalent; **ne prenose se**; ostaju u `proxy.sqlite3.merged-*`; pri sledećem split-u se izvode iz redova (latch se ponovo postavlja kad je `F` istinit) |
 
-- **G0 snimak:** upiše `MERGE.pending` (`fsync`); od sada svaki start odbija rad (6.2).
-- **G1 rezervne kopije:** `VACUUM INTO` obe baze u neprepisujuća imena `catalog.pre-merge.<id>.sqlite3` i `proxy.pre-merge.<id>.sqlite3` (SHA u marker). Ostaju do ručnog brisanja.
-- **G2 priprema i validacija:** za svaku `proxy_*` tabelu skup redova po **punom ključu** klasifikuje: (a) **nov red** (ključ ne postoji u F), (b) **identičan duplikat** (isti ključ i heš kolona) → preskače, (c) **konflikt** (isti ključ, drugačiji sadržaj), (d) **siroče** (sesija ne postoji u F). Rezultat u `merge_report.json`.
-- **G3 primena (jedna Original transakcija):** `BEGIN IMMEDIATE` na F; kreira `proxy_*` tabele po legacy šemi; ubaci redove klase (a); klasu (d) u `proxy_orphans` (7.6); klasu (c) u `proxy_conflicts_merge` (oba sadržaja, 7.4); preračuna `sessions.bytes = O + X` iz redova (3.2); upiše `catalog_meta.merge_epoch = merge_id` i `layout = 'legacy'`; `COMMIT`; `wal_checkpoint(TRUNCATE)`.
-- **G4 verifikacija:** F posle commit-a: svaki red klase (a) prisutan sa istim hešom; `sessions.bytes = O + X` iz redova za svaku sesiju; svaka nova Original sesija/segment/operacija iz snimka F prisutna; `integrity_check`; F1 dnevnici i Original segmenti netaknuti (ime i veličina, heš).
-- **G5 uklanjanje markera rasporeda:** `LAYOUT` → `LAYOUT.merged.<id>` (`rename` + `fsync` direktorijuma); `proxy.sqlite3` → `proxy.sqlite3.merged-<UTC>.<id>` (neprepisujuće, **ne briše se**); poslednje `MERGE.pending → MERGE.done.<id>` (`rename` + `fsync`).
+**Kanonski heš** tabele `H_t` = SHA-256 nad redovima u poretku PK-a, svaki red kao kanonski JSON nad **legacy kolonama** (znači `bytes` je izuzet iz `H_t`; zaseban `H_bytes` pokriva `bytes`). Umetanje je po **izričitoj listi kolona** (ne pozicioni `INSERT`), pa legacy tabela od 7 kolona i zatečeni `INSERT` sa 7 vrednosti ostaju ispravni. `proxy_feed_events` ostaje u Originalu u oba rasporeda i merge-back ga ne dira.
 
-### 7.3 Oporavak od prekida merge-back-a
+### 7.3 Koraci i oporavak
 
-Po artefaktima, kao 6.4: pre G3 COMMIT-a F je netaknut (transakcija atomska) → ponovi od G2 iz kopija; posle G3 COMMIT-a (`catalog_meta.merge_epoch = merge_id`) korak G3 se **ne ponavlja** (idempotentnost je u `merge_epoch`, a bajtovi su preračun, ne inkrement); prekid posle uklanjanja `LAYOUT` a pre `MERGE.pending → done` → `MERGE.pending` i dalje blokira start, `--resume-merge` samo doradi G5 jer su `LAYOUT.merged.<id>` i `*.merged-*` već tu; `LAYOUT` bez Proxy fajla ili obrnuto → fail closed sa tačnim opisom. Ponovljena komanda posle `MERGE.done.<id>` je no-op sa izlazom 0.
+Preduslovi kao M0a/M0b (6.4), uz prostor 7.8. **Jedinica klasifikacije je sesija:** sve redove jedne `sid` iz šest tabela razmatra se zajedno, pa zavisni segmenti, gubici i generacije nikad ne ostaju razdvojeni.
 
-### 7.4 Konflikti identiteta, revizija i referenci
+- **G0:** `LAYOUT.phase=G0` (marker iz `active`; `fsync`). Od sada svaki start je odbijen.
+- **G1:** `VACUUM INTO` **obe** baze u `catalog.pre-merge.<id>.sqlite3` i `proxy.pre-merge.<id>.sqlite3` (isti `partial` → objava → logički heš protokol kao M1); `phase=G1` tek kad su **obe** objavljene i zapisane.
+- **G2 priprema i klasifikacija:** F **mora** biti `layout='split'` i **ne sme** imati nijednu od šest tabela (inače `UNKNOWN`: F nije split katalog). Za svaku `sid` iz P: **(a) uključi** — sesija postoji u F i identitet `(channel_id, created_us)` iz `recording_refs` se poklapa sa `sessions`; **(c) konflikt identiteta** — sesija postoji sa različitim identitetom (zamenjena sesija); **(d) siroče** — sesija ne postoji u F. Rezultat je `merge_report.json`; ako postoji (c) → `NEEDS_ACK` (`--ack-conflicts <sha256>`; potvrda ovlašćuje nastavak **bez** tih grupa, one ostaju u karantinu; odbijanje = `--abort-merge`). Ne postoji automatsko rešavanje.
+- **G3 primena (jedna Original transakcija):** kreira šest tabela po legacy DDL-u; umeće grupe (a) po izričitim kolonama; grupe (c) i (d) ide u `catalog_quarantine_conflicts` / `catalog_quarantine_orphans` (`merge_id`, `sid`, `source_table`, `row_json`, oba identiteta za (c)); preračuna `sessions.bytes = O + X` za grupe (a) (3.2); arhivska pravila (7.5); `catalog_meta` (`layout='legacy'`, `merge_id`, `history`); `COMMIT`; `wal_checkpoint(TRUNCATE)`.
+- **G4 provera:** (i) po tabeli `H_t(P ∩ grupe a) = H_t(F)` i skup PK-ova (digest svakog PK-a) jednak; (ii) `count(P_t) = count(F_t) + count(karantin_t)` **i** multiskup PK digesta `P_t = F_t ⊎ karantin_t`; (iii) `row_json` karantina se heš-poklapa sa izvornim redovima; (iv) `sessions.bytes = O + X` iz redova; (v) F1 tragovi: fajlovi dnevnika (ime, veličina, heš), `feed_final_crc` i `end_digest` (kolona) nepromenjeni; (vi) Original segmenti netaknuti; (vii) `integrity_check`. Tek tada `phase=G4`.
+- **G5:** (1) `proxy.sqlite3 → proxy.sqlite3.merged-<UTC>.<id>` neprepisujuće (`renameat2`, `fsync` direktorijuma); (2) `phase=G5`; (3) `LAYOUT → LAYOUT.merged.<id>` (jedno atomsko preimenovanje je **završetak**). Redosled je namerno takav da `LAYOUT` ostane do poslednjeg koraka, pa nema stanja u kome `LAYOUT.merged` postoji a `P` ima staro ime.
 
-| Slučaj | Postupak |
-|---|---|
-| isti PK, isti sadržaj | preskoči (idempotentno) |
-| isti PK, različit sadržaj | **ne prepisuje nijedan**: oba sadržaja u `proxy_conflicts_merge` (Original); izlaz iz G2 je `NEEDS_ACK`; merge nastavlja tek komandom `--ack-conflicts <sha256>`; red u F zadržava postojeće vrednosti, Proxy vrednosti ostaju sačuvane u karantinu i u izvornom fajlu |
-| `proxy_segments` red za sesiju koje nema u F | siroče (7.6) |
-| generacija `RUNNING` sa lease-om u budućnosti | ne menja se u G3; posle merge-a ponovo važi postojeći `recover_generations` (istek lease-a → `UNKNOWN`) |
-| revizije (`proxy_revision_archived`, `revision`) | u legacy rasporedu revizija ne postoji; `proxy_revision_archived` se u G3 postavlja na `NULL`; `archive_state` se ne dira, a legacy `_commit` ponovo vraća `archived → requested` po K2 pri novom Proxy upisu; sesije čiji su Proxy redovi noviji od poslednjeg arhiviranja dobijaju `archive_state='requested'` u G3 (jedina promena `archive_state` u merge-u, zabeležena u izveštaju) |
-| sesija zamenjena u F posle split-a (isti `id`, drugačiji sadržaj) | konflikt reference → `NEEDS_ACK`, ništa se ne prepisuje |
+**Tabela stanja merge-back-a** (svaki start odbijen u svim redovima 16a–16h osim završnog):
+
+| # | `phase` | F | P | Ishod |
+|---|---|---|---|---|
+| 16a | G0 | split | P | kopije: nema/delimične/objavljene-nezapisane → postupak iz reda 3 za obe; `--abort-merge` dozvoljen |
+| 16b | G1 | split | P | G2 |
+| 16c | G1/G2 sa `NEEDS_ACK` | split | P | samo `--ack-conflicts` ili `--abort-merge` |
+| 16d | G2 ack | split (nema šest tabela) | P | G3 (transakcija atomska: pad = ništa) |
+| 16e | G2 | **legacy-merged** (`catalog_meta.merge_id = merge_id`) | P | zapiši `G3`; G3 se **ne** ponavlja; `--abort-merge` **odbijen** |
+| 16f | G3 | legacy-merged | P | G4 → `G4` |
+| 16g | G4 | legacy-merged | P (staro ime) | G5 (1) |
+| 16h | G4 | legacy-merged | nema P; `*.merged-*.<id>` postoji | `G5` pa preimenovanje markera |
+| 16i | — (`LAYOUT.merged.<id>`) | legacy | nema P | `LEGACY`; ponovljena komanda je no-op sa izlazom 0 |
+
+### 7.4 Prelaz: arhiva i revizije
+
+Za svaku grupu (a): `proxy_revision_archived` se u F **zadržava kolonom** (legacy ga ne koristi), ali se pravilo K2 ponovo primenjuje ovako: ako je `archive_state='archived'` **i** `proxy_revision_archived = revision` (poslednja revizija P) → ostaje `archived` (legacy garancija: nema novijeg od kopije); inače → `archive_state='requested'` (jedina promena `archive_state` u merge-u, zapisana u izveštaju). `session.json` se i u legacy rasporedu piše po izričitoj listi kolona K17 (5.4), pa postojeća kolona ne menja izlaz.
 
 ### 7.5 Dvosmerno očuvanje
 
-Merge-back čuva: nove Original redove (F je već autoritativan, G3 ništa ne briše iz F), nove Proxy redove (G3), `proxy_feed_events` (legacy, netaknut), F1 dnevnike (fajlovi, netaknuti), `end_digest` (kolona generacije kopira se kao deo reda).
+Nove Original redove F već ima (G3 ništa ne briše iz F); nove Proxy redove umeće G3; `proxy_feed_events` ostaje; F1 dnevnici su fajlovi; `end_digest` ide kao kolona reda generacije.
 
-### 7.6 Karantin `proxy_orphans` i round-trip
+### 7.6 Karantin
 
-`proxy_orphans(source_table, source_pk_json, row_json, reason, first_seen_us, merge_id)` je tabela u Originalu koja služi migraciji i merge-back-u (siročad iz legacy rasporeda, G3 klasa (d)). U razdvojenom radu siročad se obeležavaju u `proxy_accounting.orphan` (odeljak 8) i ne premeštaju u Original. Medijski fajlovi siročadi ostaju na disku netaknuti. Round-trip (split → novi upisi → merge-back → split ponovo) poredi heš po tabeli **normalnih redova** i zasebno heš skupa karantina; pri ponovnom split-u karantin se vraća u Proxy fajl kao siročad sa oznakom u `proxy_accounting.orphan`, što round-trip čini determinističkim.
+`catalog_quarantine_orphans(source_table, sid, source_pk_json, row_json, merge_id, first_seen_us)` i `catalog_quarantine_conflicts(source_table, sid, source_pk_json, row_json, f_identity_json, p_identity_json, merge_id, first_seen_us)` su **tabele dokaza u Originalu** i **ostaju u F** u svakom rasporedu (M5 ih ne dira, ne vraćaju se u P pri ponovnom split-u). Ne nose brojane bajtove (3.1); fajlovi siročadi ostaju na disku netaknuti. Round-trip poredi `H_t` normalnih redova **i** zaseban heš karantina; pošto karantin ostaje u F, ishod je deterministički.
 
 ### 7.7 Zabranjeno
 
-`--discard-after-split` ne postoji; nema komande koja briše `proxy.sqlite3` ili rezervne kopije; standardni rollback je isključivo `--merge-back`. `--abort` važi samo za `step < M4` (6.4).
+`--discard-after-split` ne postoji; ne postoji komanda koja briše `proxy.sqlite3`, rezervne kopije ili `*.merged-*`; standardni rollback je isključivo `--merge-back`.
 
-### 7.8 Testovi i kriterijumi B5
+### 7.8 Prostor, testovi i kriterijumi B5
 
-- **Testovi:** merge-back posle novih Proxy redova, novih Original sesija/segmenata/operacija i F1 dnevnika tokom split runtime-a; divergentan red (`NEEDS_ACK`); siroče; oštećen izvor (`integrity_check` pada → odbijeno bez izmena); neusaglašeni ključevi; prekid pre G3, usred G3 transakcije, između COMMIT-a i markera i posle uklanjanja `LAYOUT` (pravi `SIGKILL`); odbijanje prepisivanja postojećih `*.merged-*`; round-trip.
-- **Merljivo:** broj izgubljenih validnih redova = 0 (heš po tabeli, oba smera); `sessions.bytes = O + X` iz redova za svaku sesiju (razlika 0 B); ponovljen `--resume-merge` posle bilo koje tačke daje isto stanje i **nikad** dvostruki obračun; rezervne kopije i `proxy.sqlite3.merged-*` prisutni posle svakog scenarija.
-- **Reference nalaza:** Izvestaj §5 (B5). Kod: K2, K6, K14.
+- **Prostor:** `size(F) + 3·size(P) + M` (kopije `F` i `P`, rast `F` do `size(P)`, WAL do `size(P)`); proverava se u M0a i pre G1 i G3; nedovoljno = bezbedno odbijanje, nastavak posle oslobađanja.
+- **Testovi (dva uzastopna ciklusa split → upisi na obe strane → merge-back → split):** novi upisi na **obe** strane; novi legacy konflikt posle povratka; konflikt identiteta (odbijen i odobren/ACK); siroče; prekidi oko **oba** backupa i **svakog** rename-a (G1, G5(1), G5(3)); pad pre G3, usred, između COMMIT-a i markera; odbijanje prepisivanja postojećeg `*.merged-*`; nedovoljan prostor; oštećen izvor.
+- **Merljivo:** 0 izgubljenih validnih ključeva i 0 izgubljenih sadržaja konflikata (skup PK digesta, oba smera); 0 B dupliranja; iste F1 tragove i `end_digest`; ponovljen `--resume-merge` posle bilo koje tačke daje isto stanje; rezervne kopije i `*.merged-*` prisutne posle svakog scenarija.
 
 ## 8. Reconciliation
 
-`dvr reconcile` je offline alat (pod `LOCK_EX`); svaka promena je jedna transakcija **jednog** fajla, bez pretpostavke o atomarnosti oba. `recover_generations` je Proxy-only operacija (nema Original RW).
+`dvr reconcile` je offline alat (pod `LOCK_EX`); svaka promena je jedna transakcija **jednog** fajla. `recover_generations` je Proxy-only (nema Original RW).
 
 | Stanje | Postupak |
 |---|---|
-| validan kompletan par (TS + mapa) na disku, nema reda u `proxy_segments` | verifikuj `session_id`/PTS/UTC i heš; validan → **katalogizuj jednom** (red i `proxy_accounting`); nevalidan ili konfliktan → izveštaj i **zaštiti dokaz** (premesti u `…/proxy/quarantine/`, ne briše se); ništa se ne odbacuje automatski |
-| red u `proxy_segments` bez TS ili mape ili sa pogrešnim SHA | označi `unlisted_reason='missing_or_corrupt'` po postojećem putu `restore`; idempotentan `restore` ako Proxy ponovo isporuči; inače GAP; izveštaj |
-| dokazano nepotpun privremeni fajl `.tmp-*` | čisti se postojećom politikom (`recover`) |
+| validan kompletan par na disku, nema reda | verifikuj `session_id`/PTS/UTC i heš; validan → **katalogizuj jednom** (to **nije** novi prijem: ne prolazi kroz Proxy admission, ali se broji, 9.5); nevalidan → izveštaj i zaštita dokaza (`…/proxy/quarantine/`), ništa se ne briše |
+| red bez TS ili mape ili sa pogrešnim SHA | `unlisted_reason='missing_or_corrupt'` po postojećem `restore`; inače GAP; izveštaj |
+| `.tmp-*` | čisti se postojećom politikom |
 | Proxy red za sesiju koje nema u Originalu | `orphan` u `proxy_accounting`, izveštaj, ne briše se |
 | Original završen, generacija `STARTING/RUNNING` | istek lease-a → `UNKNOWN` (`recover_generations`) |
-| `sessions.bytes ≠ O` ili `proxy_accounting.bytes ≠ X` | preračun iz redova uz upis traga (3.7) |
-| `proxy_usage` zastareo/nedostaje | ponovo se izvodi iz `proxy_accounting` |
+| `sessions.bytes ≠ O` ili `x_bytes/c_bytes ≠ X/C` | preračun iz redova uz trag (3.7) |
+| `proxy_usage` zastareo/nedostaje | ponovo se izvodi |
 | `recording_refs` ≠ Original | osvežava se iz Originala |
-| `proxy_accounting.revision < proxy_revision_archived` (ne bi smelo) | izveštaj; archiver ponovo kopira |
-| feed dnevnik `open` posle pada | `unverified: restart` (F1, nepromenjeno) |
+| `revision < proxy_revision_archived` ili `NULL` | izveštaj; archiver ponovo kopira; retention nije podoban (5.4) |
+| feed dnevnik `open` posle pada | `unverified: restart` (F1) |
 
-## 9. B6 — kvote i prioritet Original DVR-a
+## 9. B6 — kvote, zastareli snimak i prioritet Originala
 
-**Nalaz B6** (Izvestaj §7): zatečeno `QUOTA_SHARE=0.95` ograničava **ukupno**, a ne Proxy zasebno; podrazumevana `min_free_bytes` krši predloženu rezervu; admission mora biti jedna Proxy-only odluka; fallback `stale → P` može odbiti `record()` zbog zastarelosti; zajednička konfiguracija i `proxy_usage` validacija; razlika kvota/skladište/`ENOSPC`.
+**Prethodna kontradikcija (v2):** §9.3 je tvrdio da je prekoračenje „ograničeno obimom upisanim između dva snimka (≤ 5 s)“, a istovremeno je dopuštao da zastareli snimak traje zauvek; pri `Q=100, P=40, R=60, M=10, O=50` i snimku `0` Proxy zakonito primi 40, sampler stane, Original raste do 99 (granica `100 − 0`), ukupno **139**. §9.2 je dopuštao smanjenje `P` ispod `Q_p` (`Q=100`, `P` 40→10, `Q_p=40`, `R=90` → ukupno do 130), pa su I-B6.2 i test `ukupno ≤ P` neostvarivi. §9.4 nije rekao da li `C` već jeste u `Q_p_committed` u oba izraza ni kako se izbegava dvostruko računanje rezervacije i commit-a; zaostali fajl posle pada nije bio pokriven.
 
-### 9.1 Pojmovi i konfiguracija
+### 9.1 Pojmovi, režimi i konfiguracija
 
-- `Q = quota_bytes` (postojeće, meka ukupna granica), `P = proxy_quota_bytes` (novo, gornja granica Proxy bajtova), `R = Q − P` **garantovana rezerva Originala**. `M = min_free_bytes` (podrazumevano 2 GiB) ostaje **fizički** prag `statvfs` (K5), nezavisan od logičke kvote.
-- **Jedini izvor** `proxy_quota_bytes` je owner-only JSON `Settings` koji uređuje administrator Engine-a (D-F2-4); nema REST rute, CLI zastavice ni Clipper poziva (D-F2-7, D-F2-8). Menja se izmenom fajla i **restartom**; nema vrućeg učitavanja.
-- **Dva režima, strogo odvojena (D-F2-9):**
+`Q = quota_bytes`, `P = proxy_quota_bytes`, `R = Q − P`, `M = min_free_bytes` (podrazumevano 2 GiB, fizički prag `statvfs`, nezavisan od logičke kvote). Izvor `P` je isključivo owner-only JSON `Settings` (D-F2-4); nema REST rute ni Clipper poziva (D-F2-7/8); promena = izmena fajla + restart procesa (nema vrućeg učitavanja).
 
-| | **Legacy režim** (bez `LAYOUT`, jedan fajl) | **Split režim** (`LAYOUT`, dva fajla) |
+| | **Legacy** (bez `LAYOUT`) | **Split** (`phase=active`) |
 |---|---|---|
-| kvota | postojeći model **ukupne** kvote: Proxy odbija kad `Q_o + Q_p + dolazni > 0,95 · Q`, Original kad `Q_o + Q_p ≥ Q` (K5, danas) | zasebni limit Proxy-ja `P` i garantovana rezerva Originala `R = Q − P` |
-| `proxy_quota_bytes` | **ignoriše se** (ako je zadat u konfiguraciji, legacy ga ne koristi i loguje jedno upozorenje pri startu) | **obavezan, eksplicitan i validiran** (9.2); bez njega split se ne aktivira i ne startuje |
-| podrazumevana vrednost | da (0,95 Q ukupno), kod se **ne menja** | **ne postoji** (nema implicitnog `P`) |
-| kod koji odlučuje | postojeća putanja (`Catalog.used_bytes()` = zbir, `storage.refusal`, `QUOTA_SHARE`) **bez izmene** | `original_admission()` (9.3) i `admission` Proxy-ja (9.4) |
-| garancije F2 (izolacija brava, rezerva, prioritet Originala) | **ne važe**: jedan fajl, jedna pisarska brava (opis problema u odeljku 1) | važe (odeljci 4, 9.3, 9.4) |
-| kompatibilnost | zlatno poređenje odluka iz K5 pre i posle isporuke F2 koda: **identične** | nove F2 garancije; poređenje sa legacy samo gde je ugovor isti (odeljak 10) |
+| kvota | postojeći model ukupne kvote: Proxy odbija kad `Q_o + Q_p + dolazni > 0,95·Q`, Original kad `Q_o + Q_p ≥ Q` (K5) | zasebna granica Proxy-ja `P` i rezerva Originala `R = Q − P` |
+| `proxy_quota_bytes` | **ignoriše se** (jedno upozorenje pri startu) | **obavezan i validiran** (9.2) |
+| podrazumevana vrednost | da (0,95 Q ukupno); kod se **ne menja** | **ne postoji** |
+| kod odluke | postojeća putanja bez izmene | `original_admission()` (9.3), Proxy admission (9.4) |
+| F2 garancije | ne važe | važe |
 
-Legacy režim ostaje podrazumevan do eksplicitne odluke administratora i zadovoljenih preduslova (10.7); isporuka F2 koda bez `LAYOUT` ne menja nijednu odluku o kvoti. Povratak iz split-a (`--merge-back`) vraća kvotu na legacy model (0,95 Q ukupno) i taj prelaz je deo kriterijuma 7.8.
-- **Primer razlike (Q=100, Original=60, Proxy=35):** legacy odbija Proxy rast (ukupno 95); split sa `P=40` prihvata rast do 40 dok je ukupno ≤ 100. To je namerna vlasnička politika split režima, ne tiha promena legacy ponašanja; obe odluke su testirane.
+Legacy režim ostaje podrazumevan; povratak merge-back-om vraća legacy tabelu K5 (test 9.9 (13)). Dokaz istih odluka: za skup kombinacija neposredno **ispod, na i iznad** `0,95·Q` i `Q`, pri niskom slobodnom prostoru i pri zadatom `P` u legacy režimu, odluka i kod odbijanja su isti pre i posle isporuke F2 koda.
 
-### 9.2 Validacija politike Proxy kvote (uslov aktiviranja split-a; u split režimu nevažeće = odbij start sa jasnom greškom)
+### 9.2 Validacija politike (uslov aktivacije; nevažeće u split-u = odbij start uloge)
 
-| Pravilo | Napomena |
-|---|---|
-| `proxy_quota_bytes` **mora postojati** i biti `int` (ne `bool`), `0 ≤ P < Q` | `P=0`: Proxy ne prima (`quota_exceeded`); odsustvo polja u split režimu = odbijen start/aktiviranje |
-| fizička rezerva: `Q − P ≥ M` | logička rezerva ne sme biti manja od fizičkog praga (primer Izvestaja: Q=10 GiB, M=2 GiB → `P ≤ 8 GiB`); implicitno `0,95·Q` se u modelu sa `P` **ne** primenjuje, pa nema kršenja |
-| `Q > 0`, `M ≥ 0` (postojeće) | nepromenjeno |
-| `Q ≤ M` (danas moguće) | dozvoljeno samo u legacy režimu; split se ne aktivira |
-| smanjenje `P` ispod `Q_p` | start dozvoljen; Proxy odbija nove prijeme (`quota_exceeded`) dok upotreba ne padne; upozorenje; podaci se ne brišu |
+`proxy_quota_bytes` postoji i je `int` (ne `bool`), `0 ≤ P < Q`; `Q > M`; `R = Q − P ≥ M`; `M ≥ 0`. `P = 0`: Proxy ne prima (`quota_exceeded`), što je **logička** rezerva; fizički `ENOSPC` ostaje moguć. Smanjenje `P` ispod `Q_p` je dozvoljeno i opisano u 9.6.
 
-### 9.3 Admission Originala (jedna funkcija: recorder, `…/recording/start`, status)
+### 9.3 Admission Originala (jedna čista funkcija)
 
-`original_admission()` koriste `Segmenter._open`, `POST …/recording/start` i `GET /api/v1/storage` (`accepting`, `refusal`), tako da ne mogu dati različite odgovore. Ulazi: `Q_o` (Original katalog), `Q`, `P`, `M`, `statvfs`, **poslednji validan snimak** `Q_p_poznato` (4.2). Važi samo u split režimu:
-1. `Q_o < R` → **uvek dopušteno po kvoti** (garantovana rezerva); odbija se samo fizički (`low_disk_space`/`ENOSPC`).
-2. u suprotnom dopušteno dok `Q_o < Q − min(Q_p_poznato, P)`; kad nikad nije primljen validan snimak, `Q_p_poznato = P` (granica je tačno rezerva `R`).
-3. **Zastarelost nikad ne pooštrava granicu.** Snimak koji stari ostaje poslednji poznat; starost služi samo dijagnostici. Zato „zastarelost ne zaustavlja `record()`“ važi doslovno: odbijanje je moguće samo ako je poslednja poznata vrednost (kad je primljena) to zahtevala, ili fizički prostor nije dostupan.
-4. **Bez dinamičkog pozajmljivanja na osnovu nepouzdanih podataka:** pozajmica (iznad `R`) postoji samo do `Q − min(Q_p_poznato, P)` i samo iz validnog snimka; drugog oblika pozajmljivanja u početnom izdanju nema.
+`original_admission(Q_o, Q, P, M, K, statvfs)` je **čista** funkcija; koriste je `Segmenter._open`, `POST …/recording/start` i `/storage`. Ulazi: `Q_o` (Original), `K` = poslednji **validan** `Q_p` iz snimka (`x_bytes + c_bytes`), a bez ijednog validnog snimka u memoriji: **bootstrap** redom: `run/<channel>.proxy_snapshot` → `catalog_meta.k_boot` → `K = P`. Pravilo (samo split):
 
-**Legacy režim ne koristi `original_admission()`**: njegova putanja ostaje postojeća (K3, K5) i nepromenjena; nikakav „podrazumevani `P`“ u split režimu ne postoji (D-F2-9).
+> dozvoljeno po kvoti ⇔ `Q_o < Q − min(K, P)`
 
-Primer iz Izvestaja (Q=100, P=95, svež `proxy_bytes=10`, Original do 60, snimak zastari): granica ostaje `100 − 10 = 90`, naredni `record()` **nije** odbijen zbog zastarelosti. Ako Proxy zaista poraste, Proxy admission (9.4) odbija prijem kad `Q_o + Q_p + dolazni > Q`, pa Original ne gubi prostor koji već koristi. Prekoračenje `Q` je meko i ograničeno obimom upisanim između dva snimka (≤ 5 s) uz fizičku zaštitu `statvfs`.
+Jedno pravilo obuhvata garantovanu rezervu: `min(K,P) ≤ P` ⇒ desna strana ≥ `R`, pa je `Q_o < R` **uvek** dozvoljeno po kvoti; iznad `R` se „pozajmljuje“ samo koliko poslednji validan snimak dokazuje da Proxy nije zauzeo. `statvfs` (`M`) odbija fizički. Svojstva:
+1. **Starost snimka ne ulazi u odluku.** Zastarelost nikad ne pooštrava ni ne popušta granicu (O-2); starost je samo dijagnostika. Zato je odbijanje `record()` zbog starosti nemoguće po konstrukciji. Kad ne postoji nijedan izvor za `K` (ni memorija, ni `run/…proxy_snapshot`, ni `k_boot`), `K = P` i granica je `R`; to je odsustvo dokaza o pozajmljivanju, ne starost, i traje najviše do prvog validnog uzorka (≤ 1 period uzorkovanja posle starta).
+2. **Zavisnost samo od lokalnih resursa recordera:** Original katalog, `statvfs`, memorijska referenca. Dostupnost Proxy procesa ne ulazi u odluku.
+3. API proces (writer uloga) koristi isti `original_admission` sa `K` iz **sopstvenog** `proxy_accounting` (svež); „isti ulazi → isti izlaz“ važi za sve potrošače (test), a različiti `K` su različiti ulazi.
 
-### 9.4 Admission Proxy-ja (samostalno i serijalizovano)
+### 9.4 Admission Proxy-ja (jedan writer, jedna brava, tačan zbir)
 
-Proxy writer proces drži **jednu** procesnu bravu `admission` (samo Proxy niti; recorder je ne vidi) pod kojom, **po svim sesijama**, atomski: (1) čita `Q_p_committed` (`proxy_accounting`) + `reserved_inflight` + `C` (konflikti i karantin, 3.1); (2) proverava `Q_p_committed + reserved_inflight + dolazni ≤ P`, `Q_o + Q_p_committed + reserved_inflight + dolazni ≤ Q` (`Q_o` iz kratkog RO upita na Original; ako nije čitljiv → prolazna greška, K12) i `statvfs`; (3) upiše rezervaciju u memoriju. Posle commit-a reda rezervacija prelazi u `proxy_accounting`; pri grešci/odbijanju se oslobađa. **Pad:** rezervacija je samo u memoriji; reconciliation (odeljak 8) preračunava `proxy_accounting` iz redova i katalogizuje/karantinuje validne parove; `proxy_usage` se izvodi ponovo. Dva različita `sid` više ne mogu da vide isti slobodan prostor (zatvara K7). Nema zajedničke brave koju recorder čeka.
+Proxy writer drži **procesnu** bravu `admission` (samo Proxy niti; recorder je ne vidi) i `proxy.writer.lock` (5.1). Definicije bez dvostrukog računanja: `Q_p = Σ(x_bytes + c_bytes)` (`C` je u `Q_p` **tačno jednom**, u oba izraza ispod); `Rsv` = zbir nepotvrđenih rezervacija (samo memorija). Pod bravom, atomski: (1) čita `Q_p`, `Rsv`; (2) kratko RO čitanje `Q_o`; (3) odbija ako `Q_p + Rsv + b > P` **ili** `Q_o + Q_p + Rsv + b > Q` **ili** `statvfs` ispod `M`; `b` = TS + mapa dolaznog para (i za konfliktni par: on se **na commit-u prevodi u `C`**, ne u `X`); (4) upisuje rezervaciju. Za primer `X=90, C=8, P=100, b=4`: `Q_p = 98`, `98 + 0 + 4 = 102 > 100` ⇒ **odbijanje**.
 
-Obračun u `P`: **logički** = `X` (listovani i nelistovani) + `C` (konflikti, karantin); **fizički** (ne računa se u `P`, pokriva ga `M`/`statvfs`): `.tmp-*`, WAL fajlovi, F1 dnevnici. Konflikti, retry, `recover`, `restore` i duplicate restore prolaze kroz isti `admission` i obračun.
+**Rezervacija** nastaje u koraku (4); prestaje: (i) posle Proxy COMMIT-a, u **istom** kritičnom odeljku admission brave u kome se `Q_p` povećava (drugi prijem nikad ne vidi i rezervaciju i commit), (ii) pri odbijanju/izuzetku u `finally`, (iii) pri padu procesa nestaje (memorija). **Posle pada:** writer startuje u stanju `recovering`: `proxy.writer.lock`, `recover()` nad svim sesijama (katalogizuje validne objavljene parove — **bez** provere `P`, jer nije novi prijem), preračun `x_bytes/c_bytes` iz redova, objava snimka; **dok se to ne završi, svaki prijem se odbija** sa `storage_unavailable` (ponavlja se do roka). Validan objavljen par se uvek zadržava (K14), čak i ako `Q_p > P` posle obnove (9.6).
 
-### 9.5 Zajednička konfiguracija i epoha
+Konflikti, retry, `recover`, `restore` i duplicate restore prolaze kroz isti obračun; **fizički** ne računati (pokriva ih `M`): `.tmp-*`, WAL, F1 dnevnici.
 
-`config_epoch` = prvih 8 bajtova SHA-256 kanonizovanih `(Q, P, M)`; Proxy ga objavljuje u `proxy_usage` i `proxy_meta`, recorder računa svoju. **Neslaganje:** (a) recorder koristi **svoju** konfiguraciju za rezervu Originala (Original ne zavisi od tuđe konfiguracije) i loguje upozorenje (nit uzorkovanja); (b) Proxy pri startu poredi `config_epoch` iz `proxy_meta` sa svojom i, ako se razlikuje, **prvo** odbija prijem (`quota_exceeded`) dok se `admission` ne reinicijalizuje sa novom epohom, tek onda prihvata; (c) smanjenje `P` ispod već zauzetog je dozvoljeno (9.2).
+### 9.5 Rezervacije i bajtovi u letu
 
-### 9.6 Razlikovanje uzroka odbijanja
+Red zaostalih fajlova posle pada (objavljen par bez reda) ulazi u `Q_p` obnovom (9.4); najviše `N_inflight · b_max` iznad `P` (`N_inflight` = istovremeni prijemi u trenutku pada). Ovo je jedini put kojim `Q_p` može da poraste preko `P` bez novog prijema.
+
+### 9.6 Promena konfiguracije i nasleđeni višak
+
+**Nasleđeni višak** `E = max(0, Q_p − P)` (npr. posle smanjenja `P`, ili posle 9.5). Pravila (O-3 podrazumevano):
+1. **Proxy:** dok je `Q_p + b > P`, ništa se ne prima (`quota_exceeded`); `Q_p` je tada **nerastuće** (osim 9.5). Podaci se ne brišu. Postojeći višak se **ne računa** kao novi prijem i ne aktivira nikakav ACK.
+2. **Original:** pravilo 9.3 sa novim `P`; `R = Q − P` je garantovano (D-F2-6); ukupno `< Q + E`.
+3. **Primer iz revizije:** `Q=100`, `P` 40→10, `Q_p=40`: `R=90`, `E=30`; Original raste do 89, ukupno ≤ `89 + 40 = 129 < 130 = Q + E`; I-B6.2 se zato formuliše kao „**nijedan novi prijem kad `Q_p + b > P`**“, ne kao „ukupna upotreba ≤ `P`“.
+
+**Postupak promene politike** (bez vrućeg učitavanja, bez paralelnog prijema pod dve politike): (i) administrator menja JSON i restartuje procese **redom po „strani koja gubi“**: kad se **`P` smanjuje** — prvo Proxy writer (prestaje da prima iznad novog `P`), zatim recorderi; kad se **`P` povećava** — prvo recorderi (Original ne računa više na staru rezervu), zatim Proxy writer. (ii) **Proxy writer drži jednu politiku za ceo život procesa**; pri startu, pod `admission` bravom, **pre prvog prijema**: validira (9.2) (nevažeće → writer uloga ne startuje, Original uloge nisu pogođene), preračuna `Q_p` iz redova, upiše novi `config_epoch`/politiku u `proxy_meta` (Proxy transakcija), objavi snimak i tek tada otvori prijem; do tada svaki prijem → `storage_unavailable`. (iii) `config_epoch` u snimku je dijagnostika: recorder pri nepodudaranju samo loguje (iz niti uzorkovanja) i **koristi svoju** politiku (Original ne zavisi od tuđe konfiguracije). (iv) U prozoru dok procesi rade pod različitim politikama važi T3 (9.8).
+
+### 9.7 Redovan start i politika
+
+`config_epoch` nije uslov redovnog starta (6.2); proveravaju se samo validnost 9.2 (writer uloga) i `layout_id`. Time se ne blokira legitimna promena politike niti restart pojedinačne uloge.
+
+### 9.8 Granice prekoračenja (matematika)
+
+Oznake: `a` = trenutak poslednjeg odobrenja rasta Originala, `K_a` = vrednost `K` u tom odobrenju, `S` = zbir bajtova otvorenih (neprevrdenih) segmenata svih kanala u trenutku `a` (`S ≤ N_open · S_o`, `S_o` = najveći segment; **nije konfigurisan i ne obećava se**, F2.4 meri i prijavljuje).
+
+**T1 (zastareo ili bilo kakav `K`; bez vremena).** Ako Proxy admission održava `Q_p ≤ P` i Original odobrava rast samo kad `Q_o < Q − min(K_a, P)`, tada u svakom trenutku
+`Q_o + Q_p < Q − min(K_a, P) + S + P`, tj. **ukupno ≤ Q + (P − min(K_a,P)) + S − 1** ≤ `Q + P + S − 1`.
+*Dokaz.* Odobrenje daje `Q_o(a) ≤ Q − min(K_a,P) − 1`; do sledećeg odobrenja raste najviše za `S`; `Q_p ≤ P`. ∎
+*Tačnost (protivprimer koji je reviziju nezavisno potvrdio):* `Q=100, P=40, K_a=0, Q_o(a)=50`: Proxy zakonito primi 40 (`50 + 40 ≤ 100`), sampler stane, Original raste po 1 do `Q_o=99`; ukupno **139 = 100 + 40 − 0 + 0 − 1**. Granica je dostignuta, **nije** „5 sekundi“: T1 ne zavisi od vremena.
+
+**T1′ (svež snimak).** Ako je `K_a` pročitan u trenutku `t_k`, višak je najviše `Δ_p` = bajtovi koje je Proxy prihvatio posle `t_k`: `Δ_p ≤ ρ_p · (a − t_k)`, gde je `ρ_p` najveća brzina prijema Proxy-ja. **`ρ_p` nije konfigurisan ni izmeren**; period 5 s je period pokušaja i **ne** dokazuje vremensku granicu. F2.4 meri `ρ_p` na fixture-ima samo radi izveštaja, bez ugovorne tvrdnje.
+
+**T2 (nasleđeni višak).** Uz 9.6 pravilo 2: ukupno `< Q + E` (`E = Q_p − P`). Sa 9.5: `Q_p ≤ P + N_inflight · b_max`.
+
+**T3 (mešovite politike tokom rolling restarta).** Ako Original koristi `(Q_o', P_o')` a Proxy `(Q_p', P_p')`: ukupno `< Q_o' + P_p' + S`. Za nepromenjen `Q`: `< Q + max(P_stari, P_novi) + S`. Redosled restarta iz 9.6 (i) ne menja ovu granicu; smanjuje trajanje prozora.
+
+**Uslovi važenja:** (c1) jedan Proxy writer (`proxy.writer.lock`); (c2) Proxy admission radi sa svežim čitanjem `Q_o` pri **svakom** prijemu; (c3) `statvfs` radi nezavisno; (c4) `S` je ograničeno; (c5) `Q_p` raste samo prijemom (9.5). **Granice su meke kvote**: ispod njih fizički prostor štiti jedino `M`/`ENOSPC`; iznad se ne obećava ništa osim ovde izvedenih nejednakosti.
+
+**Zastarelost i ponašanje kad uzorkovanje stane:** Original nastavlja po poslednjem `K` (O-2, podrazumevano) i važi T1; Proxy nastavlja da prima po svom svežem `Q_o`; Proxy `Q_p` je u snimku uvek tačan kad ga čita; nijedna od strana ne zavisi od svežine. **Konzervativni obračun zastarelog podatka** je zato izričit i jednostavan: `K` se **nikad ne smanjuje** zbog starosti, a bootstrap bez snimka daje najkonzervativniju vrednost `K = P` (granica `R`).
+
+**Prioritet Originala i nezavisnost:** Original (a) ima `R` uvek dostupno po kvoti, (b) ne čeka nijednu Proxy bravu ni proces, (c) radi i kad `proxy.sqlite3` ne postoji ili je nečitljiv, (d) pri `Q_o ≥ Q − min(K,P)` odbija samo **otvaranje novog segmenta** po postojećoj semantici (`OVERFLOW`/granica), nikad zbog starosti. Zajednička writer brava ne postoji.
+
+### 9.9 Razlikovanje uzroka, testovi i kriterijumi
 
 | Uzrok | Kod (postojeći, K12) | Efekat |
 |---|---|---|
-| prekoračena logička kvota (Proxy `P` ili ukupno `Q`) | `quota_exceeded` | Proxy odbija prijem; **Original nastavlja** (osim kad je sam dostigao granicu 9.3) |
-| greška skladišta/kataloga (Proxy DB nedostupan, Original nečitljiv za proveru sesije/upotrebe) | prolazna `OSError`/`sqlite3.Error` → ponavljanje do roka, zatim `storage_unavailable` | Proxy ne daje lažni ACK; Original nezavisan |
-| `statvfs` ispod praga `M` | `low_disk_space` | obe strane odbijaju nove medije po svojoj odluci |
-| stvarni `ENOSPC` pri upisu | izuzetak OS-a → `PERSIST_FAILED`/`OVERFLOW` (F1) u Originalu, `storage_unavailable` na Proxy-ju | **ne obećava se** nastavak Original snimanja ako fizičkog prostora nema; test u izolovanom `tmpfs` |
+| logička kvota (Proxy `P` ili ukupno `Q`) | `quota_exceeded` | Proxy odbija; Original nastavlja po 9.3 |
+| greška skladišta/kataloga, `recovering`, neusklađen start politike | prolazna greška → ponavlja se do roka, zatim `storage_unavailable` | bez lažnog ACK; Original nezavisan |
+| `statvfs` ispod `M` | `low_disk_space` | obe strane po svojoj odluci |
+| stvarni `ENOSPC` | izuzetak OS-a → `PERSIST_FAILED`/`OVERFLOW` (F1) / `storage_unavailable` | nastavak Originala se **ne** obećava |
 
-Novi kodovi se **ne uvode** (nema proširenja ugovora). Ranije korišćeni nazivi `original_unavailable`/`store_unavailable` su povučeni.
+Novi kodovi se ne uvode.
 
-### 9.7 Kriterijumi i testovi B6
+- **Testovi:** (1) validacija 9.2 (`P=0`, `Q ≤ M`, `Q=10 GiB`/`M=2 GiB`, `bool`, odsustvo polja); (2) legacy: zlatna tabela K5 ispod/na/iznad `0,95·Q` i `Q`, nizak prostor, zadat `P` — iste odluke i kodovi; (3) paralelni prijem različitih `sid` (`P=100, Q_p=90`, dva para po 8): ukupno ≤ 100, tačno jedan prihvaćen; (4) `X=90, C=8, P=100, b=4` → odbijeno; (5) rezervacija pa pad → posle obnove brojači tačni, 0 prijema u `recovering`, validan objavljeni par sačuvan iznad `P`; (6) snimak: svež/zastareo/nedostaje/pokvaren/`revision` unazad/`epoch` promena/budući `written_us`/neslaganje `config_epoch`; (7) **protivprimer T1** (`Q=100,P=40,M=10,O=50,K=0`, sampler stane): ukupno 139 **dostignuto i ne premašeno**, `record()` nije odbijen zbog starosti; (8) **T2** (`P` 40→10, `Q_p=40`): 0 novih prijema, `Q_p` nerastuće, ukupno `< 130`; (9) `…/recording/start`, recorder i `/storage` isti odgovor za isti ulaz; (10) legacy bez promene (zlatna tabela pre/posle isporuke koda); (11) negativni preduslovi aktivacije (10.7), po jedan; (12) split start bez validnog `P` → fail closed; (13) merge-back vraća odluke na legacy tabelu; (14) promena politike redosledom 9.6 (oba smera), 0 prijema pod dve politike, mešovit prozor ≤ T3; (15) bootstrap: restart recordera sa `Q_o > R` ne odbija `_open` zbog nepostojanja snimka (fajl/`k_boot`); (16) tri uzroka odbijanja razlikovana, `ENOSPC` u `tmpfs`.
+- **Merljivo:** 0 odbijanja `record()` isključivo zbog starosti; 0 novih prekoračenja `P` posle N paralelnih prijema; 0 izgubljenih validnih parova; isti rezultat za iste ulaze na tri potrošača; 0 novih prijema pri neusklađenom startu politike; 0 lažnih ACK; izmerene vrednosti `ρ_p` i `S_o` objavljene (ne ugovorne); postojeći višak ne ulazi u „nove“ prekoračenja.
 
-- **Testovi:** (1) validacija 9.2 (uključujući `P=0`, `Q ≤ M`, `Q=10 GiB`/`M=2 GiB`, `bool`); (2) legacy konfiguracija bez `P` daje iste odluke kao K5 za skup kombinacija `Q_o/Q_p` (uključujući 100/60/35); (3) paralelni prijem različitih `sid` (P=100, Q_p=90, dva para po 8): ukupno ≤ 100, tačno jedan prihvaćen; (4) rezervacija pa pad Proxy-ja → posle reconciliation brojači tačni; (5) snimak: svež/zastareo/nedostaje/pokvaren/`revision` unazad/`epoch` promena/skok sata/budući `written_us`/neslaganje `config_epoch`; (6) zastareo posle pozajmljenog prostora (primer Izvestaja): `record()` nije odbijen; (7) blokirano čitanje `proxy_usage` ne utiče na `record()` (4.6); (8) tri uzroka odbijanja razlikovana, `ENOSPC` u `tmpfs`; (9) `…/recording/start` i recorder daju isti odgovor za isti ulaz; (10) **legacy bez promene:** zlatna tabela odluka K5 (kombinacije `Q_o/Q_p`, uključujući 100/60/35, `Q ≤ M`) daje identične odluke pre i posle isporuke F2 koda kad nema `LAYOUT`; (11) **aktivacija split-a bez preduslova se odbija:** po jedan test za svaki preduslov iz 10.7 (nedostaje `P`, nevažeći `P`, `R < M`, nepodudarna `config_epoch`, nedostaje `layout_split_enabled`, nema prostora za rezervne kopije, nedovršena podfaza) — migracija se zaustavlja u M0 bez ikakve izmene fajlova; (12) split start bez validnog `P` (ručno postavljen `LAYOUT`) → fail closed; (13) povratak merge-back-om vraća odluke na legacy tabelu K5.
-- **Merljivo:** broj odbijanja `record()` isključivo zbog starosti snimka = 0; Proxy upotreba posle N paralelnih prijema ≤ `P` (0 prekoračenja); odluke `original_admission()` i `…/recording/start` jednake u 100% kombinacija testa.
-- **Reference nalaza:** Izvestaj §7 (B6). Kod: K3, K5, K6, K7, K12, `settings.py`, `storage.py`.
+## 10. B7 — start, restart i fazne kapije
 
-## 10. B7 — kompatibilnost i fazne kapije
+**Prethodna kontradikcija (v2):** 10.7 je tražio **sve** M0 uslove pri **svakom** startu (zaustavljeni procesi, prazan WAL, prostor za dve kopije, odsustvo markera), pa ni uredan restart samog API-ja nije bio moguć dok recorder radi; uslov 2 se pozivao na marker koji uslov 7 zabranjuje; `LAYOUT` bez `P` je §6.2 odbijao, a F2.3 je tražio da Original API radi bez `P`; `proxy_media` je u degradiranom režimu davao `none`, a I-B7.1 je tražio identičnu vrednost u svakom režimu; API proces ima writer ulogu pa „bez DDL“ nije bilo moguće.
 
-**Nalaz B7** (Izvestaj §8–§10): kontradikcija predloženog API ponašanja i nepromenjenog ugovora; neusklađenost sa stvarnim API-jem; prerana aktivacija raspoređivanja u F2.2; potrebni merljivi kriterijumi F2.1–F2.5.
+### 10.1 API: tačno postojeće ponašanje
 
-### 10.1 API: tačno postojeće ponašanje i šta se **ne** menja
+`original_media = {availability, reason}` zavisi samo od broja Original segmenata; `proxy_media = {availability}` (bez `reason`) zavisi od `proxy_playlist()` (lokalni Proxy ili `session.proxy_dvr_url`). Ništa novo se ne uvodi. **Zlatni ugovor (I-B7.1):** za **isto ulazno stanje podataka** (isti redovi, isti spoljni URL, zdrav Proxy) `original_media`, `proxy_media`, `proxy_dvr_url`, `original_dvr_url`, `size_bytes`, `segment_count`, `archive`, `proxy_loss_evidence` imaju iste ključeve, tipove i vrednosti pre i posle split-a. Degradirani ulazi (Proxy nedostupan) su **novi ulazi** koje legacy nije imao (zajednički fajl) i imaju definisanu funkciju (10.3), ne „istu vrednost“.
 
-Prema K4 i K10: `original_media = {availability: "available"|"none", reason: null|"no_segments"}` zavisi samo od broja Original segmenata; `proxy_media = {availability: "available"|"none"}` (**bez** `reason`) zavisi od `proxy_playlist()` — lokalnog Proxy-ja (postoje redovi `proxy_segments`) ili postojećeg `session.proxy_dvr_url` (spoljni URL, `api.py:625`). Ova verzija **povlači** raniji predlog da `proxy_media` zavisi od dostupnosti Originala i dobija `reason`; ništa od toga nije deo F2.
+### 10.2 Dve odvojene grupe uslova
 
-**Zlatni ugovor:** za svaku sesiju i režim `original_media`, `proxy_media`, `proxy_dvr_url`, `original_dvr_url`, `size_bytes`, `segment_count`, `archive`, `proxy_loss_evidence` imaju iste ključeve, tipove i vrednosti pre i posle split-a.
+| Grupa | Kada | Šta se proverava | Ko ne sme da blokira |
+|---|---|---|---|
+| **M0a** (jednokratni migracioni preduslovi) | samo pri prvoj migraciji i `--resume` | sve iz 10.7 | — |
+| **Redovan start/restart uloge** (10.5) | svaki start procesa u stanju `ACTIVE`/`ACTIVE_PROXY_MISSING` | samo uslovi te uloge: `LOCK_SH`, `layout_state()`, `layout_id`, `schema_version`, validnost politike (samo writer) | zaustavljeni procesi, prazan WAL, prostor za kopije, odsustvo markera, zastavica, hash fajlova **nisu** uslovi redovnog starta |
 
-### 10.2 Režimi
+### 10.3 Degradirani režimi
 
-| Režim | `proxy_media` | Napomena |
+| Ulaz | `proxy_media` | Napomena |
 |---|---|---|
-| normalan (oba fajla zdrava) | kao danas | identično |
-| legacy (bez `LAYOUT`) | kao danas | identično |
-| **Proxy nedostupan** (`proxy.sqlite3` nedostaje/zaključan/nečitljiv) | `availability` iz **spoljnog** `session.proxy_dvr_url` ako postoji, inače `none` | isti oblik kao danas, bez `reason`; razlog samo u dnevniku; nijedna Original ruta ne vraća grešku zbog Proxy-ja |
-| **Original bez segmenata/fajlova** | računa se nezavisno (lokalni Proxy ili spoljni URL), kao danas | kombinacija „spoljni URL + Original bez segmenata“ ostaje dozvoljena |
+| zdrav Proxy, ima redova | `available` | kao danas |
+| zdrav Proxy, nema redova, nema spoljnog URL-a | `none` | kao danas |
+| zdrav ili ne, `session.proxy_dvr_url` postavljen | `available` iz spoljnog URL-a | kao danas |
+| Proxy nedostupan (`proxy.sqlite3` nedostaje/zaključan/nečitljiv/pokvaren), bez spoljnog URL-a | `none` | nova kombinacija; razlog samo u dnevniku |
+| Proxy nedostupan, spoljni URL postoji | `available` | isto kao spoljni URL danas |
+| Original bez segmenata | računa se nezavisno | kombinacija „spoljni URL + Original bez segmenata“ ostaje dozvoljena |
 
-### 10.3 Read-only put i startup
+Nijedna Original ruta ne vraća grešku zbog Proxy-ja. Prelaz na spoljni URL menja vrednost isto kao danas.
 
-`ProxyStore` dobija **read-only konstrukciju** (`ProxyStore.open_readonly`): bez DDL/DML, `mode=ro` + `PRAGMA query_only=1`, prazno stanje kad fajl nedostaje ili je zaključan. `create_app` u razdvojenom rasporedu koristi samo to; RW `ProxyStore` (sa migracijom šeme) se konstruiše **samo** u Proxy writer ulozi i samo posle provere markera (6.1). API startup ne zavisi od Proxy fajla.
+### 10.4 Read-only putevi i DDL
 
-### 10.4 Ostali potrošači (inventar zlatnih odgovora)
+Tri odvojene putanje u kodu: (1) `ProxyStore.open_readonly` (API, archiver, `/storage`): `mode=ro`, `query_only=1`, bez DDL/DML, ishod `Unavailable` ili prazan; (2) `ProxyStore.open_writer(layout_proof)`: samo Proxy writer uloga, samo posle `layout_state()=ACTIVE` i uzete `proxy.writer.lock`; **jedina** putanja sa DDL-om (migracija šeme `proxy_meta.schema_version`), `mode=rw` **bez** `create` (nikad ne pravi prazan fajl); (3) maintenance alati. API proces tako ima writer ulogu, ali **ovlašćenje za writer inicijalizaciju je odvojeno od zabrane DDL u reader/startup putanji**: autorizator SQLite-a na reader putanji odbija svaki DDL/DML. `create_app` nikad ne zove `open_writer`; writer uloga se pokreće zasebno posle provere stanja.
 
-- `POST /api/v1/channels/{id}/recording/start`: `original_admission()`; idempotentan ponovni start ostaje prihvaćen kao danas (`api.py:217–227`).
-- `GET /api/v1/storage`: `used_bytes = Q_o + Q_p_snimak` (isto značenje, 3.4); `accepting`/`refusal` iz `original_admission()`; `retention_eligible_sessions` dodatno traži `proxy_revision_archived ≥ revision` (5.5).
-- Arhivski `session.json` (K11): **jedina razlika** posle split-a je vrednost `bytes` (Original-only umesto Original+Proxy); dokumentovano ograničenje + zlatni test sa maskiranim `bytes`; **pretpostavka** da nijedan potrošač ne čita `bytes` iz manifesta mora se potvrditi pre F2.3.
-- Legacy `proxy_feed_events`: `unverified: legacy` kao u F1.
-- Zlatni scenariji: normalan, legacy, spoljni URL, prazne sesije, aktivne, arhivirane, Proxy-only degradiran, stvarno nedostupan Original.
+### 10.5 Tabela ishoda po stanju i ulozi
 
-### 10.5 Contract v2.0, PTS/UTC, Clipper
+Oznake: **R** recorder, **A** API Original rute, **W** Proxy writer uloga, **V** archiver, **T** alati. ✔ = radi; ✘ = odbijen start/operacija; opis u ćeliji = ponašanje.
 
-Poruke, `proxy/contract-v2.schema.json`, PTS/UTC i HLS su bajt-za-bajt isti. ACK ostaje „posle trajnog TS + mape + commit-a u **Proxy** katalog“; nikakav cross-DB commit nije potreban. Original RO provera pri prijemu čita **jedan kratak snimak** (identitet sesije, timeline sidro, PTS granice, kraj sesije), zatvara se, tek onda počinje Proxy upis. Kodovi odbijanja su postojeći (K12): `session_not_found`, `storage_unavailable` (posle roka), `quota_exceeded`, `low_disk_space`; **nema novih kodova**. `duplicate` restore, conflict/late/unlisted stanja, `end_digest`, lease i finalnost generacije, `proxy_complete` i coverage netaknuti. Original `close_segment` zadržava `durable publish → Original transaction → playlist` i F1 S6. Clipper se proverava ugovornim fixtures bez novih ruta; **kompatibilnost sa stvarnim Clipper-om ostaje neproverena** i zasebna verifikacija je zahtev pre produkcije.
+| Stanje / situacija | R | A | W | V | T (`split_catalog`/`reconcile`) |
+|---|---|---|---|---|---|
+| `LEGACY` | ✔ | ✔ | ✔ (legacy) | ✔ | M0a dozvoljen |
+| prvi M0a (neispunjen uslov) | ✔ nepromenjen | ✔ | ✔ | ✔ | izlaz sa imenom uslova; **0 izmena bilo koje klase**; **0 novih split aktivacija** |
+| `MIGRATING(M0…M5)` | ✘ | ✘ | ✘ | ✘ | samo `--resume`/`--abort` (6.5) |
+| `ACTIVE` | ✔ | ✔ | ✔ | ✔ | `--merge-back` (zaustavljeni procesi) |
+| `ACTIVE`, restart samo **A** (R i W rade) | ✔ nesmetano | start: `LOCK_SH` (ne smeta `LOCK_SH`), `layout_state`, RO provera `catalog_meta`; bez checkpoint-a, bez `integrity_check`, WAL neprazan je dozvoljen | ✔ | ✔ | — |
+| `ACTIVE`, restart samo **W/Proxy** | ✔ nesmetano | ✔; `proxy_media` po 10.3 do povratka | `recovering` (9.4), prijemi → `storage_unavailable` do kraja obnove | ✔ | — |
+| `ACTIVE`, restart samo **V** | ✔ | ✔ | ✔ | ✔ | — |
+| `ACTIVE`, restart samo **R** (jedan kanal) | ✔ nastavlja po 9.3 + bootstrap | ✔ | ✔ | ✔ | — |
+| `ACTIVE_PROXY_MISSING` (Proxy nestao posle aktivacije) | ✔ | ✔ (`proxy_media` 10.3) | ✘ ne pravi prazan P, prijemi → `storage_unavailable` | arhivira Original; sesije sa Proxy podacima → `failed` (5.4) | izveštaj; oporavak ručan iz kopije (6.6) |
+| `ACTIVE`, Proxy zaključan/nečitljiv/pokvaren **tokom rada** | ✔ | ✔ (10.3) | prijemi → prolazna greška → `storage_unavailable` | `failed` za sesije sa Proxy-jem | — |
+| `ACTIVE`, nevažeća politika u JSON-u | ✔ | ✔ | ✘ ne startuje | ✔ | — |
+| promena politike (9.6) | restart sa novim JSON-om; koristi svoju politiku | ✔ | restart, preračun pre prvog prijema | ✔ | — |
+| `MERGING` | ✘ | ✘ | ✘ | ✘ | samo `--resume-merge`/`--abort-merge` |
+| `UNKNOWN` | ✘ | ✘ | ✘ | ✘ | izveštaj; nijedan efekat |
+| `LAYOUT` ili `proxy.sqlite3` bez poznatog `layout_id` | ✘ | ✘ | ✘ | ✘ | `UNKNOWN` |
 
-### 10.6 Fazne kapije (naredna podfaza ne počinje pre ispunjenja prethodne)
+Nijedna uloga ne pravi samoinicijativno prazan `proxy.sqlite3` i nijedna ne prelazi samoinicijativno u legacy.
 
-**Runtime gate:** dok svih pet podfaza nije prihvaćeno, razdvojeni raspored je **zatvoren** u svim okruženjima osim izolovanih test fixture-a: (a) `split_catalog` je podrazumevano u režimu `--dry-run` (izveštaj bez efekta); (b) korak M6 (`LAYOUT`) se ne izvršava osim kad je u konfiguraciji eksplicitna zastavica `layout_split_enabled`, koja **postoji tek od F2.5** i nema podrazumevano uključenu vrednost; (c) binarni koji ne poznaje `layout_protocol` odbija start pri `LAYOUT` (6.1). Zato F2.2 ne može aktivirati raspored sa već obrisanim `proxy_*` tabelama dok API/archiver još traže Proxy tabele u Originalu. Pre prvog stvarnog split-a potrebni su prihvaćeni F2.1–F2.5 **i** `--merge-back`.
+### 10.6 Fazne kapije
 
-| Podfaza | Kapija (ulaz) | Merljivi kriterijumi izlaza |
+**Runtime gate:** dok svih pet podfaza nije prihvaćeno, split je **zatvoren** u svim okruženjima osim izolovanih fixture-a: (a) `split_catalog` je podrazumevano `--dry-run` = samo M0a; (b) svaki korak iza M0a (M0b, M1–M6, G0–G5) zahteva `layout_split_enabled: true` **i** `accepted_f2_ref` jednak build oznaci izvršnog fajla (zaštita od nehotične aktivacije; nezavisno prihvatanje i dalje je ljudska odluka zapisana u `docs/adapter1-f2-acceptance.md`, a **sama prisutnost zastavice u kandidatu ništa ne potvrđuje**); (c) zastavica **postoji tek od F2.5** i nikad nije podrazumevano uključena; (d) binarni koji ne poznaje `layout_protocol` odbija start pri `LAYOUT`. Zaštita važi **od M0b**, ne tek od M6; destruktivni M5 se na živom Originalu ne izvršava pre odobrenja.
+
+| Podfaza | Ulaz | Izlaz (merljivo) |
 |---|---|---|
-| **F2.1** šema i `ProxyStore` na posebnom fajlu | nezavisno prihvaćen ovaj dizajn | odvojeni autorizatori: 0 upisa Proxy koda u Original, 0 upisa Original koda u Proxy; 0 Original transakcija otvorenih tokom Proxy čekanja; legacy bez `LAYOUT` bajt-za-bajt isti izlazi; izolovani fixture za split; ACK samo posle TS+map trajnosti + Proxy commit-a; 271 DVR testova + Contract v2.0/PTS/UTC/`end_digest` testovi |
-| **F2.2** migracija i merge-back | F2.1 prihvaćen | svaka tačka tabele 6.4 pokrivena (`SIGKILL` pre/posle efekta i između efekta i markera, I/O/`ENOSPC`); `--abort` samo `step < M4`; heš po tabeli, 0 gubitaka, I-B1.1 u svakoj sesiji; merge-back po 7.8; `LAYOUT` ostaje zatvoren (runtime gate) |
-| **F2.3** API/archiver | F2.2 prihvaćen | zlatni odgovori (10.4), route diff = 0; Proxy zaključan/nedostupan pri startu i zahtevima: Original rute zdrave; arhiva: nijedan marker ne potvrđuje nekopiranu reviziju (trka, pad pre/posle Original commit-a); manifest `session.json` samo `bytes` razlika |
-| **F2.4** kvote | F2.3 prihvaćen | testovi 9.7 (1)–(9) prolaze; 0 odbijanja `record()` zbog starosti snimka; paralelni prijem 0 prekoračenja `P` |
-| **F2.5** reconciliation i izolacija | F2.4 prihvaćen | svaka stavka odeljka 8, oba smera red/fajl, idempotentno bez gubitka; izolacija 4.6 (Proxy brava 0/350 ms/3 s/7 s/30 s/nedostupan, blokiran `proxy_usage`, zagušen ingest, API+archiver) uz medijanu razlike ≤ 20 ms i najgori par ≤ 50 ms, 0 izgubljenih kadrova; 271 DVR + 102 F1 crash probe + Contract v2.0 + memorija ≤ 131.072 B; sva tri CI posla (`dvr`, `postgres`, `integration`) zelena na prihvaćenom SHA; tek tada se uvodi `layout_split_enabled` |
+| **F2.1** šema i `ProxyStore` na posebnom fajlu | nezavisan GO ovog dizajna, **O-1** potvrđen, A1 (10.7) dokazan kodom | autorizatori za sve writer putanje (0 upisa Proxy koda u Original i obrnuto); `proxy.writer.lock` + protokol jednog pisca; latch finalizacije (5.7) i test trke; 0 Original transakcija tokom Proxy čekanja; ACK samo posle TS+map trajnosti + Proxy commit-a; legacy bez `LAYOUT` bajt-za-bajt isti (zlatni test (10)); 271 DVR + Contract v2.0/PTS/UTC/`end_digest` testovi |
+| **F2.2** migracija i merge-back | F2.1 prihvaćen; A3 (renameat2/flock) dokazan alatom na našem projektu | cela matrica 6.5 i 7.3 (pre i posle svakog efekta i između efekta i markera, oba rename-a); dva ciklusa bez gubitka; testovi (11) negativnih preduslova i (13) merge-back → legacy; nijedno uklanjanje iz **živog** Originala; `LAYOUT` ostaje zatvoren |
+| **F2.3** API/archiver | F2.2 prihvaćen; **A2** (potrošači `bytes` iz manifesta) potvrđen (bez potvrde F2.3 ne počinje); **O-1** potvrđen | tabela 10.5 (restart pojedinačnih uloga uz aktivan recorder i neprazan WAL), route diff = 0, zlatni odgovori 10.3, trke arhive, `failed`/retry, retention, projekcija `session.json`/`catalog.json` |
+| **F2.4** kvote | F2.3 prihvaćen; **O-2 i O-3** potvrđeni | testovi 9.9 (1)–(10), (12), (14)–(16); matematički protivprimeri T1/T2; 0 odbijanja `record()` zbog starosti; 0 prekoračenja `P` pri paralelnom prijemu; izmerene `ρ_p`, `S_o` |
+| **F2.5** reconciliation i izolacija | F2.4 prihvaćen i svi raniji dokazi | odeljak 8; izolacija 4.6; 271 DVR, 102 F1 crash probe, Contract v2.0, F1 memorija ≤ 131.072 B (granica feed-bafera po sesiji, `docs/adapter1-f1.md` §14, ista probna metoda); sva tri CI posla (`dvr`, `postgres`, `integration`) zelena na istom SHA; **negativne kapije (11) i (12) se testiraju pre uvođenja zastavice**; tek tada se uvodi `layout_split_enabled` |
 
 Svaka podfaza je zaseban draft PR sa pre/posle dokazom; nijedna se ne aktivira bez nezavisnog prihvatanja prethodne.
 
-### 10.7 Preduslovi aktivacije split režima (D-F2-9)
+### 10.7 Jednokratni M0a preduslovi aktivacije split režima (D-F2-9)
 
-Korak M0 (6.3) i svaki naredni start u split režimu **proveravaju sve** sledeće uslove; ako ijedan nije ispunjen, migracija se ne počinje (ništa se ne menja na disku, izlaz sa nenultim kodom i imenom neispunjenog uslova), a postojeći `LAYOUT` odbija start (fail closed):
+Proveravaju se **samo** u M0a (pre prve migracije i pri `--resume`), ne pri redovnom startu. Neispunjen uslov → izlaz sa nenultim kodom i imenom uslova; **0 izmena bilo koje klase** (6.2) i 0 novih split aktivacija.
 
-1. **Politika Proxy kvote:** `proxy_quota_bytes` je eksplicitno zadat i prolazi validaciju 9.2 (nema podrazumevane vrednosti).
-2. **Garantovana Original rezerva:** `R = Q − P ≥ M` i vrednosti `(Q, P, M)` zapisane u `LAYOUT.pending` (`config_epoch`); svi procesi koji se pokreću posle migracije moraju računati isti `config_epoch`, inače odbijaju start.
-3. **Prihvaćen dizajn i podfaze:** nezavisno prihvaćene F2.1–F2.5 i `--merge-back` (10.6); zastavica `layout_split_enabled` postavljena u konfiguraciji.
-4. **Potvrđene pretpostavke iz odeljka 12:** jedan Proxy writer proces, inventar potrošača `bytes` iz arhivskog manifesta, podrška `renameat2(RENAME_NOREPLACE)` i `flock` (provera sposobnosti izvršena alatom, ne pretpostavkom).
-5. **Prostor za rezervne kopije:** slobodno mesto ≥ 2 × veličina `catalog.sqlite3` plus rezerva `M` (merenje `statvfs`).
-6. **Zaustavljeni procesi** i prazan WAL (6.1, M0).
-7. **Odsustvo nerešenih stanja:** nema `LAYOUT.pending`/`MERGE.pending` iz ranije migracije; nema neprihvaćenog `split_report` (`NEEDS_ACK`).
+1. **Politika:** `proxy_quota_bytes` eksplicitan i validan (9.2).
+2. **Rezerva:** `R = Q − P ≥ M`; `(Q,P,M)` se upisuju u `LAYOUT.policy` pri M0b (informativno) i u `catalog_meta.policy`/`proxy_meta.policy`; nikad se ne porede pri redovnom startu.
+3. **Prihvaćene podfaze:** F2.1–F2.5 i `--merge-back`; `layout_split_enabled` i `accepted_f2_ref` (10.6).
+4. **Pretpostavke (svaka sa izvorom dokaza, rokom i mehanizmom):**
 
-Legacy režim ne zahteva nijedan od ovih uslova i ostaje potpuno podržan.
+| ID | Pretpostavka | Mehanizam | Izvor dokaza | Rok |
+|---|---|---|---|---|
+| A1 | jedan Proxy writer | `proxy.writer.lock` (5.1) — sprovedeno, ne pretpostavljeno | test dva writer-a | F2.1 izlaz |
+| A2 | nijedan potrošač ne čita `bytes` iz arhivskog manifesta | inventar potrošača u repou + pisana potvrda vlasnika potrošača (Clipper) | `docs/` zapis sa SHA | F2.3 ulaz (bez potvrde F2.3 ne počinje) |
+| A3 | `renameat2(RENAME_NOREPLACE)` i `flock` na ciljnom fajl-sistemu | `--probe-capabilities` na **našem** projektnom korenu (ne na radnom serveru), `capabilities.json` vezan za `st_dev` | izlaz alata | F2.2 ulaz, ponovo pri svakoj aktivaciji (M0a) |
 
-## 11. Invarijante koje implementacija mora očuvati (zbirno)
+Lokalni test `link` nije dokaz sposobnosti ciljnog sistema.
+5. **Prostor** za kopije i izgradnju: `3·size(F) + M` (6.7).
+6. **Odsustvo nerešenih stanja:** nema `LAYOUT` ni stranih artefakata; nema neprihvaćenog `split_report` (`NEEDS_ACK`).
+
+Zaustavljenost procesa i prazan WAL su uslovi **M0b** (6.4), ne M0a ni redovnog starta. Legacy ostaje potpuno podržan bez ijednog od ovih uslova.
+
+### 10.8 Contract v2.0, PTS/UTC, Clipper
+
+Poruke, `proxy/contract-v2.schema.json`, PTS/UTC i HLS bajt-za-bajt isti. ACK ostaje „posle trajnog TS + mape + commit-a u **Proxy** katalog“; nema cross-DB commit-a. Original RO provera pri prijemu čita jedan kratak snimak i zatvara se pre Proxy upisa. Kodovi odbijanja postojeći; `duplicate` restore, conflict/late/unlisted, `end_digest`, lease i finalnost, `proxy_complete`, coverage netaknuti. `close_segment` zadržava `durable publish → Original transaction → playlist` i F1 S6. **Kompatibilnost sa stvarnim Clipper-om ostaje neproverena** (ugovorni fixtures bez novih ruta).
+
+## 11. Invarijante (zbirno)
 
 | ID | Invarijanta |
 |---|---|
-| I-B1.1–3 | brojači bez dvostrukog obračuna; preračun iz redova, ne inkrement |
-| I-B2.1 | recorder nit nikad ne dodiruje Proxy fajl, bravu ni IPC; čita samo memorijsku referencu snimka |
+| I-B1.1–5 | brojači bez dvostrukog obračuna; preračun iz redova; `U(split)=U(legacy)` do potvrđenog `delta`; `Q_p = ΣX + ΣC` |
+| I-B2.1 | recorder nit ne dodiruje Proxy fajl, bravu ni IPC; čita samo memorijsku referencu |
 | I-B2.2 | nijedna Original RW transakcija ne obuhvata Proxy operaciju |
-| I-B3.1–4 | jedan pisac po tabeli/koloni; nijedna transakcija u oba fajla; `archived` samo za pročitanu reviziju; nema DDL nad Proxy-jem u API/archiver-u |
-| I-B4.1 | pri svakom prekidu stanje je prepoznatljivo po artefaktima i deterministički oporavljivo ili fail closed |
-| I-B4.2 | izvor se ne briše pre verifikovanog rezultata; rezervne kopije se ne brišu automatski |
-| I-B5.1 | merge-back ne gubi validan red i ne obračunava bajtove dvaput |
-| I-B6.1 | Original rezerva `R = Q − P` je uvek dostupna; zastarelost ne pooštrava granicu |
-| I-B6.2 | zbir Proxy prijema ≤ `P` pod konkurentnim `sid` |
-| I-B6.3 | legacy režim: odluke o kvoti identične zatečenim (K5), bez obzira na isporučeni F2 kod |
-| I-B6.4 | split režim nikad nije aktivan bez validiranog `P` i rezerve `R ≥ M`; nema podrazumevanog `P` |
-| I-B7.1 | postojeća API polja zadržavaju ključ, tip i vrednost; 0 novih ruta; Contract v2.0, PTS/UTC, HLS i Original segmenti bajt-za-bajt isti |
+| I-B3.1–6 | jedan pisac po (kolona, operacija); nijedna transakcija u oba fajla; `archived` samo za pročitanu reviziju; nema DDL nad Proxy-jem u reader putanji; nijedna pokrivena promena bez porasta revizije; posle latch-a nijedan listovan par |
+| I-B4.1 | pri svakom prekidu stanje je prepoznatljivo po artefaktima: tačno jedan dozvoljen ishod ili `UNKNOWN`; 0 startova nad nepotpunom migracijom |
+| I-B4.2 | izvor se ne briše pre verifikovanog rezultata; završene rezervne kopije se ne brišu |
+| I-B4.3 | `--abort` samo dok je P neobjavljen; objavljeni P → samo `--resume` |
+| I-B5.1 | merge-back ne gubi validan red, ne gubi konflikt, ne obračunava bajtove dvaput |
+| I-B6.1 | `Q_o < Q − min(K,P)` je jedino pravilo Originala; starost ne ulazi |
+| I-B6.2 | **nijedan novi prijem** kad `Q_p + b > P`; `Q_p` nerastuće u višku (osim 9.5) |
+| I-B6.3 | legacy: odluke o kvoti identične zatečenim (K5) |
+| I-B6.4 | split nikad bez validiranog `P` i `R ≥ M`; nema podrazumevanog `P` |
+| I-B6.5 | ukupna upotreba zadovoljava T1/T2/T3 pod navedenim uslovima; nikakva vremenska granica se ne tvrdi |
+| I-B7.1 | za isto ulazno stanje postojeća API polja zadržavaju ključ, tip i vrednost; 0 novih ruta; Contract v2.0, PTS/UTC, HLS i Original segmenti bajt-za-bajt isti |
+| I-B7.2 | nijedna uloga ne pravi prazan P niti prelazi u legacy samoinicijativno; redovan restart jedne uloge ne zahteva zaustavljanje ostalih |
 
 ## 12. Ograničenja i otvorena pitanja
 
-- **Brojke:** 5 s (uzorkovanje), 4 KiB (veličina `proxy_usage`), 60 s (tolerancija budućeg vremena), 5 uparenih prolaza, medijana ≤ 20 ms / najgori ≤ 50 ms su **predlozi** i važe tek kad ih nezavisni recenzent prihvati; nijedna nije izmerena na ciljnom skladištu.
-- **Trajnost:** dokazi su `SIGKILL`; nestanak napajanja je spoljni uslov (6.5).
-- **Clipper:** nije proveren sa stvarnim klijentom (10.5).
-- **Pretpostavke za potvrdu pre F2.1:** jedan Proxy writer proces (5.1); nijedan potrošač ne čita `bytes` iz arhivskog manifesta (10.4); `renameat2(RENAME_NOREPLACE)` ili ekvivalent i `flock` na ciljnom fajl-sistemu (nije mereno, ne meriti na radnom serveru).
-- **Zatvoreno odlukama vlasnika:** ime Original fajla, obaveznost `--merge-back`, vlasnik `proxy_quota_bytes`, Proxy samostalno sprovodi kvotu, Original prioritet, bez novih ruta.
-- **Zatvoreno (D-F2-9):** legacy režim zadržava ukupnu kvotu 0,95 Q kao podrazumevano ponašanje; split režim zahteva eksplicitno validiran `proxy_quota_bytes` i garantovanu rezervu `R`, bez podrazumevane vrednosti (9.1, 10.7).
-- **Otvoreno za vlasnika:** nema; preostale su samo pretpostavke i predložene brojke iz ovog odeljka koje potvrđuje nezavisna revizija.
+- **Brojke:** 5 s (period uzorkovanja), 4 KiB, 5 uparenih prolaza, medijana ≤ 20 ms / najgori ≤ 50 ms, tik ≤ 1 s i 3·size(F)+M su **predlozi** i važe tek kad ih nezavisni recenzent prihvati; nijedna nije izmerena na ciljnom skladištu. Nijedna se ne koristi kao dokaz granice kvote (9.8).
+- **Trajnost:** dokazi su `SIGKILL`; nestanak napajanja je spoljni uslov (6.6).
+- **Clipper:** nije proveren sa stvarnim klijentom (10.8).
+- **Pretpostavke A2, A3** (10.7) nisu potvrđene; A1 je sprovedena kodom (F2.1).
+- **Odluke vlasnika O-1, O-2, O-3** (odeljak 0) čekaju potvrdu; ostale odluke su zatvorene.
+- **Izvršeno naspram planirano:** u ovom PR-u nijedan test nije izvršen nad F2 (kod ne postoji); postojeći DVR testovi (271) i CI se vezuju za F1 kod; svi testovi iz ovog dokumenta su **planirani**.
+
+## Dodatak A — prethodna kontradikcija → korekcija (po nalazu)
+
+| Nalaz | Prethodna kontradikcija (`44acb59`) | Korekcija u v3 | Invarijante / kriterijumi |
+|---|---|---|---|
+| B1 | `Q_p` uključuje `C`, `U` ga izjednačava sa legacy zbirom, a traži se razlika 0 B; `_conflict` 8+2 B daje legacy 0, a formula 10; karantin u `C` a izvor samo `proxy_conflicts.bytes`; M3 traži I-B1.1 nad `O+X` | dve izričite osnovice `U` i `Q_p` sa tačno jednom dozvoljenom razlikom; jedan vlasnik `C`; karantin nema brojane bajtove; M3 = projekcija, M5 = stvarno stanje; tabela S1–S5 sa tačnim vrednostima | I-B1.1–5, 3.4, 3.8 |
+| B3 | `state` samo recorder; `archive` „ostaje otvorena“; `lease_until_us` izvezen bez projekcije; `SELECT *` izvozi novu kolonu; bez početne revizije; `≥` vs ponovno kopiranje; revizija na `proxy_conflicts`; `final` po starom snimku | matrica po operaciji; `failed`/retry po K15; zatvoreni manifesti sa izuzetkom `lease_until_us`; okidači revizije; inicijalizacija i jednakost; latch finalizacije; transakciona granica po fajlu | I-B3.1–6, 5.8 |
+| B4 | P bez markera posle M4 + `abort` po `step`; link/unlink; M1 bez SHA; fizička jednakost `VACUUM INTO`; COMMIT = checkpoint; M6 vs `done`; politika bez trajnog upisa; hash živog fajla; M0 piše, a „0 izmena“ | jedan marker; abort po odsustvu objavljenog P; samo `renameat2`; logički heš; M5 COMMIT ≠ checkpoint; `active` kao faza; politika u tri mesta i nikad poređena pri startu; M0a/M0b i klase efekata; tabela 6.5 (16 redova) | I-B4.1–3, 6.8 |
+| B5 | 7 vs 8 kolona; izvedene tabele bez ekvivalenta; klase (b)/(c) bez F redova; karantin sa prefiksom `proxy_` briše M5; G1/G5 međustanja; prostor `2F+M` | mapiranje po tabelama i kanonski heš; jedinica = sesija; klasifikacija po identitetu sesije; `catalog_quarantine_*`; tabela 16a–16i; `3·size(P)` | I-B5.1, 7.8 |
+| B6 | „≤ 5 s“ bez dokaza; zastareo snimak → 139; smanjenje `P` → 130; `C` u izrazima; rezervacija+commit dvostruko; zaostali fajl posle pada | T1–T3 sa dokazom i protivprimerom; jedno pravilo `Q_o < Q − min(K,P)`; nasleđeni višak; postupak promene politike; tačan `Q_p+Rsv+b`; `recovering`; `proxy.writer.lock` | I-B6.1–5, 9.9 |
+| B7 | svi M0 uslovi pri svakom startu; P nedostaje: odbij vs radi; `proxy_media` identično u svakom režimu; API writer vs bez DDL; F2.1–F2.5 kapije i A1–A3 u različitim fazama | M0a/M0b odvojeni od redovnog starta; `ACTIVE_PROXY_MISSING`; funkcija po ulazu; tri putanje `ProxyStore`; tabela ishoda po ulozi; ulaz/izlaz po podfazi i jedan rok/mehanizam po pretpostavci; zastavica od M0b | I-B7.1–2, 10.5–10.7 |
