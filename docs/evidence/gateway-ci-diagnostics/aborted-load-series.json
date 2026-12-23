@@ -1,0 +1,117 @@
+{
+ "at": 15205.147,
+ "attempt": 9,
+ "gateway_log": "Error response from daemon: No such container: kliper-gateway-test-ee8e9994bd4b-gateway\n",
+ "health": {
+  "bind_failures": 0,
+  "connect_attempt_limit": 0,
+  "connect_attempts": 0,
+  "continuity_ok": true,
+  "heartbeat_epoch": 1797871028,
+  "last_packet_epoch": 0,
+  "last_reject_reason": "handshake_failed_or_timeout",
+  "output_discontinuities": 0,
+  "output_dropped_bytes": 0,
+  "output_written_bytes": 0,
+  "overall_ready": false,
+  "packet_loss": 0,
+  "process_alive": false,
+  "queue_high_water_bytes": 0,
+  "queue_occupancy_bytes": 0,
+  "received_bytes": 0,
+  "reconnect_attempts": 0,
+  "rejected": 0,
+  "signal_present": false,
+  "srt_transport": {
+   "active": false,
+   "connection_index": 2,
+   "connection_received_packets": 0,
+   "runtime_session_detected_loss_packets": 0,
+   "runtime_session_received_packets": 0,
+   "runtime_session_unrecoverable_drop_packets": 0
+  },
+  "state": "Stopping",
+  "writer_alive": false
+ },
+ "host_load": {
+  "cpus": 8,
+  "load1": 11.27,
+  "load15": 6.01,
+  "load5": 9.67
+ },
+ "mode": "disconnect",
+ "timeline": [
+  {
+   "attempt": 4,
+   "barrier": 15198.313,
+   "ended": 15198.539,
+   "last_reject_reason": "handshake_failed_or_timeout",
+   "mode": "disconnect",
+   "rc": 0,
+   "ready": 15198.313,
+   "rejected": 0,
+   "started": 15197.863,
+   "state": "Listening"
+  },
+  {
+   "attempt": 5,
+   "barrier": 15199.04,
+   "ended": 15199.258,
+   "last_reject_reason": "handshake_failed_or_timeout",
+   "mode": "disconnect",
+   "rc": 0,
+   "ready": 15199.04,
+   "rejected": 0,
+   "started": 15198.54,
+   "state": "Listening"
+  },
+  {
+   "attempt": 6,
+   "barrier": 15199.733,
+   "ended": 15199.948,
+   "last_reject_reason": "handshake_failed_or_timeout",
+   "mode": "disconnect",
+   "rc": 0,
+   "ready": 15199.732,
+   "rejected": 0,
+   "started": 15199.259,
+   "state": "Listening"
+  },
+  {
+   "attempt": 7,
+   "barrier": 15200.396,
+   "ended": 15200.665,
+   "last_reject_reason": "handshake_failed_or_timeout",
+   "mode": "disconnect",
+   "rc": 0,
+   "ready": 15200.395,
+   "rejected": 0,
+   "started": 15199.948,
+   "state": "Listening"
+  },
+  {
+   "attempt": 8,
+   "barrier": 15201.138,
+   "ended": 15201.386,
+   "last_reject_reason": "handshake_failed_or_timeout",
+   "mode": "disconnect",
+   "rc": 0,
+   "ready": 15201.138,
+   "rejected": 0,
+   "started": 15200.666,
+   "state": "Stopping"
+  },
+  {
+   "attempt": 9,
+   "barrier": 15201.941,
+   "ended": 15205.146,
+   "last_reject_reason": "handshake_failed_or_timeout",
+   "mode": "disconnect",
+   "rc": 10,
+   "ready": 15201.941,
+   "rejected": 0,
+   "started": 15201.398,
+   "state": "Stopping"
+  }
+ ]
+}
