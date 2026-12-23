@@ -136,6 +136,24 @@ FILES = {
 }
 
 
+def _no_duplicates(pairs):
+    keys = [k for k, _ in pairs]
+    if len(keys) != len(set(keys)):
+        raise ValueError("duplicate key in a JSON object")
+    return dict(pairs)
+
+
+def _no_constant(name):
+    raise ValueError(f"{name} is not valid JSON data")
+
+
+def load_json(text):
+    """JSON as the checks read it: no duplicate keys (the last one would silently win), no NaN or Infinity."""
+    return json.loads(
+        text, object_pairs_hook=_no_duplicates, parse_constant=_no_constant
+    )
+
+
 def sha256(data):
     import hashlib
 
@@ -310,7 +328,7 @@ def problems_adapter(config, discovered_slot01=None):
     found = []
     if not isinstance(config, dict):
         return ["the configuration is not an object"]
-    if config.get("base_url") != BASE_URL:
+    if not _same(config.get("base_url"), BASE_URL):
         found.append(f"base_url must be exactly {BASE_URL}")
     ids = config.get("allowed_channel_ids")
     if not (
@@ -324,17 +342,13 @@ def problems_adapter(config, discovered_slot01=None):
         found.append(
             "the allowed UUID differs from the slot 01 UUID read from the Engine"
         )
-    if config.get("methods") != ["GET"]:
+    if not _same(config.get("methods"), ["GET"]):
         found.append("methods must be exactly [GET]")
-    if config.get("routes") != list(ROUTES):
+    if not _same(config.get("routes"), list(ROUTES)):
         found.append("routes must be exactly the six documented GET routes")
-    if config.get("poll_interval_seconds") != 5 or isinstance(
-        config.get("poll_interval_seconds"), bool
-    ):
+    if not _same(config.get("poll_interval_seconds"), 5):
         found.append("poll_interval_seconds must be 5")
-    if config.get("freshness_seconds") != 15 or isinstance(
-        config.get("freshness_seconds"), bool
-    ):
+    if not _same(config.get("freshness_seconds"), 15):
         found.append("freshness_seconds must be 15")
     if not isinstance(config.get("token_file"), str) or not config.get("token_file"):
         found.append("the token must come from token_file")
@@ -419,6 +433,200 @@ def _hex(value, size=64):
     )
 
 
+# ----- strict schemas: every field has an exact type and value shape, in every stage (N2) -----
+
+
+def _same(a, b):
+    """Equality that never confuses True with 1, 1 with 1.0 or a number with a string, at any depth."""
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, dict):
+        return set(a) == set(b) and all(_same(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
+    return a == b
+
+
+def T_text(
+    pattern=r"[^\s\x00-\x1f\x7f](?:[^\x00-\x1f\x7f]*[^\s\x00-\x1f\x7f])?",
+    maxlen=200,
+    what="a non-blank text",
+):
+    def check(value):
+        if (
+            type(value) is not str
+            or len(value) > maxlen
+            or not re.fullmatch(pattern, value)
+        ):
+            return f"must be {what}"
+        return None
+
+    return check
+
+
+def T_hex(size=64):
+    return T_text(r"[0-9a-f]{%d}" % size, size, f"{size} lowercase hex characters")
+
+
+def T_utc():
+    def check(value):
+        try:
+            _utc(value)
+        except ValueError:
+            return "must be a UTC timestamp written with Z"
+        return None
+
+    return check
+
+
+def T_const(expected):
+    def check(value):
+        return None if _same(value, expected) else f"must be exactly {expected!r}"
+
+    return check
+
+
+def T_null():
+    return lambda value: None if value is None else "must be empty (null) at this stage"
+
+
+def T_bool():
+    return lambda value: None if type(value) is bool else "must be true or false"
+
+
+class Obj:
+    """An object with exactly these fields (no missing, no unknown); optional ones may be absent."""
+
+    def __init__(self, fields, optional=()):
+        self.fields, self.optional = fields, set(optional)
+
+
+def schema_problems(value, schema, path="manifest"):
+    if isinstance(schema, Obj):
+        if type(value) is not dict:
+            return [f"{path} must be an object"]
+        found = []
+        for key in sorted(set(schema.fields) - set(value) - schema.optional):
+            found.append(f"{path}.{key} is missing")
+        for key in sorted(set(value) - set(schema.fields)):
+            found.append(f"{path}.{key} is not a documented field")
+        for key in schema.fields:
+            if key in value:
+                found += schema_problems(
+                    value[key], schema.fields[key], f"{path}.{key}"
+                )
+        return found
+    message = schema(value)
+    return [f"{path} {message}"] if message else []
+
+
+APPROVAL_REF = T_text(
+    r"[A-Za-z0-9][A-Za-z0-9._:-]{2,63}",
+    64,
+    "an approval reference (3-64 characters of A-Z a-z 0-9 . _ : -)",
+)
+VERSION = T_text(
+    r"[0-9A-Za-z][0-9A-Za-z._+-]{0,63}", 64, "a version string such as 1.2.3"
+)
+COMMIT_T = T_hex(40)
+SIGNATURE = Obj(
+    {"signer": T_text(), "signed_at_utc": T_utc(), "statement_sha256": T_hex()}
+)
+
+
+def manifest_schema(stage):
+    pinned = PINNED_ENGINE
+    return Obj(
+        {
+            "window": Obj(
+                {
+                    "start_utc": T_utc(),
+                    "end_utc": T_utc(),
+                    "phases_minutes": Obj({k: T_const(v) for k, v in PHASES.items()}),
+                }
+            ),
+            "engine": Obj(
+                {
+                    "installed_package": T_const("package 2"),
+                    "package_sha256_expected": T_const(
+                        pinned["package_sha256_expected"]
+                    ),
+                    "package_sha256_installed": T_const(
+                        pinned["package_sha256_expected"]
+                    ),
+                    "base_commit": T_const(pinned["base_commit"]),
+                    "source_commit": T_const(pinned["source_commit"]),
+                    "migrations": T_const(pinned["migrations"]),
+                    "files_installed": Obj(
+                        {
+                            name: Obj(
+                                {
+                                    "expected": T_const(digest),
+                                    "installed": T_const(digest),
+                                }
+                            )
+                            for name, digest in pinned["files"].items()
+                        }
+                    ),
+                    "disk_sha256_before": T_hex(),
+                    "auto_recovery": T_const(False),
+                }
+            ),
+            "clipper": Obj(
+                {
+                    "version": VERSION,
+                    "commit": COMMIT_T,
+                    "build_artifact_sha256": T_hex(),
+                    "probe_sha256": T_hex(),
+                    "client_config_sha256": T_hex(),
+                }
+            ),
+            "probe": Obj(
+                {
+                    "file": T_const("probe/clipper_lab0a_probe.py"),
+                    "sha256": T_hex(),
+                    "repo_commit": COMMIT_T,
+                    "mode": T_const("live"),
+                }
+            ),
+            "slot01": Obj(
+                {
+                    "id8": T_hex(8),
+                    "uuid_sha256": T_hex(),
+                    "expected_mode": T_const("listener"),
+                    "expected_bind_host": T_const("127.0.0.1"),
+                    "expected_bind_port": T_const(12020),
+                }
+            ),
+            "rotation": Obj(
+                {
+                    "sec_inc_lab_1_done_before_network": T_const(True),
+                    "done_at_utc": T_utc(),
+                    "network_enabled_at_utc": T_utc()
+                    if stage == "record"
+                    else T_null(),
+                }
+            ),
+            "package": Obj(
+                {
+                    "git_commit": COMMIT_T,
+                    "inventory_sha256": T_hex(),
+                    "rendered_sha256": T_hex(),
+                    "approval_ref": APPROVAL_REF,
+                }
+            ),
+            "identity_confirmed_by": Obj({"engine": T_text(), "clipper": T_text()}),
+            "signed_off_by": Obj({})
+            if stage == "draft"
+            else Obj({"engine": SIGNATURE, "clipper": SIGNATURE}),
+            "record": Obj({"closed_at_utc": T_utc()}) if stage == "record" else Obj({}),
+            "_comment": T_text(maxlen=600),
+            "_note": T_text(maxlen=600),
+        },
+        optional=("_comment", "_note"),
+    )
+
+
 def problems_manifest(manifest, final=True, stage="record", now=None):
     """The shared manifest, in three stages that are checked against what really exists at that moment.
 
@@ -426,8 +634,9 @@ def problems_manifest(manifest, final=True, stage="record", now=None):
     consent draft + both signatures, each bound to this exact content; no execution yet (network_enabled_at is null).
     record  consent + the execution record (network enabled, closure), in UTC order, none of it in the future.
 
-    final=False only scans for credential-shaped content (the empty template). A manifest that is not shaped as
-    documented is a controlled failure, never an exception.
+    Every field has an exact type and value shape in every stage (a boolean is never a version, a number is never a
+    text, no field is unknown). final=False only scans for credential-shaped content (the empty template). A manifest
+    that is not shaped as documented is a controlled failure, never an exception.
     """
     found = []
     if not isinstance(manifest, dict):
@@ -447,6 +656,9 @@ def problems_manifest(manifest, final=True, stage="record", now=None):
         return found
     if stage not in STAGES:
         return found + [f"stage must be one of {STAGES}"]
+    shape = schema_problems(manifest, manifest_schema(stage))
+    if shape:
+        return found + shape
     try:
         found += _manifest_contract(manifest, stage, now)
     except (AttributeError, TypeError, KeyError, ValueError) as error:
@@ -457,135 +669,29 @@ def problems_manifest(manifest, final=True, stage="record", now=None):
 
 
 def _manifest_contract(manifest, stage, now):
+    """The relations between fields of a manifest whose every field already has the right type and shape."""
     found = []
     now = _clock(now)
-
-    def section(name):
-        value = manifest.get(name)
-        if not isinstance(value, dict):
-            found.append(f"{name} is missing or not an object")
-            return {}
-        return value
-
-    engine, clipper, probe = section("engine"), section("clipper"), section("probe")
-    slot, rotation, window = section("slot01"), section("rotation"), section("window")
-    package = section("package")
-    # --- engine identity: equal to the pinned package 2 references, measured values equal to them
-    for key in (
-        "package_sha256_expected",
-        "source_commit",
-        "base_commit",
-        "migrations",
-    ):
-        if engine.get(key) != PINNED_ENGINE[key]:
-            found.append(f"engine.{key} is not the pinned package 2 value")
-    if (
-        engine.get("package_sha256_installed")
-        != PINNED_ENGINE["package_sha256_expected"]
-    ):
-        found.append("engine.package_sha256_installed differs from the pinned package")
-    installed = engine.get("files_installed")
-    if not isinstance(installed, dict) or set(installed) != set(PINNED_ENGINE["files"]):
-        found.append("engine.files_installed must list exactly the six pinned files")
-        installed = {}
-    for name, pinned in PINNED_ENGINE["files"].items():
-        entry = installed.get(name) or {}
-        if entry.get("expected") != pinned:
-            found.append(
-                f"engine.files_installed.{name}: expected is not the pinned hash"
-            )
-        if not _hex(entry.get("installed")) or entry.get("installed") != pinned:
-            found.append(
-                f"engine.files_installed.{name}: installed does not equal the pinned hash"
-            )
-    if engine.get("auto_recovery") is not False:
-        found.append("engine.auto_recovery must be false")
-    if not _hex(engine.get("disk_sha256_before")):
-        found.append("engine.disk_sha256_before is not a SHA-256")
-    # --- clipper and the shared probe: one identity, equal on both sides
-    for field in ("version", "build_artifact_sha256", "client_config_sha256"):
-        if not clipper.get(field) or (
-            field.endswith("sha256") and not _hex(clipper.get(field))
-        ):
-            found.append(f"clipper.{field} is empty or malformed")
-    if not _hex(clipper.get("commit"), 40):
-        found.append("clipper.commit must be a full 40-character commit")
-    if not _hex(probe.get("sha256")) or probe.get("sha256") != clipper.get(
-        "probe_sha256"
-    ):
+    clipper, probe = manifest["clipper"], manifest["probe"]
+    rotation, window = manifest["rotation"], manifest["window"]
+    if probe["sha256"] != clipper["probe_sha256"]:
         found.append("probe.sha256 and clipper.probe_sha256 must be the same SHA-256")
-    if not _hex(probe.get("repo_commit"), 40):
-        found.append("probe.repo_commit must be a full 40-character commit")
-    if (
-        probe.get("mode") != "live"
-        or probe.get("file") != "probe/clipper_lab0a_probe.py"
-    ):
-        found.append("probe must be the live mode of probe/clipper_lab0a_probe.py")
-    # --- the reviewed package version this manifest is tied to
-    if not _hex(package.get("git_commit"), 40):
-        found.append("package.git_commit must be the full reviewed commit")
-    if not _hex(package.get("inventory_sha256")):
-        found.append("package.inventory_sha256 is not a SHA-256")
-    if not isinstance(package.get("approval_ref"), str) or not package.get(
-        "approval_ref"
-    ):
-        found.append("package.approval_ref is empty")
-    # --- slot 01 identity, read from the guest console before signing
-    if not (
-        isinstance(slot.get("id8"), str) and re.fullmatch(r"[0-9a-f]{8}", slot["id8"])
-    ):
-        found.append("slot01.id8 must be the first 8 characters of the UUID")
-    if not _hex(slot.get("uuid_sha256")):
-        found.append(
-            "slot01.uuid_sha256 (SHA-256 of the full UUID read on the console) is missing"
-        )
-    for key, value in EXPECTED_SLOT.items():
-        if slot.get(key if key.startswith("expected_") else "expected_" + key) != value:
-            found.append(f"slot01.expected_{key} must be {value!r}")
-    # --- window: exact phases, exact length, UTC
-    phases = window.get("phases_minutes")
-    if (
-        not isinstance(phases, dict)
-        or phases != PHASES
-        or any(isinstance(v, bool) or not isinstance(v, int) for v in phases.values())
-    ):
-        found.append(f"window.phases_minutes must be exactly {PHASES}")
-    start = _utc(window.get("start_utc"))
-    end = _utc(window.get("end_utc"))
+    start, end = _utc(window["start_utc"]), _utc(window["end_utc"])
     if end - start != datetime.timedelta(minutes=sum(PHASES.values())):
         found.append("the window must be exactly 60 minutes")
-    # --- rotation first, as an event that has already happened
-    done = _utc(rotation.get("done_at_utc"))
-    if rotation.get("sec_inc_lab_1_done_before_network") is not True:
-        found.append("rotation.sec_inc_lab_1_done_before_network must be true")
+    done = _utc(rotation["done_at_utc"])
     if done > now:
         found.append(
             "rotation.done_at_utc is in the future: an event that has not happened"
         )
     if done >= start:
         found.append("rotation must be finished before the window starts")
-    # --- signatures: bound to this content, identities confirmed by the other side, before any change
-    signed = manifest.get("signed_off_by") or {}
-    confirmed = manifest.get("identity_confirmed_by") or {}
+    signed, confirmed = manifest["signed_off_by"], manifest["identity_confirmed_by"]
     signed_at = []
-    if stage == "draft":
-        if signed:
-            found.append("a draft must not carry signatures")
-    else:
+    if stage != "draft":
         digest = consent_digest(manifest)
         for side in SIGNERS:
-            entry = signed.get(side)
-            if not isinstance(entry, dict) or set(entry) != {
-                "signer",
-                "signed_at_utc",
-                "statement_sha256",
-            }:
-                found.append(
-                    f"signed_off_by.{side} must hold signer, signed_at_utc and statement_sha256"
-                )
-                continue
-            if not entry["signer"] or not isinstance(entry["signer"], str):
-                found.append(f"signed_off_by.{side}.signer is empty")
+            entry = signed[side]
             if entry["statement_sha256"] != digest:
                 found.append(
                     f"signed_off_by.{side} signs different content than this manifest"
@@ -600,29 +706,13 @@ def _manifest_contract(manifest, stage, now):
                 found.append(
                     f"signed_off_by.{side} must be signed before the window starts"
                 )
-            checker = confirmed.get(side)
-            if (
-                not isinstance(checker, str)
-                or not checker
-                or checker == entry["signer"]
-            ):
+            if confirmed[side] == entry["signer"]:
                 found.append(
                     f"identity_confirmed_by.{side}: the signer must be confirmed by someone else"
                 )
-    # --- execution record
-    enabled = rotation.get("network_enabled_at_utc")
-    record = manifest.get("record")
-    if stage in ("draft", "consent"):
-        if enabled is not None or record not in (None, {}):
-            found.append(
-                "no execution may be recorded before the change: network_enabled_at_utc and record must be empty"
-            )
-    else:
-        if not isinstance(record, dict):
-            found.append("record is missing")
-            record = {}
-        on = _utc(enabled)
-        closed = _utc(record.get("closed_at_utc"))
+    if stage == "record":
+        on = _utc(rotation["network_enabled_at_utc"])
+        closed = _utc(manifest["record"]["closed_at_utc"])
         if signed_at and on <= max(signed_at):
             found.append("the network was enabled before the manifest was signed")
         if not start <= on <= end or not on < closed <= end:
@@ -652,9 +742,10 @@ def problems_closure(evidence):
     ]
 
 
-# Closure as an ordered chain of facts that must each be proven, not asserted. The order is the agreed one:
-# the identity is withdrawn first, the API is reloaded, the owner of the token proves the refusal while the path
-# still exists (no token is shared), the token file is destroyed, then the path is closed, then the proofs.
+# Closure as an ordered chain of facts that must each be proven, not asserted, and a causal chain of times (N4).
+# The agreed order: the identity is withdrawn, the API is reloaded, the owner of the token requests ONE refusal while
+# the path still exists (no token is shared) and the proof of that outcome is recorded, only then the token file is
+# destroyed, then the path is closed, then the remaining proofs. Every step is strictly later than the one before.
 CLOSURE_ORDER = (
     "identity_removed",
     "api_reloaded",
@@ -669,99 +760,116 @@ CLOSURE_ORDER = (
     "disk_hash_after",
 )
 REVOKED_BODY = {"detail": "Authentication required"}
+REVOCATION_SCHEMA = Obj(
+    {
+        "requested_at_utc": T_utc(),
+        "route": T_const("/api/v1/channels"),
+        "status": T_const(401),
+        "body": T_const(REVOKED_BODY),
+    }
+)
+
+
+def closure_schema():
+    return Obj(
+        {
+            "steps": Obj(
+                {
+                    name: Obj({"at_utc": T_utc(), "evidence_sha256": T_hex()})
+                    for name in CLOSURE_ORDER
+                }
+            ),
+            "revocation": REVOCATION_SCHEMA,
+            "disk_restored_from_copy": T_bool(),
+            "rotation_reconfirmed_at_utc": T_utc(),
+            "closed_at_utc": T_utc(),
+        },
+        optional=("rotation_reconfirmed_at_utc",),
+    )
 
 
 def problems_closure_record(record, now=None):
-    """record: {"steps": {name: {"at_utc", "evidence_sha256"}}, "revocation": {...}|None, "disk_restored_from_copy",
-    "rotation_reconfirmed", "closed_at_utc"}. A step is proven by a time and by the hash of the captured output."""
+    """record: {"steps": {name: {"at_utc", "evidence_sha256"}}, "revocation": {...}|None, "disk_restored_from_copy": bool,
+    ["rotation_reconfirmed_at_utc"], "closed_at_utc"}. A step is proven by a time and by the hash of the captured output.
+    Strict types everywhere; an unproven revocation is an incident, never a pass."""
+    if not isinstance(record, dict):
+        return ["the closure record is not an object"]
     found = []
-    if not isinstance(record, dict) or not isinstance(record.get("steps"), dict):
-        return ["the closure record has no steps"]
-    now = _clock(now)
-    previous = None
-    for name in CLOSURE_ORDER:
-        entry = record["steps"].get(name)
-        if not isinstance(entry, dict) or not _hex(entry.get("evidence_sha256")):
-            found.append(
-                f"{name}: no evidence (a SHA-256 of the captured output is required)"
-            )
-            continue
-        try:
-            at = _utc(entry.get("at_utc"))
-        except ValueError:
-            found.append(f"{name}: at_utc is not a UTC timestamp")
-            continue
-        if at > now:
-            found.append(f"{name}: at_utc is in the future")
-        if previous is not None and at < previous[1]:
-            found.append(
-                f"{name}: happened before {previous[0]}, the agreed order is broken"
-            )
-        previous = (name, at)
-    extra = set(record["steps"]) - set(CLOSURE_ORDER)
-    if extra:
-        found.append(f"unknown closure steps: {sorted(extra)}")
-    revocation = record.get("revocation")
-    if revocation is None:
+    shaped = dict(record)
+    if shaped.get("revocation") is None and "revocation" in shaped:
         found.append(
             "revocation is unconfirmed: the refusal of the old token was not proven; open an incident"
         )
+        shaped.pop("revocation")
+        schema = closure_schema()
+        schema.fields = {k: v for k, v in schema.fields.items() if k != "revocation"}
     else:
-        found += problems_revocation(
-            revocation,
-            record["steps"].get("api_reloaded"),
-            record["steps"].get("units_and_rules_removed"),
-        )
-    if (
-        record.get("disk_restored_from_copy") is True
-        and record.get("rotation_reconfirmed") is not True
-    ):
+        schema = closure_schema()
+    shape = schema_problems(shaped, schema, "closure")
+    if shape:
+        return found + shape
+    now = _clock(now)
+    steps = {name: _utc(entry["at_utc"]) for name, entry in record["steps"].items()}
+    previous = None
+    for name in CLOSURE_ORDER:
+        at = steps[name]
+        if at > now:
+            found.append(f"{name}: at_utc is in the future")
+        if previous is not None and at <= steps[previous]:
+            found.append(
+                f"{name}: not strictly after {previous}, the agreed order is broken"
+            )
+        previous = name
+    revocation = record.get("revocation")
+    if revocation is not None:
+        found += problems_revocation(revocation, steps)
+    restored = record["disk_restored_from_copy"]
+    again = record.get("rotation_reconfirmed_at_utc")
+    if restored and again is None:
         found.append(
             "the disk was restored from a copy: the rotation (B2) must be confirmed again before any future network"
         )
-    try:
-        closed = _utc(record.get("closed_at_utc"))
-        last = _utc(record["steps"]["disk_hash_after"]["at_utc"])
-        if closed < last or closed > now:
+    elif not restored and again is not None:
+        found.append("rotation_reconfirmed_at_utc without a restore from a copy")
+    elif restored:
+        later = _utc(again)
+        if later <= steps["disk_hash_after"] or later > now:
             found.append(
-                "closed_at_utc must be after the last step and not in the future"
+                "the new B2 confirmation must come after the closure and not be in the future"
             )
-    except (ValueError, KeyError, TypeError):
-        found.append("closed_at_utc is missing or not a UTC timestamp")
+    closed = _utc(record["closed_at_utc"])
+    if closed < steps["disk_hash_after"] or closed > now:
+        found.append("closed_at_utc must be after the last step and not in the future")
     return found
 
 
-def problems_revocation(report, reloaded, removed):
-    """The Clipper side's one-line report of a single GET with the old token, made after the API reload and before the
-    path was closed. Only the outcome is reported; the token never leaves its owner."""
+def problems_revocation(report, steps):
+    """The Clipper side's report of ONE GET with the old token. Causal order: API reload < request <= proof recorded
+    < token file destroyed < path closed. Only the outcome is reported; the token never leaves its owner."""
     found = []
-    if not isinstance(report, dict) or set(report) != {
-        "requested_at_utc",
-        "route",
-        "status",
-        "body",
-    }:
+    if not isinstance(report, dict):
+        return ["the revocation report is not an object"]
+    shape = schema_problems(report, REVOCATION_SCHEMA, "revocation")
+    if shape:
         return [
-            "the revocation report must hold requested_at_utc, route, status and body"
+            m + " (a refused connection or any other status is not the 401 proof)"
+            if "status" in m
+            else m
+            for m in shape
         ]
-    if report["route"] != "/api/v1/channels":
-        found.append("the revocation proof must be the list route")
-    if (
-        report["status"] != 401
-        or isinstance(report["status"], bool)
-        or report["body"] != REVOKED_BODY
-    ):
+    at = _utc(report["requested_at_utc"])
+    if at <= steps["api_reloaded"]:
+        found.append("the revocation request must come after the API reload")
+    if at > steps["revocation_proof"]:
         found.append(
-            "revocation: the old token must get 401 with the documented body (a refused connection is not a 401)"
+            "the proof of the revocation cannot be recorded before the request"
         )
-    try:
-        at = _utc(report["requested_at_utc"])
-        if not (reloaded and at > _utc(reloaded["at_utc"])):
-            found.append("the revocation request must come after the API reload")
-        if removed and at >= _utc(removed["at_utc"]):
-            found.append("the revocation request must come before the path was closed")
-    except (ValueError, KeyError, TypeError):
-        found.append("the revocation report has an invalid time")
+    if at >= steps["token_file_destroyed"]:
+        found.append(
+            "the revocation request must come strictly before the token file was destroyed"
+        )
+    if at >= steps["units_and_rules_removed"]:
+        found.append("the revocation request must come before the path was closed")
     return found
 
 
@@ -803,17 +911,71 @@ def problems_inventory(root, listed_text):
     return found
 
 
+def config_digest(adapter):
+    """The artifact that clipper.client_config_sha256 names: the adapter configuration as canonical JSON
+    (sorted keys, no spaces), so the same configuration has the same digest on both sides."""
+    return sha256(json.dumps(adapter, sort_keys=True, separators=(",", ":")))
+
+
 def problems_identity_binding(manifest, adapter, uuid):
-    """The manifest, the adapter configuration and the UUID read on the guest console are one and the same identity."""
-    found = []
+    """The manifest, the adapter configuration and the UUID read on the guest console are one and the same identity,
+    and the configuration the manifest names (client_config_sha256) is exactly this adapter file."""
     if not isinstance(uuid, str) or not UUID.fullmatch(uuid):
         return ["the discovered UUID is not a UUID"]
-    slot = manifest.get("slot01", {})
+    if not isinstance(manifest, dict) or not all(
+        isinstance(manifest.get(k), dict) for k in ("slot01", "clipper")
+    ):
+        return ["the manifest has no slot01 and clipper sections"]
+    found = []
+    slot = manifest["slot01"]
     if slot.get("id8") != uuid[:8]:
         found.append("slot01.id8 is not the start of the discovered UUID")
     if slot.get("uuid_sha256") != sha256(uuid):
         found.append("slot01.uuid_sha256 is not the SHA-256 of the discovered UUID")
     found += problems_adapter(adapter, uuid)
+    if isinstance(adapter, dict) and manifest["clipper"].get(
+        "client_config_sha256"
+    ) != config_digest(adapter):
+        found.append(
+            "clipper.client_config_sha256 is not the digest of this adapter configuration"
+        )
+    return found
+
+
+APPROVAL_FIELDS = {
+    "attempt": "attempt",
+    "approval_ref": "package.approval_ref",
+    "reviewed_commit": "package.git_commit",
+    "inventory_sha256": "package.inventory_sha256",
+    "rendered_sha256": "package.rendered_sha256",
+}
+
+
+def problems_approval(manifest, approval):
+    """The attempt record the guest wrote (approval.json) names exactly the approval, the reviewed commit and both digests
+    that the signed manifest names. A different value anywhere is a different, unapproved attempt."""
+    schema = Obj(
+        {
+            "attempt": T_text(r"[A-Za-z0-9._-]{8,64}", 64, "an attempt id"),
+            "approval_ref": APPROVAL_REF,
+            "reviewed_commit": COMMIT_T,
+            "inventory_sha256": T_hex(),
+            "rendered_sha256": T_hex(),
+        }
+    )
+    found = schema_problems(approval, schema, "approval")
+    if found:
+        return found
+    package = manifest.get("package") if isinstance(manifest, dict) else None
+    if not isinstance(package, dict):
+        return ["the manifest has no package section"]
+    for field, source in APPROVAL_FIELDS.items():
+        if field == "attempt":
+            continue
+        if package.get(source.split(".")[1]) != approval[field]:
+            found.append(
+                f"approval.{field} differs from the signed manifest ({source})"
+            )
     return found
 
 
@@ -873,9 +1035,49 @@ KINDS = (
     "closure",
     "inventory",
     "identity",
+    "approval",
     "token-file",
     "export",
 )
+
+
+def _run_check(kind, args, now):
+    if kind == "token-file":
+        found = problems_token_file(args.files[0])
+    else:
+        read = [Path(f).read_text() for f in args.files]
+        if kind in ("qemu", "qemu-rollback"):
+            found = problems_qemu(read[0].split(), rollback=kind == "qemu-rollback")
+        elif kind == "host-ports":
+            found = problems_host_ports(read[0], read[1], args.phase)
+        elif kind == "guest-listeners":
+            found = problems_guest_listeners(read[0], args.phase)
+        elif kind == "nft":
+            found = problems_nft(read[0], read[1], args.phase)
+        elif kind == "token-entry":
+            found = problems_token_entry(
+                load_json(read[0]), load_json(read[1]) if len(read) > 1 else ()
+            )
+        elif kind == "adapter":
+            found = problems_adapter(
+                load_json(read[0]), read[1].strip() if len(read) > 1 else None
+            )
+        elif kind == "manifest":
+            found = problems_manifest(load_json(read[0]), stage=args.stage, now=now)
+        elif kind == "identity":
+            found = problems_identity_binding(
+                load_json(read[0]), load_json(read[1]), read[2].strip()
+            )
+        elif kind == "approval":
+            found = problems_approval(load_json(read[0]), load_json(read[1]))
+        elif kind == "inventory":
+            found = problems_inventory(args.root, read[0])
+        elif kind == "export":
+            allowed = {w for w in read[-1].split() if _hex(w)}
+            found = problems_export(dict(zip(args.files[:-1], read[:-1])), allowed)
+        else:
+            found = problems_closure_record(load_json(read[0]), now=now)
+    return found
 
 
 def main(argv=None):
@@ -905,44 +1107,22 @@ def main(argv=None):
         return 0
     if args.cmd == "digest":
         sys.stdout.write(
-            consent_digest(json.loads(Path(args.manifest).read_text())) + "\n"
+            consent_digest(load_json(Path(args.manifest).read_text())) + "\n"
         )
         return 0
     kind = args.kind
     now = _utc(args.now) if args.now else None
-    if kind == "token-file":
-        found = problems_token_file(args.files[0])
-    else:
-        read = [Path(f).read_text() for f in args.files]
-        if kind in ("qemu", "qemu-rollback"):
-            found = problems_qemu(read[0].split(), rollback=kind == "qemu-rollback")
-        elif kind == "host-ports":
-            found = problems_host_ports(read[0], read[1], args.phase)
-        elif kind == "guest-listeners":
-            found = problems_guest_listeners(read[0], args.phase)
-        elif kind == "nft":
-            found = problems_nft(read[0], read[1], args.phase)
-        elif kind == "token-entry":
-            found = problems_token_entry(
-                json.loads(read[0]), json.loads(read[1]) if len(read) > 1 else ()
-            )
-        elif kind == "adapter":
-            found = problems_adapter(
-                json.loads(read[0]), read[1].strip() if len(read) > 1 else None
-            )
-        elif kind == "manifest":
-            found = problems_manifest(json.loads(read[0]), stage=args.stage, now=now)
-        elif kind == "identity":
-            found = problems_identity_binding(
-                json.loads(read[0]), json.loads(read[1]), read[2].strip()
-            )
-        elif kind == "inventory":
-            found = problems_inventory(args.root, read[0])
-        elif kind == "export":
-            allowed = {w for w in read[-1].split() if _hex(w)}
-            found = problems_export(dict(zip(args.files[:-1], read[:-1])), allowed)
-        else:
-            found = problems_closure_record(json.loads(read[0]), now=now)
+    try:
+        found = _run_check(kind, args, now)
+    except (
+        ValueError,
+        OSError,
+        KeyError,
+        IndexError,
+        TypeError,
+        AttributeError,
+    ) as error:
+        found = [f"the input is not usable ({type(error).__name__}: {str(error)[:80]})"]
     print(
         json.dumps(
             {

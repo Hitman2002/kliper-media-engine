@@ -1,0 +1,9 @@
+{"phase": "preflight", "line": 0, "action": "P0-P10", "at": "before", "completed_prefix": 0, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "preflight", "line": 0, "action": "P0-P10", "at": "after", "completed_prefix": 1, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "forward", "line": 0, "action": "host", "at": "before", "completed_prefix": 1, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "forward", "line": 0, "action": "host", "at": "after", "completed_prefix": 2, "shell_failure_ignored": false, "closure_proven": false}
+Traceback (most recent call last):
+  File "<LAB324>/interruptions.py", line 11, in <module>
+    src=(apply if phase=='apply' else back)[line-1] if line else ''
+        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^
+IndexError: list index out of range

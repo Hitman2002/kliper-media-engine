@@ -86,7 +86,8 @@
   "package": {
     "git_commit": null,
     "inventory_sha256": null,
-    "approval_ref": null
+    "approval_ref": null,
+    "rendered_sha256": null
   },
   "identity_confirmed_by": {
     "engine": null,

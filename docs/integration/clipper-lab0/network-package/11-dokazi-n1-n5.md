@@ -13,3 +13,14 @@ Revizija: LAB321 (SHA `5932c75912de3928a5a366cd5f0f509fafb27366`). "Pre" = taj S
 ## Razdvajanje odgovornosti (očuvano)
 
 QEMU mreža (loopback forward, `restrict=on`), Engine `monitor` autorizacija (403 na izmene, bez ograničenja na kanal), TCP proxy (bez znanja o HTTP metodama i rutama) i Clipper adapter (jedan UUID, šest GET ruta) ostaju četiri odvojena sloja; vidi [README §3](README.md). Ništa u korekciji ne pripisuje serveru ograničenje na jedan UUID.
+
+## Phase 3A.2.5: grupisana korekcija N2–N5 (revizija LAB324 na `4a113a7`)
+
+N1 je prihvaćen i nije menjan. Ispravljena je cela klasa, ne samo četiri reprodukcije. Dokazi: [evidence/phase3a25](evidence/phase3a25/README.md).
+
+| N | Uzrok | Korekcija | Sistematska kontrola |
+|---|---|---|---|
+| **N2** | prisustvo polja se proveravalo, tip i oblik ne; `True` je bio verzija | šema sa tačnim tipom i oblikom svakog polja za svaku fazu (`Obj`, `T_text`, `T_hex`, `T_utc`, `T_const` uz tip-tačno poređenje: `True != 1`, `1 != 1.0`); nepoznato ili izostavljeno polje je greška; ista šema za zapis zatvaranja, izveštaj opoziva, zapis odobrenja; adapter tip-tačan; JSON bez dupliranih ključeva i NaN; neupotrebljiv ulaz = kontrolisan izlaz 1 | `StrictTypes`: svako lisno polje × 14 zbunjujućih vrednosti × tri faze (više od 1500 slučajeva), dodat nepoznat ključ i uklonjen svaki ključ, isto za zapis zatvaranja i odobrenje |
+| **N3** | `rollback` je brisao tabelu istog imena bez dokaza, i `disable` je pogađao tuđe jedinice | vlasništvo iz žurnala (namera pre izrade), brisanje samo dokazanog, tuđe se prijavljuje (izlaz 6) | `GuestOwnership`: tuđa tabela, utičnica i servis (sa i bez našeg markera), tuđ unos identiteta (tri oblika), jedinica izmenjena posle izrade, tuđi pokušaj, hitno zatvaranje; prekid apply na svakoj tački uz nepovezanu jedinicu |
+| **N4** | proveravao se samo deo parova u lancu | strogo uzročno-vremenski lanac (svaki par), zahtev strogo između reload-a i uništenja fajla, `disk_restored_from_copy` samo logička vrednost, ponovna potvrda B2 posle zatvaranja | `CausalClosure`: svih 110 slučajeva (55 parova × jednako i ranije), osam položaja zahteva |
+| **N5** | pokušaj nije vezan za odobrenje; `client_config_sha256` nije poređen | `approval.json` + `approvals/<ref>`, `LAB0A_REVIEWED_COMMIT` i `LAB0A_INVENTORY_SHA`, žurnal beleži referencu, kontradikcija = izlaz 5 pre izmene, `check approval`, `config_digest` adaptera | `GuestOwnership` (promena svake vrednosti, nova ili ponovljena referenca, zatvoren pokušaj, nastavak posle prekida) |

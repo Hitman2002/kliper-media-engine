@@ -1,0 +1,104 @@
+unlisted ['docs/integration/clipper-lab0/network-package/PACKAGE-SHA256SUMS']
+4a113a7b1bea4be6e3bb722a62eaaa10b7c5aeb4 a46f750b75fdd9dbd358dbf4cda8aa9d83042d2ff85bb2ec92d384fe81270d0a 42e9887743292856b5ac02d27ff7262e40f81b7a194b3b0d61dce93b4ba906e9
+MATCH draft []
+MATCH consent []
+MATCH one signature ['manifest.signed_off_by.engine is missing']
+MATCH changed approval ['signed_off_by.engine signs different content than this manifest', 'signed_off_by.clipper signs different content than this manifest']
+MATCH phases ['manifest.window.phases_minutes.communication must be exactly 15', 'manifest.window.phases_minutes.monitoring must be exactly 20']
+MATCH probe ['probe.sha256 and clipper.probe_sha256 must be the same SHA-256']
+MATCH clipper version bool ['manifest.clipper.version must be a version string such as 1.2.3']
+MATCH clipper version object ['manifest.clipper.version must be a version string such as 1.2.3']
+MATCH commit short ['manifest.package.git_commit must be 40 lowercase hex characters']
+MATCH approval missing ['manifest.package.approval_ref is missing']
+MATCH rotation numeric ['manifest.rotation.sec_inc_lab_1_done_before_network must be exactly True']
+{'identity_removed': '10:50:00', 'api_reloaded': '10:50:30', 'revocation_proof': '10:51:00', 'token_file_destroyed': '10:52:00', 'units_and_rules_removed': '10:53:00', 'vm_stopped': '10:54:00', 'nic_none_restarted': '10:55:00', 'host_port_closed': '10:55:30', 'guest_listeners_loopback_only': '10:56:00', 'ruleset_equals_baseline': '10:56:30', 'disk_hash_after': '10:57:00'}
+MATCH complete closure []
+MATCH restore true ['the disk was restored from a copy: the rotation (B2) must be confirmed again before any future network']
+MATCH restore unspecified ['closure.disk_restored_from_copy is missing']
+MATCH restore numeric ['closure.disk_restored_from_copy must be true or false']
+MATCH missing 401 ['closure.revocation is missing']
+MATCH 401 at reload ['the revocation request must come after the API reload']
+MATCH 401 after token destruction ['the proof of the revocation cannot be recorded before the request', 'the revocation request must come strictly before the token file was destroyed']
+apply 2 75 None
+apply None 0 13
+identity-add 1 75 None
+identity-add None 0 5
+rollback 2 75 None
+rollback None 0 11
+rollback None 0 2
+MATCH chained interruptions + double rollback
+foreign state apply 4 unchanged True 
+foreign state rollback 6 unchanged True NO-BASELINE: nothing to compare with; capture the evidence by hand
+foreign state rollback 6 unchanged True NO-BASELINE: nothing to compare with; capture the evidence by hand
+bool version draft manifest 1 {
+  "kind": "manifest",
+  "phase": "before",
+  "stage": "draft",
+  "ok": false,
+  "problems": [
+    "manifest.clipper.version must be a version string such as 1.2.3"
+  ]
+} 
+bool version consent manifest 1 {
+  "kind": "manifest",
+  "phase": "before",
+  "stage": "consent",
+  "ok": false,
+  "problems": [
+    "manifest.clipper.version must be a version string such as 1.2.3"
+  ]
+} 
+bool version record manifest 1 {
+  "kind": "manifest",
+  "phase": "before",
+  "stage": "record",
+  "ok": false,
+  "problems": [
+    "manifest.clipper.version must be a version string such as 1.2.3"
+  ]
+} 
+after destruction closure 1 {
+  "kind": "closure",
+  "phase": "before",
+  "stage": "record",
+  "ok": false,
+  "problems": [
+    "the proof of the revocation cannot be recorded before the request",
+    "the revocation request must come strictly before the token file was destroyed"
+  ]
+} 
+same manifest 0 {
+  "kind": "manifest",
+  "phase": "before",
+  "stage": "consent",
+  "ok": true,
+  "problems": []
+} 
+same identity 1 {
+  "kind": "identity",
+  "phase": "before",
+  "stage": "record",
+  "ok": false,
+  "problems": [
+    "clipper.client_config_sha256 is not the digest of this adapter configuration"
+  ]
+} 
+different manifest 0 {
+  "kind": "manifest",
+  "phase": "before",
+  "stage": "consent",
+  "ok": true,
+  "problems": []
+} 
+different identity 1 {
+  "kind": "identity",
+  "phase": "before",
+  "stage": "record",
+  "ok": false,
+  "problems": [
+    "clipper.client_config_sha256 is not the digest of this adapter configuration"
+  ]
+} 
+same attempt APPROVAL-1 exit 0
+same attempt APPROVAL-2 exit 5
+approval references in journal 1

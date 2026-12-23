@@ -7,15 +7,22 @@
   guest_ops.py rollback         remove everything this package owns (emergency closure: no approval is needed)
   guest_ops.py status           read-only: what of the package exists
 
-Changes need --apply. apply and identity-add also need LAB0A_ATTEMPT_ID (the attempt), LAB0A_APPROVAL_REF (the written
-approval) and LAB0A_PACKAGE_SHA (SHA-256 of the SHA256SUMS of the reviewed package). rollback and identity-remove need
-only --apply and root: closing access is never gated by an approval.
+Changes need --apply. apply and identity-add also need the approval of the attempt, all of it bound before anything is
+opened: LAB0A_ATTEMPT_ID (the attempt), LAB0A_APPROVAL_REF (the written approval), LAB0A_REVIEWED_COMMIT (the approved git
+commit), LAB0A_INVENTORY_SHA (SHA-256 of PACKAGE-SHA256SUMS) and LAB0A_PACKAGE_SHA (SHA-256 of the SHA256SUMS next to this
+script). rollback and identity-remove need only --apply and root: closing access is never gated by an approval.
 
-Rules that make an interrupted or repeated run safe:
+Rules that make an interrupted, refused or repeated run safe:
   * Every step looks at the real state and is idempotent; running a command again continues or does nothing.
   * The baseline of an attempt (ruleset, listeners, tokens.json) is written once (O_EXCL) and never overwritten.
-  * Objects are ours only if they carry the marker (units) or the reserved name (nft table). A foreign object of the same
-    name stops everything before any change, and rollback never deletes a unit without the marker.
+  * An attempt is bound to ONE approval (approval.json, written once, plus approvals/<ref> naming the attempt). The same
+    values continue; any other value, or another attempt using the same reference, is refused before any change; an
+    attempt that was rolled back is closed and cannot be applied again. The journal records the reference.
+  * Ownership is proven, not guessed. Before creating a unit, the nft table or the identity entry, the attempt journals
+    its intent (after seeing the object absent); rollback and identity-remove delete only what a journal proves that
+    attempt created (a unit also only while its content still equals what was written). Everything else, including a
+    foreign object of the same name that made apply refuse, is left untouched and reported (exit 6).
+  * Without LAB0A_ATTEMPT_ID (emergency closure) the proof comes from every attempt that has not been rolled back.
   * Files are replaced atomically (temporary file in the same directory, fsync, rename, fsync of the directory).
   * An exit code of 0 is not proof of closure: rollback prints the comparison with the baseline and the owner records
     the evidence separately.
@@ -128,11 +135,6 @@ def journal(attempt, line):
     point()
 
 
-def journal_has(attempt, line):
-    file = STATE_DIR / "attempts" / attempt / "journal"
-    return file.exists() and line in file.read_text().splitlines()
-
-
 def attempt_id():
     value = os.environ.get("LAB0A_ATTEMPT_ID", "")
     if not re.fullmatch(r"[A-Za-z0-9._-]{8,64}", value):
@@ -163,11 +165,64 @@ def authorize(arguments, approval):
             )
         os.environ["PATH"] = shim
     if approval:
-        if not os.environ.get("LAB0A_APPROVAL_REF"):
-            stop(2, "LAB0A_APPROVAL_REF (the written approval) is required")
+        approval_values()
         if os.environ.get("LAB0A_PACKAGE_SHA") != package_sha():
             stop(3, "LAB0A_PACKAGE_SHA is not the SHA-256 of this package's SHA256SUMS")
     return True
+
+
+APPROVAL_FORMS = (
+    ("LAB0A_APPROVAL_REF", "approval_ref", r"[A-Za-z0-9][A-Za-z0-9._:-]{2,63}"),
+    ("LAB0A_REVIEWED_COMMIT", "reviewed_commit", r"[0-9a-f]{40}"),
+    ("LAB0A_INVENTORY_SHA", "inventory_sha256", r"[0-9a-f]{64}"),
+    ("LAB0A_PACKAGE_SHA", "rendered_sha256", r"[0-9a-f]{64}"),
+)
+
+
+def approval_values():
+    values = {}
+    for variable, key, form in APPROVAL_FORMS:
+        value = os.environ.get(variable, "")
+        if not re.fullmatch(form, value):
+            stop(2, f"{variable} is required and must match {form}")
+        values[key] = value
+    return values
+
+
+def lines(attempt):
+    file = STATE_DIR / "attempts" / attempt / "journal"
+    return file.read_text().splitlines() if file.exists() else []
+
+
+def bind_approval(attempt):
+    """One attempt, one approval. Same values continue; anything else is refused before any change."""
+    if "rollback:complete" in lines(attempt):
+        stop(
+            5,
+            "STOP, nothing changed: this attempt was rolled back and is closed; a new attempt needs a new approval",
+        )
+    values = {"attempt": attempt, **approval_values()}
+    record = json.dumps(values, indent=2, sort_keys=True) + "\n"
+    target = STATE_DIR / "attempts" / attempt / "approval.json"
+    reference = STATE_DIR / "approvals" / values["approval_ref"]
+    if reference.exists() and reference.read_text().strip() != attempt:
+        stop(
+            5,
+            "STOP, nothing changed: this approval reference belongs to another attempt",
+        )
+    if target.exists():
+        if json.loads(target.read_text()) != values:
+            stop(
+                5,
+                "STOP, nothing changed: this attempt is bound to another approval; "
+                "a different approval needs a new, separately approved attempt",
+            )
+    else:
+        write_once(target, record)
+    if not reference.exists():
+        write_once(reference, attempt + "\n")
+    if f"approval:{values['approval_ref']}" not in lines(attempt):
+        journal(attempt, f"approval:{values['approval_ref']}")
 
 
 def verify_package():
@@ -185,30 +240,46 @@ def table_present():
     return f"table inet {TABLE}" in ruleset()
 
 
+def unit_text(name):
+    return (HERE / name).read_text()
+
+
+def unit_intent(name):
+    return f"unit:intent:{name}:{sha256(unit_text(name))}"
+
+
 def foreign(attempt):
-    """Anything of the reserved names that this attempt did not begin."""
+    """Anything of the reserved names that this attempt did not itself begin (proof: its own journal)."""
     found = []
+    own = lines(attempt)
     for name in UNITS:
         unit = UNIT_DIR / name
-        if unit.exists() and MARKER not in unit.read_text():
-            found.append(f"{unit} exists and is not a LAB-0A package unit")
-    if (
-        table_present()
-        and not journal_has(attempt, "rules:begin")
-        and not owned_elsewhere()
-    ):
-        found.append(f"nft table {TABLE} exists and is not from this package")
+        if unit.exists() and (
+            MARKER not in unit.read_text() or unit_intent(name) not in own
+        ):
+            found.append(f"{unit} exists and was not created by this attempt")
+    if table_present() and "rules:intent" not in own:
+        found.append(f"nft table {TABLE} exists and was not created by this attempt")
     return found
 
 
-def owned_elsewhere():
-    """A table is ours if any attempt began loading it (an earlier attempt that was interrupted)."""
+def scope_of(explicit):
+    """The attempts whose journals may prove ownership: the named one, or (emergency) every attempt not rolled back."""
+    if explicit:
+        return [explicit]
     base = STATE_DIR / "attempts"
-    return base.exists() and any(
-        "rules:begin" in (d / "journal").read_text()
-        for d in base.iterdir()
-        if (d / "journal").exists()
-    )
+    if not base.exists():
+        return []
+    found = []
+    for directory in sorted(base.iterdir()):
+        text = directory / "journal"
+        if text.exists() and "rollback:complete" not in lines(directory.name):
+            found.append(directory.name)
+    return found
+
+
+def proven(scope, line):
+    return any(line in lines(a) for a in scope)
 
 
 def tokens_load(file):
@@ -224,6 +295,7 @@ def tokens_store(file, data, items):
 
 def cmd_apply(attempt):
     verify_package()
+    bind_approval(attempt)
     problems = foreign(attempt)
     if problems:
         stop(4, "STOP, nothing changed: " + "; ".join(problems))
@@ -232,13 +304,17 @@ def cmd_apply(attempt):
     write_once(base / "ss.before", run("ss", "-ltn").stdout)
     journal(attempt, "apply:begin")
     for name in UNITS:
-        text = (HERE / name).read_text()
+        text = unit_text(name)
         target = UNIT_DIR / name
+        if not target.exists() and unit_intent(name) not in lines(attempt):
+            journal(
+                attempt, unit_intent(name)
+            )  # intent first, written only after the name was seen free
         if not target.exists() or target.read_text() != text:
             atomic_write(target, text, 0o644)
     run("nft", "-c", "-f", str(HERE / "guest-rules.nftconf"))
-    if not journal_has(attempt, "rules:begin"):
-        journal(attempt, "rules:begin")
+    if "rules:intent" not in lines(attempt):
+        journal(attempt, "rules:intent")  # the table was seen absent by foreign() above
     run("nft", "-f", str(HERE / "guest-rules.load.nftconf"))
     point()
     run("systemctl", "daemon-reload")
@@ -270,8 +346,10 @@ def tokens_path():
 def cmd_identity_add(attempt):
     digest = entry_digest()
     file = tokens_path()
+    bind_approval(attempt)
     data, items = tokens_load(file)
     existing = [e for e in items if isinstance(e, dict) and e.get("actor") == ACTOR]
+    intent = f"identity:intent:{sha256(digest)}"
     if any(
         isinstance(e, dict) and e.get("digest") == digest and e.get("actor") != ACTOR
         for e in items
@@ -281,73 +359,115 @@ def cmd_identity_add(attempt):
         len(existing) == 1
         and existing[0].get("digest") == digest
         and existing[0].get("role") == ROLE
+        and intent in lines(attempt)
     ):
         stop(
             4,
-            f"STOP, nothing changed: an entry for {ACTOR} exists and is not exactly this one",
+            f"STOP, nothing changed: an entry for {ACTOR} exists and was not created by this attempt",
         )
     write_once(
         STATE_DIR / "attempts" / attempt / "baseline" / "tokens.before",
         file.read_bytes(),
     )
     if not existing:
+        if intent not in lines(attempt):
+            journal(attempt, intent)  # intent first, after the entry was seen absent
         tokens_store(
             file, data, items + [{"actor": ACTOR, "role": ROLE, "digest": digest}]
         )
         journal(attempt, "identity:written")
-    if not journal_has(attempt, "identity:restarted") or not existing:
+    if "identity:restarted" not in lines(attempt) or not existing:
         run("systemctl", "restart", "kliper-api.service")
         point()
         journal(attempt, "identity:restarted")
     print("identity present; only kliper-api was restarted")
 
 
-def cmd_identity_remove(attempt):
+def remove_identity(scope, primary):
+    """Remove the entry only if a journal proves this scope created exactly that entry. Returns what was left."""
     file = tokens_path()
     data, items = tokens_load(file)
-    kept = [e for e in items if not (isinstance(e, dict) and e.get("actor") == ACTOR)]
+    left, kept = [], []
+    for entry in items:
+        if isinstance(entry, dict) and entry.get("actor") == ACTOR:
+            digest = entry.get("digest")
+            if isinstance(digest, str) and proven(
+                scope, f"identity:intent:{sha256(digest)}"
+            ):
+                continue
+            left.append(
+                f"the {ACTOR} entry in {file} is not recorded as created by this attempt and was left alone"
+            )
+        kept.append(entry)
     changed = len(kept) != len(items)
     if changed:
         write_once(
-            STATE_DIR / "attempts" / attempt / "baseline" / "tokens.before-removal",
+            STATE_DIR / "attempts" / primary / "baseline" / "tokens.before-removal",
             file.read_bytes(),
         )
         tokens_store(file, data, kept)
-        journal(attempt, "identity-remove:written")
+        journal(primary, "identity-remove:written")
+    own = lines(primary)
     if changed or (
-        journal_has(attempt, "identity-remove:written")
-        and not journal_has(attempt, "identity-remove:restarted")
+        "identity-remove:written" in own and "identity-remove:restarted" not in own
     ):
         run("systemctl", "restart", "kliper-api.service")
         point()
-        journal(attempt, "identity-remove:restarted")
-    print("identity absent; only kliper-api was restarted when something changed")
+        journal(primary, "identity-remove:restarted")
+    return left
 
 
-def cmd_rollback(attempt):
+def cmd_identity_remove(attempt, explicit=None):
+    left = remove_identity(scope_of(explicit), attempt)
+    print(
+        "identity not present (or not ours); only kliper-api is restarted when something changed"
+    )
+    for line in left:
+        print(line, file=sys.stderr)
+    return 6 if left else 0
+
+
+def cmd_rollback(attempt, explicit=None):
+    scope = scope_of(explicit)
     left = []
-    run("systemctl", "disable", "--now", *UNITS, check=False)
-    point()
+    owned = []
     for name in UNITS:
         unit = UNIT_DIR / name
-        if unit.exists():
-            if MARKER in unit.read_text():
-                unit.unlink()
-                point()
-            else:
-                left.append(f"{unit} is not a package unit and was left alone")
-    run("systemctl", "daemon-reload")
-    if table_present():
-        run("nft", "delete", "table", "inet", TABLE)
+        if not unit.exists():
+            continue
+        text = unit.read_text()
+        if MARKER in text and proven(scope, f"unit:intent:{name}:{sha256(text)}"):
+            owned.append(name)
+        else:
+            left.append(
+                f"{unit} is not recorded as created by this attempt (or was changed) and was left alone"
+            )
+    if owned:
+        run("systemctl", "disable", "--now", *owned, check=False)
         point()
+        for name in owned:
+            (UNIT_DIR / name).unlink()
+            point()
+        run("systemctl", "daemon-reload")
+    if table_present():
+        if proven(scope, "rules:intent"):
+            run("nft", "delete", "table", "inet", TABLE)
+            point()
+        else:
+            left.append(
+                f"nft table {TABLE} is not recorded as created by this attempt and was left alone"
+            )
     if os.environ.get("LAB0A_TOKENS_JSON"):
-        cmd_identity_remove(attempt)
+        left += remove_identity(scope, attempt)
     directory = STATE_DIR / "attempts" / attempt
     now = ruleset()
     numbered(directory, "ruleset.after-rollback", now)
     numbered(directory, "ss.after-rollback", run("ss", "-ltn").stdout)
-    journal(attempt, "rollback:complete")
-    before = directory / "baseline" / "ruleset.before"
+    before = (
+        STATE_DIR / "attempts" / scope[0] / "baseline" / "ruleset.before"
+        if len(scope) == 1
+        else directory / "none"
+    )
     if before.exists():
         same = "\n".join(
             line.strip() for line in before.read_text().strip().splitlines()
@@ -361,6 +481,10 @@ def cmd_rollback(attempt):
             left.append("ruleset differs from the baseline")
     else:
         print("NO-BASELINE: nothing to compare with; capture the evidence by hand")
+    done = "rollback:partial" if left else "rollback:complete"
+    for name in dict.fromkeys([attempt, *scope]):
+        if done not in lines(name):
+            journal(name, done)
     for line in left:
         print(line, file=sys.stderr)
     return 6 if left else 0
@@ -396,25 +520,25 @@ def main(arguments):
         print(
             "Add --apply"
             + (
-                " with LAB0A_APPROVAL_REF, LAB0A_PACKAGE_SHA and LAB0A_ATTEMPT_ID"
+                " with LAB0A_ATTEMPT_ID, LAB0A_APPROVAL_REF, LAB0A_REVIEWED_COMMIT, LAB0A_INVENTORY_SHA and LAB0A_PACKAGE_SHA"
                 if approval
                 else ""
             )
             + " to execute."
         )
         return 0
-    attempt = (
-        attempt_id() if approval else os.environ.get("LAB0A_ATTEMPT_ID") or "emergency"
-    )
+    explicit = os.environ.get("LAB0A_ATTEMPT_ID") or None
+    attempt = attempt_id() if approval else explicit or "emergency"
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", attempt):
         stop(2, "invalid LAB0A_ATTEMPT_ID")
-    handler = {
-        "apply": cmd_apply,
-        "identity-add": cmd_identity_add,
-        "identity-remove": cmd_identity_remove,
-        "rollback": cmd_rollback,
-    }[command]
-    code = handler(attempt) or 0
+    if command in ("rollback", "identity-remove"):
+        code = {"rollback": cmd_rollback, "identity-remove": cmd_identity_remove}[
+            command
+        ](attempt, explicit) or 0
+    else:
+        code = {"apply": cmd_apply, "identity-add": cmd_identity_add}[command](
+            attempt
+        ) or 0
     if TEST:
         print(f"POINTS {state['points']}", file=sys.stderr)
     return code

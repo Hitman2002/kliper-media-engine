@@ -6,6 +6,7 @@ committed rendering is exactly what the generator produces.
 """
 
 import copy
+import datetime
 import importlib.util
 import json
 import os
@@ -39,6 +40,12 @@ UDP_FREE = "State Recv-Q Send-Q Local Address:Port Peer Address:Port\nUNCONN 0 0
 NOW = "2026-12-30T12:00:00Z"
 
 
+def adapter_config():
+    config = json.loads((RENDERED / "adapter-config.example.json").read_text())
+    config["allowed_channel_ids"] = [UID]
+    return config
+
+
 def draft_manifest():
     """What both parties can know before signing: everything, except signatures and the execution."""
     manifest = json.loads(TEMPLATE.read_text())
@@ -55,6 +62,7 @@ def draft_manifest():
         "probe_sha256": "f" * 64,
         "client_config_sha256": "e" * 64,
     }
+    manifest["clipper"]["client_config_sha256"] = lab0a.config_digest(adapter_config())
     manifest["probe"]["sha256"] = "f" * 64
     manifest["probe"]["repo_commit"] = "1" * 40
     manifest["slot01"]["id8"] = UID[:8]
@@ -62,6 +70,7 @@ def draft_manifest():
     manifest["package"] = {
         "git_commit": "2" * 40,
         "inventory_sha256": "3" * 64,
+        "rendered_sha256": "4" * 64,
         "approval_ref": "APPROVAL-1",
     }
     manifest["window"]["start_utc"] = "2026-12-30T10:00:00Z"
@@ -76,6 +85,7 @@ def draft_manifest():
         "clipper": "engine-person",
     }
     manifest["signed_off_by"] = {}
+    manifest["record"] = {}
     return manifest
 
 
@@ -831,6 +841,8 @@ class GuestOps(unittest.TestCase):
             "PATH": "/nonexistent", "LAB0A_ROOT": str(self.root), "LAB0A_SHIM_DIR": str(self.shim),
             "LAB0A_ATTEMPT_ID": "attempt-0001", "LAB0A_APPROVAL_REF": "APPROVAL-1",
             "LAB0A_PACKAGE_SHA": lab0a.sha256((RENDERED / "SHA256SUMS").read_bytes()),
+            "LAB0A_REVIEWED_COMMIT": "2" * 40,
+            "LAB0A_INVENTORY_SHA": "3" * 64,
             "LAB0A_TOKENS_JSON": "/srv/tokens.json", "LAB0A_DIGEST_FILE": str(self.root / "digest"),
         }  # fmt: skip
         if interrupt is not None:
@@ -997,8 +1009,16 @@ class GuestOps(unittest.TestCase):
         first = self.baseline_bytes()
         self.assertEqual(self.ops("apply").returncode, 0)
         self.assertEqual(self.baseline_bytes(), first)
+        reused = self.ops("apply", LAB0A_ATTEMPT_ID="attempt-0002")
+        self.assertEqual(reused.returncode, 5, "the approval belongs to attempt-0001")
+        other = self.ops(
+            "apply", LAB0A_ATTEMPT_ID="attempt-0002", LAB0A_APPROVAL_REF="APPROVAL-2"
+        )
         self.assertEqual(
-            self.ops("apply", LAB0A_ATTEMPT_ID="attempt-0002").returncode, 0
+            other.returncode, 4, "the objects of attempt-0001 are not its own"
+        )
+        self.assertFalse(
+            (self.root / "var/lib/kliper-lab0a/attempts/attempt-0002/baseline").exists()
         )
         self.assertEqual(
             self.baseline_bytes(), first, "the first attempt's baseline is untouched"
@@ -1218,7 +1238,7 @@ class ClosureRecord(unittest.TestCase):
         record = self.record()
         record["disk_restored_from_copy"] = True
         self.assertTrue(any("B2" in p for p in self.problems(record)))
-        record["rotation_reconfirmed"] = True
+        record["rotation_reconfirmed_at_utc"] = "2026-12-30T11:30:00Z"
         self.assertEqual(self.problems(record), [])
 
     def test_the_script_exit_code_is_not_a_step(self):
@@ -1368,6 +1388,9 @@ class Binding(unittest.TestCase):
             p
             for p in lab0a.problems_export(texts, allowed | pinned)
             if "SHA256SUMS" not in p
+            # captured outputs of reproductions print the package's own derived digests (they change with every
+            # commit); credentials and full UUIDs are still refused in them
+            and not ("/evidence/" in p and "unknown 64-hex" in p)
         ]
         self.assertEqual(found, [])
 
@@ -1416,6 +1439,816 @@ class Binding(unittest.TestCase):
             "revocation",
         ):
             self.assertIn(needle, text, needle)
+
+
+# ============ Phase 3A.2.5: the whole class of each defect, not only the four reproductions ============
+
+CONFUSED = (None, True, False, 0, 1, -1, 1.5, "", " ", "\t", [], ["x"], {}, {"x": 1})
+
+
+def leaves(value, path=()):
+    """Every scalar position of a JSON document, with the path to it."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield from leaves(item, path + (key,))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from leaves(item, path + (index,))
+    else:
+        yield path, value
+
+
+def nodes(value, path=()):
+    """Every dict position (the document itself included)."""
+    if isinstance(value, dict):
+        yield path, value
+        for key, item in value.items():
+            yield from nodes(item, path + (key,))
+
+
+def put(document, path, new):
+    clone = copy.deepcopy(document)
+    target = clone
+    for step in path[:-1]:
+        target = target[step]
+    target[path[-1]] = new
+    return clone
+
+
+def strict_mutations(document, free_text=(), flip=lambda path: False):
+    """Systematic negative controls for a document whose every field has an exact type and shape: each scalar replaced by
+    every confused value of another type (a boolean for a text, a text for a number, an object for a version...), each
+    object given an unknown field, each field removed, and each text field blanked. free_text names the paths whose
+    only requirement is to be a non-blank text (a signer's name), where a same-type change is legitimately valid."""
+    for path, original in leaves(document):
+        for bad in CONFUSED:
+            if type(bad) is type(original) and (
+                bad == original or not isinstance(bad, str)
+            ):
+                continue
+            yield f"{'.'.join(map(str, path))} = {bad!r}", put(document, path, bad)
+        if isinstance(original, str) and path not in free_text:
+            if re.fullmatch(r"[0-9a-f]{8,64}", original):
+                name = ".".join(map(str, path))
+                if original.upper() != original:
+                    yield f"{name} upper", put(document, path, original.upper())
+                if flip(
+                    path
+                ):  # a changed value that is bound by a pin, a signature or an equality
+                    flipped = original[:-1] + ("0" if original[-1] != "0" else "1")
+                    yield f"{name} flipped", put(document, path, flipped)
+    for path, node in nodes(document):
+        extra = copy.deepcopy(document)
+        target = extra
+        for step in path:
+            target = target[step]
+        target["unknown_field"] = 1
+        yield f"{'.'.join(map(str, path)) or 'root'} + unknown field", extra
+        for key in node:
+            if key in ("_comment", "_note"):
+                continue
+            removed = copy.deepcopy(document)
+            target = removed
+            for step in path:
+                target = target[step]
+            del target[key]
+            yield f"{'.'.join(map(str, path + (key,)))} removed", removed
+
+
+FREE_TEXT = {
+    ("signed_off_by", "engine", "signer"),
+    ("signed_off_by", "clipper", "signer"),
+    ("identity_confirmed_by", "engine"),
+    ("identity_confirmed_by", "clipper"),
+    ("_comment",),
+    ("_note",),
+}
+
+
+def bound(path):
+    """Hex values whose value is pinned (engine), tied to another field (probe) or covered by a signature."""
+    return (
+        (path[0] == "engine" and path[1] != "disk_sha256_before")
+        or path[-1] == "statement_sha256"
+        or path in (("probe", "sha256"), ("clipper", "probe_sha256"))
+    )
+
+
+def stage_manifest(stage):
+    manifest = {
+        "draft": draft_manifest,
+        "consent": lambda: sign(draft_manifest()),
+        "record": good_manifest,
+    }[stage]()
+    return manifest
+
+
+class StrictTypes(unittest.TestCase):
+    """N2: every field of every document has an exact type and value in every stage; a boolean is never a version."""
+
+    def test_the_reviewers_cases_in_all_three_phases(self):
+        for stage in lab0a.STAGES:
+            for name, version in {
+                "boolean true": True,
+                "boolean false": False,
+                "object": {"value": "1.2"},
+                "array": ["1.2"],
+                "null": None,
+                "number": 12,
+                "float": 1.2,
+                "empty": "",
+                "blank": "   ",
+                "newline": "1.2\n3",
+                "very long": "1" * 65,
+            }.items():
+                manifest = stage_manifest(stage)
+                manifest["clipper"]["version"] = version
+                if stage != "draft":
+                    manifest = (
+                        sign(manifest)
+                        if stage == "consent"
+                        else resign_record(manifest)
+                    )
+                found = lab0a.problems_manifest(manifest, stage=stage, now=NOW)
+                with self.subTest(stage=stage, version=name):
+                    self.assertTrue(any("clipper.version" in p for p in found), found)
+            for good in ("1.2.3", "2.0.0-rc1", "v1"):
+                manifest = stage_manifest(stage)
+                manifest["clipper"]["version"] = good
+                manifest = {
+                    "draft": lambda m: m,
+                    "consent": sign,
+                    "record": resign_record,
+                }[stage](manifest)
+                with self.subTest(stage=stage, good=good):
+                    self.assertEqual(
+                        lab0a.problems_manifest(manifest, stage=stage, now=NOW), []
+                    )
+
+    def test_every_field_of_the_manifest_rejects_every_confused_value_in_every_stage(
+        self,
+    ):
+        count = 0
+        for stage in lab0a.STAGES:
+            base = stage_manifest(stage)
+            self.assertEqual(
+                lab0a.problems_manifest(base, stage=stage, now=NOW), [], stage
+            )
+            for name, mutated in strict_mutations(base, FREE_TEXT, bound):
+                count += 1
+                with self.subTest(stage=stage, change=name):
+                    found = lab0a.problems_manifest(mutated, stage=stage, now=NOW)
+                    self.assertNotEqual(found, [], "accepted")
+        self.assertGreater(
+            count, 1500, "the matrix must be systematic, not a handful of cases"
+        )
+
+    def test_a_signature_can_not_hide_a_changed_field(self):
+        """Signing digests are computed over the content: a changed field under an old signature is a different manifest."""
+        for stage in ("consent", "record"):
+            for name, mutated in strict_mutations(
+                stage_manifest(stage), FREE_TEXT, bound
+            ):
+                if not name.startswith(("package.", "clipper.", "slot01.")):
+                    continue
+                with self.subTest(stage=stage, change=name):
+                    self.assertNotEqual(
+                        lab0a.problems_manifest(mutated, stage=stage, now=NOW), []
+                    )
+
+    def test_stage_specific_fields_have_stage_specific_shapes(self):
+        draft, consent, record = (stage_manifest(s) for s in lab0a.STAGES)
+        self.assertNotEqual(lab0a.problems_manifest(draft, stage="record", now=NOW), [])
+        executed = copy.deepcopy(consent)
+        executed["rotation"]["network_enabled_at_utc"] = "2026-12-30T10:05:00Z"
+        self.assertNotEqual(
+            lab0a.problems_manifest(executed, stage="consent", now=NOW),
+            [],
+            "an event before the change",
+        )
+        for bad in (True, 1, "x", [], {}):
+            changed = copy.deepcopy(record)
+            changed["record"]["closed_at_utc"] = bad
+            self.assertNotEqual(
+                lab0a.problems_manifest(changed, stage="record", now=NOW), []
+            )
+
+    def test_the_closure_record_and_the_revocation_report_are_equally_strict(self):
+        record = ClosureRecord().record()
+        self.assertEqual(lab0a.problems_closure_record(record, now=NOW), [])
+        count = 0
+        for name, mutated in strict_mutations(record, free_text=()):
+            if name.startswith("revocation") and mutated.get("revocation") is None:
+                continue
+            count += 1
+            with self.subTest(change=name):
+                self.assertNotEqual(
+                    lab0a.problems_closure_record(mutated, now=NOW), [], "accepted"
+                )
+        self.assertGreater(count, 150)
+        for status in (0, 403, 200, True, "401", 401.0):
+            changed = copy.deepcopy(record)
+            changed["revocation"]["status"] = status
+            with self.subTest(status=status):
+                self.assertNotEqual(lab0a.problems_closure_record(changed, now=NOW), [])
+
+    def test_the_approval_record_and_the_adapter_are_equally_strict(self):
+        approval = {
+            "attempt": "attempt-0001",
+            "approval_ref": "APPROVAL-1",
+            "reviewed_commit": "2" * 40,
+            "inventory_sha256": "3" * 64,
+            "rendered_sha256": "4" * 64,
+        }
+        manifest = draft_manifest()
+        manifest["package"]["rendered_sha256"] = "4" * 64
+        self.assertEqual(lab0a.problems_approval(manifest, approval), [])
+        for name, mutated in strict_mutations(approval, free_text=()):
+            with self.subTest(change=name):
+                self.assertNotEqual(lab0a.problems_approval(manifest, mutated), [])
+        config = adapter_config()
+        self.assertEqual(lab0a.problems_adapter(config, UID), [])
+        for field, bad in (
+            ("poll_interval_seconds", 5.0),
+            ("poll_interval_seconds", "5"),
+            ("poll_interval_seconds", True),
+            ("freshness_seconds", 15.0),
+            ("freshness_seconds", [15]),
+            ("methods", ["GET", "GET"]),
+            ("methods", [True]),
+            ("base_url", ["http://127.0.0.1:18181"]),
+            ("routes", [*config["routes"][:-1], 7]),
+        ):
+            changed = {**config, field: bad}
+            with self.subTest(field=field, bad=bad):
+                self.assertNotEqual(lab0a.problems_adapter(changed, UID), [])
+        for entry in (
+            {"actor": True, "role": "monitor", "digest": "a" * 64},
+            {"actor": "clipper-lab0", "role": ["monitor"], "digest": "a" * 64},
+            {"actor": "clipper-lab0", "role": "monitor", "digest": 7},
+        ):
+            self.assertNotEqual(lab0a.problems_token_entry(entry), [])
+
+    def test_the_command_line_fails_in_a_controlled_way_on_unusable_input(self):
+        with TemporaryDirectory() as tmp:
+            files = {
+                "duplicate.json": '{"engine": {}, "engine": {}}',
+                "nan.json": '{"clipper": {"version": NaN}}',
+                "junk.json": "this is not json",
+                "empty.json": "",
+                "list.json": "[1, 2]",
+                "null.json": "null",
+            }
+            for name, text in files.items():
+                (Path(tmp) / name).write_text(text)
+            for kind in ("manifest", "closure", "token-entry", "adapter"):
+                for name in files:
+                    result = subprocess.run(
+                        ["python3", "-I", str(MODULE), "check", kind, str(Path(tmp) / name), "--now", NOW],
+                        capture_output=True, text=True,
+                    )  # fmt: skip
+                    with self.subTest(kind=kind, file=name):
+                        self.assertEqual(result.returncode, 1, result.stderr)
+                        self.assertNotIn("Traceback", result.stderr)
+                        self.assertFalse(json.loads(result.stdout)["ok"])
+            missing = subprocess.run(
+                [
+                    "python3",
+                    "-I",
+                    str(MODULE),
+                    "check",
+                    "manifest",
+                    str(Path(tmp) / "none"),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(missing.returncode, 1)
+            self.assertNotIn("Traceback", missing.stderr)
+
+
+def resign_record(manifest):
+    """A record-stage manifest whose signatures cover its current content (a changed field is then a deliberate change)."""
+    manifest = sign(manifest)
+    manifest["rotation"]["network_enabled_at_utc"] = "2026-12-30T10:05:00Z"
+    manifest["record"] = {"closed_at_utc": "2026-12-30T10:55:00Z"}
+    return manifest
+
+
+class CausalClosure(unittest.TestCase):
+    """N4: the complete temporal and causal order of the revocation, not only some pairs."""
+
+    def test_the_reviewers_record_is_rejected(self):
+        record = ClosureRecord().record()
+        record["steps"]["units_and_rules_removed"]["at_utc"] = "2026-12-30T10:53:00Z"
+        record["steps"]["token_file_destroyed"]["at_utc"] = "2026-12-30T10:52:00Z"
+        record["steps"]["revocation_proof"]["at_utc"] = "2026-12-30T10:51:00Z"
+        record["revocation"]["requested_at_utc"] = "2026-12-30T10:52:30Z"
+        found = lab0a.problems_closure_record(record, now=NOW)
+        self.assertTrue(
+            any("token file" in p or "before the request" in p for p in found), found
+        )
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "closure.json"
+            path.write_text(json.dumps(record))
+            shown = subprocess.run(
+                [
+                    "python3",
+                    "-I",
+                    str(MODULE),
+                    "check",
+                    "closure",
+                    str(path),
+                    "--now",
+                    NOW,
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(shown.returncode, 1)
+
+    def test_every_ordered_pair_of_steps_is_enforced(self):
+        names = lab0a.CLOSURE_ORDER
+        pairs = 0
+        for i, earlier in enumerate(names):
+            for later in names[i + 1 :]:
+                for relation, at in (("equal", None), ("before", "-")):
+                    record = ClosureRecord().record()
+                    moved = record["steps"][earlier]["at_utc"]
+                    if relation == "equal":
+                        record["steps"][later]["at_utc"] = moved
+                    else:
+                        base = lab0a._utc(moved) - datetime.timedelta(seconds=1)
+                        record["steps"][later]["at_utc"] = base.strftime(
+                            "%Y-%m-%dT%H:%M:%SZ"
+                        )
+                    pairs += 1
+                    with self.subTest(earlier=earlier, later=later, relation=relation):
+                        self.assertNotEqual(
+                            lab0a.problems_closure_record(record, now=NOW), []
+                        )
+        self.assertEqual(pairs, 110)
+
+    def test_the_request_sits_strictly_between_reload_and_destruction(self):
+        record = ClosureRecord()
+        steps = record.record()["steps"]
+        reload_at, proof_at, destroyed_at, removed_at = (
+            steps[n]["at_utc"]
+            for n in (
+                "api_reloaded",
+                "revocation_proof",
+                "token_file_destroyed",
+                "units_and_rules_removed",
+            )
+        )
+        for label, requested, ok in (
+            ("at the reload", reload_at, False),
+            ("before the reload", "2026-12-30T10:50:10Z", False),
+            ("just after the reload", "2026-12-30T10:50:31Z", True),
+            ("at the proof", proof_at, True),
+            ("after the proof", "2026-12-30T10:51:30Z", False),
+            ("at the destruction", destroyed_at, False),
+            ("after the destruction", "2026-12-30T10:52:30Z", False),
+            ("at the closing of the path", removed_at, False),
+        ):
+            r = record.record()
+            r["revocation"]["requested_at_utc"] = requested
+            with self.subTest(label):
+                self.assertEqual(lab0a.problems_closure_record(r, now=NOW) == [], ok)
+
+    def test_the_restore_status_is_an_explicit_boolean_with_a_later_reconfirmation(
+        self,
+    ):
+        record = ClosureRecord()
+        base = record.record()
+        self.assertEqual(lab0a.problems_closure_record(base, now=NOW), [])
+        cases = {
+            "unspecified": lambda r: r.pop("disk_restored_from_copy"),
+            "number one": lambda r: r.update(disk_restored_from_copy=1),
+            "text": lambda r: r.update(disk_restored_from_copy="true"),
+            "null": lambda r: r.update(disk_restored_from_copy=None),
+            "restored without reconfirmation": lambda r: r.update(
+                disk_restored_from_copy=True
+            ),
+            "reconfirmation without restore": lambda r: r.update(
+                rotation_reconfirmed_at_utc="2026-12-30T11:30:00Z"
+            ),
+            "reconfirmed before the closure ended": lambda r: r.update(
+                disk_restored_from_copy=True,
+                rotation_reconfirmed_at_utc="2026-12-30T10:56:00Z",
+            ),
+            "reconfirmed in the future": lambda r: r.update(
+                disk_restored_from_copy=True,
+                rotation_reconfirmed_at_utc="2026-12-31T10:00:00Z",
+            ),
+            "old boolean reconfirmation": lambda r: r.update(
+                disk_restored_from_copy=True, rotation_reconfirmed=True
+            ),
+        }
+        for name, change in cases.items():
+            r = record.record()
+            change(r)
+            with self.subTest(name):
+                self.assertNotEqual(lab0a.problems_closure_record(r, now=NOW), [])
+        r = record.record()
+        r.update(
+            disk_restored_from_copy=True,
+            rotation_reconfirmed_at_utc="2026-12-30T11:30:00Z",
+        )
+        self.assertEqual(lab0a.problems_closure_record(r, now=NOW), [])
+
+    def test_an_unconfirmed_revocation_stays_an_incident_and_is_never_a_pass(self):
+        for missing in ("none", "absent"):
+            r = ClosureRecord().record()
+            if missing == "none":
+                r["revocation"] = None
+            else:
+                r.pop("revocation")
+            found = lab0a.problems_closure_record(r, now=NOW)
+            self.assertTrue(
+                any("incident" in p for p in found)
+                or any("revocation" in p for p in found),
+                missing,
+            )
+
+
+class GuestOwnership(unittest.TestCase):
+    """N3 and N5 on the real guest_ops.py: only what this attempt provably created is removed; one approval per attempt."""
+
+    ops = GuestOps.ops
+    env = GuestOps.env
+    snapshot = GuestOps.snapshot
+    baseline_bytes = GuestOps.baseline_bytes
+    setUp = GuestOps.setUp
+    BASE_RULES = GuestOps.BASE_RULES
+    TOKENS = GuestOps.TOKENS
+    FOREIGN_TABLE = "table inet kliper_lab0a {\n\tchain x {}\n}\n"
+
+    def unit_dir(self):
+        return self.root / "etc/systemd/system"
+
+    def calls(self):
+        log = self.root / "fake" / "calls.log"
+        return log.read_text().splitlines() if log.exists() else []
+
+    def untouched(self, ruleset, units):
+        self.assertEqual((self.root / "fake/ruleset").read_text(), ruleset)
+        self.assertEqual(
+            {p.name: p.read_text() for p in self.unit_dir().iterdir()}, units
+        )
+        self.assertFalse(
+            [
+                c
+                for c in self.calls()
+                if "delete table" in c or "disable" in c or "daemon-reload" in c
+            ],
+            self.calls(),
+        )
+
+    def test_the_reviewers_foreign_table_survives_a_refused_apply_and_both_rollbacks(
+        self,
+    ):
+        ruleset = self.BASE_RULES + self.FOREIGN_TABLE
+        (self.root / "fake/ruleset").write_text(ruleset)
+        self.assertEqual(self.ops("apply").returncode, 4)
+        for rollback in (
+            self.ops("rollback"),
+            self.ops("rollback"),
+            self.ops("rollback", LAB0A_ATTEMPT_ID="attempt-0001"),
+            self.ops("rollback", LAB0A_ATTEMPT_ID="attempt-0001"),
+        ):
+            self.assertEqual(rollback.returncode, 6, rollback.stderr)
+            self.assertIn("left alone", rollback.stderr)
+            self.assertIn("kliper_lab0a", rollback.stderr)
+        self.untouched(ruleset, {})
+        self.assertEqual(json.loads(self.tokens.read_text()), self.TOKENS)
+
+    def test_every_kind_of_foreign_object_is_kept_through_refusal_and_every_closing_command(
+        self,
+    ):
+        text = (RENDERED / "kliper-lab0a-proxy.socket").read_text()
+        foreign_objects = {
+            "table": lambda: (self.root / "fake/ruleset").write_text(
+                self.BASE_RULES + self.FOREIGN_TABLE
+            ),
+            "socket without marker": lambda: (
+                self.unit_dir() / "kliper-lab0a-proxy.socket"
+            ).write_text("[Socket]\nListenStream=0.0.0.0:9\n"),
+            "service without marker": lambda: (
+                self.unit_dir() / "kliper-lab0a-proxy.service"
+            ).write_text("[Service]\nExecStart=/bin/true\n"),
+            "socket carrying our marker but no creation record": lambda: (
+                self.unit_dir() / "kliper-lab0a-proxy.socket"
+            ).write_text(text),
+        }
+        for name, create in foreign_objects.items():
+            with self.subTest(name):
+                self.tearDown_setUp()
+                create()
+                ruleset = (self.root / "fake/ruleset").read_text()
+                units = {p.name: p.read_text() for p in self.unit_dir().iterdir()}
+                refused = self.ops("apply")
+                self.assertEqual(refused.returncode, 4, refused.stderr)
+                for variant in (
+                    {},
+                    {"LAB0A_ATTEMPT_ID": "attempt-0001"},
+                    {"LAB0A_TOKENS_JSON": "/srv/tokens.json"},
+                ):
+                    for _ in range(2):
+                        closed = self.ops("rollback", **variant)
+                        self.assertEqual(closed.returncode, 6, closed.stderr)
+                        self.assertIn("left alone", closed.stderr)
+                self.untouched(ruleset, units)
+
+    def test_the_foreign_identity_entry_is_never_removed_or_adopted(self):
+        for name, entry in {
+            "other digest": {
+                "actor": "clipper-lab0",
+                "role": "monitor",
+                "digest": "9" * 64,
+            },
+            "same digest, no creation record": {
+                "actor": "clipper-lab0",
+                "role": "monitor",
+                "digest": DIGEST,
+            },
+            "other role": {"actor": "clipper-lab0", "role": "manage", "digest": DIGEST},
+        }.items():
+            with self.subTest(name):
+                self.tearDown_setUp()
+                self.tokens.write_text(json.dumps([*self.TOKENS, entry], indent=2))
+                before = self.tokens.read_text()
+                self.assertEqual(self.ops("apply").returncode, 0)
+                self.assertEqual(self.ops("identity-add").returncode, 4)
+                self.assertEqual(self.tokens.read_text(), before)
+                for variant in ({}, {"LAB0A_ATTEMPT_ID": "attempt-0001"}):
+                    closed = self.ops("rollback", **variant)
+                    self.assertEqual(closed.returncode, 6, closed.stderr)
+                    self.assertEqual(
+                        self.tokens.read_text(),
+                        before,
+                        "the foreign entry survives every rollback",
+                    )
+                self.assertEqual(self.ops("identity-remove").returncode, 6)
+                self.assertEqual(self.tokens.read_text(), before)
+
+    def test_a_partly_applied_attempt_removes_exactly_what_it_created(self):
+        """Interrupted at every mutation point, with an unrelated foreign unit beside it: rollback keeps the foreign one."""
+        clean = self.ops("apply")
+        total = clean.points
+        for point in range(1, total + 1):
+            with self.subTest(interrupted_after=point):
+                self.tearDown_setUp()
+                unrelated = self.unit_dir() / "kliper-lab0a-unrelated.service"
+                unrelated.write_text("[Service]\nExecStart=/bin/true\n")
+                ruleset = (self.root / "fake/ruleset").read_text()
+                self.assertEqual(self.ops("apply", interrupt=point).returncode, 75)
+                for variant in ({"LAB0A_ATTEMPT_ID": "attempt-0001"}, {}):
+                    closed = self.ops("rollback", **variant)
+                    self.assertEqual(closed.returncode, 0, closed.stderr)
+                self.assertEqual(
+                    unrelated.read_text(), "[Service]\nExecStart=/bin/true\n"
+                )
+                self.assertEqual((self.root / "fake/ruleset").read_text(), ruleset)
+                self.assertEqual(
+                    sorted(p.name for p in self.unit_dir().iterdir()),
+                    ["kliper-lab0a-unrelated.service"],
+                )
+
+    def test_a_unit_changed_after_creation_and_another_attempts_objects_are_left_alone(
+        self,
+    ):
+        self.assertEqual(self.ops("apply").returncode, 0)
+        service = self.unit_dir() / "kliper-lab0a-proxy.service"
+        edited = service.read_text() + "\n# edited by someone else\n"
+        service.write_text(edited)
+        other = self.ops("rollback", LAB0A_ATTEMPT_ID="attempt-0009")
+        self.assertEqual(
+            other.returncode, 6, "an attempt that created nothing removes nothing"
+        )
+        self.assertTrue((self.unit_dir() / "kliper-lab0a-proxy.socket").exists())
+        self.assertIn(
+            "table inet kliper_lab0a", (self.root / "fake/ruleset").read_text()
+        )
+        mine = self.ops("rollback", LAB0A_ATTEMPT_ID="attempt-0001")
+        self.assertEqual(mine.returncode, 6, "the edited unit is not what was created")
+        self.assertEqual(service.read_text(), edited)
+        self.assertFalse((self.unit_dir() / "kliper-lab0a-proxy.socket").exists())
+        self.assertNotIn(
+            "table inet kliper_lab0a", (self.root / "fake/ruleset").read_text()
+        )
+
+    def test_emergency_closure_needs_no_attempt_and_no_approval_but_only_removes_proven_objects(
+        self,
+    ):
+        self.assertEqual(self.ops("apply").returncode, 0)
+        self.assertEqual(self.ops("identity-add").returncode, 0)
+        closed = self.ops(
+            "rollback",
+            LAB0A_ATTEMPT_ID="",
+            LAB0A_APPROVAL_REF="",
+            LAB0A_PACKAGE_SHA="",
+            LAB0A_TOKENS_JSON="/srv/tokens.json",
+        )
+        self.assertEqual(closed.returncode, 0, closed.stderr)
+        self.assertEqual(self.snapshot()["units"], {})
+        self.assertEqual(self.snapshot()["tokens"], self.TOKENS)
+        (self.root / "fake/ruleset").write_text(self.BASE_RULES + self.FOREIGN_TABLE)
+        later = self.ops("rollback", LAB0A_ATTEMPT_ID="")
+        self.assertEqual(
+            later.returncode,
+            6,
+            "the attempt is closed: a table that appears later is foreign",
+        )
+        self.assertIn("kliper_lab0a", (self.root / "fake/ruleset").read_text())
+
+    def tearDown_setUp(self):
+        self.tmp.cleanup()
+        self.setUp()
+
+    # ---- N5 -----------------------------------------------------------------------------------------------------
+    def journal(self, attempt="attempt-0001"):
+        return (
+            (self.root / "var/lib/kliper-lab0a/attempts" / attempt / "journal")
+            .read_text()
+            .splitlines()
+        )
+
+    def test_the_approval_is_bound_recorded_and_the_same_values_continue(self):
+        self.assertEqual(self.ops("apply").returncode, 0)
+        record = json.loads(
+            (
+                self.root / "var/lib/kliper-lab0a/attempts/attempt-0001/approval.json"
+            ).read_text()
+        )
+        self.assertEqual(
+            record,
+            {
+                "attempt": "attempt-0001",
+                "approval_ref": "APPROVAL-1",
+                "reviewed_commit": "2" * 40,
+                "inventory_sha256": "3" * 64,
+                "rendered_sha256": lab0a.sha256((RENDERED / "SHA256SUMS").read_bytes()),
+            },
+        )
+        self.assertIn("approval:APPROVAL-1", self.journal())
+        self.assertEqual(
+            (self.root / "var/lib/kliper-lab0a/approvals/APPROVAL-1")
+            .read_text()
+            .strip(),
+            "attempt-0001",
+        )
+        self.assertEqual(
+            self.ops("apply").returncode, 0, "the same reference continues"
+        )
+        self.assertEqual(
+            self.ops("identity-add").returncode,
+            0,
+            "identity-add belongs to the same approval",
+        )
+        self.assertNotIn("APPROVAL-2", "\n".join(self.journal()))
+        manifest = draft_manifest()
+        manifest["package"].update(rendered_sha256=record["rendered_sha256"])
+        self.assertEqual(lab0a.problems_approval(manifest, record), [])
+
+    def test_a_contradictory_approval_is_refused_before_any_change_by_apply_and_identity_add(
+        self,
+    ):
+        self.assertEqual(self.ops("apply").returncode, 0)
+        before = self.snapshot()
+        journal = self.journal()
+        for command in ("apply", "identity-add"):
+            for name, change in {
+                "other reference": {"LAB0A_APPROVAL_REF": "APPROVAL-2"},
+                "other commit": {"LAB0A_REVIEWED_COMMIT": "5" * 40},
+                "other inventory": {"LAB0A_INVENTORY_SHA": "6" * 64},
+            }.items():
+                with self.subTest(command=command, change=name):
+                    refused = self.ops(command, **change)
+                    self.assertEqual(refused.returncode, 5, refused.stderr)
+                    self.assertEqual(self.snapshot(), before)
+                    self.assertEqual(self.journal(), journal)
+        other_package = self.ops("apply", LAB0A_PACKAGE_SHA="0" * 64)
+        self.assertEqual(other_package.returncode, 3)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_malformed_approval_values_are_refused_before_any_change(self):
+        pristine = self.snapshot()
+        for variable in (
+            "LAB0A_APPROVAL_REF",
+            "LAB0A_REVIEWED_COMMIT",
+            "LAB0A_INVENTORY_SHA",
+            "LAB0A_PACKAGE_SHA",
+        ):
+            for bad in ("", " ", "x", "A" * 64, "../../etc", "a b c", "ab"):
+                if variable == "LAB0A_APPROVAL_REF" and bad == "A" * 64:
+                    continue  # a valid reference
+                with self.subTest(variable=variable, bad=bad):
+                    self.assertEqual(
+                        self.ops("apply", **{variable: bad}).returncode in (2, 3), True
+                    )
+                    self.assertEqual(self.snapshot(), pristine)
+        self.assertFalse(
+            (self.root / "var/lib/kliper-lab0a").exists(),
+            "a refused start leaves no state",
+        )
+
+    def test_one_reference_one_attempt_and_a_rolled_back_attempt_is_closed(self):
+        self.assertEqual(self.ops("apply").returncode, 0)
+        self.assertEqual(
+            self.ops("apply", LAB0A_ATTEMPT_ID="attempt-0002").returncode,
+            5,
+            "the reference is attempt-0001's",
+        )
+        self.assertEqual(
+            self.ops("rollback", LAB0A_ATTEMPT_ID="attempt-0001").returncode, 0
+        )
+        reopened = self.ops("apply")
+        self.assertEqual(
+            reopened.returncode, 5, "a closed attempt cannot be applied again"
+        )
+        self.assertEqual(
+            self.ops("apply", LAB0A_ATTEMPT_ID="attempt-0002").returncode,
+            5,
+            "its reference is spent",
+        )
+        fresh = self.ops(
+            "apply", LAB0A_ATTEMPT_ID="attempt-0002", LAB0A_APPROVAL_REF="APPROVAL-2"
+        )
+        self.assertEqual(fresh.returncode, 0, fresh.stderr)
+
+    def test_the_approval_check_compares_every_field_with_the_signed_manifest(self):
+        self.assertEqual(self.ops("apply").returncode, 0)
+        path = self.root / "var/lib/kliper-lab0a/attempts/attempt-0001/approval.json"
+        record = json.loads(path.read_text())
+        manifest = draft_manifest()
+        manifest["package"].update(
+            rendered_sha256=record["rendered_sha256"],
+            inventory_sha256="3" * 64,
+            git_commit="2" * 40,
+            approval_ref="APPROVAL-1",
+        )
+        for field, source in (
+            ("approval_ref", "approval_ref"),
+            ("reviewed_commit", "git_commit"),
+            ("inventory_sha256", "inventory_sha256"),
+            ("rendered_sha256", "rendered_sha256"),
+        ):
+            changed = copy.deepcopy(manifest)
+            changed["package"][source] = (
+                "APPROVAL-9"
+                if field == "approval_ref"
+                else ("7" * 40 if "commit" in field else "7" * 64)
+            )
+            with self.subTest(field=field):
+                found = lab0a.problems_approval(changed, record)
+                self.assertTrue(any(field in p for p in found), found)
+        with TemporaryDirectory() as tmp:
+            files = []
+            for name, document in (
+                ("manifest.json", manifest),
+                ("approval.json", record),
+            ):
+                (Path(tmp) / name).write_text(json.dumps(document))
+                files.append(str(Path(tmp) / name))
+            ok = subprocess.run(
+                ["python3", "-I", str(MODULE), "check", "approval", *files],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(ok.returncode, 0, ok.stdout)
+            manifest["package"]["git_commit"] = "8" * 40
+            Path(files[0]).write_text(json.dumps(manifest))
+            bad = subprocess.run(
+                ["python3", "-I", str(MODULE), "check", "approval", *files],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(bad.returncode, 1)
+
+    def test_the_named_client_configuration_is_exactly_the_adapter_file(self):
+        adapter = adapter_config()
+        manifest = draft_manifest()
+        self.assertEqual(
+            manifest["clipper"]["client_config_sha256"], lab0a.config_digest(adapter)
+        )
+        self.assertEqual(lab0a.problems_identity_binding(manifest, adapter, UID), [])
+        other = copy.deepcopy(manifest)
+        other["clipper"]["client_config_sha256"] = "7" * 64
+        self.assertTrue(
+            any(
+                "client_config_sha256" in p
+                for p in lab0a.problems_identity_binding(other, adapter, UID)
+            )
+        )
+        edited = {**adapter, "poll_interval_seconds": 5.0}
+        self.assertNotEqual(lab0a.problems_identity_binding(manifest, edited, UID), [])
+        reordered = dict(reversed(list(adapter.items())))
+        self.assertEqual(
+            lab0a.config_digest(reordered),
+            lab0a.config_digest(adapter),
+            "key order is not content",
+        )
 
 
 if __name__ == "__main__":

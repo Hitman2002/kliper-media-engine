@@ -44,7 +44,7 @@ Redosled i faze manifesta (`draft` → `consent` → `record`) su u [06](06-pref
 
 1. **Pregled** (sada): `python3 -I lab/network/lab0a/lab0a.py render OUT` pa `diff -r OUT rendered`; `cd rendered && sha256sum -c SHA256SUMS`; `lab0a.py check inventory PACKAGE-SHA256SUMS --root .` mora dati 0 (svih isporučenih fajlova: dokumenti 06–10, README, `rendered/*`, generator, `guest_ops.py`, test).
 2. **Pre termina** (07): B2 → B4 (boot bez mreže) → čitanje sa konzole → B5 → adapter/identitet → manifest `draft` → B6 potpis (`consent`) → B3 odobrenje primene.
-3. **Apply** (kat. C, svaka stavka posebno): `guest-apply.sh --apply` i `guest-identity-add.sh --apply` uz `LAB0A_ATTEMPT_ID`, `LAB0A_APPROVAL_REF` i `LAB0A_PACKAGE_SHA`. Bez `--apply` skripte samo ispišu plan. Prekid, delimična primena i ponavljanje: [06, 3a](06-preflight-i-verifikacija-builda.md#3a-prekid-delimična-primena-i-ponavljanje-n3).
+3. **Apply** (kat. C, svaka stavka posebno): `guest-apply.sh --apply` i `guest-identity-add.sh --apply` uz `LAB0A_ATTEMPT_ID`, `LAB0A_APPROVAL_REF`, `LAB0A_REVIEWED_COMMIT`, `LAB0A_INVENTORY_SHA` i `LAB0A_PACKAGE_SHA`; jedan pokušaj je vezan za jedno odobrenje. Bez `--apply` skripte samo ispišu plan. Prekid, delimična primena i ponavljanje: [06, 3a](06-preflight-i-verifikacija-builda.md#3a-prekid-delimična-primena-i-ponavljanje-n3).
 4. **Prozor** 60 min ([07](07-zajednicki-runbook.md)).
 5. **Zatvaranje** ([06, 3](06-preflight-i-verifikacija-builda.md#3-rollback-i-zatvaranje-pristupa-dogovoreni-redosled-i-dokazi-n4)); hitno zatvaranje (`guest-rollback.sh`, `guest-identity-remove.sh`) ne zavisi od odobrenja.
 

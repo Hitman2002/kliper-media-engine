@@ -23,7 +23,7 @@
 | 5 | Clipper adapter konfiguracija sa tim jednim UUID-om; `check adapter`, `check identity manifest.json adapter.json uuid.txt` | C, V | izlaz 0 | UUID se ne poklapa |
 | 6 | Manifest `draft`: `check manifest --stage draft` = 0 (jedan hash sonde na obe strane, pun commit, faze 15/15/20/10, vezivanje za pregledani paket: `package.git_commit`, `package.inventory_sha256`, `package.approval_ref`) | V, C | izlaz 0 | bilo koja kontradikcija |
 | 7 | **B6** potpis: svaka strana potpisuje `statement_sha256` (SHA-256 sadržaja) a drugu stranu identifikuje nezavisno (`identity_confirmed_by`); `check manifest --stage consent` = 0 | V, C | potpisan manifest | potpis pre rotacije, posle početka prozora, drugačiji sadržaj, neidentifikovan potpisnik |
-| 8 | **B3** pisano odobrenje primene; `LAB0A_APPROVAL_REF` = `package.approval_ref`; `LAB0A_PACKAGE_SHA` = SHA-256 `rendered/SHA256SUMS`; `check inventory PACKAGE-SHA256SUMS --root .` = 0 na isporučenom stablu | vlasnik | odobrenje | isporuka ≠ odobrenom SHA |
+| 8 | **B3** pisano odobrenje primene; `LAB0A_APPROVAL_REF` = `package.approval_ref`, `LAB0A_REVIEWED_COMMIT` = `package.git_commit`, `LAB0A_INVENTORY_SHA` = `package.inventory_sha256`, `LAB0A_PACKAGE_SHA` = `package.rendered_sha256` (SHA-256 `rendered/SHA256SUMS`); `check inventory PACKAGE-SHA256SUMS --root .` = 0 na isporučenom stablu | vlasnik | odobrenje | isporuka ≠ odobrenom SHA |
 
 Tek tada se zakazuje prozor. Mreža se **ne** omogućava dok koraci 1–8 nisu zatvoreni; planirano vreme (`window.*`) nikad nije stvaran događaj.
 

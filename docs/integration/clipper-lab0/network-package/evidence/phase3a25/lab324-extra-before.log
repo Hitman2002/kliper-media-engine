@@ -1,0 +1,93 @@
+unlisted ['docs/integration/clipper-lab0/network-package/PACKAGE-SHA256SUMS']
+4a113a7b1bea4be6e3bb722a62eaaa10b7c5aeb4 dea51b10d09189fca5d13f4bf52f412f42380474d3d74f6c208190ffb925c021 62f75584bb57410dc0604660a9854027a1bfb905f893e6209056e5d1eb5c6d0b
+MATCH draft []
+MATCH consent []
+MATCH one signature ['signed_off_by.engine must hold signer, signed_at_utc and statement_sha256']
+MATCH changed approval ['signed_off_by.engine signs different content than this manifest', 'signed_off_by.clipper signs different content than this manifest']
+MATCH phases ["window.phases_minutes must be exactly {'preflight': 15, 'communication': 15, 'monitoring': 20, 'closure': 10}"]
+MATCH probe ['probe.sha256 and clipper.probe_sha256 must be the same SHA-256']
+DIFFERENCE clipper version bool []
+DIFFERENCE clipper version object []
+MATCH commit short ['package.git_commit must be the full reviewed commit']
+MATCH approval missing ['package.approval_ref is empty']
+MATCH rotation numeric ['rotation.sec_inc_lab_1_done_before_network must be true']
+{'identity_removed': '10:50:00', 'api_reloaded': '10:50:30', 'revocation_proof': '10:51:00', 'token_file_destroyed': '10:52:00', 'units_and_rules_removed': '10:53:00', 'vm_stopped': '10:54:00', 'nic_none_restarted': '10:55:00', 'host_port_closed': '10:55:30', 'guest_listeners_loopback_only': '10:56:00', 'ruleset_equals_baseline': '10:56:30', 'disk_hash_after': '10:57:00'}
+MATCH complete closure []
+MATCH restore true ['the disk was restored from a copy: the rotation (B2) must be confirmed again before any future network']
+DIFFERENCE restore unspecified []
+DIFFERENCE restore numeric []
+MATCH missing 401 ['revocation is unconfirmed: the refusal of the old token was not proven; open an incident']
+MATCH 401 at reload ['the revocation request must come after the API reload']
+DIFFERENCE 401 after token destruction []
+apply 2 75 None
+apply None 0 8
+identity-add 1 75 None
+identity-add None 0 4
+rollback 2 75 None
+rollback None 0 11
+rollback None 0 4
+MATCH chained interruptions + double rollback
+foreign state apply 4 unchanged True 
+foreign state rollback 0 unchanged False identity absent; only kliper-api was restarted when something changed
+NO-BASELINE: nothing to compare with; capture the evidence by hand
+foreign state rollback 0 unchanged False identity absent; only kliper-api was restarted when something changed
+NO-BASELINE: nothing to compare with; capture the evidence by hand
+bool version draft manifest 0 {
+  "kind": "manifest",
+  "phase": "before",
+  "stage": "draft",
+  "ok": true,
+  "problems": []
+} 
+bool version consent manifest 0 {
+  "kind": "manifest",
+  "phase": "before",
+  "stage": "consent",
+  "ok": true,
+  "problems": []
+} 
+bool version record manifest 0 {
+  "kind": "manifest",
+  "phase": "before",
+  "stage": "record",
+  "ok": true,
+  "problems": []
+} 
+after destruction closure 0 {
+  "kind": "closure",
+  "phase": "before",
+  "stage": "record",
+  "ok": true,
+  "problems": []
+} 
+same manifest 0 {
+  "kind": "manifest",
+  "phase": "before",
+  "stage": "consent",
+  "ok": true,
+  "problems": []
+} 
+same identity 0 {
+  "kind": "identity",
+  "phase": "before",
+  "stage": "record",
+  "ok": true,
+  "problems": []
+} 
+different manifest 0 {
+  "kind": "manifest",
+  "phase": "before",
+  "stage": "consent",
+  "ok": true,
+  "problems": []
+} 
+different identity 0 {
+  "kind": "identity",
+  "phase": "before",
+  "stage": "record",
+  "ok": true,
+  "problems": []
+} 
+same attempt APPROVAL-1 exit 0
+same attempt APPROVAL-2 exit 0
+approval references in journal 0
