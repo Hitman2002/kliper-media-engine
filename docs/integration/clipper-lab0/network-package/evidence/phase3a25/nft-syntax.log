@@ -1,0 +1,4 @@
+== guest-rules.nftconf
+rc=0
+== guest-rules.load.nftconf
+rc=0

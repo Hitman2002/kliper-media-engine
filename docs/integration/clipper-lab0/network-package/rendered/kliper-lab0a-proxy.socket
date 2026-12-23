@@ -1,0 +1,13 @@
+# kliper-lab0a-package: owned by the LAB-0A network package
+[Unit]
+Description=Kliper LAB-0A read-only API socket (guest NIC only)
+Documentation=docs/integration/clipper-lab0/network-package/README.md
+
+[Socket]
+ListenStream=10.0.2.15:18082
+FreeBind=true
+Accept=no
+NoDelay=true
+
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,79 @@
+{"phase": "preflight", "line": 0, "action": "P0-P10", "at": "before", "completed_prefix": 0, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "preflight", "line": 0, "action": "P0-P10", "at": "after", "completed_prefix": 1, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "forward", "line": 0, "action": "host", "at": "before", "completed_prefix": 1, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "forward", "line": 0, "action": "host", "at": "after", "completed_prefix": 2, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "apply", "line": 11, "action": "checksums", "at": "before", "completed_prefix": 2, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "apply", "line": 11, "action": "checksums", "at": "after", "completed_prefix": 3, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "apply", "line": 12, "action": "rules baseline", "at": "before", "completed_prefix": 3, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "apply", "line": 12, "action": "rules baseline", "at": "after", "completed_prefix": 4, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "apply", "line": 13, "action": "listeners baseline", "at": "before", "completed_prefix": 4, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "apply", "line": 13, "action": "listeners baseline", "at": "after", "completed_prefix": 5, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "apply", "line": 14, "action": "socket file", "at": "before", "completed_prefix": 5, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "apply", "line": 14, "action": "socket file", "at": "after", "completed_prefix": 6, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "apply", "line": 15, "action": "service file", "at": "before", "completed_prefix": 6, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "apply", "line": 15, "action": "service file", "at": "after", "completed_prefix": 7, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "apply", "line": 16, "action": "syntax", "at": "before", "completed_prefix": 7, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "apply", "line": 16, "action": "syntax", "at": "after", "completed_prefix": 8, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "apply", "line": 17, "action": "rules", "at": "before", "completed_prefix": 8, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "apply", "line": 17, "action": "rules", "at": "after", "completed_prefix": 9, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "apply", "line": 18, "action": "reload", "at": "before", "completed_prefix": 9, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "apply", "line": 18, "action": "reload", "at": "after", "completed_prefix": 10, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "apply", "line": 19, "action": "socket", "at": "before", "completed_prefix": 10, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "apply", "line": 19, "action": "socket", "at": "after", "completed_prefix": 11, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "apply", "line": 20, "action": "observation", "at": "before", "completed_prefix": 11, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "apply", "line": 20, "action": "observation", "at": "after", "completed_prefix": 12, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "manual", "line": 0, "action": "identity", "at": "before", "completed_prefix": 12, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "manual", "line": 0, "action": "identity", "at": "after", "completed_prefix": 13, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "manual", "line": 0, "action": "API restart", "at": "before", "completed_prefix": 13, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "manual", "line": 0, "action": "API restart", "at": "after", "completed_prefix": 14, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "window", "line": 0, "action": "communication", "at": "before", "completed_prefix": 14, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "window", "line": 0, "action": "communication", "at": "after", "completed_prefix": 15, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "window", "line": 0, "action": "monitoring", "at": "before", "completed_prefix": 15, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "window", "line": 0, "action": "monitoring", "at": "after", "completed_prefix": 16, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "rollback", "line": 10, "action": "stop", "at": "before", "completed_prefix": 16, "shell_failure_ignored": true, "closure_proven": false}
+{"phase": "rollback", "line": 10, "action": "stop", "at": "after", "completed_prefix": 17, "shell_failure_ignored": true, "closure_proven": false}
+{"phase": "rollback", "line": 11, "action": "unit cleanup", "at": "before", "completed_prefix": 17, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "rollback", "line": 11, "action": "unit cleanup", "at": "after", "completed_prefix": 18, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "rollback", "line": 12, "action": "reload", "at": "before", "completed_prefix": 18, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "rollback", "line": 12, "action": "reload", "at": "after", "completed_prefix": 19, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "rollback", "line": 13, "action": "table cleanup", "at": "before", "completed_prefix": 19, "shell_failure_ignored": true, "closure_proven": false}
+{"phase": "rollback", "line": 13, "action": "table cleanup", "at": "after", "completed_prefix": 20, "shell_failure_ignored": true, "closure_proven": false}
+{"phase": "rollback", "line": 22, "action": "record update", "at": "before", "completed_prefix": 20, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "rollback", "line": 22, "action": "record update", "at": "after", "completed_prefix": 21, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "rollback", "line": 24, "action": "API restart", "at": "before", "completed_prefix": 21, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "rollback", "line": 24, "action": "API restart", "at": "after", "completed_prefix": 22, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "rollback", "line": 26, "action": "listeners", "at": "before", "completed_prefix": 22, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "rollback", "line": 26, "action": "listeners", "at": "after", "completed_prefix": 23, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "rollback", "line": 27, "action": "rules snapshot", "at": "before", "completed_prefix": 23, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "rollback", "line": 27, "action": "rules snapshot", "at": "after", "completed_prefix": 24, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "external", "line": 0, "action": "host offline", "at": "before", "completed_prefix": 24, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "external", "line": 0, "action": "host offline", "at": "after", "completed_prefix": 25, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "external", "line": 0, "action": "reconciliation", "at": "before", "completed_prefix": 25, "shell_failure_ignored": false, "closure_proven": false}
+{"phase": "external", "line": 0, "action": "reconciliation", "at": "after", "completed_prefix": 26, "shell_failure_ignored": false, "closure_proven": false}
+{"prefix": 0, "pending": [], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 1, "pending": [], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 2, "pending": ["host"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 3, "pending": ["host"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 4, "pending": ["host"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 5, "pending": ["host"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 6, "pending": ["host", "socket file"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 7, "pending": ["host", "socket file", "service file"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 8, "pending": ["host", "socket file", "service file"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 9, "pending": ["host", "socket file", "service file", "rules"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 10, "pending": ["host", "socket file", "service file", "rules"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 11, "pending": ["host", "socket file", "service file", "rules", "socket"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 12, "pending": ["host", "socket file", "service file", "rules", "socket"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 13, "pending": ["host", "socket file", "service file", "rules", "socket", "identity"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 14, "pending": ["host", "socket file", "service file", "rules", "socket", "identity", "API restart"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 15, "pending": ["host", "socket file", "service file", "rules", "socket", "identity", "API restart"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 16, "pending": ["host", "socket file", "service file", "rules", "socket", "identity", "API restart"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 17, "pending": ["host", "socket file", "service file", "rules", "identity", "API restart"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 18, "pending": ["host", "rules", "identity", "API restart"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 19, "pending": ["host", "rules", "identity", "API restart"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 20, "pending": ["host", "identity", "API restart"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 21, "pending": ["host", "API restart"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 22, "pending": ["host"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 23, "pending": ["host"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 24, "pending": ["host"], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 25, "pending": [], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}
+{"prefix": 26, "pending": [], "ideal_cleanup_residual": 0, "assumption": "all cleanup steps successful, no pre-existing objects"}

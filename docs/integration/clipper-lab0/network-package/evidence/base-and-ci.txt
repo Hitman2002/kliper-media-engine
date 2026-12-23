@@ -1,0 +1,8 @@
+Provera: 2026-12-23T20:12Z
+integracija origin/feature/local-media-pipeline: 265d0fdb7e5f48f9e924b26fb11b9d82b50b39b1 Merge pull request #35 from Hitman2002/docs/gateway-reliability-final-state
+PR #28 grana origin/docs/phase3a1-clipper-lab0a: 7682f4e4c1a97125abeb3c16c3a1821155964603
+baza PR #36 (lokalno) HEAD: 5932c75912de3928a5a366cd5f0f509fafb27366
+PR28 state=OPEN draft=true base=feature/local-media-pipeline head=7682f4e4c1a97125abeb3c16c3a1821155964603
+PR36 state=OPEN draft=true base=docs/phase3a1-clipper-lab0a
+no checks reported on the 'docs/phase3a1-lab0a-network-package' branch
+(PR #36 cilja granu docs/phase3a1-clipper-lab0a, ne feature/local-media-pipeline: nijedan CI workflow nije pokrenut za #36. Odsustvo CI-ja nije uspešan rezultat; provereno je lokalno.)
