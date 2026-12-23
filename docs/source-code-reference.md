@@ -210,6 +210,7 @@ Phase 2D.2.1 dodaje `frontend/src/api/sanitize.ts` (`safeText`, `safeDetail`, `s
 ## [Phase 2C.2 · integrisani Proxy](proxy-contract-v2.md)
 
 - `proxy/contract.py` daje lift, packet_pts, segment_target, start_message i pravila verzije. `proxy/timeline.py` dodaje RecorderEpoch.from_observer i proveru odmotanih paketa.
+- `proxy/renditions.py` iz postojećeg muxed Proxy HLS direktorijuma (`index.m3u8` + `NNNNNNNNN.ts`, nepromenjeni) izvodi stream-copy-jem video-only i audio-only TS po traci i piše `master.m3u8` sa `EXT-X-MEDIA` audio renditionima (`publish`, `split_segment`, `master`); bez dekodiranja, `-copyts`, idempotentno, uklanja segmente koji su izašli iz prozora; `proxy/test_renditions.py` proverava paket-po-paket jednakost PTS/DTS/veličine, identitet tonova 440/880 Hz i bez-pogled za jednu traku.
 - `proxy/delivery.py` daje zajednički Budget, normalizaciju JSON i Outbox.publish/poll/ack/close. `proxy/branch.py` razlikuje legacy i integrisanu predaju.
 - `proxy/coordinator.py` daje Generation.start/offer/status/finish, run_worker i watch_worker za roditeljski proces. Izvršavanje koristi standardnu Python biblioteku i FFmpeg.
 - `proxy/contract-v2.schema.json` i `proxy/fixtures/` definišu razmenu. `proxy/test_v2.py` proverava sat, granice, gubitke, procese, primere i opcionu arhivu uz jsonschema 4.23.0. `proxy/check.py` proverava v2 na vidljivim brojevima kadrova.

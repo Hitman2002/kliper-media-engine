@@ -87,7 +87,7 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 
 ## Phase 2C
 
-[Proxy Video](proxy-video.md) · [Python modul i testovi](../proxy/) · lokalno proverena CPU grana, DVR adapter i NVIDIA merenja ostaju otvoreni.
+[Proxy Video](proxy-video.md) · [Alternativni audio renditioni](proxy-audio-renditions.md) · [Python modul i testovi](../proxy/) · lokalno proverena CPU grana, DVR adapter i NVIDIA merenja ostaju otvoreni.
 
 ## Phase 2C.2
 
