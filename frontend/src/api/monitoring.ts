@@ -11,7 +11,10 @@ export type UnavailableReason =
   | 'no_endpoint'
   | 'unsupported_payload'
   | 'request_failed'
-  | 'signal_absent';
+  | 'signal_absent'
+  | 'invalid_payload'
+  | 'stale'
+  | 'out_of_order';
 
 export const ok = <T>(value: T): Reading<T> => ({ ok: true, value });
 export const missing = (reason: UnavailableReason): Reading<never> => ({ ok: false, reason });
@@ -115,5 +118,8 @@ const REASONS: Record<UnavailableReason, string> = {
   unsupported_payload: 'Backend je vratio nepoznat oblik podataka',
   request_failed: 'Zahtev nije uspeo',
   signal_absent: 'Nema ulaznog signala',
+  invalid_payload: 'Backend je vratio nevažeću vrednost',
+  stale: 'Podatak je zastareo',
+  out_of_order: 'Podatak stiže pogrešnim redom',
 };
 export const reasonText = (reason: UnavailableReason) => REASONS[reason];

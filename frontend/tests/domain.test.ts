@@ -7,7 +7,9 @@ import { toForm, toWrite, validate } from '../src/domain/configForm';
 import { canRequest, poll, submit, type Tracked } from '../src/domain/lifecycle';
 import { livePlaylist, SEGMENT_SECONDS } from '../scripts/synthetic-live';
 
-const request = { action: 'start' as const, key: 'k', revision: 1 };
+const KEY = '0b8f3c52-1d7e-4a96-b3c4-5e6f7a8b9c01';
+const OP = '3f2b8c1e-9a4d-4e57-8b21-0c6d5e7f1a90';
+const request = { action: 'start' as const, key: KEY, revision: 1 };
 
 describe('channel status', () => {
   it('does not show an unreliable channel as healthy', () => {
@@ -32,7 +34,7 @@ describe('channel status', () => {
 
 describe('lifecycle tracking', () => {
   it('keeps 202 as accepted, not as running', async () => {
-    const api = { lifecycle: async () => ({ operation_id: 'op', status_url: '' }) };
+    const api = { lifecycle: async () => ({ operation_id: OP, status_url: '' }) };
     const tracked = await submit(api as unknown as ControlApi, 'c', request);
     expect(tracked).toMatchObject({ phase: 'accepted', operationState: 'queued' });
   });
@@ -57,7 +59,7 @@ describe('lifecycle tracking', () => {
     const operation = vi.fn().mockRejectedValueOnce(httpError(503));
     operation.mockResolvedValueOnce({ state: 'claimed' }).mockResolvedValueOnce({ state: 'failed' });
     const api = { operation } as unknown as ControlApi;
-    let tracked: Tracked = { ...request, phase: 'accepted', operationId: 'op' };
+    let tracked: Tracked = { ...request, phase: 'accepted', operationId: OP };
     tracked = await poll(api, tracked);
     expect(tracked.phase).toBe('accepted');
     tracked = await poll(api, tracked);
