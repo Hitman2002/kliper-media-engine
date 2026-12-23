@@ -1,4 +1,4 @@
-# Administratorski panel · Phase 2A i 2D.1
+# Administratorski panel · Phase 2A, 2D.1, 2D.2, 2D.2.1, 2D.2.2 i 2D.2.3
 
 Web panel Engine-a za deset kanala, u `frontend/`. API ugovor za metrike i playback: [admin-frontend-api-contract.md](admin-frontend-api-contract.md). Koristi postojeći [REST API](api-contract.md) gde postoji, a ostalo je mock ili je označeno kao nedostupno. Panel ne menja backend i ne pokreće medijske procese.
 
@@ -84,12 +84,17 @@ KLIPER_E2E_TOKEN="$(cat ~/.local/state/kliper-admin-dev/token)" KLIPER_API_URL=h
 | `src/api/extras.ts` | `ExtrasApi`: DVR sesije, postavke, istorija, audit (samo mock) | `ui.test.tsx` |
 | `src/api/mock/` | `MockControlApi`, `MockExtrasApi`, `MockMonitoringApi`, `MockPlaybackApi` (potpisani fixture URL, `signing.ts`) | `domain.test.ts`, `monitoring.test.ts`, `player.test.tsx` |
 | `src/domain/channelStatus.ts` | `processIndicator`: karantin, zastarelo, nepouzdano | `domain.test.ts` |
-| `src/domain/lifecycle.ts` | `submit`, `poll`, `canRequest` | `domain.test.ts` |
 | `src/domain/configForm.ts` | `toForm`, `validate`, `toWrite` prema `models.py` | `domain.test.ts`, `contract.test.ts` |
 | `src/domain/format.ts` | Prikaz slota, vremena i veličine | posredno |
 | `src/state/engine.tsx` | `EngineProvider`, `useEngine`: kanali, operacije, izbor providera | `ui.test.tsx` |
 | `src/state/usePoll.ts`, `session.ts` | Sekvencijalni polling i izbor konekcije | `ui.test.tsx` |
-| `src/components/Player.tsx` | Proxy HLS player: traži tiket, obnavlja ga pre isteka, ponovo se povezuje (back-off 1/2/4/8 s, najviše 4), stanja loading, connecting, playing, paused, buffering, reconnecting, unavailable, error; oslobađa sve pri zatvaranju | `player.test.tsx`, `demo.spec.ts` |
+| `src/components/Player.tsx` | Prikaz Proxy HLS playera i kontrole (play, mute, fullscreen, Na Live); stanje i greške prolaze kroz `redact` | `player.test.tsx`, `demo.spec.ts` |
+| `src/components/playbackSession.ts` | `PlaybackSession`: životni ciklus playbacka bez Reacta. Tiket, tiha obnova, ponovno povezivanje, najmanji razmak zahteva, jedan zahtev u letu, zadržavanje važećeg streama, oslobađanje svega | `playback-reliability.test.tsx`, `player.test.tsx`, `playback.spec.ts` |
+| `src/api/ticket.ts` | `checkTicket`: neispravan, istekao ili prekratak (< 5 s) tiket; odbija URL sa kredencijalima, `//host`, šemu različitu od http/https | `playback-reliability.test.tsx` |
+| `src/api/redact.ts` | `redact`/`leaks`: uklanja URL-ove, potpisane putanje, `session=`/`"session":"…"`, Bearer, JWT i dugačke neprozirne vrednosti (UUID ostaje) iz svake poruke koja ide na ekran | `playback-security.test.tsx`, `hardening-secrets.test.tsx` |
+| `src/api/sanitize.ts` | fail-closed: `safeDetail` vraća samo poznatu poruku servera (fiksni prevod) ili `<polje>: <kategorija>` sa zatvorenih lista; sve ostalo se odbacuje. `errors.ts`: `isControlled`, `ApiError` prihvata samo kontrolisan tekst, `errorMessage` ne prikazuje tuđe izuzetke | `hardening-secrets.test.tsx`, `hardening-failclosed.test.tsx` |
+| `src/domain/lifecycle.ts` | `submit`, `poll`, `canRequest`; `sanitizeTracked`/`sanitizeOperations`: stanje operacije, identifikator i poruka grade se samo od poznatih polja; isto pri učitavanju iz `sessionStorage` | `hardening-secrets.test.tsx`, `domain.test.ts` |
+| `src/api/semantic.ts`, `proxy-snapshot.ts` | Semantička provera pojedinačnih merenja i Proxy monitoring snapshot-a (PR #22): opsezi, brojači, memorijski budžet, CPU/NVDEC, zastarelo, redosled | `proxy-monitoring.test.ts` |
 | `src/components/hlsEngine.ts` | `attachHls`: jedina tačka sa hls.js; bez `xhrSetup`, pa nijedno zaglavlje ne ide uz medijske zahteve | `player.test.tsx` (zamena), `demo.spec.ts` |
 | `src/components/Preview.tsx` | Kada kanal sme da prikaže Proxy preview | `ui.test.tsx` |
 | `src/components/ChannelTile.tsx`, `LifecycleControls.tsx` | Pločica kanala i Start/Stop sa operacijom | `ui.test.tsx` |
@@ -156,11 +161,110 @@ Grana je spojena sa integracionom osnovom `39c73a1` običnim merge-om (bez force
 
 Poznata ograničenja: Proxy i DVR playback postoje samo kao fixture; stvarni endpoint ne postoji. Gateway, supervisor i stvarni kanali nisu pokretani.
 
-### Obavezni uslovi pre stvarnog PlaybackApi-ja (nalazi revizije)
+## Phase 2D.2 · pouzdanost playbacka
 
-Ova dva nalaza nezavisne revizije (0ad78f6) ne blokiraju sadašnji frontend merge, jer put kojim bi se pojavili ne postoji u stvarnom režimu: stvarni playback nije integrisan, a fixture tiket traje najmanje 5 s. Oba su **obavezna pre nego što se uključi stvarni `PlaybackApi`**, svaki sa testom.
+Grana `feature/admin-playback-reliability`, sa integracione osnove `0bdcd64` (PR #15 mergeovan). Izgled i funkcionalnost deset kanala su nepromenjeni; `Player` zadržava isti prikaz, a logika je izdvojena u `PlaybackSession`. Stvarni playback adapter ne postoji: sve ovo radi nad fixture adapterom sa ubacivanjem grešaka i nad ugovornim testovima.
 
-| Oznaka | Nalaz | Zahtev |
+### UI-1 i UI-2 (zatvoreni)
+
+| Nalaz | Ispravka | Dokaz |
 |---|---|---|
-| **UI-1** | `renewDelay` u `Player.tsx` vraća 0 kada je do isteka tiketa manje od 3 s (`MIN_MARGIN_MS`). Tiket sa vrlo kratkim rokom bi izazvao petlju zahteva `playback.issue()` i ponovnog HLS attach-a. | Uvesti minimalni razmak između dve obnove (npr. 1 s) i ograničiti broj obnova u kratkom prozoru. Ako backend izda tiket kraći od praga, prikazati „nedostupno" sa razlogom umesto obnove u petlji. Test: tiket sa rokom ≤ 3 s ne sme izazvati više od jednog `issue()` i jednog attach-a po intervalu. |
-| **UI-2** | Ako `issue()` padne tokom tihe obnove, `fail()` poziva `release()` i uništava HLS instancu koja još pušta važeći URL. | Tokom tihe obnove zadržati postojeću instancu do isteka tiketa. Samo uspešno dobijen novi tiket je menja. Neuspeh tihe obnove se ponavlja sa back-off-om, a stanje „Ponovno povezivanje" ide tek kad stari tiket stvarno istekne ili ga HLS prijavi kao grešku. Test: neuspeh `issue()` pri obnovi ne poziva `destroy()` dok je tiket važeći. |
+| **UI-1** tiket sa < 3 s do isteka pravio je petlju zahteva i ponovnog HLS attach-a | Tiket kraći od 5 s pri prijemu (ili istekao, ili neispravan) se odbija i ne kači se; najmanji razmak zahteva 1 s; najviše jedan zahtev u letu; najviše 4 ponovna pokušaja | Jedinični: tiketi od 0,5 s, 2 s i 4999 ms daju tačno 1 + 4 zahteva i nijedan attach; istekao/neispravan tiket isto; razmak ≥ 1 s i jedan stream i za najkraći važeći tiket; spora obnova nije praćena drugim zahtevom. Pregledač: `ttl=2` daje 5 zahteva, nula medijskih zahteva, stanje „Greška" |
+| **UI-2** neuspela tiha obnova rušila je važeći stream | Stari stream ostaje dok mu je URL važeći; obnova se ponavlja unutar tog roka (rok zahteva se završava 0,5 s pre isteka); tek posle isteka ide „Ponovno povezivanje", pa „Greška" posle 4 neuspeha | Jedinični: neuspeh, spor odgovor, istekao tiket u obnovi, istek bez zamene, oporavak, zatvaranje usred spore obnove, promena kanala. Pregledač: obnova uvek neuspešna (rok 20 s) — slika i dalje ide (`currentTime` raste) dok URL važi, a posle isteka greška sa „Pokušaj ponovo" |
+
+Svi vremenski testovi koriste lažni sat (`vi.useFakeTimers`), pa su brojevi tačni, a ne statistički.
+
+### Bezbednost playback sesija
+
+- **Tiket je tajna.** URL i parametri sesije (npr. MediaMTX `session`) tretiraju se kao prenosiva dozvola. Ne upisuju se u `sessionStorage` ni `localStorage`, ne stavljaju se u React stanje koje se prikazuje, i uklanjaju se iz svih tekstova (`redact`): poruke player-a, greške hls.js-a, `ApiError`, polje `failure` iz monitoring snapshot-a.
+- **Administratorski token ne stiže do HLS zahteva.** `attachHls` nema `xhrSetup`, tiket se traži kroz `PlaybackApi` koji ne zna za token, a staticki test proverava da `Player`, `playbackSession`, `hlsEngine`, `playback`, `ticket` i mock adapter ne sadrže `Authorization`, `Bearer`, `xhrSetup`, `withCredentials`, `localStorage`, `sessionStorage`, `console.`. E2E: nijedan medijski zahtev nema `authorization` ni `cookie`; HTML stranice u stanju greške ne sadrži `/synthetic/signed/`, `session=` ni `.m3u8`.
+- **Nema pretpostavki o TTL-u ni vezivanju sesije za klijenta.** Veruje se samo `expires_at`. Pomeren sat pregledača može da izobliči proveru roka; predlog (relativni rok) je u API ugovoru.
+- **Poznata granica:** u Safari-ju sa nativnim HLS-om URL mora da stoji u `src` atributu elementa `video` (ne u tekstu stranice ni na screenshotu). Hls.js putanja (Chromium, Firefox, WebKit u testu) koristi `blob:` i ne izlaže URL u DOM-u.
+
+### Priprema stvarnog monitoringa
+
+Prihvaćen ugovor iz PR #22 ima samo šemu; potrošač dodaje semantičku proveru (negativni brojači, obrnuti opsezi gubitaka, prekoračen zajednički memorijski budžet, NVDEC uz CPU, nevažeći bitrate i RTT, zastareo i neuređen snapshot). Tabela provera je u [API ugovoru, odeljak 4](admin-frontend-api-contract.md#4-proxy-monitoring-snapshot-prihvaćen-ugovor-bez-endpointa). Jedinični testovi čitaju stvarni `proxy/prep/monitor.json` i `monitor.schema.json` iz repozitorijuma i proveravaju da potrošač traži iste ključeve kao šema. Ne postoji endpoint koji služi te snimke, pa u stvarnom režimu svako polje ostaje „n/d"; demonstracione metrike se i dalje prikazuju samo u označenom demo režimu.
+
+### Rezultati
+
+| Provera | Rezultat |
+|---|---|
+| `tsc -b`, `npm run build` | prolaze |
+| Unit i komponentni testovi (Vitest) | 209 u 9 fajlova (bilo 79 u 6); novi: `playback-reliability` (27), `playback-security` (23), `proxy-monitoring` (80, većinom kroz `it.each`) |
+| Playwright, Chromium | demo 12 + playback 6 + stvarni API 1 = 19, svi prolaze |
+| Playwright, Firefox i WebKit | demo 12 + playback 6 u svakom = 36, svi prolaze, nijedan preskočen (oba imaju Media Source) |
+| Stvarni Channel Manager API (privremena PostgreSQL baza, `--queue-lifecycle`) | `api.spec.ts` prolazi: deset kanala, Caller/Listener, Start/Stop `queued`, stale, health |
+| Obnova tiketa od 7 s (6–7 s pri prijemu), prozor 20 s | 6 zahteva (jedan na ~3 s), najduže zamrzavanje slike ~100 ms (rezolucija uzorkovanja je 100 ms): Chromium 0–102, Firefox 0, WebKit 99–104 ms |
+| Obnova tiketa od 12 s kroz više obnova (`demo.spec.ts`) | najduže zamrzavanje: Chromium 0, Firefox 0, WebKit 99 ms; nijedan 403 |
+| Curenje resursa | posle zatvaranja playera nema `MediaSource` blob-ova; posle zatvaranja usred obnova nema novih zahteva (tajmer nije ostao) |
+
+Screenshotovi su u [`evidence/admin-playback/screenshots/`](evidence/admin-playback/screenshots/): izbor koji pokazuje da je izgled nepromenjen (02, 03 pregled sa deset kanala u tamnoj i svetloj temi, 06 detalj kanala, 20–21 i 27 stvarni API, 25–26 player, 29 SRT „n/d"; ostatak skupa 01–30 je u [`admin-frontend/screenshots`](evidence/admin-frontend/screenshots/)) i novi **31** [tiket prekratak](evidence/admin-playback/screenshots/31-ticket-too-short.png), **32** [obnova neuspela, slika još ide](evidence/admin-playback/screenshots/32-renewal-failed-still-playing.png), **33** [obnova neuspela, URL istekao](evidence/admin-playback/screenshots/33-renewal-failed-expired.png). Na njima nema URL-ova ni parametara sesije. Pokretanje u više pregledača: `KLIPER_BROWSERS=all ./scripts/e2e.sh` (Firefox i WebKit iz iste pinovane slike).
+
+### Šta nije potvrđeno
+
+- Stvarni playback endpoint, MediaMTX sesije, njihov TTL, vezivanje za klijenta i opoziv: ne postoje u ovoj osnovi, pa su samo ugovorni zahtevi i fixture.
+- Produkciona telemetrija: ni `/telemetry` ni Proxy snapshot nisu povezani sa stvarnim podacima; validacija je testirana nad primerom iz repozitorijuma.
+- Stvarni kanali, gateway, supervisor, Live Start, opterećenje sa deset stvarnih streamova, WebKit na macOS-u/iOS-u (testiran je Playwright WebKit na Linux-u), mobilni pregledači.
+- Pomeren sat pregledača u odnosu na server (utiče na proveru `expires_at`).
+- Obnova zamenjuje HLS instancu: slika se ne prekida u merenju, ali to nije bešavan prelaz po konstrukciji.
+
+## Phase 2D.2.1 · ciljane ispravke
+
+Ispravke u postojećem PR-u #23 posle nezavisnog pregleda; bez redizajna, backend izmena, VM-a, staging-a i radnog servera. Dokaz „pre/posle": `docs/evidence/admin-playback/before-b1-m1.txt`, `before-b2-f1.txt` (unit, neispravljeni kod: 15 od 25, odnosno 11 od 15 testova pada) i `before-b2-f1-e2e.txt` (Chromium na 881d480).
+
+| Nalaz | Ispravka | Testovi |
+|---|---|---|
+| **B-1** poverljivi podaci | Jedno mesto za serverske greške (`api/sanitize.ts`, `httpError`): 401 ne prikazuje telo; ostalo kroz `safeDetail` (lista validacije bez `input`, JSON po ključevima, redakcija stringova). Stanje operacije, id i poruka u `sessionStorage` grade se samo od poznatih polja, a ranije sačuvan snapshot se čisti pri učitavanju. `kliper.session` namerno čuva admin token (dokumentovan dizajn) i nije predmet B-1. | `hardening-secrets.test.tsx` (sintetičke tajne) |
+| **B-2** nastavak posle fatalne greške | `PlaybackSession` pre oslobađanja starog HLS-a čuva nameru (reprodukcija/pauza) i poziciju snimka. Novi stream nastavlja ako se reprodukovalo, ostaje pauziran ako je pauza namerna, snimak se vraća na poziciju, Live ostaje Live. Ako pozicija više nije dostupna, prikazuje se jasno stanje umesto tihog skoka. Kasni povratni pozivi starog playera se ignorišu (token generacije); i dalje jedan zahtev u letu i ograničeni pokušaji. | `playback-resume.test.tsx`, `e2e/resume.spec.ts` |
+| **M-1** redosled snapshot-a | `orderIssues` odbija stariji snapshot i između generacija iste sesije snimanja, kasni snapshot prethodne generacije, duplikat sa drugim sadržajem; nova sesija je dozvoljena. | `hardening-monitoring-order.test.ts` |
+| **F-1** fixture greške | `fixture-ttl/-fail-after/-delay` važe samo u demo režimu; u API režimu se ignorišu i nema `window.__fixturePlayback`. | `fixture-isolation.test.tsx`, `e2e/isolation.spec.ts` |
+
+Napomena o testu B-2 na stvarnom hls.js-u: „Live + fatalna greška tokom obnove" (`resume.spec.ts`) prolazi i na neispravljenom kodu 881d480 (Live nema poziciju koja bi se izgubila); nalaz je u DVR poziciji i u nameri pauze, koje su na neispravljenom kodu padale (pozicija 31 s → 1,1 s; pauza prekinuta reconnect-om). Pokušaj da fatalna greška stigne tačno dok je obnova u letu na DVR-u nije bio deterministički (hls.js javlja fatalnu grešku tek posle ≈ 30 s), pa taj test nije uključen; preklapanje obnove i greške pokriva unit test sa tokenom generacije.
+
+**Zatvaranje playera u Firefoxu (`e2e/close.spec.ts`).** Provereno u sva tri pregledača, 3 puta uzastopno, bez greške: nema `pageerror`, nema medijskih zahteva posle zatvaranja, nema preostalih MediaSource objekata, nema novih tiketa. Zapažanja: posle zatvaranja `video` u sva tri pregledača emituje `emptied`; WebKit dodatno `pause`; Firefox pri zatvaranju u stanju „reconnecting" emituje `abort`. Chromium i WebKit u tom slučaju upisuju u konzolu 403 odgovore koje test sâm podmeće (Firefox ih ne upisuje). **Prijavljeno odstupanje nisam uspeo da reprodukujem, pa uzrok ne tvrdim**; razlika u događajima i konzolnim porukama je samo posmatranje.
+
+Zahtev za budući Playback API (relativni TTL, gornja granica, monotono vreme): [admin-frontend-api-contract.md](admin-frontend-api-contract.md#33-budući-stvarni-playback-api-relativni-ttl-zahtev-nije-implementirano). Apsolutni `expires_at` ostaje poznato ograničenje trenutnog fixture ugovora.
+
+Provera: Vitest 250/250, `tsc -b`, Vite build; Playwright Chromium/Firefox/WebKit (`KLIPER_BROWSERS=all`) 80 prošlo, 3 preskočena (`api.spec.ts` traži pravi API), a zatim `api.spec.ts` na pravom API-ju sa privremenom bazom: prošao; kontejner uklonjen.
+
+## Phase 2D.2.2 · završne bezbednosne korekcije
+
+B-2 i M-1 su zatvoreni i nisu menjani. Dokazi „pre": `before-b1-failclosed.txt` (182 od 199 novih testova pada na d564c48), `before-f1-signout-e2e.txt` (hook ostaje posle odjave).
+
+- **B-1 fail-closed.** Umesto proširivanja regex pravila, tekst sa servera se prikazuje i čuva samo ako je na zatvorenoj listi (vidi [ugovor](admin-frontend-api-contract.md)). Pokriveno: dvostruko i trostruko serijalizovan JSON, ugnježdene strukture, passphrase sa više reči, jednostruki navodnici i Python repr, Bearer, capability URL, nevalidan JSON, nepoznati formati, tajna kao element putanje ili ključ objekta. Sintetički canary ne dospeva u poruku greške, DOM, `sessionStorage` ni sačuvanu operaciju (testira se za 21 telo × 8 HTTP statusa i za tok kroz `EngineProvider`). Sačuvano za korisnika: kategorija greške, HTTP status, poznata poruka servera, poznato polje i kategorija validacije, UUID operacije. Legacy snapshot: poruka ostaje samo ako je tačno ona koju ova verzija može da proizvede.
+- **F-1 cleanup.** `window.__fixturePlayback` postavlja se u efektu i uklanja pri napuštanju demo režima; adapter se isključuje (`deactivate`: nema aktivnih grešaka, zahtevi se odbijaju). Browser regresija `isolation.spec.ts`: Demo → Odjava → API → DVR bez reload-a (marker na `window` dokazuje da nije bilo reload-a): nema hook-a, adapter bez armiranih grešaka, nijedan zahtev starog adaptera posle odjave, DVR se normalno reprodukuje.
+- **Firefox / zatvaranje.** Prijavljeno odstupanje nisam uspeo da reprodukujem (stari test 8 puta u Firefoxu prošao). Test je zamenjen merenjem: `MockPlaybackApi.log` beleži za svaki `issue()` početak, trenutak abort-a signala i kraj na satu stranice (`performance.now()`), a DOM uklanjanje videa meri `MutationObserver`. Zatvaranje se izvodi tek kada je obnova zaista u letu (`pending === 1`). Provera razlikuje legitiman zahtev započet pre dispose-a (mora biti abortovan i završiti za < 500 ms, ishod `aborted`, bez novog tiketa) od zahteva posle dispose-a (mora ih biti 0). Izmereno (ms, početak / abort / kraj / uklanjanje iz DOM-a): Chromium 9087 / 9162 / 9164 / 9162; Firefox 8636 / 8767 / 8770 / 8767; WebKit 9124 / 9228 / 9248 / 9220. Tajmauti i zaštita od curenja nisu menjani.
+
+Provera 2D.2.2: Vitest 452/452, `tsc -b`, Vite build; Playwright Chromium/Firefox/WebKit 84 prošlo, 3 preskočena (`api.spec.ts`), zatim `api.spec.ts` na pravom API-ju sa privremenom bazom prošao (kontejner uklonjen). Novi `isolation.spec.ts` i `close.spec.ts` ponovljeni 5× po pregledaču: 88 od 90 prošlo; dva WebKit prekida (test je stajao pre reprodukcije, čekajući element liste „Pusti"/„Otvori") nisu se ponovila u 24 dodatna WebKit pokretanja sa 4 radnika; uzrok nije utvrđen i ne tvrdim ga.
+
+## Phase 2D.2.3 · granica API-ja i završna deaktivacija fixture-a
+
+B-2 i M-1 nisu otvarani. Dokazi „pre" (3d1618f): `docs/evidence/admin-playback/before-2d23.txt` (47 od 50 novih unit testova i svih 12 browser testova pada).
+
+- **B-1 · validacija na granici.** `api/validate.ts` proverava svaki odgovor `HttpControlApi` pre ulaska u model (vidi [ugovor](admin-frontend-api-contract.md)). U API režimu `channel.id`, `operation_id` i ključevi u `sessionStorage` moraju biti UUID; `op-123` i demo/fixture identifikatori se odbijaju (`IdPolicy`: `api` strogo, `demo` samo za sintetičke podatke koji se ne čuvaju). `poll` ne šalje nijedan zahtev za zapis koji nije naš. Zapis „ishod nepoznat" se čuva bez nepouzdanih vrednosti i ne ponavlja se automatski. Testovi: `tests/api-boundary.test.tsx` (CHANNEL_CANARY, KEY_CANARY, OPERATION_CANARY, `op-123`, polja konfiguracije i statusa) i `e2e/boundary.spec.ts` (Chromium/Firefox/WebKit: veza se odbija, kasnije osvežavanje, legacy snapshot, `op-123` iz Start-a; provera DOM-a, linkova, adrese i storage-a).
+- **F-1 · deaktivacija mock adaptera.** `MockPlaybackApi` ima generaciju i interni `AbortController`: `deactivate()` prekida čekanje i poništava svaki zahtev započet pre deaktivacije, i bez `AbortSignal`-a pozivaoca; tiket se ne izdaje ni kad je odloženi odgovor već stigao do kraja (`generation` se proverava neposredno pre izdavanja). Ponovna aktivacija iste instance ne vraća stare zahteve. Test: `tests/mock-deactivation.test.ts` (direktan `issue()` bez signala, deaktivacija tokom odlaganja, nema zakasnelih tiketa, aktivan adapter radi).
+- **WebKit · otvoren rizik** (nije ispravljen; arhitektura Playback-a nije menjana). Opis ispod.
+
+### WebKit: zastoj na „Povezivanje…" (otvoren rizik)
+
+Reprodukovano ciljanom probom `e2e/stall.spec.ts` (`KLIPER_STALL_PROBE=1`, `--repeat-each`, 8 radnika): **WebKit 9 zastoja u 352 pokretanja (≈ 2,6 %)**, Chromium 0 u 300, Firefox 0 u 300. Probu čuvaju događaje video elementa i MediaSource-a, događaje i stanje HLS instance (`window.__kliperHls`, postoji samo ako ga test napravi), mrežne rezultate svih medijskih zahteva, konzolu i fazu stranice (`docs/evidence/admin-playback/webkit-stall-evidence.json`).
+
+Isti potpis u svih 8 zabeleženih slučajeva sa dodatnim merenjima:
+- Mreža: svi zahtevi 200 (jedan zahtev prethodnog playera sa dashboard-a „cancelled" u jednom slučaju); nema grešaka u konzoli.
+- hls.js: manifest, segmenti 0–7 učitani i dodati u bafer; jedna nefatalna greška `bufferSeekOverHole` ≈ 0,4–1,1 s posle klika na Pusti. Bafer `[0,08; 14,01]`.
+- Element: `seeking: true`, `currentTime: 0,18`, `readyState: 4`, `paused: false`; događaj `seeking` stigao, ali `seeked` i `playing` nikad (stanje se ne menja 25 s). Faza aplikacije ostaje „connecting" jer `PlaybackSession` čeka `playing`.
+- Eksperiment posle dokaza (nije deo proizvoda): `currentTime += 0,5` završava seek, reprodukcija kreće i faza postaje „playing" u 8 od 8 slučajeva.
+
+Utvrđeno: zastoj je u elementu (seek posle preskoka rupe u baferu ne završava), ne u mreži, ne u HLS parsiranju i ne u tiketu. Nije utvrđeno: zašto WebKit ne završava taj seek (svojstvo WebKit-a, fixture segmenata sa pomerenim početkom ili hls.js `bufferSeekOverHole` u tom redosledu); to ostaje otvoreno. Posledica za korisnika: u tom slučaju panel ostaje na „Povezivanje…" bez greške i bez izlaza dok korisnik ne zatvori ili ponovo pokrene playback. Moguće mere (nisu implementirane, jer zavise od nepotvrđene hipoteze): nadzor „seek ne završava" u `PlaybackSession`, ili prijavljivanje uzroka WebKit/hls.js. Probu ne treba tretirati kao regresiju: isključena je osim sa `KLIPER_STALL_PROBE=1`.
+
+Provera 2D.2.3: Vitest 502/502, `tsc -b`, Vite build; Playwright Chromium/Firefox/WebKit 96 prošlo, 6 preskočenih (3× `api.spec.ts` traži pravi API, 3× dijagnostička proba `stall.spec.ts` je isključena osim sa `KLIPER_STALL_PROBE=1`); zatim `api.spec.ts` na pravom API-ju sa privremenom bazom prošao (kontejner uklonjen, portovi slobodni). WebKit prekida iz prethodne faze u ovom punom izvršavanju nije bilo; poznati WebKit zastoj je gore opisan kao otvoren rizik.
+
+**CI nalaz posle b9bc915 (ispravljen testom, ne aplikacijom).** Stari test `playback.spec.ts › players closed during renewal churn` pao je u CI-ju jednom (očekivano 10, dobijeno 11) i pod opterećenjem lokalno 1 od 40: obnova započeta pre zatvaranja playera je legitimna i može da se završi posle merenja osnove. Prva ispravka (granica = uklanjanje iz DOM-a) pala je 1 od 40 jer React uklanja element pre cleanup-a, pa zahtev u tom razmaku nije curenje. Konačna granica je sam dispose (`dispose()` prvo briše tajmere, tek onda uništava HLS, pa je zahtev posle `hlsDestroying` zaista posle dispose-a), uz proveru da posle toga nijedan tiket ne stiže: 60 od 60 pod opterećenjem. Timeout i zaštita od curenja nisu menjani.
+
+### Phase 2D.2.4 · prihvaćena integracija frontenda
+
+- **Funkcionalno prihvatanje:** frontend PR #23 je nezavisno prihvaćen na `4d669fc342642c5fda1837e11775497421062724` (B-1, F-1 i churn test; B-2 i M-1 ostaju zatvoreni). Prihvatanje se odnosi na taj SHA; formalni merge traži posebno odobrenje vlasnika.
+- **Integracija:** običan merge `feature/local-media-pipeline` (`927b284`) u granu, bez force push-a. Izvršni frontend kod (`frontend/`) je posle merge-a bajt-identičan `4d669fc` (prazan `git diff 4d669fc HEAD -- frontend`); `gateway/` i `control_plane/` su identični bazi.
+- **CI:** uklonjen privremeni `push` trigger za ovu granu iz `frontend-ci.yml`; PR provere (`pull_request`) su nepromenjene.
+- **Otvoren rizik (WebKit):** zastoj na „Povezivanje…", 9 u 352 pokretanja (~2.6%), Chromium/Firefox 0/300, uzrok nije utvrđen — vidi odeljak iznad. Nije zatvoren ovim prihvatanjem.
+- **Gateway CI:** `test_aborted_and_rapid_disconnect_recovery` je pao 3/3 na `4d669fc` (SRT `error=1001`); uzrok nije utvrđen, kod/timeout-i nisu menjani. Rezultat na novom SHA-u je naveden u PR-u.

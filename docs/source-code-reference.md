@@ -179,6 +179,10 @@ ADAPTER-1 F1 ([adapter1-f1.md](adapter1-f1.md)):
 
 Putanje, javni interfejsi i testovi po modulu su u [dokumentaciji panela](admin-frontend.md#struktura-i-komponente). Phase 2D.1 dodaje `frontend/src/api/monitoring.ts`, `http-monitoring.ts`, `playback.ts`, `mock/monitoring.ts`, `mock/playback.ts`, `mock/signing.ts` i prepisan `components/Player.tsx`; ugovor je u [admin-frontend-api-contract.md](admin-frontend-api-contract.md).
 
+Phase 2D.2 dodaje `frontend/src/components/playbackSession.ts` (životni ciklus playbacka: obnova URL-a, ponovno povezivanje, UI-1 i UI-2), `api/ticket.ts` (provera tiketa), `api/redact.ts` (uklanjanje URL-ova i parametara sesije iz poruka), `api/semantic.ts` i `api/proxy-snapshot.ts` (semantička provera monitoring ugovora iz PR #22), a `components/Player.tsx` je tanak prikaz stanja. Testovi: `tests/playback-reliability.test.tsx`, `tests/playback-security.test.tsx`, `tests/proxy-monitoring.test.ts`, `e2e/playback.spec.ts`. Opis je u [admin-frontend.md](admin-frontend.md#phase-2d2--pouzdanost-playbacka).
+
+Phase 2D.2.1 dodaje `frontend/src/api/sanitize.ts` (`safeText`, `safeDetail`, `sanitizeJson`: serverske greške se nikad ne prikazuju sirove), `sanitizeTracked`/`sanitizeOperations` u `domain/lifecycle.ts` (stanje operacije i `sessionStorage` se grade samo od poznatih polja), namerno očuvanje playback-a u `components/playbackSession.ts` (reprodukcija, pauza, pozicija snimka), redosled snapshot-a u `api/proxy-snapshot.ts` i izolaciju fixture ubacivanja grešaka u `state/engine.tsx`. Testovi: `tests/hardening-secrets.test.tsx`, `tests/playback-resume.test.tsx`, `tests/hardening-monitoring-order.test.ts`, `tests/fixture-isolation.test.tsx`, `e2e/resume.spec.ts`, `e2e/isolation.spec.ts`, `e2e/close.spec.ts`. Opis i dokazi: [admin-frontend.md](admin-frontend.md#phase-2d21--ciljane-ispravke).
+
 | Putanja | Odgovornost | Zavisnosti i provera |
 |---|---|---|
 | [frontend/src/](../frontend/src/) | React panel: API klijent i mock provideri, domenska pravila, stanje, komponente i stranice | React, React Router, hls.js. Vitest u `frontend/tests/`, Playwright u `frontend/e2e/`. |
@@ -254,6 +258,12 @@ Putanje, javni interfejsi i testovi po modulu su u [dokumentaciji panela](admin-
 
 [Rezultati i plan primene](phase1b2.10-recovery-guard-upgrade.md).
 
+
+
+Phase 2D.2.2: `api/sanitize.ts` je fail-closed (zatvorene liste poruka, polja i kategorija), `api/errors.ts` izvozi `isControlled`, `api/mock/playback.ts` ima `log` (vremena `issue()` i abort-a) i `deactivate()/activate()`, `state/engine.tsx` uklanja `window.__fixturePlayback` pri napuštanju demo režima. Testovi: `tests/hardening-failclosed.test.tsx`, `tests/fixture-isolation.test.tsx` (dopunjen), `e2e/isolation.spec.ts` (Demo → Odjava → API → DVR), `e2e/close.spec.ts` (merenje `issue()`/dispose).
+
+
+Phase 2D.2.3: `api/validate.ts` (strogi parseri odgovora: UUID identifikatori, polja konfiguracije i statusa, operacija), `api/http.ts` (`checked()` validira svaki odgovor), `domain/lifecycle.ts` (`IdPolicy` `api|demo`, `poll` ne prati nevalidan zapis), `api/mock/playback.ts` (generacija i interni `AbortController` za `deactivate()`), `components/hlsEngine.ts` (opciona dijagnostika `window.__kliperHls`, samo ako je test napravi). Testovi: `tests/api-boundary.test.tsx`, `tests/mock-deactivation.test.ts`, `e2e/boundary.spec.ts`, `e2e/stall.spec.ts` (dijagnostička proba, `KLIPER_STALL_PROBE=1`).
 
 ## Gateway CI · dijagnostika pada (bez izmena produkcionog koda)
 
