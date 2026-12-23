@@ -6,8 +6,7 @@
 | `control_plane/` | FastAPI, PostgreSQL migracije, autentikacija i API testovi | [Source Code Reference](source-code-reference.md) |
 | `frontend/` | Administratorski web panel | [Dokumentacija panela](admin-frontend.md), [API ugovor](admin-frontend-api-contract.md) |
 | `gateway/` | Prihvaćeni native SRT gateway i njegove regresije | [Gateway](../gateway/) · [Lokalni pipeline](local-media-pipeline.md) |
-| `gateway/tests/` | SRT trke, oporavak i izbor adrese | [GW-FLAKE-1](source-code-reference.md#gw-flake-1--adresa-testnog-peer-a) · [Linger sintetičkog pošiljaoca](gateway-sender-linger.md) |
-| `dev/` | Zaštite lokalnog Docker-a i soak harness | [Operativni vodič 1A.3](phase1a3.md) |
+>>>>>>> origin/feature/local-media-pipeline · [Linger sintetičkog pošiljaoca](gateway-sender-linger.md) |
 | `docs/` | API ugovor, arhitektura, odluke, vodiči i roadmap | [API ugovor](api-contract.md) · [Razvojni plan](roadmap.md) |
 | `docs/reviews/`, `docs/evidence/` | Originalne revizije i objavljivi dokazi | [Revizija 1A.3](reviews/phase1a3-final-acceptance-2026-12-14.md) · [Rezultati 1A.3](phase1a3-final-results.md) |
 | `.github/workflows/` | Automatizovane provere gateway-a i kontrolnog servisa | [Gateway CI](../.github/workflows/gateway-ci.yml) · [Channel Manager CI](../.github/workflows/control-plane-ci.yml) |

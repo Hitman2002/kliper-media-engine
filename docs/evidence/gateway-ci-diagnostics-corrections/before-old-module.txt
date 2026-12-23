@@ -1,0 +1,16 @@
+# PRE (stari ci_diagnostics.py iz 76f529a, novi testovi): izvršeno 2026-12-22T00:14:25Z
+ERROR: test_failure_evidence_survives_an_unusable_directory (test_ci_diagnostics.FailureEvidencePreservesTheFailureTests.test_failure_evidence_survives_an_unusable_directory)
+ERROR: test_unserializable_report_never_raises (test_ci_diagnostics.SampleTests.test_unserializable_report_never_raises)
+ERROR: test_unusable_destination_never_raises_and_saves_nothing (test_ci_diagnostics.SampleTests.test_unusable_destination_never_raises_and_saves_nothing)
+FAIL: test_incomplete_copy_is_removed_not_reported (test_ci_diagnostics.SampleTests.test_incomplete_copy_is_removed_not_reported)
+FAIL: test_authorization_schemes_and_quoted_values_are_redacted (test_ci_diagnostics.ScrubTests.test_authorization_schemes_and_quoted_values_are_redacted) (text='authorization: Bearer SYNTHETIC_REVIEW_TOKEN')
+FAIL: test_authorization_schemes_and_quoted_values_are_redacted (test_ci_diagnostics.ScrubTests.test_authorization_schemes_and_quoted_values_are_redacted) (text='Authorization: Basic U1lOVEhFVElD')
+FAIL: test_authorization_schemes_and_quoted_values_are_redacted (test_ci_diagnostics.ScrubTests.test_authorization_schemes_and_quoted_values_are_redacted) (text='passphrase="SYNTHETIC_REVIEW_VALUE"')
+FAIL: test_authorization_schemes_and_quoted_values_are_redacted (test_ci_diagnostics.ScrubTests.test_authorization_schemes_and_quoted_values_are_redacted) (text="password='synthetic two words'")
+FAIL: test_authorization_schemes_and_quoted_values_are_redacted (test_ci_diagnostics.ScrubTests.test_authorization_schemes_and_quoted_values_are_redacted) (text='passphrase="synthetic multi word value" next=1')
+FAIL: test_authorization_schemes_and_quoted_values_are_redacted (test_ci_diagnostics.ScrubTests.test_authorization_schemes_and_quoted_values_are_redacted) (text='{"token": "SYNTHETIC_JSON_TOKEN", "x": 1}')
+FAIL: test_authorization_schemes_and_quoted_values_are_redacted (test_ci_diagnostics.ScrubTests.test_authorization_schemes_and_quoted_values_are_redacted) (text="{'api_key': 'SYNTHETIC_PY_KEY'}")
+FAIL: test_authorization_schemes_and_quoted_values_are_redacted (test_ci_diagnostics.ScrubTests.test_authorization_schemes_and_quoted_values_are_redacted) (text='srt://h:1?streamid="live/synthetic key"&x=1')
+FAIL: test_redaction_keeps_unrelated_text (test_ci_diagnostics.ScrubTests.test_redaction_keeps_unrelated_text)
+Ran 15 tests in 0.021s
+FAILED (failures=10, errors=3)

@@ -46,6 +46,7 @@ typedef struct {
     int enabled, bind_port, remote_port, latency, encryption, revision;
     int retry_initial, retry_max, retry_attempts, cidr_count;
     int test_output_delay_ms, test_write_chunk_bytes, output_queue_bytes;
+    int test_accept_delay_ms, test_accept_option_fault; /* test hooks only; refused in the release image */
     int file_sink_enabled, file_sink_required, media_sink_enabled, media_sink_required;
     uint64_t max_output_bytes, min_free_bytes;
     Cidr cidrs[32];
@@ -530,6 +531,8 @@ static int load_config(const char *path) {
     else if (attempts) cfg.retry_attempts = (int)json_integer_value(attempts);
     cfg.test_output_delay_ms = integer(root, "test_output_delay_ms", 0);
     cfg.test_write_chunk_bytes = integer(root, "test_write_chunk_bytes", 1456);
+    cfg.test_accept_delay_ms = integer(root, "test_accept_delay_ms", 0);
+    cfg.test_accept_option_fault = integer(root, "test_accept_option_fault", 0);
     cfg.output_queue_bytes = integer(root, "output_queue_bytes", 4194304);
     cfg.file_sink_enabled = boolean(root, "file_sink_enabled", 1);
     cfg.file_sink_required = boolean(root, "file_sink_required", 1);
@@ -586,13 +589,19 @@ static int load_config(const char *path) {
         cfg.bind_port < 0 || cfg.bind_port > 65535 || cfg.max_output_bytes < 188 || cfg.max_output_bytes > MAX_OUTPUT_LIMIT ||
         cfg.test_output_delay_ms < 0 || cfg.test_output_delay_ms > 1000 ||
         cfg.test_write_chunk_bytes < 1 || cfg.test_write_chunk_bytes > 1456 ||
+        cfg.test_accept_delay_ms < 0 || cfg.test_accept_delay_ms > 2000 ||
+        cfg.test_accept_option_fault < 0 || cfg.test_accept_option_fault > 1 ||
         (cfg.output_queue_bytes != 1048576 && cfg.output_queue_bytes != 4194304 &&
          cfg.output_queue_bytes != 8388608)) bad = 1;
     json_t *delay_value = json_object_get(root, "test_output_delay_ms");
     json_t *chunk_value = json_object_get(root, "test_write_chunk_bytes");
+    json_t *accept_delay_value = json_object_get(root, "test_accept_delay_ms");
+    json_t *accept_fault_value = json_object_get(root, "test_accept_option_fault");
 #ifndef KLIPER_TEST_HOOKS
-    if (delay_value || chunk_value) bad = 1;
+    if (delay_value || chunk_value || accept_delay_value || accept_fault_value) bad = 1;
 #endif
+    if ((accept_delay_value && !json_is_integer(accept_delay_value)) ||
+        (accept_fault_value && !json_is_integer(accept_fault_value))) bad = 1;
     json_t *queue_value = json_object_get(root, "output_queue_bytes");
     if ((delay_value && !json_is_integer(delay_value)) ||
         (chunk_value && !json_is_integer(chunk_value)) ||
@@ -652,6 +661,7 @@ static int load_config(const char *path) {
         "passphrase_file", "allowed_cidrs", "allow_public_cidr", "reconnect_policy",
         "configuration_revision", "test_output_path", "max_output_bytes", "health_path",
         "output_queue_bytes", "test_output_delay_ms", "test_write_chunk_bytes",
+        "test_accept_delay_ms", "test_accept_option_fault",
         "file_sink_enabled", "file_sink_required", "media_sink", "min_free_bytes", "dvr_sink"
     };
     const char *key; json_t *value;
@@ -1024,6 +1034,7 @@ static int run_listener(void) {
     int no = 0; srt_setsockflag(listener, SRTO_RCVSYN, &no, sizeof no);
     set_state("Listening", "bound"); health_write(SRT_INVALID_SOCK);
     unsigned reported_rejections = 0;
+    int options_fatal = 0;
     while (!stopping) {
         lock_budget.deadline_us = 0;
         const char *output_error = active_output_check();
@@ -1046,9 +1057,33 @@ static int run_listener(void) {
         pthread_mutex_unlock(&owner_lock);
         if (!owned) { srt_close(peer); log_event("rejected", "stale_accept"); continue; }
         int yes = 1, timeout = 500;
-        if (srt_setsockflag(peer, SRTO_RCVSYN, &yes, sizeof yes) ||
+#ifdef KLIPER_TEST_HOOKS
+        /* Widens the window between accept and option setup so a test can break the peer in it. */
+        static int accept_delay_spent; /* only the first accepted client is held */
+        if (cfg.test_accept_delay_ms && !accept_delay_spent) {
+            accept_delay_spent = 1;
+            struct timespec pause = {cfg.test_accept_delay_ms / 1000, (cfg.test_accept_delay_ms % 1000) * 1000000L};
+            nanosleep(&pause, NULL);
+        }
+        int forced_option_fault = cfg.test_accept_option_fault;
+#else
+        int forced_option_fault = 0;
+#endif
+        if (forced_option_fault || srt_setsockflag(peer, SRTO_RCVSYN, &yes, sizeof yes) ||
             srt_setsockflag(peer, SRTO_RCVTIMEO, &timeout, sizeof timeout)) {
-            srt_close(peer); owner_release(peer); set_state("Error", "socket_options_failed"); break;
+            /* Read the error first: later calls overwrite it. A client that vanished between accept and
+             * option setup leaves a broken socket (SRT_ECONNLOST); that is the same event as a stale
+             * accept and must not stop the listener. Any other failure on a live socket is fatal and
+             * is reported as an error, not as a clean stop. */
+            int option_error = forced_option_fault ? SRT_EINVPARAM : srt_getlasterror(NULL);
+            SRT_SOCKSTATUS peer_state = srt_getsockstate(peer);
+            int peer_gone = !forced_option_fault &&
+                            (option_error == SRT_ECONNLOST || peer_state == SRTS_BROKEN ||
+                             peer_state == SRTS_CLOSING || peer_state == SRTS_CLOSED ||
+                             peer_state == SRTS_NONEXIST);
+            srt_close(peer); owner_release(peer);
+            if (peer_gone) { log_event("rejected", "peer_gone"); continue; }
+            set_state("Error", "socket_options_failed"); options_fatal = 1; break;
         }
         int stream_result = receive_stream(peer);
         srt_close(peer);
@@ -1056,7 +1091,7 @@ static int run_listener(void) {
         if (stream_result) break;
         if (!stopping) { set_state("Listening", "source_lost"); health_write(SRT_INVALID_SOCK); }
     }
-    srt_close(listener); return output_fatal ? -1 : 0;
+    srt_close(listener); return (output_fatal || options_fatal) ? -1 : 0;
 }
 /* The attempt limit is spent. Dial nothing more, keep the local UDP port bound so the slot stays
  * one verifiable invocation, and wait for SIGTERM. The bind may lag the close of the last socket. */

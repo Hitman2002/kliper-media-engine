@@ -251,3 +251,20 @@ Putanje, javni interfejsi i testovi po modulu su u [dokumentaciji panela](admin-
 
 [Rezultati i plan primene](phase1b2.10-recovery-guard-upgrade.md).
 
+
+## Gateway CI · dijagnostika pada (bez izmena produkcionog koda)
+
+| Putanja | Pozivalac, interfejs i rezultat | Zavisnosti, greške i test |
+|---|---|---|
+| gateway/tests/ci_diagnostics.py | `broadcast_probe.py` i `test_gateway.py` → `scrub`, `health_subset`, `ts_report`, `save_sample`, `save_json` samo pri padu (best-effort: nikad ne baca izuzetak); bez zapisa ako nema `KLIPER_DIAG_DIR` | Bez Docker-a i mreže. Tajne i putanje se ne kopiraju (allowlist). Test: test_ci_diagnostics.py |
+| gateway/tests/test_ci_diagnostics.py | unittest → redakcija, allowlist health-a, TS izveštaj (prekid brojača, gubitak sync-a, skraćenje), nema zapisa bez direktorijuma | 15 testova (uključuje regresije D1/D2), bez Docker-a |
+| gateway/tests/broadcast_probe.py | `decode_rc != 0` → dodaje `diagnostics` (stderr dekodera, TS izveštaj, drugi prolaz bez `-xerror`, uzorak); uvek `host_load`, `sender_stderr` | `docker run … cat` čita fajl koji je upisao Gateway; greška prikupljanja ne skriva pad |
+| gateway/tests/test_gateway.py `failure_evidence` | pad u `test_aborted_and_rapid_disconnect_recovery` → health, izlazni kod i izlaz Gateway-a, vremenska linija poslednjih 6 pokušaja | Ne čeka, ne ponavlja, ne menja asercije. Test: Docker, peer slika |
+
+## Gateway Listener · oporavak posle nestalog klijenta (PR #31)
+
+| Putanja | Pozivalac, interfejs i rezultat | Zavisnosti, greške i test |
+|---|---|---|
+| gateway/gateway.c `run_listener` (petlja prihvatanja) | `srt_accept` → posle neuspeha `srt_setsockflag`: `SRT_ECONNLOST` ili stanje BROKEN/CLOSING/CLOSED/NONEXIST = `peer_gone` (zatvori, oslobodi rezervaciju, `rejected/peer_gone`, nastavi); druga greška = `Error/socket_options_failed`, `options_fatal`, povratak −1 | `main` upisuje `Error` i izlazi sa 3. Autorizacija i rezervacija vlasnika nepromenjeni. Test: test_peer_gone_after_accept_keeps_the_listener, test_fatal_option_failure_is_not_reported_as_a_clean_stop |
+| gateway/gateway.c `test_accept_delay_ms`, `test_accept_option_fault` | samo `KLIPER_TEST_HOOKS` image → zadržava prvi prihvaćeni soket, odnosno simulira grešku opcija | Release image odbija ključeve (kod 2). Test: test_invalid_config |
+| gateway/tests/race.c režim `linger` | peer → poveže se, drži 250 ms, zatvori, kod 0 | Koristi `run_race_peer` u test_gateway.py |
