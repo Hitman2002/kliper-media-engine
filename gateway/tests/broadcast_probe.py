@@ -12,6 +12,16 @@ import uuid
 import ci_diagnostics
 
 MEDIA = "bluenviron/mediamtx:1.21.2-ffmpeg@sha256:c0feb4acc548d5f410d57d9046f62dfa355e2abc4098f5243de9e86430c77a95"
+# The synthetic sender closes its SRT socket as soon as ffmpeg finishes writing. Without a linger
+# the last ~0.4 s of buffered media (and sometimes half of the final frame) is discarded by the
+# sender itself, so the received file ends early; this is independent of the Gateway (see
+# docs/gateway-listener-recovery.md). `linger` only makes the sender drain its own buffer before it
+# closes; it changes neither the Gateway nor the decode criteria (`-xerror` stays).
+SENDER_LINGER_SECONDS = 5
+
+
+def sender_url():
+    return f"srt://gateway:11020?mode=caller&latency=120000&linger={SENDER_LINGER_SECONDS}"
 
 
 def run(*args, **kwargs):
@@ -78,7 +88,7 @@ def main():
             cpu_start = cpu_usec()
             start = time.monotonic()
             target = int(args.video_mbps * 1000000)
-            url = "srt://gateway:11020?mode=caller&latency=120000"
+            url = sender_url()
             if args.low_source:
                 rate_args = []
             elif args.vbr:
