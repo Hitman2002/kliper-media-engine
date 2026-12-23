@@ -1,0 +1,10 @@
+generation after end: session_not_active ('session_not_active',)
+{'listed': 0, 'unlisted': 3, 'playlist': 409, 'media': {'availability': 'available'}, 'url_present': True, 'complete': True, 'ranges': 1, 'verified': 150, 'unlisted_verified': 150}
+archive complete True state archived
+restore {'delta_map': 1516, 'delta_sessions': 0, 'listed': 0, 'archive': 'archived'}
+synthetic conflict dependency {'archived_complete': True, 'current_complete': False, 'archive': 'archived'}
+generation after end: session_not_active ('session_not_active',)
+{'listed': 1, 'unlisted': 2, 'playlist': 200, 'media': {'availability': 'available'}, 'url_present': True, 'complete': True, 'ranges': 1, 'verified': 150, 'unlisted_verified': 100}
+archive complete True state archived
+restore {'delta_map': 1516, 'delta_sessions': 0, 'listed': 0, 'archive': 'archived'}
+synthetic conflict dependency {'archived_complete': True, 'current_complete': False, 'archive': 'archived'}

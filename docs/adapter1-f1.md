@@ -221,3 +221,17 @@ Tri ponavljanja, maksimum posle: **118 953 B** (limit 131 072; rezerva ≥ 12 KB
 - `dvr/tests/test_feed_pts_cover.py` (11 testova): ffmpeg H.264 (`bf=0/2/4` piramida, open GOP) i HEVC (`bframes=3/4`, piramida, open GOP); sintetički tok sa tačnim redosledom dekodiranja (`ipp`, `ibbp`, `pyramid`, `hierarchical`) za H.264 i HEVC; pomeranje granica chunk-ova 0–7 paketa; podeljene pristupne jedinice (500–5700 B kroz više TS paketa); odbijanje, izuzetak; jedinice bez PTS → `unverified`; zdrav tok → `complete` bez opsega; blok koji se završava nižim PTS-om od maksimuma.
 - `test_B2_real_b_frame_blocks_are_covered_after_sigkill_at_e5` (`test_feed_journal.py`): pravi `SIGKILL` na `e5.committed`, H.264 piramida i HEVC hijerarhijski tok, svi blokovi odbijeni; svaka PTS vrednost koju je observer dobio leži u opsegu. Serijski/konkurentni scenariji F1.3 sada koriste oblik `tap_high=1 080 000 > poslednja jedinica 1 062 000`.
 - **Pre/posle** (isti testovi na `fd6af49` i na F1.4): pre: neuspesi u 7 od 11 testova `test_feed_pts_cover` (log skracen) i u oba podtesta SIGKILL scenarija (npr. PTS 1 810 800 van opsega 1 011 600–1 803 600); posle sve prolazi (`docs/evidence/adapter1-f1/f14_before.txt`; posle: ceo DVR paket 271/271 OK, `f14_after.txt`, memorija `MemoryMatrixTest` ostaje u okviru 125 000 B).
+
+## 14. Konačno prihvatanje ADAPTER-1 F1
+
+- Nezavisna funkcionalna revizija F1.4: **GO** na `2765b3a2ca1ea60480a2dbf2d2ad637eb6bf1389` (B-1…B-4 zatvoreni; 271/271 DVR testova; 102 crash probe; pokriće svih 1.192 posmatranih odredivih PTS vrednosti; maksimalna izmerena memorija 120.760 B uz limit 131.072 B; GitHub CI 3/3; Original DVR i Proxy Contract v2.0 očuvani).
+- Integraciona osnova u trenutku merge-a: `927b2843e4c371a8a74d50c5e2efa91d3612ba8f`; bez konflikata.
+- **Merge** PR #26 (običan merge commit, bez squash-a, razvojna grana sačuvana): `8427130545685baf211b963eedc750a2cdfa4d30` u `feature/local-media-pipeline`.
+- **Post-merge CI na `8427130` (svi `success`):** Native gateway isolated CI (push, run 50849309875), Channel Manager CI (push, run 50849310209), Channel Manager CI (`workflow_dispatch`, run 50849552453) i DVR CI (`workflow_dispatch`, run 50849545228; `dvr-ci.yml` ne reaguje na push u ovu granu, pa je pokrenut ručno).
+
+**Preostala ograničenja (F1 NE zatvara ADAPTER-1 u celini):**
+1. **Zajednička SQLite brava** između Originala i `ProxyStore` ostaje do F2 (dizajn: [adapter1-f2-design.md](adapter1-f2-design.md), verzija 4 posle NO-GO revizije `b26484f` i izvršene provere dizajna, predlog, nije prihvaćen ni implementiran).
+2. Kompatibilnost sa Clipper-om nije proverena.
+3. `SIGKILL` ne simulira nestanak struje; trajnost se oslanja na `fdatasync`/`fsync` direktorijuma.
+4. Produkcioni adapter, F3 (retencija, zakup eksporta) i raspoređivanje nisu odobreni.
+5. Lokalni test `test_the_shared_lock_stalls_both_observers_alike_F2_remains` je vremenski osetljiv (8 niti, jedan GIL); prag nije menjan.

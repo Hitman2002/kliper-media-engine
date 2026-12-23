@@ -1,0 +1,4 @@
+{"scenario": "0 listed + 3 late", "default_status": 409, "extended_entries": 3, "discontinuities": 0, "gap_tags": 0, "endlist": 1, "frames_available": 150, "frames_expected": 150, "boundary_mark_error_ticks": 0, "revision_tag": "2df5621f1bc45d0b", "default_is_prefix": false}
+{"scenario": "1 listed + 2 late", "default_status": 200, "extended_entries": 3, "discontinuities": 0, "gap_tags": 0, "endlist": 1, "frames_available": 150, "frames_expected": 150, "boundary_mark_error_ticks": 0, "revision_tag": "b63e71dba5c60ba3", "default_is_prefix": true}
+{"scenario": "1 listed + 2 late + 1 damaged", "default_status": 200, "extended_entries": 3, "discontinuities": 0, "gap_tags": 1, "endlist": 1, "frames_available": 100, "frames_expected": 100, "boundary_mark_error_ticks": 0, "revision_tag": "97330852894de9fc", "default_is_prefix": true}
+conflict pair is not part of the extended playlist: ok

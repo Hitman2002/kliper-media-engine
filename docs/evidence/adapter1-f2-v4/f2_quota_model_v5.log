@@ -1,0 +1,15 @@
+# negative controls (each MUST violate)
+{"states": 50550, "edges": 608652, "viol_TG_a": 0, "viol_cap": 0, "viol_orphan": 25080, "max_orphan_bytes_one": 14, "tight": 14, "worst": null, "label": "NEG v4 leaky=False", "params": {"p": 2, "I": 5, "T": 4, "C": 6, "cap_mode": "v4", "leaky": false}}
+{"states": 50550, "edges": 608652, "viol_TG_a": 0, "viol_cap": 2280, "viol_orphan": 69960, "max_orphan_bytes_one": 14, "tight": 14, "worst": null, "label": "NEG no_table leaky=False", "params": {"p": 2, "I": 5, "T": 4, "C": 6, "cap_mode": "no_table", "leaky": false}}
+{"states": 10285, "edges": 128942, "viol_TG_a": 189, "viol_cap": 0, "viol_orphan": 0, "max_orphan_bytes_one": 5, "tight": 423, "worst": {"state": "(0, (None,), (0,), 0, 2, 1, False, (0,), 0, 0, 2)", "total": 3, "bound": 2}, "label": "NEG v5 leaky=True", "params": {"p": 1, "I": 1, "T": 0, "C": 1, "cap_mode": "v5", "leaky": true}}
+# v5 rules
+{"states": 336144, "edges": 5506764, "viol_TG_a": 0, "viol_cap": 0, "viol_orphan": 0, "max_orphan_bytes_one": 8, "tight": 9, "worst": null, "label": "Q6 P2 n2 p2 I3 T2 (C=4)", "params": {"p": 2, "I": 3, "T": 2, "C": 4, "cap_mode": "v5", "leaky": false}}
+{"states": 5392, "edges": 58028, "viol_TG_a": 0, "viol_cap": 0, "viol_orphan": 0, "max_orphan_bytes_one": 12, "tight": 9, "worst": null, "label": "Q7 P2 n1 p3 I4 T3 (C=6)", "params": {"p": 3, "I": 4, "T": 3, "C": 6, "cap_mode": "v5", "leaky": false}}
+{"states": 621264, "edges": 17283765, "viol_TG_a": 0, "viol_cap": 0, "viol_orphan": 0, "max_orphan_bytes_one": 6, "tight": 9, "worst": null, "label": "Q6 P2 n3 p2 I2 T2 (C=2)", "params": {"p": 2, "I": 2, "T": 2, "C": 2, "cap_mode": "v5", "leaky": false}}
+{"states": 679600, "edges": 11194398, "viol_TG_a": 0, "viol_cap": 0, "viol_orphan": 0, "max_orphan_bytes_one": 8, "tight": 27, "worst": null, "label": "Q6 P2 n2 T4 long tables, carry u0", "params": {"p": 2, "I": 3, "T": 4, "C": 4, "cap_mode": "v5", "leaky": false}}
+{"states": 4381668, "edges": 84663312, "viol_TG_a": 0, "viol_cap": 0, "viol_orphan": 0, "max_orphan_bytes_one": 8, "tight": 104, "worst": null, "label": "P2<->P1 n2 inherited X0=2", "params": {"p": 2, "I": 3, "T": 2, "C": 4, "cap_mode": "v5", "leaky": false}}
+{"states": 3882276, "edges": 71990408, "viol_TG_a": 0, "viol_cap": 0, "viol_orphan": 0, "max_orphan_bytes_one": 8, "tight": 104, "worst": null, "label": "Q6P2<->Q5P1 n2 X0=2", "params": {"p": 2, "I": 3, "T": 2, "C": 4, "cap_mode": "v5", "leaky": false}}
+
+real	7m12,253s
+user	7m10,784s
+sys	0m0,525s

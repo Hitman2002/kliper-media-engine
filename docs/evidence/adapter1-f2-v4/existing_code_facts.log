@@ -1,0 +1,22 @@
+# existing DVR code facts at b26484f (dvr/ identical to c668e22)
+34:SPACE_CHECK_BYTES = 1 << 20
+224:            if self.unchecked >= SPACE_CHECK_BYTES:
+226:                refusal = self.storage.refusal(self.used + self.segment.bytes)
+227:                if refusal:
+228:                    self._fail(refusal)
+282:    def _open(self, program, pts, dts, received_us, independent):
+284:        refusal = self.storage.refusal(self.used)
+285:        if refusal:
+286:            self._fail(refusal)
+689:            raise Rejected("session_not_active")
+296:            raise HTTPException(409, {"code": "no_segment_available"})
+604:            raise HTTPException(409, {"code": "no_segment_available"})
+700:            raise HTTPException(409, {"code": "no_segment_available"})
+1498:    def final(self, session: dict) -> bool:
+1960:    def complete(self, session_id) -> bool:
+118:        "SELECT * FROM sessions WHERE archive_state IN ('requested','archiving')"
+78:CREATE TABLE IF NOT EXISTS proxy_conflicts (
+1477:            "SELECT 1 FROM proxy_conflicts WHERE session_id=? AND epoch=? AND seq=? "
+1489:        if len(self.conflicts(sid)) < 8:
+1494:            "INSERT INTO proxy_conflicts VALUES (?,?,?,?,?,?,?)",
+1582:    def conflicts(self, session_id):
