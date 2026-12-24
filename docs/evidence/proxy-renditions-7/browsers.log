@@ -1,0 +1,11 @@
+
+Running 6 tests using 1 worker
+
+  ✓  1 [chromium] › renditions.spec.ts:51:1 › both audio tracks are offered and the chosen one is the one that is fetched (9.8s)
+  ✓  2 [chromium] › renditions.spec.ts:65:1 › playback continues, on one generation, while a new generation is published; the old one expires and the player recovers (26.4s)
+  ✓  3 [firefox] › renditions.spec.ts:51:1 › both audio tracks are offered and the chosen one is the one that is fetched (10.5s)
+  ✓  4 [firefox] › renditions.spec.ts:65:1 › playback continues, on one generation, while a new generation is published; the old one expires and the player recovers (24.7s)
+  ✓  5 [webkit] › renditions.spec.ts:51:1 › both audio tracks are offered and the chosen one is the one that is fetched (10.0s)
+  ✓  6 [webkit] › renditions.spec.ts:65:1 › playback continues, on one generation, while a new generation is published; the old one expires and the player recovers (24.5s)
+
+  6 passed (1.8m)
