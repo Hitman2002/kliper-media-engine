@@ -97,9 +97,9 @@ class Segment:
         self.bytes = 0
         # PES packets in flight: pid -> [declared size or 0, bytes received, ended by stuffing].
         self.open_pes = {}
-        # (offset, dts) of the latest video unit start at which every such PES was whole: the end of
-        # the whole video units before it. Only a Stop cuts here (SessionWriter._trim_tail).
-        self.whole_until = None
+        # (offset, dts) of the start of the latest video unit: where a dropped last unit ended the video.
+        self.unit_start = None
+        self.video_pid = None
 
     def write(self, data: bytes):
         self.handle.write(data)
@@ -137,6 +137,7 @@ class Segment:
                     declared + 6 if declared else 0,
                     len(body),
                     stuffed,
+                    self.bytes - 188,  # where this PES packet starts in the segment
                 ]
             else:
                 self.open_pes.pop(pid, None)  # not a PES start: nothing to prove
@@ -150,15 +151,20 @@ class Segment:
     def pes_whole(self, ignore=None) -> bool:
         """Every tracked PES packet (except PID ``ignore``) is whole: its declared length has
         arrived, or it ended on a stuffing-only packet while that evidence has held."""
-        for pid, (size, got, stuffed) in self.open_pes.items():
-            if pid == ignore:
-                continue
-            if size:
-                if got < size:
-                    return False
-            elif not stuffed or self.padding_broken:
-                return False
-        return True
+        return not self.unfinished(ignore)
+
+    def unfinished(self, ignore=None) -> dict:
+        """{pid: offset where its last PES packet starts} for every PES packet that is not whole."""
+        return {
+            pid: entry[3]
+            for pid, entry in self.open_pes.items()
+            if pid != ignore
+            and not (
+                entry[1] >= entry[0]
+                if entry[0]
+                else entry[2] and not self.padding_broken
+            )
+        }
 
 
 class SessionWriter:
@@ -350,10 +356,10 @@ class SessionWriter:
             self.tap_from = min(self.tap_from, pts)
             self.tap_high = max(self.tap_high, pts)
         if self.segment:
+            self.segment.unit_start = (self.segment.bytes, dts)
             if self.segment.pes_whole(ignore=program.video_pid):
                 # Everything before this unit is whole PES packets (the unit before it is
                 # closed by this one); a Stop may end the segment exactly here.
-                self.segment.whole_until = (self.segment.bytes, dts)
                 if self.stopping_since is not None:
                     # The Stop waited for this: the unit in flight is complete, this one is not kept.
                     self.close_segment(next_dts=dts)
@@ -411,6 +417,7 @@ class SessionWriter:
                 independent,
                 self.padding_broken,
             )
+            self.segment.video_pid = program.video_pid
             tables = program.tables()
             self.segment.write(tables)
             if self.tapping:
@@ -745,44 +752,58 @@ class SessionWriter:
 
     def _trim_tail(self, segment):
         """The stream ends under the segment (Stop that could not wait, lost signal, lost data, new
-        source, recorder shutdown), between two TS packets, so the last PES packets may be cut. End
-        the segment where every PES packet is whole, so that it decodes under ``-xerror``:
+        source, recorder shutdown), between two TS packets, so the last PES packet of a stream may be
+        cut. Keep every media unit that is provably whole, of every stream, and drop only the packets
+        of the PES packet that is not: the last one of its PID, so the packets of the other PIDs and
+        all earlier units stay as they were and the continuity counters stay consecutive.
 
-        * as it is, if every PES packet in flight is whole (``Segment.pes_whole``): nothing is dropped;
-        * else at the start of the latest video unit before which no PES packet is in flight
-          (``whole_until``). The video unit that follows cannot be proven whole, and the audio newer
-          than that point goes with it.
+        A PES packet is whole when its declared length arrived, when it ended on a stuffing-only packet
+        (evidence that is checked as the stream goes), or when the next PES packet of its PID has
+        started (the unit before it is closed by it).
 
-        Returns ``(publish, dts, lost)``: ``dts`` ends the segment (None: after the last unit);
-        ``publish`` is False if no whole video unit can be proven (the unfinished file is then set
-        aside like any unfinished file); ``lost`` says that received bytes were dropped. Raises
-        OSError."""
+        Returns ``(publish, dts, lost)``: ``dts`` ends the segment when its last video unit was dropped
+        (None: after the last unit); ``publish`` is False if no whole video unit is left (the unfinished
+        file is then set aside like any unfinished file); ``lost`` says that received bytes were
+        dropped. Raises OSError."""
         segment.handle.flush()
-        if segment.pes_whole():
+        drop = segment.unfinished()
+        if not drop:
             return True, None, False
-        cut = segment.whole_until
-        if cut is None:
+        with open(segment.partial, "rb") as written:
+            data = written.read()
+        kept, videos = bytearray(), 0
+        for offset in range(0, len(data) - 187, 188):
+            packet = data[offset : offset + 188]
+            pid = mpegts.pid_of(packet)
+            if pid in drop and offset >= drop[pid]:
+                continue
+            kept += packet
+            videos += pid == segment.video_pid and mpegts.payload_start(packet)
+        if not videos:
             log.warning(
                 "session %s: no whole video unit in the last segment, set aside",
                 self.id,
             )
             segment.handle.close()
             return False, None, True
-        offset, dts = cut
-        dropped = segment.bytes - offset
-        segment.handle.truncate(offset)
-        digest = hashlib.sha256()
-        with open(segment.partial, "rb") as written:
-            remaining = offset
-            while remaining:
-                block = written.read(min(1 << 20, remaining))
-                if not block:
-                    raise OSError("segment shorter than recorded")
-                digest.update(block)
-                remaining -= len(block)
-        segment.digest, segment.bytes = digest, offset
-        log.info("session %s: %d bytes of an unfinished tail dropped", self.id, dropped)
-        return True, dts, True
+        dropped = len(data) - len(kept)
+        segment.handle.seek(0)
+        segment.handle.write(bytes(kept))
+        segment.handle.truncate(len(kept))
+        segment.handle.flush()
+        segment.digest, segment.bytes = hashlib.sha256(kept), len(kept)
+        log.info(
+            "session %s: %d bytes of unfinished PES packets dropped", self.id, dropped
+        )
+        end = None
+        if segment.video_pid in drop:
+            start = segment.unit_start
+            end = (
+                start[1]
+                if start and start[0] == drop[segment.video_pid]
+                else self.max_dts
+            )
+        return True, end, True
 
     def _note_tail_loss(self):
         """Say, in the catalog, that bytes after the last published segment were not kept."""

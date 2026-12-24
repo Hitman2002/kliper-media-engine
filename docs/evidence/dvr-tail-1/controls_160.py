@@ -41,17 +41,17 @@ def run(mode, seconds, size, count, seed):
         media = result["media"]
         start = source.index(media[0])
         slice_ok = media == source[start : start + len(media)]
-        units = tailcheck.source_units(data, cut)
-        short = []
-        for pid, row in units.items():
-            kept = result["counts"].get(pid, 0)
-            need = (
-                row["started"] - (1 if pid in AUDIO else 0)
-                if mode == "continue"
-                else (row["whole"] if pid in AUDIO else row["started"] - 1)
-            )
-            if kept < need - (0 if mode == "continue" else 1):
-                short.append((hex(pid), kept, need))
+        begin = tailcheck.first_packet(data, media[0])
+        proven = tailcheck.provable_units(data, cut, begin)
+        if mode == "continue":
+            # the Stop waited: every unit that had STARTED before the Stop is complete when the segment ends
+            need = {pid: row["started"] for pid, row in tailcheck.source_units(data, cut, begin).items()}
+        else:
+            need = dict(proven)
+        short = [(hex(pid), result["counts"].get(pid, 0), n) for pid, n in need.items() if result["counts"].get(pid, 0) < n]
+        streams = result["last_streams"]
+        tracks = [streams["video"], *streams["audio"]]
+        stream_damage = any(t["rc"] or t["errors"] for t in tracks)
         damaged = bool(
             result["cut"]
             or result["adts"]
@@ -60,6 +60,7 @@ def run(mode, seconds, size, count, seed):
             or not result["digest_ok"]
             or result["frames"] != round(result["duration"] * 25)
             or not slice_ok
+            or stream_damage
         )
         row = {
             "size": size,
@@ -67,6 +68,8 @@ def run(mode, seconds, size, count, seed):
             "damaged": damaged,
             "slice_ok": slice_ok,
             "units_short": short,
+            "streams": [(t["pid"], t["empty"], t["rc"], t["errors"]) for t in tracks],
+            "session_tracks": len(result["session_streams"]["audio"]),
             "events": result["events"],
             "latency": round(result["latency"], 3),
             "strict_rc": result["rc"],

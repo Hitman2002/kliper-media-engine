@@ -46,7 +46,17 @@ def judge(sid, rows, session, directory, catalog):
         for p in (data[i : i + 188] for i in range(0, len(data), 188))
         if mpegts.payload_start(p) and mpegts.pes_times(p)
     )
+    whole = directory / "_session_for_decode.ts"
+    whole.write_bytes(
+        b"".join(chunks)
+    )  # segments of one timeline concatenate into a valid stream
+    try:
+        session_streams = tailcheck.decode_streams(whole)
+    finally:
+        whole.unlink()
     result.update(
+        last_streams=tailcheck.decode_streams(path),
+        session_streams=session_streams,
         bytes_row=last["bytes"],
         bytes_file=len(data),
         digest_ok=sha256(data).hexdigest() == last["sha256"],
@@ -98,6 +108,28 @@ class TailTest(unittest.TestCase):
         self.assertEqual(result["session_bytes"], result["total_rows"])
         self.assertEqual(result["tables_first"][0], 0)  # PAT leads the segment
         self.assertEqual(result["frames"], round(result["duration"] * 25))
+        self.assertStreams(result)
+
+    def assertStreams(self, result):
+        """Video and EACH audio track decode on their own under -xerror. A last segment that holds
+        no audio packet is legitimate only if no whole audio unit was lost (the oracle tests) and the
+        session as a whole still decodes both tracks."""
+        last, session = result["last_streams"], result["session_streams"]
+        self.assertIsNotNone(last["video"])
+        self.assertEqual(
+            (last["video"]["rc"], last["video"]["errors"]), (0, 0), last["video"]
+        )
+        for track in last["audio"]:
+            self.assertEqual((track["rc"], track["errors"]), (0, 0), track)
+            if not track[
+                "empty"
+            ]:  # a track with no packet in this short segment is not damaged
+                self.assertGreater(track["frames"] or 0, 0)
+        self.assertEqual(len(session["audio"]), 2, session["streams"])
+        for track in session["audio"]:
+            self.assertEqual((track["rc"], track["errors"]), (0, 0), track)
+            self.assertGreater(track["frames"] or 0, 0)
+        self.assertEqual((session["video"]["rc"], session["video"]["errors"]), (0, 0))
 
     def assertSlice(self, result):
         """The recorded media packets are the source's, in order, without a gap."""
@@ -105,6 +137,24 @@ class TailTest(unittest.TestCase):
         start = self.source.index(media[0])
         self.assertEqual(media, self.source[start : start + len(media)])
         return start, start + len(media)
+
+    def assertNothingLost(self, result, packets, started):
+        """Independent oracle on the source: every media unit that the Stop had provably received is
+        in the recording. ``started``: a Stop that waited keeps every unit that had started."""
+        begin = tailcheck.first_packet(self.stream, result["media"][0])
+        if started:
+            need = {
+                pid: row["started"]
+                for pid, row in tailcheck.source_units(
+                    self.stream, packets, begin
+                ).items()
+            }
+        else:
+            need = tailcheck.provable_units(self.stream, packets, begin)
+        for pid, count in need.items():
+            self.assertGreaterEqual(
+                result["counts"].get(pid, 0), count, f"pid {pid:#x}: units lost"
+            )
 
     def test_a_stop_in_a_running_stream_keeps_every_unit_that_was_received(self):
         cuts = sorted(
@@ -119,51 +169,53 @@ class TailTest(unittest.TestCase):
                     result["events"],
                     "nothing may be lost while the signal lives",
                 )
-                begin, end = self.assertSlice(result)
-                got = tailcheck.source_units(self.stream, packets)
-                for pid, units in got.items():
-                    # started before the stop: kept (the one in flight is completed, then the boundary)
-                    self.assertGreaterEqual(
-                        result["counts"].get(pid, 0),
-                        units["started"] - (pid in AUDIO),
-                        (pid, units),
-                    )
-                    if pid in AUDIO:
-                        self.assertGreaterEqual(
-                            result["counts"].get(pid, 0), units["whole"], (pid, units)
-                        )
-                self.assertEqual(
-                    len([1 for pid in result["pids"] if pid in AUDIO]),
-                    2
-                    if result["duration"] >= 0.3
-                    else len([1 for pid in result["pids"] if pid in AUDIO]),
-                )
+                self.assertSlice(result)
+                self.assertNothingLost(result, packets, started=True)
 
-    def test_a_stop_when_the_signal_is_gone_ends_on_a_whole_boundary_and_says_what_it_lost(
+    def test_a_stop_when_the_signal_is_gone_keeps_every_whole_unit_and_says_what_it_lost(
         self,
     ):
         cuts = sorted(
-            random.Random(8).sample(range(self.packets // 4, self.packets - 5), 10)
+            random.Random(8).sample(range(self.packets // 4, self.packets - 5), 12)
         )
         lost = 0
         for packets in cuts:
             with self.subTest(cut_packet=packets):
                 result = self.stop(packets, mode="gone", stop_wait_seconds=0.4)
                 self.assertWhole(result)
-                begin, end = self.assertSlice(result)
-                self.assertLessEqual(end, packets)
-                got = tailcheck.source_units(self.stream, packets)
-                for pid, units in got.items():
-                    if pid in AUDIO:
-                        self.assertGreaterEqual(
-                            result["counts"].get(pid, 0) + 1,
-                            units["whole"],
-                            (pid, units),
-                        )
+                self.assertNothingLost(result, packets, started=False)
                 lost += "tail_incomplete" in result["events"]
         self.assertGreater(
             lost, 0, "no cut ever dropped a tail: the cut points are useless"
         )
+
+    def test_a_short_last_segment_without_new_audio_is_legitimate_only_if_nothing_was_lost(
+        self,
+    ):
+        """The cuts that earlier lost a whole video unit (12) and whole audio (8) in the 160 controls
+        are in docs/evidence; here every cut of one stretch: a last segment that holds no audio packet
+        is accepted only with the oracle satisfied and the session decoding both tracks."""
+        for packets in range(self.packets // 3, self.packets // 3 + 24):
+            with self.subTest(cut_packet=packets):
+                result = self.stop(packets, mode="gone", stop_wait_seconds=0.3)
+                self.assertWhole(result)
+                self.assertNothingLost(result, packets, started=False)
+
+    def test_a_last_segment_with_video_only_is_accepted_when_no_audio_unit_was_lost(
+        self,
+    ):
+        """Cut 2653 ends in a 3-frame segment in which no audio packet arrived (the audio unit that
+        would have come had not started): both modes must keep every unit, decode the video and the
+        (empty) tracks strictly, and the session as a whole must still decode both tracks."""
+        for mode in ("continue", "gone"):
+            with self.subTest(mode=mode):
+                result = self.stop(2653, mode=mode, stop_wait_seconds=0.3)
+                self.assertWhole(result)
+                self.assertNothingLost(result, 2653, started=mode == "continue")
+                self.assertTrue(
+                    all(track["empty"] for track in result["last_streams"]["audio"])
+                )
+                self.assertEqual(result["pids"], [0x100])
 
     def test_a_stop_at_a_clean_end_waits_for_nothing(self):
         result = stop_and_inspect(self.stream, len(self.stream), judge, mode="gone")
@@ -298,6 +350,7 @@ class TailTest(unittest.TestCase):
 
     def test_follow_tracks_declared_lengths_and_stuffing(self):
         def ts(start, payload, pid=0x101, pad=0, flags=0):
+            segment.bytes += 188  # follow() is called after the packet was written
             """One TS packet; ``pad`` bytes of adaptation field shorten the payload."""
             head = bytes([0x47, (0x40 if start else 0) | pid >> 8, pid & 0xFF])
             if pad:
@@ -310,7 +363,7 @@ class TailTest(unittest.TestCase):
             return head + b"\x10" + payload.ljust(184, b"\x00")
 
         segment = segmenter.Segment.__new__(segmenter.Segment)
-        segment.open_pes, segment.padding_broken = {}, False
+        segment.open_pes, segment.padding_broken, segment.bytes = {}, False, 0
         first = (
             b"\x00\x00\x01\xc0"
             + (394).to_bytes(2, "big")

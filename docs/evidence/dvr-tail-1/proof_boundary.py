@@ -74,10 +74,11 @@ def main():
     truth, spans = truth_table(packets)
     # the tracker, fed the same packets
     segment = segmenter.Segment.__new__(segmenter.Segment)
-    segment.open_pes, segment.padding_broken = {}, False
+    segment.open_pes, segment.padding_broken, segment.bytes = {}, False, 0
     claims = [True]
     for packet in packets:
         pid = mpegts.pid_of(packet)
+        segment.bytes += 188
         if pid in PIDS:
             segment.follow(pid, packet)
         claims.append(segment.pes_whole())
