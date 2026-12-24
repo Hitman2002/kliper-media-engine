@@ -1,0 +1,8 @@
+test_recovery_fixture (dev.test_qa2.ConcurrentMediaOracleTests.test_recovery_fixture) ... ok
+test_single_tick_video_or_audio_error (dev.test_qa2.ConcurrentMediaOracleTests.test_single_tick_video_or_audio_error) ... ok
+test_wrong_channel_and_ordinal (dev.test_qa2.ConcurrentMediaOracleTests.test_wrong_channel_and_ordinal) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 1.962s
+
+OK

@@ -1,0 +1,46 @@
+[
+  {
+    "id": 51463363944,
+    "name": "Channel Manager CI",
+    "head_sha": "70a80c7567e2d165ba7bd4e9bc58bd260075353a",
+    "head_branch": "feature/local-media-pipeline",
+    "event": "push",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/Hitman2002/kliper-media-engine/actions/runs/51463363944",
+    "run_attempt": 1
+  },
+  {
+    "id": 51463363983,
+    "name": "Native gateway isolated CI",
+    "head_sha": "70a80c7567e2d165ba7bd4e9bc58bd260075353a",
+    "head_branch": "feature/local-media-pipeline",
+    "event": "push",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/Hitman2002/kliper-media-engine/actions/runs/51463363983",
+    "run_attempt": 1
+  },
+  {
+    "id": 51463411223,
+    "name": "DVR CI",
+    "head_sha": "70a80c7567e2d165ba7bd4e9bc58bd260075353a",
+    "head_branch": "feature/local-media-pipeline",
+    "event": "workflow_dispatch",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/Hitman2002/kliper-media-engine/actions/runs/51463411223",
+    "run_attempt": 1
+  },
+  {
+    "id": 51463418655,
+    "name": "Admin frontend CI",
+    "head_sha": "70a80c7567e2d165ba7bd4e9bc58bd260075353a",
+    "head_branch": "feature/local-media-pipeline",
+    "event": "workflow_dispatch",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/Hitman2002/kliper-media-engine/actions/runs/51463418655",
+    "run_attempt": 1
+  }
+]

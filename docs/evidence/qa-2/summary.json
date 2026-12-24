@@ -1,0 +1,1166 @@
+{
+  "status": "PASS",
+  "worker_exit_codes": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "measurement_elapsed_seconds": 22.69620896899869,
+  "common_steady_seconds": 12.798202363002929,
+  "peak_concurrent_workers": 10,
+  "peak_total_rss_bytes": 1255120896,
+  "cpu_seconds": 32.913781,
+  "mean_cpu_cores": 1.4501884894062151,
+  "channels": [
+    {
+      "channel": "ch01",
+      "channel_id": "e6bfcdff-8961-5be7-969c-eefb8797bb49",
+      "session": "0982a862-9223-4570-b958-962c7062b411",
+      "status": "completed",
+      "source_bytes": 1322580,
+      "interrupt_seconds": 5.59738845499669,
+      "recorder": {
+        "records": 1006,
+        "bytes": 1322580,
+        "gaps": 0,
+        "lost_messages": 0,
+        "connections": 0
+      },
+      "cpu_seconds": 3.3301719999999997,
+      "input_bitrate_bps": 661290,
+      "original_bitrate_bps": 662418,
+      "proxy_bitrate_bps": 1115028,
+      "acks": [
+        7,
+        2
+      ],
+      "epochs": [
+        {
+          "timeline": 0,
+          "frames": 320,
+          "original_segments": 7,
+          "proxy_segments": 7,
+          "live_window": [
+            "000000002.ts",
+            "000000003.ts",
+            "000000004.ts",
+            "000000005.ts",
+            "000000006.ts"
+          ],
+          "live_media_sequence": 2,
+          "mux_offset_ticks": 0,
+          "audio_pts_per_track": [
+            601,
+            601
+          ],
+          "audio_tracks": 2,
+          "source_sha256": "859c2f38d57399523ec6e8b9979d44c48d25966ab548c5de4de94d4dd7bf3eba",
+          "source_picture": {
+            "frames": 320,
+            "ordinal_start": 0,
+            "decoded_sha256": "dc97ec375571d45b3ff3c9c21deec3fa18d2f13b68279d03a8ed00c357128c6a",
+            "max_plane_mae": 1.4984019886363635,
+            "max_tile_mae": 6.75,
+            "motion_min": 0.9028782287822879,
+            "motion_max": 1.172482423490488
+          },
+          "proxy_picture": {
+            "frames": 320,
+            "ordinal_start": 0,
+            "decoded_sha256": "7816f050b8b7a41e9177ad1bfc921d825e835f2620b2b256d0c0a53a260908a9",
+            "max_plane_mae": 1.5010653409090908,
+            "max_tile_mae": 6.6875,
+            "motion_min": 0.9034194341943419,
+            "motion_max": 1.172895988420182
+          },
+          "original_bytes": 1054680,
+          "proxy_bytes": 1766072,
+          "video_pts": 320,
+          "audio_min_tone_fraction": 0.9847863818178002
+        },
+        {
+          "timeline": 1,
+          "frames": 80,
+          "original_segments": 2,
+          "proxy_segments": 2,
+          "live_window": [
+            "000000000.ts",
+            "000000001.ts"
+          ],
+          "live_media_sequence": 0,
+          "mux_offset_ticks": 0,
+          "audio_pts_per_track": [
+            151,
+            151
+          ],
+          "audio_tracks": 2,
+          "source_sha256": "2a83dae1851155666b672c90c3dcb061b6c0aa23a29220323dadfec499dfe86f",
+          "source_picture": {
+            "frames": 80,
+            "ordinal_start": 320,
+            "decoded_sha256": "ebb67df2122eb6c41f381f3d91ba9920a32066bffc530571eeda50e9085eef2d",
+            "max_plane_mae": 1.4463778409090908,
+            "max_tile_mae": 6.5,
+            "motion_min": 0.94987935375577,
+            "motion_max": 1.1527964456391875
+          },
+          "proxy_picture": {
+            "frames": 80,
+            "ordinal_start": 320,
+            "decoded_sha256": "72ca21badd9b03a37616262ba7a5cdccdc3bbb786d4b44b102981e8914c48cce",
+            "max_plane_mae": 1.4424715909090908,
+            "max_tile_mae": 6.5,
+            "motion_min": 0.9494597146454049,
+            "motion_max": 1.1526097670250897
+          },
+          "original_bytes": 270156,
+          "proxy_bytes": 463984,
+          "video_pts": 80,
+          "audio_min_tone_fraction": 0.9847863818178002
+        }
+      ],
+      "feed_evidence": {
+        "reliability": "complete",
+        "reasons": [],
+        "ranges": []
+      }
+    },
+    {
+      "channel": "ch02",
+      "channel_id": "7edf53ca-4c5b-5c00-95b5-534a353e9958",
+      "session": "ed6d831c-1f7c-4df1-a436-df84f0f55245",
+      "status": "completed",
+      "source_bytes": 1320888,
+      "interrupt_seconds": 5.578214519002358,
+      "recorder": {
+        "records": 1004,
+        "bytes": 1320888,
+        "gaps": 0,
+        "lost_messages": 0,
+        "connections": 0
+      },
+      "cpu_seconds": 3.3656,
+      "input_bitrate_bps": 660444,
+      "original_bitrate_bps": 661572,
+      "proxy_bitrate_bps": 1114276,
+      "acks": [
+        7,
+        2
+      ],
+      "epochs": [
+        {
+          "timeline": 0,
+          "frames": 320,
+          "original_segments": 7,
+          "proxy_segments": 7,
+          "live_window": [
+            "000000002.ts",
+            "000000003.ts",
+            "000000004.ts",
+            "000000005.ts",
+            "000000006.ts"
+          ],
+          "live_media_sequence": 2,
+          "mux_offset_ticks": 0,
+          "audio_pts_per_track": [
+            601,
+            601
+          ],
+          "audio_tracks": 2,
+          "source_sha256": "692c2b8c8ae9ef33e3853d6c5f2aab91682872ba4553be5e7e516606704b47af",
+          "source_picture": {
+            "frames": 320,
+            "ordinal_start": 0,
+            "decoded_sha256": "da98d13b4f5a101eb7e74d5a1905efa75f28c7676b0f520489141da56751b5ab",
+            "max_plane_mae": 1.4984019886363635,
+            "max_tile_mae": 6.75,
+            "motion_min": 0.8920049200492005,
+            "motion_max": 1.172482423490488
+          },
+          "proxy_picture": {
+            "frames": 320,
+            "ordinal_start": 0,
+            "decoded_sha256": "c1e5a2ef9a88deacfd1b9e66c29e824bb7f209e49eb6253d1d97664a62f8cf21",
+            "max_plane_mae": 1.5021306818181819,
+            "max_tile_mae": 6.6875,
+            "motion_min": 0.8926445264452645,
+            "motion_max": 1.1726892059553349
+          },
+          "original_bytes": 1053552,
+          "proxy_bytes": 1764944,
+          "video_pts": 320,
+          "audio_min_tone_fraction": 0.9874103503722284
+        },
+        {
+          "timeline": 1,
+          "frames": 80,
+          "original_segments": 2,
+          "proxy_segments": 2,
+          "live_window": [
+            "000000000.ts",
+            "000000001.ts"
+          ],
+          "live_media_sequence": 0,
+          "mux_offset_ticks": 0,
+          "audio_pts_per_track": [
+            151,
+            151
+          ],
+          "audio_tracks": 2,
+          "source_sha256": "58dd9819c61cc82cd91202c677fbbf011bca81776a7d60a4e3f5474de89c466d",
+          "source_picture": {
+            "frames": 80,
+            "ordinal_start": 320,
+            "decoded_sha256": "26fca41c8ece75b48d11fff39ba824de3b6b6ad2444bfbbc5eb48a2675a8c15c",
+            "max_plane_mae": 1.4463778409090908,
+            "max_tile_mae": 6.5,
+            "motion_min": 0.94987935375577,
+            "motion_max": 1.1527964456391875
+          },
+          "proxy_picture": {
+            "frames": 80,
+            "ordinal_start": 320,
+            "decoded_sha256": "78fd79cc60a6e875049a354cce75004027a634b85d95a6cd1c87a6dfd15aa04f",
+            "max_plane_mae": 1.4419389204545454,
+            "max_tile_mae": 6.5,
+            "motion_min": 0.949590851867394,
+            "motion_max": 1.1531137992831542
+          },
+          "original_bytes": 269592,
+          "proxy_bytes": 463608,
+          "video_pts": 80,
+          "audio_min_tone_fraction": 0.9874103503722284
+        }
+      ],
+      "feed_evidence": {
+        "reliability": "complete",
+        "reasons": [],
+        "ranges": []
+      }
+    },
+    {
+      "channel": "ch03",
+      "channel_id": "1ded9cb1-0c4e-52c1-a7d0-788b9423dac3",
+      "session": "47a110e7-145d-49e4-9847-73d1177657ef",
+      "status": "completed",
+      "source_bytes": 1326904,
+      "interrupt_seconds": 5.901687716002925,
+      "recorder": {
+        "records": 1009,
+        "bytes": 1326904,
+        "gaps": 0,
+        "lost_messages": 0,
+        "connections": 0
+      },
+      "cpu_seconds": 3.113268,
+      "input_bitrate_bps": 663452,
+      "original_bitrate_bps": 664580,
+      "proxy_bitrate_bps": 1116344,
+      "acks": [
+        7,
+        2
+      ],
+      "epochs": [
+        {
+          "timeline": 0,
+          "frames": 320,
+          "original_segments": 7,
+          "proxy_segments": 7,
+          "live_window": [
+            "000000002.ts",
+            "000000003.ts",
+            "000000004.ts",
+            "000000005.ts",
+            "000000006.ts"
+          ],
+          "live_media_sequence": 2,
+          "mux_offset_ticks": 0,
+          "audio_pts_per_track": [
+            601,
+            601
+          ],
+          "audio_tracks": 2,
+          "source_sha256": "bcb3cc3f17baca710ff26001093a0ba1ea13e10bdb423b49756add05211ef3d7",
+          "source_picture": {
+            "frames": 320,
+            "ordinal_start": 0,
+            "decoded_sha256": "8d1bae5e24f687674826bcfe8de3fea771257dd6a35c73392c2642628792862b",
+            "max_plane_mae": 1.4984019886363635,
+            "max_tile_mae": 6.75,
+            "motion_min": 0.8920049200492005,
+            "motion_max": 1.172482423490488
+          },
+          "proxy_picture": {
+            "frames": 320,
+            "ordinal_start": 0,
+            "decoded_sha256": "9683686cdf2cc5dfab962d60297a1ac709fcce58a85e934e2b39d5e8e939ecc8",
+            "max_plane_mae": 1.5010653409090908,
+            "max_tile_mae": 6.6875,
+            "motion_min": 0.8920049200492005,
+            "motion_max": 1.1730769230769231
+          },
+          "original_bytes": 1057312,
+          "proxy_bytes": 1768328,
+          "video_pts": 320,
+          "audio_min_tone_fraction": 0.9845869834878612
+        },
+        {
+          "timeline": 1,
+          "frames": 80,
+          "original_segments": 2,
+          "proxy_segments": 2,
+          "live_window": [
+            "000000000.ts",
+            "000000001.ts"
+          ],
+          "live_media_sequence": 0,
+          "mux_offset_ticks": 0,
+          "audio_pts_per_track": [
+            151,
+            151
+          ],
+          "audio_tracks": 2,
+          "source_sha256": "dfe49e106ca1f52302a06c7e9f4f48a13c61fb7febefb53ba77b4848e7c29304",
+          "source_picture": {
+            "frames": 80,
+            "ordinal_start": 320,
+            "decoded_sha256": "9a3f940d920ec14514c88e872377e0f1142f1d1602a679bf6352cfe62954d17f",
+            "max_plane_mae": 1.4463778409090908,
+            "max_tile_mae": 6.5,
+            "motion_min": 0.94987935375577,
+            "motion_max": 1.1527964456391875
+          },
+          "proxy_picture": {
+            "frames": 80,
+            "ordinal_start": 320,
+            "decoded_sha256": "7e13d6a62f177a503ad8c5ac17793c9972c71a40214a0e41d55ea97dd302959c",
+            "max_plane_mae": 1.4424715909090908,
+            "max_tile_mae": 6.5,
+            "motion_min": 0.9494597146454049,
+            "motion_max": 1.1526097670250897
+          },
+          "original_bytes": 271848,
+          "proxy_bytes": 464360,
+          "video_pts": 80,
+          "audio_min_tone_fraction": 0.9845869834878612
+        }
+      ],
+      "feed_evidence": {
+        "reliability": "complete",
+        "reasons": [],
+        "ranges": []
+      }
+    },
+    {
+      "channel": "ch04",
+      "channel_id": "c8c2e9df-4f7b-5433-8594-335156e49b3f",
+      "session": "cbdec9d5-9d7d-4379-8d59-a31429eeddae",
+      "status": "completed",
+      "source_bytes": 1321828,
+      "interrupt_seconds": 5.5263849629991455,
+      "recorder": {
+        "records": 1005,
+        "bytes": 1321828,
+        "gaps": 0,
+        "lost_messages": 0,
+        "connections": 0
+      },
+      "cpu_seconds": 3.352242,
+      "input_bitrate_bps": 660914,
+      "original_bitrate_bps": 662042,
+      "proxy_bitrate_bps": 1115122,
+      "acks": [
+        7,
+        2
+      ],
+      "epochs": [
+        {
+          "timeline": 0,
+          "frames": 320,
+          "original_segments": 7,
+          "proxy_segments": 7,
+          "live_window": [
+            "000000002.ts",
+            "000000003.ts",
+            "000000004.ts",
+            "000000005.ts",
+            "000000006.ts"
+          ],
+          "live_media_sequence": 2,
+          "mux_offset_ticks": 0,
+          "audio_pts_per_track": [
+            601,
+            601
+          ],
+          "audio_tracks": 2,
+          "source_sha256": "1204f4b6c360b782d0c142ebd3f3f5dccc81d704a9d98069c4c211e360f04cf7",
+          "source_picture": {
+            "frames": 320,
+            "ordinal_start": 0,
+            "decoded_sha256": "da210dbd49289d10f3aa2876578efba321588487534de961a2401148c08de13e",
+            "max_plane_mae": 1.4984019886363635,
+            "max_tile_mae": 6.75,
+            "motion_min": 0.8920049200492005,
+            "motion_max": 1.172482423490488
+          },
+          "proxy_picture": {
+            "frames": 320,
+            "ordinal_start": 0,
+            "decoded_sha256": "6aa5fc8faa1a7e372ea7ce40936b18b9fb01f5a6370c1b2ed90bc89fb6ce2f91",
+            "max_plane_mae": 1.5015980113636365,
+            "max_tile_mae": 6.6875,
+            "motion_min": 0.89230012300123,
+            "motion_max": 1.1727925971877584
+          },
+          "original_bytes": 1054304,
+          "proxy_bytes": 1766448,
+          "video_pts": 320,
+          "audio_min_tone_fraction": 0.9988653011037353
+        },
+        {
+          "timeline": 1,
+          "frames": 80,
+          "original_segments": 2,
+          "proxy_segments": 2,
+          "live_window": [
+            "000000000.ts",
+            "000000001.ts"
+          ],
+          "live_media_sequence": 0,
+          "mux_offset_ticks": 0,
+          "audio_pts_per_track": [
+            151,
+            151
+          ],
+          "audio_tracks": 2,
+          "source_sha256": "5eb94b0fae44d121c9bf91c2bdc0f643c680ca6942cc5d9a9ac98e0d8e076ac2",
+          "source_picture": {
+            "frames": 80,
+            "ordinal_start": 320,
+            "decoded_sha256": "758584cfdd675c631338e29acb754302231269f582ad09a8b4f045aefac3f31a",
+            "max_plane_mae": 1.4463778409090908,
+            "max_tile_mae": 6.5,
+            "motion_min": 0.94987935375577,
+            "motion_max": 1.1527964456391875
+          },
+          "proxy_picture": {
+            "frames": 80,
+            "ordinal_start": 320,
+            "decoded_sha256": "1ff758b9187366603cedeab4fd43f6ad7b89aae1a87ea1ddb335d01ccb6adc8e",
+            "max_plane_mae": 1.4408735795454546,
+            "max_tile_mae": 6.5,
+            "motion_min": 0.9495121695342006,
+            "motion_max": 1.1525537634408602
+          },
+          "original_bytes": 269780,
+          "proxy_bytes": 463796,
+          "video_pts": 80,
+          "audio_min_tone_fraction": 0.9988653011037353
+        }
+      ],
+      "feed_evidence": {
+        "reliability": "complete",
+        "reasons": [],
+        "ranges": []
+      }
+    },
+    {
+      "channel": "ch05",
+      "channel_id": "1395ebdc-4e8a-522a-a6b6-0d3fbb5544ae",
+      "session": "fc514f84-b66d-4522-ade5-2cfdeba7e4cc",
+      "status": "completed",
+      "source_bytes": 1324836,
+      "interrupt_seconds": 5.535902855001041,
+      "recorder": {
+        "records": 1008,
+        "bytes": 1324836,
+        "gaps": 0,
+        "lost_messages": 0,
+        "connections": 0
+      },
+      "cpu_seconds": 3.237135,
+      "input_bitrate_bps": 662418,
+      "original_bitrate_bps": 663546,
+      "proxy_bitrate_bps": 1116344,
+      "acks": [
+        7,
+        2
+      ],
+      "epochs": [
+        {
+          "timeline": 0,
+          "frames": 320,
+          "original_segments": 7,
+          "proxy_segments": 7,
+          "live_window": [
+            "000000002.ts",
+            "000000003.ts",
+            "000000004.ts",
+            "000000005.ts",
+            "000000006.ts"
+          ],
+          "live_media_sequence": 2,
+          "mux_offset_ticks": 0,
+          "audio_pts_per_track": [
+            601,
+            601
+          ],
+          "audio_tracks": 2,
+          "source_sha256": "e1d9d47bc54a262140b1beae0b23728bab89ad0c96aab508a075517d35387757",
+          "source_picture": {
+            "frames": 320,
+            "ordinal_start": 0,
+            "decoded_sha256": "7b4f1096417592b55df4a5d57dc529259bfde13ef7e3d3ab8fa794cf570a92d7",
+            "max_plane_mae": 1.4984019886363635,
+            "max_tile_mae": 6.75,
+            "motion_min": 0.9028782287822879,
+            "motion_max": 1.172482423490488
+          },
+          "proxy_picture": {
+            "frames": 320,
+            "ordinal_start": 0,
+            "decoded_sha256": "f3aca165511cc8c7f70655e357aab1d86107ad20436bdc2ab596f04b86bf8fef",
+            "max_plane_mae": 1.5010653409090908,
+            "max_tile_mae": 6.6875,
+            "motion_min": 0.903370233702337,
+            "motion_max": 1.1728184449958643
+          },
+          "original_bytes": 1056372,
+          "proxy_bytes": 1768140,
+          "video_pts": 320,
+          "audio_min_tone_fraction": 0.9976223381573799
+        },
+        {
+          "timeline": 1,
+          "frames": 80,
+          "original_segments": 2,
+          "proxy_segments": 2,
+          "live_window": [
+            "000000000.ts",
+            "000000001.ts"
+          ],
+          "live_media_sequence": 0,
+          "mux_offset_ticks": 0,
+          "audio_pts_per_track": [
+            151,
+            151
+          ],
+          "audio_tracks": 2,
+          "source_sha256": "aedf2543fb5d992e41081264f1dfe27a9c3a3c3ea2a623b41241974302556008",
+          "source_picture": {
+            "frames": 80,
+            "ordinal_start": 320,
+            "decoded_sha256": "eacd4256c310c5515b96aed2825b6dca9cda1cef4d2e051546f10a6399c76c27",
+            "max_plane_mae": 1.4463778409090908,
+            "max_tile_mae": 6.5,
+            "motion_min": 0.94987935375577,
+            "motion_max": 1.1527964456391875
+          },
+          "proxy_picture": {
+            "frames": 80,
+            "ordinal_start": 320,
+            "decoded_sha256": "b7bbff22f0cf64994daa7625641e56d1bddb0195f82830488232c52f57363f13",
+            "max_plane_mae": 1.4412286931818181,
+            "max_tile_mae": 6.5,
+            "motion_min": 0.9495646244229963,
+            "motion_max": 1.1529831242532855
+          },
+          "original_bytes": 270720,
+          "proxy_bytes": 464548,
+          "video_pts": 80,
+          "audio_min_tone_fraction": 0.9976223381573799
+        }
+      ],
+      "feed_evidence": {
+        "reliability": "complete",
+        "reasons": [],
+        "ranges": []
+      }
+    },
+    {
+      "channel": "ch06",
+      "channel_id": "1ac3e1d0-d312-539e-b9b8-6f146f02ff81",
+      "session": "1f1e5c2a-6dd5-4d9b-bdd2-eb2e171b2460",
+      "status": "completed",
+      "source_bytes": 1323332,
+      "interrupt_seconds": 5.579667864003568,
+      "recorder": {
+        "records": 1006,
+        "bytes": 1323332,
+        "gaps": 0,
+        "lost_messages": 0,
+        "connections": 0
+      },
+      "cpu_seconds": 3.42401,
+      "input_bitrate_bps": 661666,
+      "original_bitrate_bps": 662794,
+      "proxy_bitrate_bps": 1111362,
+      "acks": [
+        7,
+        2
+      ],
+      "epochs": [
+        {
+          "timeline": 0,
+          "frames": 320,
+          "original_segments": 7,
+          "proxy_segments": 7,
+          "live_window": [
+            "000000002.ts",
+            "000000003.ts",
+            "000000004.ts",
+            "000000005.ts",
+            "000000006.ts"
+          ],
+          "live_media_sequence": 2,
+          "mux_offset_ticks": 0,
+          "audio_pts_per_track": [
+            601,
+            601
+          ],
+          "audio_tracks": 2,
+          "source_sha256": "7d845baa3a06ce0f404481acaf37a52949388718fb1c832941b1395ca10abaa9",
+          "source_picture": {
+            "frames": 320,
+            "ordinal_start": 0,
+            "decoded_sha256": "2fa952c678c9b85c8068d3b15f8abec85c341d779b62e590bbdc59ea844ddea5",
+            "max_plane_mae": 1.4756747159090908,
+            "max_tile_mae": 7.8125,
+            "motion_min": 0.8920049200492005,
+            "motion_max": 1.172482423490488
+          },
+          "proxy_picture": {
+            "frames": 320,
+            "ordinal_start": 0,
+            "decoded_sha256": "e777f4d9f7cd638b5c5824d1dca2f86aa9495edd02d03a7ea7214e5dcfd572d3",
+            "max_plane_mae": 1.4756747159090908,
+            "max_tile_mae": 7.8125,
+            "motion_min": 0.8914145141451415,
+            "motion_max": 1.172508271298594
+          },
+          "original_bytes": 1054868,
+          "proxy_bytes": 1759116,
+          "video_pts": 320,
+          "audio_min_tone_fraction": 0.998949707363292
+        },
+        {
+          "timeline": 1,
+          "frames": 80,
+          "original_segments": 2,
+          "proxy_segments": 2,
+          "live_window": [
+            "000000000.ts",
+            "000000001.ts"
+          ],
+          "live_media_sequence": 0,
+          "mux_offset_ticks": 0,
+          "audio_pts_per_track": [
+            151,
+            151
+          ],
+          "audio_tracks": 2,
+          "source_sha256": "894fe6b7b594ab5a9df3fd3aa5ed1172c6773887e29465143523147eb7fcf56e",
+          "source_picture": {
+            "frames": 80,
+            "ordinal_start": 320,
+            "decoded_sha256": "af7d1295a59f12e2edc5fd2784f29d5420533f51c8e9ee5dfd6f10468f52246b",
+            "max_plane_mae": 1.4463778409090908,
+            "max_tile_mae": 6.5,
+            "motion_min": 0.9507830928448477,
+            "motion_max": 1.1527964456391875
+          },
+          "proxy_picture": {
+            "frames": 80,
+            "ordinal_start": 320,
+            "decoded_sha256": "17ad9064c898edfe8c7fcefcf5c689b7e41a692a4dae17add1c2a595e4bca9e6",
+            "max_plane_mae": 1.4421164772727273,
+            "max_tile_mae": 6.5,
+            "motion_min": 0.9504005780223984,
+            "motion_max": 1.1525910991636799
+          },
+          "original_bytes": 270720,
+          "proxy_bytes": 463608,
+          "video_pts": 80,
+          "audio_min_tone_fraction": 0.998949707363292
+        }
+      ],
+      "feed_evidence": {
+        "reliability": "complete",
+        "reasons": [],
+        "ranges": []
+      }
+    },
+    {
+      "channel": "ch07",
+      "channel_id": "e4abbd82-bdad-57dc-9272-85adc966c19c",
+      "session": "604bdb27-20d3-4d15-a4ae-0080d88a56c5",
+      "status": "completed",
+      "source_bytes": 1329348,
+      "interrupt_seconds": 5.572795400999894,
+      "recorder": {
+        "records": 1011,
+        "bytes": 1329348,
+        "gaps": 0,
+        "lost_messages": 0,
+        "connections": 0
+      },
+      "cpu_seconds": 3.0341379999999996,
+      "input_bitrate_bps": 664674,
+      "original_bitrate_bps": 665802,
+      "proxy_bitrate_bps": 1113900,
+      "acks": [
+        7,
+        2
+      ],
+      "epochs": [
+        {
+          "timeline": 0,
+          "frames": 320,
+          "original_segments": 7,
+          "proxy_segments": 7,
+          "live_window": [
+            "000000002.ts",
+            "000000003.ts",
+            "000000004.ts",
+            "000000005.ts",
+            "000000006.ts"
+          ],
+          "live_media_sequence": 2,
+          "mux_offset_ticks": 0,
+          "audio_pts_per_track": [
+            601,
+            601
+          ],
+          "audio_tracks": 2,
+          "source_sha256": "f6a6ffb560b93377c3d993697d500b7a8e2d38ca37474807c099f1b184de7b77",
+          "source_picture": {
+            "frames": 320,
+            "ordinal_start": 0,
+            "decoded_sha256": "a60b14dbfed24009d7262e807f7774170cd9b3b0aafb5bc736e40e470773a90c",
+            "max_plane_mae": 1.4756747159090908,
+            "max_tile_mae": 7.8125,
+            "motion_min": 0.8920049200492005,
+            "motion_max": 1.172482423490488
+          },
+          "proxy_picture": {
+            "frames": 320,
+            "ordinal_start": 0,
+            "decoded_sha256": "c9d31fc09be840322559daf60023b3f4a0a1bbc4011c1326823f1755bbabb6f6",
+            "max_plane_mae": 1.4756747159090908,
+            "max_tile_mae": 7.8125,
+            "motion_min": 0.8921033210332103,
+            "motion_max": 1.1730769230769231
+          },
+          "original_bytes": 1059192,
+          "proxy_bytes": 1763440,
+          "video_pts": 320,
+          "audio_min_tone_fraction": 0.9989682289816864
+        },
+        {
+          "timeline": 1,
+          "frames": 80,
+          "original_segments": 2,
+          "proxy_segments": 2,
+          "live_window": [
+            "000000000.ts",
+            "000000001.ts"
+          ],
+          "live_media_sequence": 0,
+          "mux_offset_ticks": 0,
+          "audio_pts_per_track": [
+            151,
+            151
+          ],
+          "audio_tracks": 2,
+          "source_sha256": "9a7c81ef531623dbbaec52e9b4fc09de24515ad400edb7481f4c4f84f53024b7",
+          "source_picture": {
+            "frames": 80,
+            "ordinal_start": 320,
+            "decoded_sha256": "a7e7ca89b8cf52b6d8c3546abe80dc4ff460bbc10318e2002f834c4c3deb2904",
+            "max_plane_mae": 1.4463778409090908,
+            "max_tile_mae": 6.5,
+            "motion_min": 0.9507830928448477,
+            "motion_max": 1.1527964456391875
+          },
+          "proxy_picture": {
+            "frames": 80,
+            "ordinal_start": 320,
+            "decoded_sha256": "17b30667a7f47338b8f624031c9bca85fb99df6f8c0a2c2c5ed7a5ef3bf16347",
+            "max_plane_mae": 1.4424715909090908,
+            "max_tile_mae": 6.5,
+            "motion_min": 0.950846845315256,
+            "motion_max": 1.1526844384707289
+          },
+          "original_bytes": 272412,
+          "proxy_bytes": 464360,
+          "video_pts": 80,
+          "audio_min_tone_fraction": 0.9989682289816864
+        }
+      ],
+      "feed_evidence": {
+        "reliability": "complete",
+        "reasons": [],
+        "ranges": []
+      }
+    },
+    {
+      "channel": "ch08",
+      "channel_id": "c6ed0239-0ff1-5589-884e-1f829ef75780",
+      "session": "c40cb84f-0f01-4a84-a278-972d19d26c98",
+      "status": "completed",
+      "source_bytes": 1320888,
+      "interrupt_seconds": 5.563729292000062,
+      "recorder": {
+        "records": 1004,
+        "bytes": 1320888,
+        "gaps": 0,
+        "lost_messages": 0,
+        "connections": 0
+      },
+      "cpu_seconds": 3.364635,
+      "input_bitrate_bps": 660444,
+      "original_bitrate_bps": 661572,
+      "proxy_bitrate_bps": 1114276,
+      "acks": [
+        7,
+        2
+      ],
+      "epochs": [
+        {
+          "timeline": 0,
+          "frames": 320,
+          "original_segments": 7,
+          "proxy_segments": 7,
+          "live_window": [
+            "000000002.ts",
+            "000000003.ts",
+            "000000004.ts",
+            "000000005.ts",
+            "000000006.ts"
+          ],
+          "live_media_sequence": 2,
+          "mux_offset_ticks": 0,
+          "audio_pts_per_track": [
+            601,
+            601
+          ],
+          "audio_tracks": 2,
+          "source_sha256": "74bcf29aa56facfed9ca8abd1c325304b8eea3f5feb37107f3e8788ca19317c0",
+          "source_picture": {
+            "frames": 320,
+            "ordinal_start": 0,
+            "decoded_sha256": "957c2ca6f807429dd6f6515affc47fffaf91cefff1dbedd279e43b678459aa46",
+            "max_plane_mae": 1.4984019886363635,
+            "max_tile_mae": 6.75,
+            "motion_min": 0.8920049200492005,
+            "motion_max": 1.172482423490488
+          },
+          "proxy_picture": {
+            "frames": 320,
+            "ordinal_start": 0,
+            "decoded_sha256": "a94fd954b6637369cf3127fc96e14e197efb9670bfb6473df7b8ca7878117754",
+            "max_plane_mae": 1.5021306818181819,
+            "max_tile_mae": 6.6875,
+            "motion_min": 0.8926445264452645,
+            "motion_max": 1.1726892059553349
+          },
+          "original_bytes": 1053552,
+          "proxy_bytes": 1764944,
+          "video_pts": 320,
+          "audio_min_tone_fraction": 0.9993964089295192
+        },
+        {
+          "timeline": 1,
+          "frames": 80,
+          "original_segments": 2,
+          "proxy_segments": 2,
+          "live_window": [
+            "000000000.ts",
+            "000000001.ts"
+          ],
+          "live_media_sequence": 0,
+          "mux_offset_ticks": 0,
+          "audio_pts_per_track": [
+            151,
+            151
+          ],
+          "audio_tracks": 2,
+          "source_sha256": "e6206c9837fbd5d6a3630bae776988d7ba455341aea116d33d2bdfe0d2c60084",
+          "source_picture": {
+            "frames": 80,
+            "ordinal_start": 320,
+            "decoded_sha256": "fd98f151e99a2faa5c52e9de1332e4025da172e51288acee71dc6704b90f5344",
+            "max_plane_mae": 1.4463778409090908,
+            "max_tile_mae": 6.5,
+            "motion_min": 0.94987935375577,
+            "motion_max": 1.1527964456391875
+          },
+          "proxy_picture": {
+            "frames": 80,
+            "ordinal_start": 320,
+            "decoded_sha256": "84b6662fb6ac02e1777ee92251ac6627ed64517cf18148f139f16a16a3e2f726",
+            "max_plane_mae": 1.4419389204545454,
+            "max_tile_mae": 6.5,
+            "motion_min": 0.949590851867394,
+            "motion_max": 1.1531137992831542
+          },
+          "original_bytes": 269592,
+          "proxy_bytes": 463608,
+          "video_pts": 80,
+          "audio_min_tone_fraction": 0.9993964089295192
+        }
+      ],
+      "feed_evidence": {
+        "reliability": "complete",
+        "reasons": [],
+        "ranges": []
+      }
+    },
+    {
+      "channel": "ch09",
+      "channel_id": "b53ea8cb-af18-595d-9988-29af1b3f099e",
+      "session": "f08ab764-b79a-4843-9527-4f92a93d2b4a",
+      "status": "completed",
+      "source_bytes": 1322392,
+      "interrupt_seconds": 5.509615350005333,
+      "recorder": {
+        "records": 1006,
+        "bytes": 1322392,
+        "gaps": 0,
+        "lost_messages": 0,
+        "connections": 0
+      },
+      "cpu_seconds": 3.344315,
+      "input_bitrate_bps": 661196,
+      "original_bitrate_bps": 662324,
+      "proxy_bitrate_bps": 1115498,
+      "acks": [
+        7,
+        2
+      ],
+      "epochs": [
+        {
+          "timeline": 0,
+          "frames": 320,
+          "original_segments": 7,
+          "proxy_segments": 7,
+          "live_window": [
+            "000000002.ts",
+            "000000003.ts",
+            "000000004.ts",
+            "000000005.ts",
+            "000000006.ts"
+          ],
+          "live_media_sequence": 2,
+          "mux_offset_ticks": 0,
+          "audio_pts_per_track": [
+            601,
+            601
+          ],
+          "audio_tracks": 2,
+          "source_sha256": "6d25327faced49f25041f9846ca36495c4ce581fd4de6bf973788aebbc13a409",
+          "source_picture": {
+            "frames": 320,
+            "ordinal_start": 0,
+            "decoded_sha256": "23d66a86399aaa690c3fc4585eaaa8fb55e065c4ddc9fbe0378974b4a949c3fb",
+            "max_plane_mae": 1.4984019886363635,
+            "max_tile_mae": 6.75,
+            "motion_min": 0.9028782287822879,
+            "motion_max": 1.172482423490488
+          },
+          "proxy_picture": {
+            "frames": 320,
+            "ordinal_start": 0,
+            "decoded_sha256": "4a9a9adab6cfb0f4f6ddc8605c8e241b660757462ec16b9bb4885a9017a6fbf4",
+            "max_plane_mae": 1.5010653409090908,
+            "max_tile_mae": 6.6875,
+            "motion_min": 0.9034194341943419,
+            "motion_max": 1.172895988420182
+          },
+          "original_bytes": 1054116,
+          "proxy_bytes": 1766824,
+          "video_pts": 320,
+          "audio_min_tone_fraction": 0.9973231586005125
+        },
+        {
+          "timeline": 1,
+          "frames": 80,
+          "original_segments": 2,
+          "proxy_segments": 2,
+          "live_window": [
+            "000000000.ts",
+            "000000001.ts"
+          ],
+          "live_media_sequence": 0,
+          "mux_offset_ticks": 0,
+          "audio_pts_per_track": [
+            151,
+            151
+          ],
+          "audio_tracks": 2,
+          "source_sha256": "0a61fc351cf6cf11b3b814b371ec9edad65b92ffac849a1a30343ee0cea9cae0",
+          "source_picture": {
+            "frames": 80,
+            "ordinal_start": 320,
+            "decoded_sha256": "8e5811658c241d411ce191bc4c7bdf66dbf54a019d4f502ca98f8b5bbf0043f7",
+            "max_plane_mae": 1.4463778409090908,
+            "max_tile_mae": 6.5,
+            "motion_min": 0.94987935375577,
+            "motion_max": 1.1527964456391875
+          },
+          "proxy_picture": {
+            "frames": 80,
+            "ordinal_start": 320,
+            "decoded_sha256": "71ee86a84f64861d6add06c478dd222beb538c576d6f3fd60ad08a53de53a371",
+            "max_plane_mae": 1.4424715909090908,
+            "max_tile_mae": 6.5,
+            "motion_min": 0.9494597146454049,
+            "motion_max": 1.1526097670250897
+          },
+          "original_bytes": 270532,
+          "proxy_bytes": 464172,
+          "video_pts": 80,
+          "audio_min_tone_fraction": 0.9973231586005125
+        }
+      ],
+      "feed_evidence": {
+        "reliability": "complete",
+        "reasons": [],
+        "ranges": []
+      }
+    },
+    {
+      "channel": "ch10",
+      "channel_id": "6fc67c4d-9415-5e41-ae50-ffed6181bc1b",
+      "session": "92d6fc01-601c-4b7b-be41-5e4fecc22060",
+      "status": "completed",
+      "source_bytes": 1323144,
+      "interrupt_seconds": 5.552321767005196,
+      "recorder": {
+        "records": 1006,
+        "bytes": 1323144,
+        "gaps": 0,
+        "lost_messages": 0,
+        "connections": 0
+      },
+      "cpu_seconds": 3.348266,
+      "input_bitrate_bps": 661572,
+      "original_bitrate_bps": 662700,
+      "proxy_bitrate_bps": 1111832,
+      "acks": [
+        7,
+        2
+      ],
+      "epochs": [
+        {
+          "timeline": 0,
+          "frames": 320,
+          "original_segments": 7,
+          "proxy_segments": 7,
+          "live_window": [
+            "000000002.ts",
+            "000000003.ts",
+            "000000004.ts",
+            "000000005.ts",
+            "000000006.ts"
+          ],
+          "live_media_sequence": 2,
+          "mux_offset_ticks": 0,
+          "audio_pts_per_track": [
+            601,
+            601
+          ],
+          "audio_tracks": 2,
+          "source_sha256": "0ffeeab4283c2680372e1436500569f2d6ad3d3609d215b1698559cbcd084e60",
+          "source_picture": {
+            "frames": 320,
+            "ordinal_start": 0,
+            "decoded_sha256": "195a15f308bb96b7d649e4401ee498df1f1349bd9b2bbeec7299a109abe2afa5",
+            "max_plane_mae": 1.5055042613636365,
+            "max_tile_mae": 7.8125,
+            "motion_min": 0.8920049200492005,
+            "motion_max": 1.172482423490488
+          },
+          "proxy_picture": {
+            "frames": 320,
+            "ordinal_start": 0,
+            "decoded_sha256": "165bd1e70e8e0b89b41e4f74905a32c6079f5e90e49b57d6f0d3ac4016d7d34b",
+            "max_plane_mae": 1.5065696022727273,
+            "max_tile_mae": 7.8125,
+            "motion_min": 0.8926445264452645,
+            "motion_max": 1.1726892059553349
+          },
+          "original_bytes": 1054492,
+          "proxy_bytes": 1759116,
+          "video_pts": 320,
+          "audio_min_tone_fraction": 0.9979217636122596
+        },
+        {
+          "timeline": 1,
+          "frames": 80,
+          "original_segments": 2,
+          "proxy_segments": 2,
+          "live_window": [
+            "000000000.ts",
+            "000000001.ts"
+          ],
+          "live_media_sequence": 0,
+          "mux_offset_ticks": 0,
+          "audio_pts_per_track": [
+            151,
+            151
+          ],
+          "audio_tracks": 2,
+          "source_sha256": "d3bd68ed3107cbf4794711993235c4be5bcf7144b7880e77fb5cc888581633d2",
+          "source_picture": {
+            "frames": 80,
+            "ordinal_start": 320,
+            "decoded_sha256": "bc98aae20508a13c049717f1087059751d9fdb8e9416ac17431754adff6c27e4",
+            "max_plane_mae": 1.4463778409090908,
+            "max_tile_mae": 6.5,
+            "motion_min": 0.9507830928448477,
+            "motion_max": 1.1527964456391875
+          },
+          "proxy_picture": {
+            "frames": 80,
+            "ordinal_start": 320,
+            "decoded_sha256": "728168cb74f02efc4f1b348e7424ffd8bb9ff98890164aba9d4f198df6346cb2",
+            "max_plane_mae": 1.4419389204545454,
+            "max_tile_mae": 6.5,
+            "motion_min": 0.9505280829632148,
+            "motion_max": 1.1531698028673836
+          },
+          "original_bytes": 270908,
+          "proxy_bytes": 464548,
+          "video_pts": 80,
+          "audio_min_tone_fraction": 0.9979217636122596
+        }
+      ],
+      "feed_evidence": {
+        "reliability": "complete",
+        "reasons": [],
+        "ranges": []
+      }
+    }
+  ],
+  "verified_totals": {
+    "channels": 10,
+    "audio_tracks": 20,
+    "epochs": 20,
+    "video_frames": 4000,
+    "video_pts_each_path": 4000,
+    "audio_pts_each_path": 15040,
+    "original_segments": 90,
+    "proxy_segments": 90,
+    "durable_acks": 90,
+    "record_gaps": 0,
+    "lost_messages": 0
+  }
+}

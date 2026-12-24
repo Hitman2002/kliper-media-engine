@@ -1,0 +1,114 @@
+{
+  "status": "FAIL",
+  "worker_exit_codes": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "measurement_elapsed_seconds": 22.547499697000603,
+  "common_steady_seconds": 12.786053907999303,
+  "peak_concurrent_workers": 10,
+  "peak_total_rss_bytes": 1094877184,
+  "cpu_seconds": 24.019685,
+  "mean_cpu_cores": 1.0652926188172978,
+  "channels": [
+    {
+      "channel": "ch01",
+      "status": "completed",
+      "verification_error": null,
+      "ack_counts": [
+        7,
+        2
+      ]
+    },
+    {
+      "channel": "ch02",
+      "status": "completed",
+      "verification_error": null,
+      "ack_counts": [
+        7,
+        2
+      ]
+    },
+    {
+      "channel": "ch03",
+      "status": "completed",
+      "verification_error": null,
+      "ack_counts": [
+        7,
+        2
+      ]
+    },
+    {
+      "channel": "ch04",
+      "status": "verification_failed",
+      "verification_error": "Traceback (most recent call last):\n  File \"/tmp/kliper-qa-2-concurrent-media/dev/qa2.py\", line 388, in run\n    report[\"verification\"] = validate_channel(root,catalog,storage,source,report)\n                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/kliper-qa-2-concurrent-media/dev/qa2.py\", line 294, in validate_channel\n    require([t[\"timeline\"] for t in timelines] == [0,1] and\n  File \"/tmp/kliper-qa-2-concurrent-media/dev/soak/media.py\", line 14, in require\n    raise ValueError(reason)\nValueError: QA-2 recovery timelines/generations\n",
+      "ack_counts": [
+        0,
+        2
+      ]
+    },
+    {
+      "channel": "ch05",
+      "status": "completed",
+      "verification_error": null,
+      "ack_counts": [
+        7,
+        2
+      ]
+    },
+    {
+      "channel": "ch06",
+      "status": "verification_failed",
+      "verification_error": "Traceback (most recent call last):\n  File \"/tmp/kliper-qa-2-concurrent-media/dev/qa2.py\", line 388, in run\n    report[\"verification\"] = validate_channel(root,catalog,storage,source,report)\n                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/kliper-qa-2-concurrent-media/dev/qa2.py\", line 294, in validate_channel\n    require([t[\"timeline\"] for t in timelines] == [0,1] and\n  File \"/tmp/kliper-qa-2-concurrent-media/dev/soak/media.py\", line 14, in require\n    raise ValueError(reason)\nValueError: QA-2 recovery timelines/generations\n",
+      "ack_counts": [
+        0,
+        2
+      ]
+    },
+    {
+      "channel": "ch07",
+      "status": "completed",
+      "verification_error": null,
+      "ack_counts": [
+        7,
+        2
+      ]
+    },
+    {
+      "channel": "ch08",
+      "status": "completed",
+      "verification_error": null,
+      "ack_counts": [
+        7,
+        2
+      ]
+    },
+    {
+      "channel": "ch09",
+      "status": "completed",
+      "verification_error": null,
+      "ack_counts": [
+        7,
+        2
+      ]
+    },
+    {
+      "channel": "ch10",
+      "status": "completed",
+      "verification_error": null,
+      "ack_counts": [
+        7,
+        2
+      ]
+    }
+  ],
+  "observed_exception": "sqlite3.OperationalError: duplicate column name: original_timeline"
+}

@@ -171,3 +171,7 @@ Na zasebnoj QA grani implementiran i lokalno proveren referentni skup deset krat
 ## QA-1.1 integracija i QA-1.2
 
 QA-1.1 je prihvaćen na `70f5639eea2cbb68c4a38d30bf9322d27e800087` i integrisan kroz PR #34 na `0d16d52b470e38afea8c239d710e7f1fbc62cc65` nakon zelenog post-merge CI-ja PR #28. Gateway, Channel Manager, DVR i Admin Frontend post-merge CI su uspešni. DVR-T ostaje otvoren i prag se ne menja. QA-1.2 lokalni draft uvodi [stvarnu Proxy semantičku proveru](docs/qa-1.2-proxy-content.md) sa 20 sesija source/half i očuvanim QA-1.1 referencama. Nezavisna revizija QA-1.2 je sledeća kontrolna tačka.
+
+## QA-1.3 i QA-2
+
+PR #41 integrisan običnim merge commit-om `70a80c7567e2d165ba7bd4e9bc58bd260075353a`, četiri post-merge CI provere uspešne. [QA-2 lokalna proba](docs/qa-2-concurrent-media.md) na novom draft-u: 10/10 kanala, 20/20 audio traka, 4.000 video kadrova, 15.040 audio PTS vrednosti po putanji, 90/90 Original i Proxy segmenata, bez neplaniranih gubitaka. Prva proba je identifikovala konkurentnu inicijalizaciju šeme QA2-SCHEMA; ponovljena proba sa prethodno pripremljenim katalogom je prošla. DVR-T ostaje otvoren. Nezavisna revizija QA-2 sledi.

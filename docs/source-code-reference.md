@@ -302,3 +302,11 @@ Phase 2D.2.3: `api/validate.ts` (strogi parseri odgovora: UUID identifikatori, p
 | [test_qa_proxy.py](../dev/test_qa_proxy.py) | Pozitivna matrica 10 kanala × 2 profila i negativni sadržaj, mape, HLS PDT i kontinuitet | unittest, lokalni sintetički TS |
 
 [Vodič i izmereni rezultati](qa-1.2-proxy-content.md).
+
+## QA-2 · Paralelni lokalni medijski tok
+
+| Putanja | Odgovornost | Zavisnosti |
+|---|---|---|
+| [qa2.py](../dev/qa2.py) | Deset radnika, Recorder observer, Proxy v2 ACK, trajni segmenti, oporavak i merenja | DVR, Proxy, SQLite, Linux /proc |
+| [qa2_media.py](../dev/qa2_media.py) | Prošireni sintetički fixture-i, semantički video, audio paketni PTS i mapiranje | QA-1.1/1.2, FFmpeg/FFprobe |
+| [test_qa2.py](../dev/test_qa2.py) | Ciljane pozitivne i negativne kontrole novog oracle-a | unittest |
