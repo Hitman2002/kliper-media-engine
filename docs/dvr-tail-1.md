@@ -68,12 +68,28 @@ Gornja granica po konstrukciji: `stop_wait_seconds` + jedan takt (1,2 s); izmere
 
 Samo pomoćna funkcija `stop()` u `test_dvr.py` i `V2Case.stop` u `test_contract_v2.py`: posle API Stop-a zove `control()` u petlji (do 4 s) dok sesija ne završi, jer Stop sada ograničeno čeka. **Nijedna tvrdnja nije menjena** (trajanja `[2.0, 2.0, 2.0, 2.0]`, sufiks originala i 150/150 su kao u osnovi). Ceo `dvr/tests`: 281/281 lokalno (271 postojeći + 10 novih u `test_tail.py`).
 
+## Opseg dokaza (testirani tokovi)
+
+Svi dokazi važe za: **H.264** (`libx264 -preset ultrafast`, 25 fps, GOP 25, bez B-kadrova po podrazumevanim podešavanjima), **AAC** (ADTS, 48 kHz, jedna ili dve trake), muksor **ffmpeg mpegts** (host ffmpeg 6.1.1-3ubuntu5, Python 3.12.3), rezolucije 320×240, 640×360 i 1280×720 (latencija). Ništa od ovoga ne dokazuje ponašanje za HEVC, MPEG-2, drugi audio kodek, drugi muksor ili hardverski enkoder; za njih važi samo deklarisana dužina i sledeći početak (tačke 1–2), a dokaz „samo popuna” (tačka 3) nije proveren.
+
 ## Ograničenja (iskreno)
 
 - Dokaz celine po popuni (tačka 3) je svedočenje muksora, proveren u hodu; dokazan nad ffmpeg tokom (0 lažnih u svim rezovima), ne nad svim muksorima/enkoderima. HEVC, drugi muksori i hardverski enkoderi nisu izmereni.
 - Pri gubitku podataka (`data_loss`, `source_reconnect`) bajtovi posle rupe ionako ne postoje; zapis `tail_incomplete` kaže da je i rep pre rupe odsečen.
 - Proxy dovod (`tap`) i dalje prima poslednje bajtove netaknute; granica Stop-a se poklapa sa njim jer posle granice ništa ne ide ni u `tap`.
 - Nije izvršen: stvarni SRT/Docker lab (PR #40) sa 10 min toka, više kanala, HEVC. To je ulaz ENGINE-E2E (ispod).
+
+## Istorija: verzija 1 (sačuvano)
+
+Prva verzija (uvek odbacuje poslednju video jedinicu) i njeni dokazi su sačuvani u `docs/evidence/dvr-tail-1/v1/`: 150 od 160 rezova oštećeno pre ispravke (`before*.log`), 0 od 160 posle, ali uz cenu od jednog kadra i 149/150 u Contract v2.0 testu, što je odbačeno. Strogo `-xerror` i svi raniji DVR dokazi su nepromenjeni.
+
+## CI napomena
+
+Korak „Gateway images with the DVR branch” pada i na nepromenjenoj osnovi (nepodudaranje apt pinova posle novog `libc6` u `noble-security`); uzrok i dokaz u [ci-gateway-apt-pin.md](evidence/dvr-tail-1/ci-gateway-apt-pin.md). Ruff, format i DVR testovi u istom jobu prolaze.
+
+## Sledeći, zaseban zadatak (ne ovde): DVR audio rendition rute
+
+Posle prihvatanja PR-a #45 i uz odobrenje vlasnika: zasebna grana i PR za rute `/proxy/{session}/…` (master playlista i rendition-i izvedeni pomoću `proxy/renditions.py` druge sesije). Ne dele se fajlovi sa #45 (`dvr/api.py` i `proxy/` nisu u ovom PR-u), a rendition-i se izvode iz Proxy segmenata, ne iz Original-a koji ovaj PR menja.
 
 ## Uključivanje u zajednički ENGINE-E2E laboratorijski test
 

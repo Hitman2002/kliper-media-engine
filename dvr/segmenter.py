@@ -113,7 +113,8 @@ class Segment:
         none (video), when its last TS packet is a stuffing-only packet: a muxer pads only the
         packet that ends a PES. That is evidence, not a proof, so it is checked as the stream goes:
         a stuffed packet that is followed by more of the same PES sets ``padding_broken`` and the
-        evidence is not used again for the session."""
+        evidence is not used again for the session. Tested with the ffmpeg mpegts muxer, H.264 and
+        AAC only (docs/dvr-tail-1.md)."""
         control = packet[3] >> 4 & 3
         if control == 1:
             start, stuffed = 4, False
