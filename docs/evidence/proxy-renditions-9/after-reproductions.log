@@ -1,0 +1,61 @@
+=== prepare
+rc=0
+=== republish
+rc=1
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/shutil.py", line 435, in copy
+    copyfile(src, dst, follow_symlinks=follow_symlinks)
+  File "/usr/lib/python3.12/shutil.py", line 260, in copyfile
+    with open(src, 'rb') as fsrc:
+         ^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'src/dvr/tests/fixtures/dvr-2c1/proxy/wrap/000000001.ts'
+=== rates
+rc=0
+short4.36 2 [2.0, 2.0, 0.44] RFC (4148945, 4126177) actual (4148945, 4126177) True
+count 2
+short4.52 2 [2.0, 2.0, 0.6] RFC (4121134, 4111152) actual (4121134, 4111152) True
+count 2
+short4.72 2 [2.0, 2.0, 0.8] RFC (4103987, 4100594) actual (4103987, 4100594) True
+count 2
+short4.88 2 [2.0, 2.0, 0.96] RFC (4103664, 4089910) actual (4103664, 4089910) True
+=== scan
+rc=0
+strict 2 v 0 
+strict 2 a0 0 
+strict 2 a1 0 
+strict 2 master 0 
+=== ts
+rc=0
+multi SegmentError only single-program streams are supported
+duplicate SegmentError two streams of the PMT share a PID
+bad-crc SegmentError PSI section on PID 4096 has an invalid CRC-32
+span SegmentError PSI section on PID 4096 spans several packets
+no-PAT SegmentError no PSI section on PID 0
+truncated SegmentError segment size is not a whole number of TS packets
+sync SegmentError segment is not aligned to TS sync bytes
+=== readers
+rc=0
+reader 6 label 440 Hz tones [440, 440, 440]
+reader 7 label 440 Hz tones [440, 440, 440]
+public symlinks [('.view', 'ep-1798116787006239003-218459'), ('a0', '.view/a0'), ('a1', '.view/a1'), ('v', '.view/v')]
+normal links confined True
+31s old generation immediately after switch: old exists True open descriptor intact True new exists True
+withdrawn True old within grace True
+reaped True
+=== repeat
+rc=0
+pid 0 bad-first CRC remainder 79764919 publish SegmentError('PSI section on PID 0 has an invalid CRC-32') master False
+pid 0 repeat-clean CRC remainder 0 publish 2 master True
+pid 0 bad-second CRC remainder 79764919 publish SegmentError('PSI section on PID 0 has an invalid CRC-32') master False
+pid 4096 bad-first CRC remainder 79764919 publish SegmentError('PSI section on PID 4096 has an invalid CRC-32') master False
+pid 4096 repeat-clean CRC remainder 0 publish 2 master True
+pid 4096 bad-second CRC remainder 79764919 publish SegmentError('PSI section on PID 4096 has an invalid CRC-32') master False
+=== live
+rc=0
+old URI ep-1798116788498015136-218554/a0/000000000.ts ('bcbd1c0a528baa9b3a34c5c387e3c9df84e7b75d3d0787d614c4fd01328d1ddb', 440)
+ep-1798116788498015136-218554 {'v': ['000000001.ts', '000000002.ts'], 'a0': ['000000001.ts', '000000002.ts'], 'a1': ['000000001.ts', '000000002.ts']}
+evicted FileNotFoundError
+same layout True
+after reuse 2
+ep-1798116788824449943-218554 {'v': ['000000000.ts'], 'a0': ['000000000.ts'], 'a1': ['000000000.ts']}
+old URI ep-1798116788498015136-218554/a0/000000000.ts FileNotFoundError

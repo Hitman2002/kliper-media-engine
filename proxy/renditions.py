@@ -45,6 +45,7 @@ import errno
 import fcntl
 from fractions import Fraction
 import hashlib
+import json
 import math
 import os
 from pathlib import Path
@@ -70,6 +71,9 @@ GRACE_SECONDS = 30  # how long a retired epoch stays readable, counted from its 
 MAX_SEGMENT_BYTES = 256 * 1024 * 1024
 MAX_INDEX_BYTES = 4 * 1024 * 1024
 MAX_SEGMENTS = 5000
+MAX_DURATION = 3600  # seconds, for EXTINF and EXT-X-TARGETDURATION
+MAX_LEDGER = 20_000  # names one epoch remembers; beyond it the next change of the window starts a new epoch
+WINDOW = ".window"  # the commit record of an epoch: its playlists, its master and the ledger of every name it ever served
 CACHE_BYTES = 512 * 1024 * 1024
 UNSUPPORTED_TAGS = ("#EXT-X-KEY", "#EXT-X-MAP", "#EXT-X-BYTERANGE", "#EXT-X-PART", "#EXT-X-PRELOAD-HINT", "#EXT-X-SKIP")
 
@@ -449,9 +453,19 @@ def _entries(playlist):
         if line.startswith(UNSUPPORTED_TAGS):
             raise SegmentError(f"the playlist uses {line.split(':')[0]}, which is not supported")
         if line.startswith("#EXT-X-TARGETDURATION:"):
-            target = int(line.split(":")[1])
+            try:
+                target = int(line.split(":")[1])
+            except ValueError:
+                raise SegmentError("EXT-X-TARGETDURATION is not an integer") from None
+            if not 1 <= target <= MAX_DURATION:
+                raise SegmentError("EXT-X-TARGETDURATION is out of range")
         elif line.startswith("#EXTINF:"):
-            duration = Fraction(line[8:].split(",")[0].strip())
+            try:
+                duration = Fraction(line[8:].split(",")[0].strip())
+            except (ValueError, ZeroDivisionError):
+                raise SegmentError("EXTINF is not a number") from None
+            if not 0 < duration <= MAX_DURATION:
+                raise SegmentError("EXTINF is out of range")
         elif line.startswith("#") or not line.strip():
             continue
         elif SEGMENT.match(line):
@@ -585,9 +599,42 @@ def _alias_playlist(epoch, folder, text):
     return "\n".join(f"{epoch}/{line}" if line.startswith(f"{folder}/") else line for line in text.splitlines()) + "\n"
 
 
+def _read_window(epoch):
+    """The commit record of an epoch as a dict, or None if it is missing or damaged."""
+    try:
+        record = json.loads((epoch / WINDOW).read_text())
+        if isinstance(record.get("files"), dict) and isinstance(record.get("ledger"), dict):
+            return record
+    except (OSError, ValueError, AttributeError):
+        pass
+    return None
+
+
+def _window_text(files, ledger):
+    return json.dumps({"files": files, "ledger": ledger}, sort_keys=True)
+
+
+def _prune(epoch):
+    """A segment the epoch's playlist no longer lists leaves with the window, as in the Proxy's own playlist."""
+    for folder in [d for d in epoch.iterdir() if d.is_dir() and not d.is_symlink() and TRACK.match(d.name)]:
+        try:
+            listed = {line for line in (epoch / f"{folder.name}.m3u8").read_text().splitlines() if line}
+        except OSError:
+            continue
+        for segment in folder.iterdir():
+            if f"{folder.name}/{segment.name}" not in listed:
+                segment.unlink(missing_ok=True)
+
+
 def _repair(root, current):
-    """Make the root names agree with the current epoch (a publication that stopped after the switch). The epoch holds
-    the authoritative master and playlists; the root files are derived from them."""
+    """Finish a publication that stopped half way. The commit record of the current epoch is the whole window; if it
+    was written, every playlist and the master are brought to it (roll forward), otherwise the old window is whole.
+    Then the root names are derived from the epoch's files and segments outside the window are removed."""
+    record = _read_window(current)
+    if record is not None:
+        for name, text in record["files"].items():
+            if _read_text(current / name) != text:
+                _write_text(current / name, text)
     try:
         master_text = (current / "master.m3u8").read_text()
     except OSError:
@@ -603,6 +650,7 @@ def _repair(root, current):
     for name, text in wanted.items():
         if _read_text(root / name) != text:
             _write_text(root / name, text)
+    _prune(current)
 
 
 def _recover(root):
@@ -778,14 +826,19 @@ def _read_text(path):
         return None
 
 
-def _stage(root, stage, current, found, folders, sizes):
+def _stage(root, stage, current, found, folders, sizes, ledger):
     """Derive every segment into `stage`; a segment whose derived bytes already exist in the current epoch is a hard
-    link to it. Returns (names that are new, names whose existing bytes would change)."""
-    new, changed = set(), set()
+    link to it. Returns (names that are new, names whose bytes would change under a URI the epoch already served,
+    {name: SHA-256 of the source}). A name in the ledger with another source hash is a change even if its file has
+    left the window: the URI of an epoch never gets other bytes."""
+    new, changed, hashes = set(), set(), {}
     for folder in folders:
         (stage / folder).mkdir()
     for _, name, _ in found:
         data = _read_regular(root / name, MAX_SEGMENT_BYTES)
+        hashes[name] = hashlib.sha256(data).hexdigest()
+        if ledger is not None and ledger.get(name, hashes[name]) != hashes[name]:
+            changed.add(name)
         for folder in folders:
             derived = derive(data, folder)
             validate(derived, folder)
@@ -801,7 +854,7 @@ def _stage(root, stage, current, found, folders, sizes):
                 new.add(name)
             _write(target, derived)
             sizes[folder].append(len(derived))
-    return new, changed
+    return new, changed, hashes
 
 
 def _verify(directory, found, folders, names):
@@ -852,6 +905,8 @@ def publish(directory, names=None, bandwidth=None, codecs=None, grace=None):
         if not found:
             _withdraw(root, grace)
             return 0
+        if len({name for _, name, _ in found}) != len(found):
+            raise SegmentError("the playlist lists a segment twice")
         if len(found) > MAX_SEGMENTS:
             raise SegmentError(f"the playlist lists more than {MAX_SEGMENTS} segments")
         if not all(duration for _, _, duration in found):
@@ -884,7 +939,9 @@ def publish(directory, names=None, bandwidth=None, codecs=None, grace=None):
         transaction = _Transaction()
         try:
             stage.mkdir()
-            new, changed = _stage(root, stage, current, found, folders, sizes)
+            record = _read_window(current) if current is not None and _read_text(current / ".meta") == meta else None
+            ledger = record["ledger"] if record is not None else None
+            new, changed, hashes = _stage(root, stage, current, found, folders, sizes, ledger)
             durations = [duration for _, _, duration in found]
             tdur = target or max(1, math.ceil(max(durations)))
             total = sum(durations)
@@ -896,7 +953,8 @@ def publish(directory, names=None, bandwidth=None, codecs=None, grace=None):
                 computed = max(computed, _previous_bandwidth(root))
             if bandwidth is not None and bandwidth < computed:
                 raise ValueError(f"bandwidth {bandwidth} is below the peak segment bit rate {computed}")
-            same_epoch = current is not None and _read_text(current / ".meta") == meta and not changed
+            merged = {**(ledger or {}), **hashes}
+            same_epoch = record is not None and not changed and len(merged) <= MAX_LEDGER
             epoch_dir = current if same_epoch else root / f"ep-{stamp}"
             epoch = epoch_dir.name
             inner = {f: _rendition_playlist(lines, found, f) for f in folders}
@@ -905,12 +963,14 @@ def publish(directory, names=None, bandwidth=None, codecs=None, grace=None):
             for folder in folders:
                 _write_text(stage / f"{folder}.m3u8", inner[folder])
             _verify(stage, found, folders, names)
-            live = {name for _, name, _ in found}
+            files = {**{f"{f}.m3u8": inner[f] for f in folders}, "master.m3u8": master_text}
             if same_epoch:
-                _install_in_place(root, stage, current, folders, found, new, live, inner, alias, master_text, transaction)
+                window = _window_text(files, merged)
+                _install_in_place(root, stage, current, folders, new, files, alias, window, transaction)
             else:
                 _write_text(stage / ".meta", meta)
                 _write_text(stage / "master.m3u8", master_text)
+                _write_text(stage / WINDOW, _window_text(files, hashes))
                 _install_new_epoch(root, stage, epoch_dir, current, folders, count, alias, master_text, transaction)
         except BaseException:
             if not transaction.rollback():
@@ -925,11 +985,8 @@ def publish(directory, names=None, bandwidth=None, codecs=None, grace=None):
                 match = re.fullmatch(r"a(\d{1,3})(?:\.m3u8)?", entry.name)
                 if match and int(match.group(1)) >= count:
                     _remove_entry(entry)
-            if same_epoch:  # a segment that left the window leaves with it, as in the Proxy's own playlist
-                for folder in folders:
-                    for stale in (epoch_dir / folder).iterdir():
-                        if stale.name not in live:
-                            stale.unlink(missing_ok=True)
+            if same_epoch:
+                _prune(epoch_dir)
         except OSError:
             pass  # the new release is installed; leftovers are removed by the next publication
         _reap(root, grace)
@@ -952,28 +1009,21 @@ def _install_new_epoch(root, stage, epoch_dir, current, folders, count, alias, m
     transaction.do(lambda: _replace_text(root / "master.m3u8", master_text), lambda: _restore_text(root / "master.m3u8", old))
 
 
-def _install_in_place(root, stage, current, folders, found, new, live, inner, alias, master_text, transaction):
-    """The epoch stays: new segments are added (never replaced), then the playlists are replaced, then the master."""
+def _install_in_place(root, stage, current, folders, new, files, alias, window, transaction):
+    """The epoch stays. New segments are added (never replaced); then the commit record `.window` is written (one
+    atomic file holding every playlist, the master and the ledger): from that moment an interruption is repaired by
+    rolling forward (`_repair`), before it the old window is whole. Then the playlists and the master are replaced."""
     _ensure_links(root, _link_names(len(folders) - 1))
     for folder in folders:
         for name in sorted(new):
             target = current / folder / name
             transaction.do(lambda s=stage / folder / name, t=target: os.link(s, t), lambda t=target: t.unlink(missing_ok=True))
-    for folder in folders:
-        old = _read_text(current / f"{folder}.m3u8")
-        if old != inner[folder]:
-            transaction.do(lambda f=folder: _replace_text(current / f"{f}.m3u8", inner[f]),
-                           lambda f=folder, o=old: _restore_text(current / f"{f}.m3u8", o))
-    for folder in folders:
-        old = _read_text(root / f"{folder}.m3u8")
-        if old != alias[folder]:
-            transaction.do(lambda f=folder: _replace_text(root / f"{f}.m3u8", alias[f]),
-                           lambda f=folder, o=old: _restore_text(root / f"{f}.m3u8", o))
-    old = _read_text(root / "master.m3u8")
-    if old != master_text:
-        transaction.do(lambda: _replace_text(root / "master.m3u8", master_text),
-                       lambda: _restore_text(root / "master.m3u8", old))
-    old = _read_text(current / "master.m3u8")
-    if old != master_text:
-        transaction.do(lambda: _replace_text(current / "master.m3u8", master_text),
-                       lambda: _restore_text(current / "master.m3u8", old))
+    old = _read_text(current / WINDOW)
+    transaction.do(lambda: _replace_text(current / WINDOW, window), lambda: _restore_text(current / WINDOW, old))
+    targets = {current / name: text for name, text in files.items()}
+    targets.update({root / f"{f}.m3u8": alias[f] for f in folders})
+    targets[root / "master.m3u8"] = files["master.m3u8"]
+    for path, text in targets.items():
+        old = _read_text(path)
+        if old != text:
+            transaction.do(lambda p=path, t=text: _replace_text(p, t), lambda p=path, o=old: _restore_text(p, o))

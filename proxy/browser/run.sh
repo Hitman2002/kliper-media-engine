@@ -2,6 +2,7 @@
 # Browser check of the derived renditions. Needs: ffmpeg, python3, docker, and a checkout with frontend/node_modules
 # (hls.js full build + @playwright/test) given as FRONTEND. Loopback only; the server is stopped on exit.
 set -euo pipefail
+command -v ffmpeg >/dev/null || { echo "ffmpeg is required"; exit 2; }
 here="$(cd "$(dirname "$0")" && pwd)"
 frontend="${FRONTEND:?path to frontend/ with node_modules}"
 port=8765
