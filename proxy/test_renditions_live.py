@@ -100,7 +100,7 @@ def assert_whole(case, root, label=""):
     for track in TRACKS:  # the root names agree with the epoch
         text = (Path(root) / f"{track}.m3u8").read_text()
         case.assertTrue(all(x.startswith(f"{epoch}/") for x in text.splitlines() if x.endswith(".ts")), label)
-    case.assertEqual(sorted(p.name for p in Path(root).iterdir() if p.suffix in (".part", ".tmp") or p.name.startswith(".stage-")), [], label)
+    case.assertEqual(sorted(p.name for p in Path(root).iterdir() if p.suffix in (".part", ".tmp") or p.name.startswith(".rend-stage-")), [], label)
     return epoch, seen
 
 
@@ -228,7 +228,7 @@ class InterruptedWindow(Base):
 
     def test_every_interruption_of_a_window_update_is_repaired_by_one_reap(self):
         checked = 0
-        for target in ("_replace_text", "_write", "_restore_text"):
+        for target in ("_replace_text", "_write", "_restore", "_commit"):
             for number in range(1, 40):
                 finished = False
                 for when in ("before", "after"):

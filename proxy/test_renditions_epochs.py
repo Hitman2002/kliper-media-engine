@@ -379,7 +379,7 @@ class Interrupted(Base):
             text = (self.root / f"{track}.m3u8").read_text()
             self.assertTrue(all(x.startswith(f"{epoch}/") for x in text.splitlines() if x.endswith(".ts")), label)
         self.assertEqual(session(self.root)[0], epoch, label)
-        stray = [p.name for p in self.root.iterdir() if p.name.startswith(".stage-") or p.suffix in (".part", ".tmp")]
+        stray = [p.name for p in self.root.iterdir() if p.name.startswith(".rend-stage-") or p.suffix in (".part", ".tmp")]
         self.assertEqual(stray, [], label)
 
     def test_a_process_killed_in_any_phase_leaves_a_state_one_reap_repairs(self):
@@ -403,16 +403,16 @@ class Interrupted(Base):
                     self.tearDown()
 
     def test_leftovers_of_a_dead_process_are_removed_and_the_unfinished_epoch_is_retired(self):
-        (self.root / ".stage-1-99999").mkdir()
-        (self.root / ".stage-1-99999" / "x.part").write_bytes(b"x")
-        (self.root / ".view.99999.tmp").symlink_to("ep-1-1")
-        (self.root / "orphan.m3u8.abc.part").write_bytes(b"x")
+        (self.root / ".rend-stage-1-99999").mkdir()
+        (self.root / ".rend-stage-1-99999" / "x.part").write_bytes(b"x")
+        (self.root / ".rend-view-99999.tmp").symlink_to("ep-1-1")
+        (self.root / ".rend-orphan.m3u8.abc.part").write_bytes(b"x")
         orphan = self.root / "ep-1-99999"
         shutil.copytree(self.root / os.readlink(self.root / ".view"), orphan)
         renditions.reap(self.root)  # default retention: the orphan starts its retention now
-        self.assertFalse((self.root / ".stage-1-99999").exists())
-        self.assertFalse(os.path.lexists(self.root / ".view.99999.tmp"))
-        self.assertFalse((self.root / "orphan.m3u8.abc.part").exists())
+        self.assertFalse((self.root / ".rend-stage-1-99999").exists())
+        self.assertFalse(os.path.lexists(self.root / ".rend-view-99999.tmp"))
+        self.assertFalse((self.root / ".rend-orphan.m3u8.abc.part").exists())
         self.assertTrue(orphan.exists())
         renditions.reap(self.root, grace=0)
         self.assertFalse(orphan.exists())
@@ -529,14 +529,16 @@ class SafeReader(Base):
         os.symlink(outside / "a0", self.root / epoch / "a0")
         with self.assertRaises(FileNotFoundError):
             renditions.serve(self.root, f"{epoch}/a0/000000000.ts")
+        # playlists and masters come from the committed record, never from a (hijackable) mirror file
+        committed = renditions.serve(self.root, f"{epoch}/v.m3u8")[0]
         (self.root / epoch / "v.m3u8").unlink()
         os.symlink(outside / "secret.m3u8", self.root / epoch / "v.m3u8")
-        with self.assertRaises(FileNotFoundError):
-            renditions.serve(self.root, f"{epoch}/v.m3u8")
+        self.assertEqual(renditions.serve(self.root, f"{epoch}/v.m3u8")[0], committed)
+        committed_master = renditions.serve(self.root, "master.m3u8")[0]
         (self.root / "master.m3u8").unlink()
         os.symlink(outside / "secret.m3u8", self.root / "master.m3u8")
-        with self.assertRaises(FileNotFoundError):
-            renditions.serve(self.root, "master.m3u8")
+        self.assertEqual(renditions.serve(self.root, "master.m3u8")[0], committed_master)
+        self.assertNotIn(b"secret", committed + committed_master)
         (self.root / ".view").unlink()
         os.symlink(outside, self.root / ".view")
         with self.assertRaises(FileNotFoundError):

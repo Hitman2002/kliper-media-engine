@@ -73,13 +73,24 @@ MAX_INDEX_BYTES = 4 * 1024 * 1024
 MAX_SEGMENTS = 5000
 MAX_DURATION = 3600  # seconds, for EXTINF and EXT-X-TARGETDURATION
 MAX_LEDGER = 20_000  # names one epoch remembers; beyond it the next change of the window starts a new epoch
-WINDOW = ".window"  # the commit record of an epoch: its playlists, its master and the ledger of every name it ever served
+WINDOW = ".window"  # the commit record of an epoch: its playlists, its master and a reference to the ledger
+RECORD_VERSION = 1
+MAX_RECORD = 16 * 1024 * 1024
+STATE = ".renditions.seq"  # root: the highest committed sequence of every epoch (detects a restored older record)
+WITHDRAWING = ".rend-withdrawing"  # root: the durable intent to withdraw; recovery completes it, never undoes it
+TEMP = ".rend-"  # every temporary name this module creates in a session directory starts with it (and nothing else is touched)
+STAGE_PREFIX = ".rend-stage-"
 CACHE_BYTES = 512 * 1024 * 1024
 UNSUPPORTED_TAGS = ("#EXT-X-KEY", "#EXT-X-MAP", "#EXT-X-BYTERANGE", "#EXT-X-PART", "#EXT-X-PRELOAD-HINT", "#EXT-X-SKIP")
 
 
 class SegmentError(ValueError):
     """The bytes are not a usable MPEG-TS segment, or do not have what the selector asks for."""
+
+
+class RecoveryError(RuntimeError):
+    """The state left by an interrupted operation could not be repaired (for instance an I/O error). Nothing that is
+    not committed is served meanwhile, and the next call repeats the repair."""
 
 
 class Expired(LookupError):
@@ -111,7 +122,7 @@ def _read_regular(path, limit, dir_fd=None):
 def _write(path, data):
     """Atomic publication of one file: a unique temporary file next to the target, fsync, rename."""
     path = Path(path)
-    handle, name = tempfile.mkstemp(prefix=path.name + ".", suffix=".part", dir=path.parent)
+    handle, name = tempfile.mkstemp(prefix=TEMP + path.name + ".", suffix=".part", dir=path.parent)
     try:
         with os.fdopen(handle, "wb") as out:
             out.write(data)
@@ -522,16 +533,21 @@ def master(names, bandwidth, average=None, codecs=None, epoch=None):
 
 
 def _previous_bandwidth(root):
-    try:
-        found = re.search(r"BANDWIDTH=(\d+)", (root / "master.m3u8").read_text())
-    except OSError:
-        return 0
+    hit = _committed(root)
+    found = re.search(r"BANDWIDTH=(\d+)", hit[1]["files"]["master.m3u8"]) if hit else None
     return int(found.group(1)) if found else 0
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# The published view: epochs, the `.view` pointer, retention, serving
+# The published view: epochs, the commit record, retention, serving
 # ---------------------------------------------------------------------------------------------------------------
+#
+# THE COMMIT POINT. What a client may see is exactly what the commit record `.window` of an epoch says: its playlists,
+# its master and the segments those playlists list. A new epoch is committed by moving `.view`; a new window inside
+# an epoch is committed by one atomic replacement of `.window`. Everything else (the playlist files of the epoch,
+# the root names, the segments added before the commit) is a mirror: `serve` never reads a mirror, so it can never
+# show uncommitted or half-applied content, and a crash at any moment leaves either the old or the new committed
+# state, which `_repair` mirrors again. The commit is the LAST step of a publication: nothing is undone after it.
 
 
 @contextmanager
@@ -548,8 +564,46 @@ def _link_names(count):
     return ["v"] + [f"a{n}" for n in range(count)]
 
 
-def _playlist_names(count):
-    return ["v.m3u8"] + [f"a{n}.m3u8" for n in range(count)]
+def _read_bytes(path):
+    """The bytes of a file, None when it does not exist. Any other error (EIO, EACCES ...) is raised, never read as
+    'absent'."""
+    try:
+        return Path(path).read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def _read_text(path):
+    raw = _read_bytes(path)
+    return None if raw is None else raw.decode()
+
+
+def _restore(path, old):
+    """Put back exactly the bytes `old` (None: the file did not exist)."""
+    if old is None:
+        Path(path).unlink(missing_ok=True)
+    else:
+        _write(path, old)
+
+
+def _fsync_dir(path):
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def _commit(path, data):
+    """The commit write: atomic replacement, then the directory is made durable. Once this returns the new content is
+    the committed one."""
+    _write(path, data)
+    _fsync_dir(Path(path).parent)
 
 
 def _current(root):
@@ -582,16 +636,17 @@ def _ensure_links(root, names):
 
 
 def _swap(root, epoch):
-    """The step that makes an epoch current: `.view` is replaced atomically."""
-    temporary = root / f"{VIEW}.{os.getpid()}.tmp"
+    """The commit of a new epoch: `.view` is replaced atomically."""
+    temporary = root / f"{TEMP}view-{os.getpid()}.tmp"
     temporary.unlink(missing_ok=True)
     os.symlink(epoch.name, temporary)
     os.replace(temporary, root / VIEW)
+    _fsync_dir(root)
 
 
 def _retire(epoch, now=None):
     """Retention is counted from here."""
-    if epoch is not None and epoch.is_dir():
+    if epoch is not None and epoch.is_dir() and not epoch.is_symlink():
         _write_text(epoch / ".retired", str(now or time.time_ns()))
 
 
@@ -599,79 +654,263 @@ def _alias_playlist(epoch, folder, text):
     return "\n".join(f"{epoch}/{line}" if line.startswith(f"{folder}/") else line for line in text.splitlines()) + "\n"
 
 
-def _read_window(epoch):
-    """The commit record of an epoch as a dict, or None if it is missing or damaged."""
+def _canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"))
+
+
+def _sha(text):
+    return hashlib.sha256(text.encode() if isinstance(text, str) else text).hexdigest()
+
+
+def _window_lines(text):
+    return [line for line in text.splitlines() if line and not line.startswith("#")]
+
+
+def _marks(root_fd):
+    """{epoch: highest committed sequence}; {} when there is none yet, None when the file is damaged."""
     try:
-        record = json.loads((epoch / WINDOW).read_text())
-        if isinstance(record.get("files"), dict) and isinstance(record.get("ledger"), dict):
-            return record
-    except (OSError, ValueError, AttributeError):
-        pass
+        raw = _read_regular(STATE, 1024 * 1024, dir_fd=root_fd)
+    except FileNotFoundError:
+        return {}
+    except SegmentError:
+        return None
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return None
+    if isinstance(data, dict) and all(
+        EPOCH.match(key) and type(value) is int and value >= 1 for key, value in data.items()
+    ):
+        return data
     return None
 
 
-def _window_text(files, ledger):
-    return json.dumps({"files": files, "ledger": ledger}, sort_keys=True)
-
-
-def _prune(epoch):
-    """A segment the epoch's playlist no longer lists leaves with the window, as in the Proxy's own playlist."""
-    for folder in [d for d in epoch.iterdir() if d.is_dir() and not d.is_symlink() and TRACK.match(d.name)]:
-        try:
-            listed = {line for line in (epoch / f"{folder.name}.m3u8").read_text().splitlines() if line}
-        except OSError:
-            continue
-        for segment in folder.iterdir():
-            if f"{folder.name}/{segment.name}" not in listed:
-                segment.unlink(missing_ok=True)
-
-
-def _repair(root, current):
-    """Finish a publication that stopped half way. The commit record of the current epoch is the whole window; if it
-    was written, every playlist and the master are brought to it (roll forward), otherwise the old window is whole.
-    Then the root names are derived from the epoch's files and segments outside the window are removed."""
-    record = _read_window(current)
-    if record is not None:
-        for name, text in record["files"].items():
-            if _read_text(current / name) != text:
-                _write_text(current / name, text)
+def _mark(root, epoch, seq):
+    """Raise the high-water mark after a commit (best effort: a lower mark only weakens detection, never serving)."""
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        master_text = (current / "master.m3u8").read_text()
-    except OSError:
-        return
-    count = len([line for line in master_text.splitlines() if line.startswith("#EXT-X-MEDIA")])
-    wanted = {"master.m3u8": master_text}
-    for folder in ["v"] + [f"a{n}" for n in range(count)]:
+        marks = _marks(fd)
+    finally:
+        os.close(fd)
+    marks = {} if marks is None else marks
+    if marks.get(epoch, 0) < seq:
+        marks[epoch] = seq
+        _write(root / STATE, json.dumps(marks, sort_keys=True).encode())
+
+
+def _valid_body(name, body):
+    """Strict validation of a commit record: exact fields, identity, one consistent window in every playlist."""
+    if not isinstance(body, dict) or set(body) != {"version", "epoch", "seq", "meta", "tracks", "files", "ledger"}:
+        return False
+    if body["version"] != RECORD_VERSION or body["epoch"] != name:
+        return False
+    if type(body["seq"]) is not int or body["seq"] < 1 or not isinstance(body["meta"], str) or len(body["meta"]) > 4096:
+        return False
+    count = body["tracks"]
+    if type(count) is not int or not 2 <= count <= 256:
+        return False
+    folders = _link_names(count)
+    files = body["files"]
+    if not isinstance(files, dict) or set(files) != {"master.m3u8", *(f"{f}.m3u8" for f in folders)}:
+        return False
+    if not all(isinstance(text, str) and len(text) <= MAX_INDEX_BYTES for text in files.values()):
+        return False
+    names = None
+    for folder in folders:
+        lines = _window_lines(files[f"{folder}.m3u8"])
+        pattern = re.compile(rf"^{folder}/(\d{{9}}\.ts)$")
+        found = [pattern.match(line) for line in lines]
+        if not lines or not all(found):
+            return False
+        listed = [match.group(1) for match in found]
+        if len(set(listed)) != len(listed) or (names is not None and listed != names):
+            return False
+        names = listed
+    master_lines = files["master.m3u8"].splitlines()
+    if not master_lines or master_lines[-1] != f"{name}/v.m3u8":
+        return False
+    if any(f'URI="{name}/a{n}.m3u8"' not in files["master.m3u8"] for n in range(count)):
+        return False
+    ledger = body["ledger"]
+    return (
+        isinstance(ledger, dict)
+        and set(ledger) == {"file", "sha256", "count"}
+        and isinstance(ledger["file"], str)
+        and re.fullmatch(r"\.ledger-\d+", ledger["file"]) is not None
+        and isinstance(ledger["sha256"], str)
+        and re.fullmatch(r"[0-9a-f]{64}", ledger["sha256"]) is not None
+        and type(ledger["count"]) is int
+        and ledger["count"] >= len(names)
+    )
+
+
+def _record_from_fd(root_fd, epoch_fd, name, ledger=False):
+    """The validated commit record of an open epoch directory, or None for anything unknown, damaged, incomplete,
+    stale (older than a sequence already committed) or of another identity. With `ledger` the ledger it names is
+    verified and loaded too (`record['ledger_map']`)."""
+    try:
+        raw = _read_regular(WINDOW, MAX_RECORD, dir_fd=epoch_fd)
+    except (FileNotFoundError, SegmentError):
+        return None
+    try:
+        record = json.loads(raw)
+        body = {key: value for key, value in record.items() if key != "sha256"}
+        if set(record) != {*body, "sha256"} or record["sha256"] != _sha(_canonical(body)):
+            return None
+    except (ValueError, AttributeError, TypeError):
+        return None
+    if not _valid_body(name, body):
+        return None
+    marks = _marks(root_fd)
+    if marks is None or marks.get(name, 0) > body["seq"]:
+        return None
+    if ledger:
         try:
-            wanted[f"{folder}.m3u8"] = _alias_playlist(current.name, folder, (current / f"{folder}.m3u8").read_text())
-        except OSError:
-            return
-    _ensure_links(root, _link_names(count))
-    for name, text in wanted.items():
-        if _read_text(root / name) != text:
-            _write_text(root / name, text)
-    _prune(current)
+            text = _read_regular(body["ledger"]["file"], MAX_RECORD, dir_fd=epoch_fd)
+            if _sha(text) != body["ledger"]["sha256"]:
+                return None
+            entries = json.loads(text)
+        except (FileNotFoundError, SegmentError, ValueError):
+            return None
+        if not isinstance(entries, dict) or len(entries) != body["ledger"]["count"]:
+            return None
+        if not all(re.fullmatch(r"\d{9}\.ts", k) and isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v) for k, v in entries.items()):
+            return None
+        listed = _window_lines(body["files"]["v.m3u8"])
+        if not all(line.split("/")[1] in entries for line in listed):
+            return None
+        body["ledger_map"] = entries
+    return body
+
+
+def _committed(root, ledger=False):
+    """(epoch directory, record) of the published epoch, or None (nothing published, withdrawing, or no valid
+    record)."""
+    root = Path(root)
+    root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        if os.path.lexists(root / WITHDRAWING):
+            return None
+        try:
+            name = os.readlink(VIEW, dir_fd=root_fd)
+        except OSError as error:
+            if error.errno in (errno.ENOENT, errno.EINVAL):  # no pointer, or not a link
+                return None
+            raise  # an I/O error is not 'nothing published'
+        if not EPOCH.match(name):
+            return None
+        try:
+            epoch_fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=root_fd)
+        except OSError as error:
+            if error.errno in (errno.ENOENT, errno.ELOOP, errno.ENOTDIR):
+                return None
+            raise
+        try:
+            record = _record_from_fd(root_fd, epoch_fd, name, ledger)
+        finally:
+            os.close(epoch_fd)
+        return (root / name, record) if record is not None else None
+    finally:
+        os.close(root_fd)
+
+
+def _prune(epoch, record):
+    """A segment the committed window does not list leaves with the window, as in the Proxy's own playlist; ledger
+    files other than the committed one are superseded."""
+    listed = {name for name in (line.split("/")[1] for line in _window_lines(record["files"]["v.m3u8"]))}
+    for folder in _link_names(record["tracks"]):
+        directory = epoch / folder
+        if directory.is_dir() and not directory.is_symlink():
+            for segment in directory.iterdir():
+                if segment.name not in listed:
+                    segment.unlink(missing_ok=True)
+    for ledger in epoch.glob(".ledger-*"):
+        if ledger.name != record["ledger"]["file"]:
+            ledger.unlink(missing_ok=True)
+    for stray in epoch.glob(f"{TEMP}*.part"):
+        stray.unlink(missing_ok=True)
+
+
+def _repair(root, epoch, record):
+    """Mirror the committed record: the playlists and the master of the epoch, the root names and the links, from
+    the record, whatever an interrupted publication left. Idempotent."""
+    count = record["tracks"]
+    if not all((root / n).is_symlink() and os.readlink(root / n) == f"{VIEW}/{n}" for n in _link_names(count)):
+        _ensure_links(root, _link_names(count))
+    targets = {"master.m3u8": record["files"]["master.m3u8"]}
+    for folder in _link_names(count):
+        targets[f"{folder}.m3u8"] = record["files"][f"{folder}.m3u8"]
+    for name, text in targets.items():
+        for path, wanted in ((epoch / name, text), (root / name, text if name == "master.m3u8" else _alias_playlist(epoch.name, name[:-5], text))):
+            if _read_bytes(path) != wanted.encode():
+                _write_text(path, wanted)
+    for entry in sorted(root.iterdir()):
+        match = re.fullmatch(r"a(\d{1,3})(?:\.m3u8)?", entry.name)
+        if match and int(match.group(1)) >= count:
+            _remove_entry(entry)
+    _prune(epoch, record)
+
+
+def _finish_withdrawal(root):
+    """Complete a withdrawal whose intent is recorded; never undo it. Idempotent."""
+    raw = _read_bytes(root / WITHDRAWING)
+    if raw is None:
+        return False
+    try:
+        intent = json.loads(raw)
+        epoch, at = intent["epoch"], int(intent["at"])
+        if epoch is not None and not EPOCH.match(epoch):
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        epoch, at = None, time.time_ns()
+    _remove_entry(root / "master.m3u8")
+    for entry in sorted(root.iterdir()):
+        if re.fullmatch(r"(?:v|a\d{1,3})(?:\.m3u8)?", entry.name):
+            _remove_entry(entry)
+    (root / VIEW).unlink(missing_ok=True)
+    if epoch is not None:
+        _retire(root / epoch, at)
+    (root / WITHDRAWING).unlink(missing_ok=True)
+    _fsync_dir(root)
+    return True
+
+
+def _withdraw(root, grace=None):
+    """Make the view unreachable: the intent is recorded first (from that moment nothing is served through the root
+    names and a crash is finished, not undone), then master, playlists, names and pointer go. The epoch is retired
+    now and removed after the retention, so a client that is already inside it still finishes."""
+    _finish_withdrawal(root)
+    current = _current(root)
+    if current is not None or os.path.lexists(root / "master.m3u8"):
+        intent = {"epoch": current.name if current is not None else None, "at": time.time_ns()}
+        _commit(root / WITHDRAWING, json.dumps(intent).encode())
+        _finish_withdrawal(root)
+    _reap(root, grace)
 
 
 def _recover(root):
-    """Whatever an interrupted publication left behind. Called with the lock held, so nothing found here is in use."""
-    for stray in root.glob(".stage-*"):
-        shutil.rmtree(stray, ignore_errors=True)
-    for stray in [*root.glob(f"{VIEW}.*.tmp"), *root.glob("*.part"), *root.glob("*.tmp")]:
-        stray.unlink(missing_ok=True)
-    current = _current(root)
-    if current is not None:
-        for stray in current.rglob("*.part"):
+    """Bring the directory to a committed, mirrored state; then (and only then) remove what is certainly ours and
+    dead. Called with the lock held. An error is raised as `RecoveryError`; nothing is destroyed that a later
+    repair would need, and the next call starts again."""
+    try:
+        if not _finish_withdrawal(root):
+            if _current(root) is not None:
+                hit = _committed(root)
+                if hit is None:
+                    _withdraw(root)  # a view without a valid commit record is not served: it is withdrawn
+                else:
+                    _repair(root, *hit)
+        for stray in root.glob(f"{STAGE_PREFIX}*"):
+            shutil.rmtree(stray, ignore_errors=True)
+        for stray in [*root.glob(f"{TEMP}*.part"), *root.glob(f"{TEMP}*.tmp")]:
             stray.unlink(missing_ok=True)
-        try:
-            _repair(root, current)
-        except OSError:
-            pass
+    except OSError as error:
+        raise RecoveryError(f"recovery of {root} failed: {error}") from error
 
 
 def _reap(root, grace=None):
     """Remove retired epochs whose retention is over. The current epoch is never touched. An epoch nobody retired (a
-    publication that stopped between rename and switch) starts its retention now."""
+    publication that stopped before the commit) starts its retention now."""
     grace_ns = int((GRACE_SECONDS if grace is None else grace) * 1_000_000_000)
     current = _current(root)
     now = time.time_ns()
@@ -688,20 +927,15 @@ def _reap(root, grace=None):
                 continue
         if now - retired >= grace_ns:
             shutil.rmtree(entry, ignore_errors=True)
-
-
-def _withdraw(root, grace=None):
-    """Make the view unreachable at once (master first, then the playlists, the names, the pointer); the epoch behind
-    it is retired now and removed after the retention, so a read that is already under way still finishes."""
-    current = _current(root)
-    for name in ["master.m3u8"]:
-        _remove_entry(root / name)
-    for entry in sorted(root.iterdir()):
-        if re.fullmatch(r"(?:v|a\d{1,3})(?:\.m3u8)?", entry.name):
-            _remove_entry(entry)
-    (root / VIEW).unlink(missing_ok=True)
-    _retire(current)
-    _reap(root, grace)
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        marks = _marks(fd)
+    finally:
+        os.close(fd)
+    if marks:
+        kept = {key: value for key, value in marks.items() if (root / key).is_dir()}
+        if kept != marks:
+            _write(root / STATE, json.dumps(kept, sort_keys=True).encode())
 
 
 def withdraw(directory, grace=None):
@@ -713,8 +947,8 @@ def withdraw(directory, grace=None):
 
 
 def reap(directory, grace=None):
-    """Remove retired epochs after their retention. Safe at any time and from any process: it takes the same lock as
-    `publish`, so it can never remove the epoch a concurrent publication is installing or has just installed."""
+    """Repair an interrupted operation and remove retired epochs after their retention. Safe at any time and from any
+    process: it takes the same lock as `publish`. Raises `RecoveryError` when the repair fails."""
     root = Path(directory)
     if root.is_dir():
         with _locked(root):
@@ -731,56 +965,72 @@ def serve(directory, relative):
     """What a route may serve, as `(bytes, epoch name or None)`. `relative` is the URI path below the session
     directory (no query). Only these shapes exist: `master.m3u8`, `v.m3u8`, `aN.m3u8`, `v/NNNNNNNNN.ts`,
     `aN/NNNNNNNNN.ts` (the current epoch) and `ep-<id>/v.m3u8`, `ep-<id>/aN.m3u8`, `ep-<id>/v/NNNNNNNNN.ts`,
-    `ep-<id>/aN/NNNNNNNNN.ts` (that epoch). Every component is opened relative to the session directory with
-    O_NOFOLLOW, so no symlink inside the directory can lead out of it; the `.view` pointer is read, not followed, and
-    must be a plain epoch name. `FileNotFoundError` for anything else or missing, `Expired` for a retired epoch."""
+    `ep-<id>/aN/NNNNNNNNN.ts` (that epoch).
+
+    Only COMMITTED content is served: playlists and masters come from the validated commit record of the epoch, and a
+    segment only if that record lists it, so content added by a publication that has not committed (or that failed)
+    is never visible, and a URI that has answered once never answers with other bytes. Every component is opened
+    relative to the session directory with O_NOFOLLOW; the `.view` pointer is read, not followed, and must be a plain
+    epoch name. `FileNotFoundError` for anything else, missing, uncommitted or not valid; `Expired` for an epoch that
+    has been removed after its retention."""
     root_fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
-        epoch = None
         explicit = _EPOCH_FILE.match(relative)
         if explicit:
-            epoch = explicit.group(1)
-            parts = [epoch, *explicit.group(2).split("/")]
-        elif _ROOT_FILE.match(relative):
-            try:
-                return _read_regular(relative, MAX_INDEX_BYTES, dir_fd=root_fd), None
-            except SegmentError:
-                raise FileNotFoundError(relative) from None
-        elif _ALIAS_SEGMENT.match(relative):
+            epoch, inner = explicit.group(1), explicit.group(2)
+        elif _ROOT_FILE.match(relative) or _ALIAS_SEGMENT.match(relative):
+            if os.path.lexists(Path(directory) / WITHDRAWING):
+                raise FileNotFoundError(relative)
             try:
                 epoch = os.readlink(VIEW, dir_fd=root_fd)
             except OSError:
                 raise FileNotFoundError(relative) from None
             if not EPOCH.match(epoch):
                 raise FileNotFoundError(relative)
-            parts = [epoch, *relative.split("/")]
+            inner = relative
         else:
             raise FileNotFoundError(relative)
-        fd = root_fd
-        opened = []
         try:
-            for part in parts[:-1]:
-                try:
-                    fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
-                except FileNotFoundError:
-                    if explicit and part == epoch:
-                        raise Expired(epoch) from None
-                    raise
-                except OSError as error:
-                    if error.errno in (errno.ELOOP, errno.ENOTDIR):
-                        raise FileNotFoundError(relative) from None
-                    raise
-                opened.append(fd)
-            try:
-                data = _read_regular(parts[-1], MAX_SEGMENT_BYTES, dir_fd=fd)
-            except SegmentError:
+            epoch_fd = os.open(epoch, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=root_fd)
+        except FileNotFoundError:
+            if explicit:
+                raise Expired(epoch) from None
+            raise
+        except OSError as error:
+            if error.errno in (errno.ELOOP, errno.ENOTDIR):
                 raise FileNotFoundError(relative) from None
-            return data, epoch
+            raise
+        try:
+            record = _record_from_fd(root_fd, epoch_fd, epoch)
+            if record is None:
+                raise FileNotFoundError(relative)
+            files = record["files"]
+            if inner.endswith(".m3u8"):
+                if inner not in files:
+                    raise FileNotFoundError(relative)
+                text = files[inner]
+                if not explicit and inner != "master.m3u8":
+                    text = _alias_playlist(epoch, inner[:-5], text)
+                return text.encode(), (epoch if explicit else None)
+            folder, name = inner.split("/")
+            playlist = files.get(f"{folder}.m3u8")
+            if playlist is None or f"{folder}/{name}" not in _window_lines(playlist):
+                raise FileNotFoundError(relative)
+            try:
+                folder_fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=epoch_fd)
+            except OSError as error:
+                if error.errno in (errno.ELOOP, errno.ENOTDIR, errno.ENOENT):
+                    raise FileNotFoundError(relative) from None
+                raise
+            try:
+                try:
+                    return _read_regular(name, MAX_SEGMENT_BYTES, dir_fd=folder_fd), epoch
+                except SegmentError:
+                    raise FileNotFoundError(relative) from None
+            finally:
+                os.close(folder_fd)
         finally:
-            for descriptor in opened:
-                os.close(descriptor)
-    except NotADirectoryError:
-        raise FileNotFoundError(relative) from None
+            os.close(epoch_fd)
     finally:
         os.close(root_fd)
 
@@ -791,15 +1041,22 @@ def serve(directory, relative):
 
 
 class _Transaction:
-    """Each step of a publication is recorded with its undo. A failure undoes what was done, newest first; if an undo
-    itself fails the caller withdraws the whole view instead of leaving a half-installed one."""
+    """Each step before the commit is recorded with its undo. A failure undoes what was done, newest first; if an
+    undo itself fails the caller withdraws the whole view. `commit` runs the one step that makes the new state the
+    committed one: nothing is undone after it."""
 
     def __init__(self):
         self.undo = []
+        self.committed = False
 
     def do(self, action, undo):
         action()
         self.undo.append(undo)
+
+    def commit(self, action):
+        action()
+        self.committed = True
+        self.undo.clear()
 
     def rollback(self):
         clean = True
@@ -810,20 +1067,6 @@ class _Transaction:
                 clean = False
         self.undo.clear()
         return clean
-
-
-def _restore_text(path, old):
-    if old is None:
-        Path(path).unlink(missing_ok=True)
-    else:
-        _write_text(path, old)
-
-
-def _read_text(path):
-    try:
-        return Path(path).read_text()
-    except OSError:
-        return None
 
 
 def _stage(root, stage, current, found, folders, sizes, ledger):
@@ -844,7 +1087,7 @@ def _stage(root, stage, current, found, folders, sizes, ledger):
             validate(derived, folder)
             target = stage / folder / name
             existing = current / folder / name if current is not None else None
-            if existing is not None and existing.is_file():
+            if existing is not None and existing.is_file() and not existing.is_symlink():
                 if existing.read_bytes() == derived:
                     os.link(existing, target)
                     sizes[folder].append(len(derived))
@@ -876,19 +1119,34 @@ def _check_names(names, codecs):
         raise ValueError("codecs may only contain letters, digits, dots and commas")
 
 
+def _build_record(epoch, seq, meta, count, files, ledger):
+    ledger_text = _canonical(ledger)
+    body = {
+        "version": RECORD_VERSION,
+        "epoch": epoch,
+        "seq": seq,
+        "meta": meta,
+        "tracks": count,
+        "files": files,
+        "ledger": {"file": f".ledger-{seq}", "sha256": _sha(ledger_text), "count": len(ledger)},
+    }
+    return ledger_text, _canonical({**body, "sha256": _sha(_canonical(body))})
+
+
 def publish(directory, names=None, bandwidth=None, codecs=None, grace=None):
     """Derive the renditions of every segment listed in `directory/index.m3u8` and publish them.
 
     Returns the number of audio tracks (0 when there is nothing to offer, in which case any earlier view, master
     included, is withdrawn so a route falls back to `index.m3u8`). `index.m3u8` and the muxed segments are never
-    modified. See the module documentation for epochs, atomicity and retention. Callers are serialised by a lock;
-    `grace` is the retention of a retired epoch in seconds (`GRACE_SECONDS` by default). Memory use is one source
-    segment plus its derived segments, whatever the length of the window (at most `MAX_SEGMENTS`).
+    modified. See the module documentation for epochs, the commit record and retention. Callers are serialised by
+    a lock; `grace` is the retention of a retired epoch in seconds (`GRACE_SECONDS` by default). Memory use is one
+    source segment plus its derived segments, whatever the length of the window (at most `MAX_SEGMENTS`).
 
     BANDWIDTH is computed, never assumed: the peak bit rate (RFC 8216 4.1, runs of segments lasting 0.5 to 1.5 times
     the target duration) of the video plus that of the most demanding audio track. A finished session (ENDLIST) is
     exact. A growing one is a floor that only rises: never lower than the master it replaces. `bandwidth`, if given,
-    must not be below the computed value.
+    must not be below the computed value. Raises `RecoveryError` if an interrupted earlier operation cannot be
+    repaired.
     """
     root = Path(directory)
     if not root.is_dir():
@@ -932,15 +1190,16 @@ def publish(directory, names=None, bandwidth=None, codecs=None, grace=None):
         _check_names(names, codecs)
         folders = ["v"] + [f"a{n}" for n in range(count)]
         meta = f"{count}|{list(names)}|{hashlib.sha256(repr(layout).encode()).hexdigest()}"
-        current = _current(root)
+        hit = _committed(root, ledger=True)
+        current = hit[0] if hit else _current(root)
+        record = hit[1] if hit and hit[1]["meta"] == meta else None
+        ledger = record["ledger_map"] if record is not None else None
         stamp = f"{time.time_ns()}-{os.getpid()}"
-        stage = root / f".stage-{stamp}"
+        stage = root / f"{STAGE_PREFIX}{stamp}"
         sizes = {folder: [] for folder in folders}
         transaction = _Transaction()
         try:
             stage.mkdir()
-            record = _read_window(current) if current is not None and _read_text(current / ".meta") == meta else None
-            ledger = record["ledger"] if record is not None else None
             new, changed, hashes = _stage(root, stage, current, found, folders, sizes, ledger)
             durations = [duration for _, _, duration in found]
             tdur = target or max(1, math.ceil(max(durations)))
@@ -957,6 +1216,7 @@ def publish(directory, names=None, bandwidth=None, codecs=None, grace=None):
             same_epoch = record is not None and not changed and len(merged) <= MAX_LEDGER
             epoch_dir = current if same_epoch else root / f"ep-{stamp}"
             epoch = epoch_dir.name
+            seq = record["seq"] + 1 if same_epoch else 1
             inner = {f: _rendition_playlist(lines, found, f) for f in folders}
             alias = {f: _rendition_playlist(lines, found, f"{epoch}/{f}") for f in folders}
             master_text = master(names, bandwidth or computed, math.ceil(average), codecs, epoch)
@@ -964,66 +1224,66 @@ def publish(directory, names=None, bandwidth=None, codecs=None, grace=None):
                 _write_text(stage / f"{folder}.m3u8", inner[folder])
             _verify(stage, found, folders, names)
             files = {**{f"{f}.m3u8": inner[f] for f in folders}, "master.m3u8": master_text}
+            ledger_text, window_text = _build_record(epoch, seq, meta, count, files, merged if same_epoch else hashes)
             if same_epoch:
-                window = _window_text(files, merged)
-                _install_in_place(root, stage, current, folders, new, files, alias, window, transaction)
+                _install_in_place(root, stage, current, folders, new, files, alias, seq, ledger_text, window_text, transaction)
             else:
-                _write_text(stage / ".meta", meta)
+                _write_text(stage / f".ledger-{seq}", ledger_text)
                 _write_text(stage / "master.m3u8", master_text)
-                _write_text(stage / WINDOW, _window_text(files, hashes))
-                _install_new_epoch(root, stage, epoch_dir, current, folders, count, alias, master_text, transaction)
+                _write_text(stage / WINDOW, window_text)
+                _install_new_epoch(root, stage, epoch_dir, folders, alias, master_text, transaction)
         except BaseException:
-            if not transaction.rollback():
+            if not transaction.committed and not transaction.rollback():
                 _withdraw(root, grace)
             shutil.rmtree(stage, ignore_errors=True)
             raise
         shutil.rmtree(stage, ignore_errors=True)
+        # Committed. Whatever fails below is repaired by the next call; nothing is undone.
         try:
+            _mark(root, epoch, seq)
             if not same_epoch:
                 _retire(current)
-            for entry in sorted(root.iterdir()):
-                match = re.fullmatch(r"a(\d{1,3})(?:\.m3u8)?", entry.name)
-                if match and int(match.group(1)) >= count:
-                    _remove_entry(entry)
-            if same_epoch:
-                _prune(epoch_dir)
+            after = _committed(root)
+            if after is not None:
+                _repair(root, *after)
         except OSError:
-            pass  # the new release is installed; leftovers are removed by the next publication
-        _reap(root, grace)
+            pass
+        try:
+            _reap(root, grace)
+        except OSError:
+            pass
         return count
 
 
-def _install_new_epoch(root, stage, epoch_dir, current, folders, count, alias, master_text, transaction):
+def _install_new_epoch(root, stage, epoch_dir, folders, alias, master_text, transaction):
+    """A complete, validated epoch is renamed into place, the root mirror is written, and `.view` is moved last."""
     transaction.do(lambda: os.rename(stage, epoch_dir), lambda: shutil.rmtree(epoch_dir, ignore_errors=True))
-    _ensure_links(root, _link_names(count))
-    previous = current
-    if previous is not None:
-        transaction.do(lambda: _swap(root, epoch_dir), lambda: _swap(root, previous))
-    else:
-        transaction.do(lambda: _swap(root, epoch_dir), lambda: (root / VIEW).unlink(missing_ok=True))
+    _ensure_links(root, folders)
     for folder in folders:
-        old = _read_text(root / f"{folder}.m3u8")
-        transaction.do(lambda f=folder: _replace_text(root / f"{f}.m3u8", alias[f]),
-                       lambda f=folder, o=old: _restore_text(root / f"{f}.m3u8", o))
-    old = _read_text(root / "master.m3u8")
-    transaction.do(lambda: _replace_text(root / "master.m3u8", master_text), lambda: _restore_text(root / "master.m3u8", old))
+        path = root / f"{folder}.m3u8"
+        old = _read_bytes(path)
+        transaction.do(lambda p=path, t=alias[folder]: _replace_text(p, t), lambda p=path, o=old: _restore(p, o))
+    path = root / "master.m3u8"
+    old = _read_bytes(path)
+    transaction.do(lambda: _replace_text(path, master_text), lambda p=path, o=old: _restore(p, o))
+    transaction.commit(lambda: _swap(root, epoch_dir))
 
 
-def _install_in_place(root, stage, current, folders, new, files, alias, window, transaction):
-    """The epoch stays. New segments are added (never replaced); then the commit record `.window` is written (one
-    atomic file holding every playlist, the master and the ledger): from that moment an interruption is repaired by
-    rolling forward (`_repair`), before it the old window is whole. Then the playlists and the master are replaced."""
-    _ensure_links(root, _link_names(len(folders) - 1))
+def _install_in_place(root, stage, current, folders, new, files, alias, seq, ledger_text, window_text, transaction):
+    """The epoch stays. New segments and the new ledger are added (invisible: `serve` lists only what the committed
+    record names), the mirror is written, and the commit record is replaced atomically LAST."""
+    _ensure_links(root, folders)
     for folder in folders:
         for name in sorted(new):
             target = current / folder / name
             transaction.do(lambda s=stage / folder / name, t=target: os.link(s, t), lambda t=target: t.unlink(missing_ok=True))
-    old = _read_text(current / WINDOW)
-    transaction.do(lambda: _replace_text(current / WINDOW, window), lambda: _restore_text(current / WINDOW, old))
+    ledger_path = current / f".ledger-{seq}"
+    transaction.do(lambda: _write_text(ledger_path, ledger_text), lambda: ledger_path.unlink(missing_ok=True))
     targets = {current / name: text for name, text in files.items()}
     targets.update({root / f"{f}.m3u8": alias[f] for f in folders})
     targets[root / "master.m3u8"] = files["master.m3u8"]
     for path, text in targets.items():
-        old = _read_text(path)
-        if old != text:
-            transaction.do(lambda p=path, t=text: _replace_text(p, t), lambda p=path, o=old: _restore_text(p, o))
+        old = _read_bytes(path)
+        if old != text.encode():
+            transaction.do(lambda p=path, t=text: _replace_text(p, t), lambda p=path, o=old: _restore(p, o))
+    transaction.commit(lambda: _commit(current / WINDOW, window_text.encode()))
