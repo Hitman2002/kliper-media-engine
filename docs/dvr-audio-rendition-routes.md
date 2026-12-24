@@ -19,11 +19,13 @@ Proxy HLS (`/proxy/{session}/index.m3u8`, muxed, N audio traka) dobija master pl
 - Izvođenje pri čitanju sa kešom po sha256 muxed segmenta (preporuka #47), u direktorijumu sesije, uz proveru integriteta kao `verified()`; neuspeh izvođenja je 5xx, nikad tihi muxed fallback.
 - Autorizacija i `Cache-Control` kao postojeće proxy rute.
 
-## Otvorena pitanja za vlasnika
+## Preporuke autora helpera (#47), čekaju odluku vlasnika
 
-1. Izvođenje pri čitanju (keš) ili pri objavi segmenta?
-2. Granica traka: master samo za sesije sa ≥2 audio trake, ili uvek?
-3. Imena traka: podrazumevano „Traka N” ili iz metapodataka kanala?
+1. Izvođenje pri čitanju sa kešom po sha256 muxed segmenta i selektoru trake (`v`, `a0`, `a1`…); ništa se ne piše u snimljeni/Proxy direktorijum; keš ograničen po veličini i broju sesija; atomski upis (tmp + rename); neuspeh ffmpeg-a je greška za taj segment, nikad tihi muxed.
+2. `master.m3u8` samo za sesije sa najmanje 2 audio trake; za 0 ili 1 traku ostaje današnji `index.m3u8` bez promene ponašanja. Broj traka iz `audio_count()` prvog segmenta, keširan po sesiji; ako se broj traka menja usred sesije, master se ne nudi.
+3. Imena „Traka 1..N” po indeksu audio toka u TS-u; jezik/naslov tek kad ugovor Clipper/Proxy to prosledi (`names=`); jezik se ne izmišlja.
+
+Status: preporuke, nisu odluka. Implementacija ruta počinje tek kad vlasnik spoji #47 i potvrdi ove tačke.
 
 ## Testovi (plan, nisu izvršeni)
 
