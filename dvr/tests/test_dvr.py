@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 import uuid
@@ -154,7 +155,13 @@ class Base(unittest.TestCase):
             headers={**AUTH, "Idempotency-Key": str(uuid.uuid4())},
         )
         self.assertEqual(response.status_code, 202, response.text)
-        channel.control()
+        # DVR-TAIL-1.1: a Stop may wait, boundedly, for the unit in flight to end
+        deadline = time.monotonic() + 4
+        while True:
+            channel.control()
+            if channel.writer is None or time.monotonic() > deadline:
+                break
+            time.sleep(0.02)
         return response.json()
 
     def playlist(self, session_id):

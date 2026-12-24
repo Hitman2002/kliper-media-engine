@@ -175,6 +175,15 @@ ADAPTER-1 F1 ([adapter1-f1.md](adapter1-f1.md)):
 | dvr/tests/feed_crash.py | podproces za scenarije pada i stvaran ENOSPC | dvr/tests/test_feed_journal.py |
 | dvr/tests/test_feed_locks.py | brave 0,35/3/7/30 s, maksimalno opterećenje, latencija | isto |
 
+DVR-TAIL-1 ([dvr-tail-1.md](dvr-tail-1.md)):
+
+| Putanja | Odgovornost | Test |
+|---|---|---|
+| dvr/segmenter.py, dvr/recorder.py, dvr/settings.py | `Segment.follow/pes_whole`, `SessionWriter._trim_tail/stop_wait`, `close_segment(seal=True)`; `Channel.control` (ograničeno čekanje Stop-a); `stop_wait_seconds` | dvr/tests/test_tail.py |
+| dvr/tests/tailcheck.py | samo čitanje: `pes_report`, `strict_decode`, `video_frames` | dvr/tests/test_tail.py |
+| dvr/tests/tailrig.py | rig: pravi `Channel` i API; Stop na zadatom bajtu (izvor nastavlja / nestaje); signal_lost, data_loss, source_reconnect, gašenje | dvr/tests/test_tail.py |
+| docs/evidence/dvr-tail-1/ | `controls_160.py`, `proof_boundary.py`, `latency_stop.py`, `bench_packet.py`, logovi; `v1/` prva verzija | isto |
+
 ## Phase 2A · Administratorski panel
 
 Putanje, javni interfejsi i testovi po modulu su u [dokumentaciji panela](admin-frontend.md#struktura-i-komponente). Phase 2D.1 dodaje `frontend/src/api/monitoring.ts`, `http-monitoring.ts`, `playback.ts`, `mock/monitoring.ts`, `mock/playback.ts`, `mock/signing.ts` i prepisan `components/Player.tsx`; ugovor je u [admin-frontend-api-contract.md](admin-frontend-api-contract.md).
@@ -294,6 +303,26 @@ Phase 2D.2.3: `api/validate.ts` (strogi parseri odgovora: UUID identifikatori, p
 | [test_qa_media.py](../dev/test_qa_media.py) | Lokalni pozitivni i negativni testovi, ponovljivost i prethodni DVR 2C.1 artefakti | unittest, FFmpeg, FFprobe |
 
 [Vodič i rezultati](qa-1.1-media-fixtures.md).
+
+## RE-1.1 · Release manifest
+
+| Putanja | Pozivalac, interfejs i rezultat | Zavisnosti, greške i test |
+|---|---|---|
+| release/manifest.py | operater i CI → `generate`, `validate`, `verify`; `inventory`; funkcije `generate`, `validate`, `verify`, `write_output`, `parse_requirement`, `is_marker` | Standardna biblioteka, `git` i zaključani `packaging`; čita samo git objekte. Izlazni kodovi 0/2/3/4/5/70. [Ugovor](release/manifest.md) |
+| release/inventory.py | `inventory` i `verify` → `create`, `verify`, `read_archive`, `inventory_of`, `check_declared`; piše `installed.json` i OCI arhive | Docker buildx i pinovan BuildKit; gradi iz git objekata; nepripisan fajl je 2, neslaganje 4, odsustvo inventara 5. [Ugovor](release/manifest.md#installed-inventory) |
+| release/tests/test_inventory.py | sintetičke OCI arhive (bez Dockera) i stvarne gradnje neprijateljskih Dockerfile-a | Stvarne gradnje uz `KLIPER_BUILDKIT_ORACLE=1` |
+| release/components.json | alat → klasifikacija svakog fajla, izvori zavisnosti, atestacije, ugovori, migracije | Preklapanje pravila je greška 2; neklasifikovan fajl je blocker |
+| release/schema/manifest-v1.schema.json | `validate` → zatvoren podskup JSON Schema 2020-12 | Nepoznata ključna reč je greška 2; test slaganja sa `jsonschema` |
+| release/tests/support.py | testovi → sintetički repozitorijumi sa fiksnim datumima | git; commit-i samo u privremenim direktorijumima |
+| release/tests/test_generate.py | determinizam, poreklo, potpunost, odbijanje izvora, stvarno stablo | Stvarno stablo traži punu istoriju |
+| release/tests/test_validate.py | parser, šema, semantika, slaganje sa nezavisnim validatorom | `jsonschema` iz release lock-a; bez njega se slaganje preskače |
+| release/tests/test_verify.py | verify, artefakti, prioritet kodova, atomski upis | Prekid procesa oko svakog rename-a; greška drugog upisa |
+| release/requirements.lock | operater i CI → `pip --require-hashes`; jedina zavisnost alata | `packaging==25.0`; druga verzija je kod 2 |
+| release/tests/test_apk_reference.py | apk inventar naspram `sh` i BuildKit-a | Lažni `apk`; BuildKit uz `KLIPER_BUILDKIT_ORACLE=1` |
+| release/requirements-test.lock | CI i razvoj → `pip --require-hashes` | ruff, jsonschema, packaging; CPython 3.12 Linux x86_64 |
+| release/requirements-pip24.lock, release/requirements-pip25.lock | CI → posebna okruženja za poređenje sa pip 24.0 i 25.3 | Hash-pinovani; upisani u `components.json` |
+| release/tests/test_pip_reference.py | gramatika lock reda naspram pip i packaging | Koristi pip interne funkcije bez indeksa; alat ne sme prihvatiti više ni zabeležiti manje |
+| .github/workflows/release-ci.yml | PR i push na integracionu granu | Testovi, ruff, dva klona, izveštaj blocker-a; `contents: read` |
 
 ## QA-1.2 · Proxy semantička provera
 
