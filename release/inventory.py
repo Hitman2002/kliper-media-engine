@@ -445,18 +445,30 @@ def image_records(
     ]
 
 
-def check_declared(document: dict, images: list[dict]) -> None:
-    """Every apk dependency the sources declare must be installed in the stage that declares it."""
-    for rule in rules()["built_images"]:
-        own = [image for image in images if image["name"] == rule["name"]]
+def check_declared(document: dict, images: list[dict], repository: Path) -> None:
+    """Every apk dependency the sources declare must be installed in the stage that declares it.
+
+    The stage is found by name. A declared locator counts logical lines and BuildKit's stage lines
+    count physical ones, so the two numbers are not compared.
+    """
+    commit = document["source"]["commit"]
+    tree = base.commit_tree(repository, commit)
+    for rule in required_images(tree):
+        object_id = tree[rule["dockerfile"]][1]
+        text = base.read_blobs(repository, [object_id])[object_id].decode("utf-8")
+        stages = base.docker_stages(text)
+        stage_of = {}
+        for position, (name, instructions) in enumerate(stages):
+            own_name = "" if position == len(stages) - 1 else name
+            stage_of.update({number: own_name for number, _ in instructions})
+        own = {i["stage"]: i for i in images if i["name"] == rule["name"]}
         for item in document["dependencies"]:
             if item["ecosystem"] != "apk" or item["source_file"] != rule["dockerfile"]:
                 continue
             line = int(item["locator"].rsplit("-", 1)[-1])
-            before = [image for image in own if image["dockerfile_line"] <= line]
-            if not before:
+            if stage_of.get(line) not in own:
                 refuse("declared_outside_stages")
-            stage = max(before, key=lambda image: image["dockerfile_line"])
+            stage = own[stage_of[line]]
             installed = {p["name"]: p["version"] for p in stage["packages"]}
             name, version = item["name"].split("@")[0], item.get("version")
             if name not in installed or (version and installed[name] != version):
@@ -595,7 +607,7 @@ def create(
         refuse("no_image_to_inventory")
     with tempfile.TemporaryDirectory(dir=output, prefix=".building-") as staging:
         records = build_records(repository, commit, Path(staging))
-        check_declared(json.loads(data), records)
+        check_declared(json.loads(data), records, repository)
         installed = base.canonical(document_for(repository, commit, data, records))
         try:
             # A new run must never leave an older inventory next to new images.
@@ -651,7 +663,7 @@ def verify(repository: Path, directory: Path, data: bytes, rebuild: bool) -> Non
         own = {stage: lines.get((rule["name"], stage), 0) for stage in rule["stages"]}
         images = directory / IMAGE_DIRECTORY
         records += image_records(repository, commit, rule, images, own)
-    check_declared(manifest, records)
+    check_declared(manifest, records, repository)
 
     wrong = []
     if checksum != f"{base.sha256(installed)}  {INSTALLED_NAME}\n".encode("ascii"):
