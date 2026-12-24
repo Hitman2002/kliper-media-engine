@@ -438,9 +438,7 @@ def image_records(
         context = {p[len(prefix) :]: blobs[o] for p, o in own.items()}
         sources.append((build, read_archive(archive(build["stage"]))[2], context))
     return [
-        image_record(
-            archive(stage), rule, stage, commit, lines.get(stage, 0), sources
-        )
+        image_record(archive(stage), rule, stage, commit, lines.get(stage, 0), sources)
         for stage in sorted(rule["stages"])
     ]
 

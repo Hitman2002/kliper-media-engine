@@ -300,6 +300,8 @@ Phase 2D.2.3: `api/validate.ts` (strogi parseri odgovora: UUID identifikatori, p
 |---|---|---|
 | release/manifest.py | operater i CI → `generate`, `validate`, `verify`; `inventory`; funkcije `generate`, `validate`, `verify`, `write_output`, `parse_requirement`, `is_marker` | Standardna biblioteka, `git` i zaključani `packaging`; čita samo git objekte. Izlazni kodovi 0/2/3/4/5/70. [Ugovor](release/manifest.md) |
 | release/inventory.py | `inventory` i `verify` → `create`, `verify`, `read_archive`, `inventory_of`, `check_declared`; piše `installed.json` i OCI arhive | Docker buildx i pinovan BuildKit; gradi iz git objekata; nepripisan fajl je 2, neslaganje 4, odsustvo inventara 5. [Ugovor](release/manifest.md#installed-inventory) |
+| release/manifest.py, release/inventory.py (izvorni build) | `check_source_build`, `read_pin`, `docker_stages`; `sourced_files`, `check_built` | Jedini prihvaćeni build iz izvora je libsrt iz `components.json`. [Ugovor](release/manifest.md#source-builds) |
+| release/tests/test_source_build.py | prihvaćen libsrt build i odbijanja: pin, skripta, faza, fajlovi, zapis | Bez Dockera; pravila usmerena na mali fixture |
 | release/tests/test_inventory.py | sintetičke OCI arhive (bez Dockera) i stvarne gradnje neprijateljskih Dockerfile-a | Stvarne gradnje uz `KLIPER_BUILDKIT_ORACLE=1` |
 | release/components.json | alat → klasifikacija svakog fajla, izvori zavisnosti, atestacije, ugovori, migracije | Preklapanje pravila je greška 2; neklasifikovan fajl je blocker |
 | release/schema/manifest-v1.schema.json | `validate` → zatvoren podskup JSON Schema 2020-12 | Nepoznata ključna reč je greška 2; test slaganja sa `jsonschema` |
