@@ -250,7 +250,8 @@
             "enum": [
               "apk",
               "npm",
-              "pypi"
+              "pypi",
+              "source"
             ]
           },
           "hashes": {

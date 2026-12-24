@@ -36,8 +36,18 @@ def rules() -> dict:
 
 
 def required_images(tree) -> list[dict]:
-    """The listed images whose Dockerfile the commit holds."""
-    return [rule for rule in rules()["built_images"] if rule["dockerfile"] in tree]
+    """The listed images whose Dockerfile the commit holds.
+
+    A source build whose pin file the commit holds adds its stage.
+    """
+    found = []
+    for rule in rules()["built_images"]:
+        if rule["dockerfile"] not in tree:
+            continue
+        builds = [b for b in rule.get("source_builds", []) if b["pin"] in tree]
+        stages = {**rule["stages"], **{b["stage"]: {} for b in builds}}
+        found.append({**rule, "stages": stages, "source_builds": builds})
+    return found
 
 
 # ---------------------------------------------------------------------------------------------
@@ -199,6 +209,104 @@ def content_digest(files: dict, config: dict) -> str:
     return base.sha256(base.canonical([entries, config.get("config", {})]))
 
 
+# ---------------------------------------------------------------------------------------------
+# Files built from source
+# ---------------------------------------------------------------------------------------------
+
+
+def _below(files: dict, directory: str) -> dict:
+    """``{path below directory: (kind, content)}`` of everything that is not a directory."""
+    prefix = directory + "/"
+    return {
+        path[len(prefix) :]: entry[:2]
+        for path, entry in files.items()
+        if path.startswith(prefix) and entry[0] != "d"
+    }
+
+
+def _named(build: dict, template: str) -> str:
+    version = build["accepted"][build["prefix"] + "_VERSION"]
+    return template.format(version=version, series=version.rsplit(".", 1)[0])
+
+
+def sourced_files(build: dict, stage: str, produced: dict, context: dict) -> dict:
+    """``{path: (kind, content)}`` that ``stage`` must hold because of this source build.
+
+    ``produced`` are the files of the source stage, read from its own archive; ``context`` the
+    Git blobs that stage copies. Later stages must hold byte-identical copies.
+    """
+
+    def refuse(reason):
+        refuse_build(build, reason)
+
+    if stage != build["stage"]:
+        expected = {}
+        for source, target in build["copies"].get(stage, []):
+            copied = _below(produced, source)
+            if not copied:
+                refuse("nothing_copied")
+            expected.update({f"{target}/{p}": entry for p, entry in copied.items()})
+        return expected
+    output = _below(produced, build["output"])
+    runtime = _below(produced, build["runtime"])
+    if sorted(runtime) != sorted(_named(build, n) for n in build["runtime_files"]):
+        refuse("runtime_files")
+    if any(output.get(path) != entry for path, entry in runtime.items()):
+        refuse("runtime_not_from_output")
+    for path, (kind, content) in output.items():
+        if kind == "l" and (b"/" in content or not content):
+            refuse("output_link")
+    expected = {build["context"] + p: ("f", body) for p, body in context.items()}
+    expected.update({f"{build['output']}/{p}": e for p, e in output.items()})
+    expected.update({f"{build['runtime']}/{p}": e for p, e in runtime.items()})
+    return expected
+
+
+def refuse_build(build: dict, reason: str):
+    refuse(f"source_build:{build['name']}:{reason}")
+
+
+def check_built(build: dict, files: dict, config: dict, packages: list) -> dict:
+    """What the released image must say about, and hold of, one source build."""
+    names = {p["name"] for p in packages}
+    if names & set(build["forbidden_packages"]):
+        refuse_build(build, "distribution_package")
+    pin, prefix = build["accepted"], build["prefix"]
+    labels = (config.get("config") or {}).get("Labels") or {}
+    if labels.get(build["version_label"]) != pin[prefix + "_VERSION"]:
+        refuse_build(build, "version_label")
+    library = "usr/local/" + _named(build, build["library"])
+    record = "usr/local/" + build["record"]
+    if library not in files or files[library][0] != "f" or record not in files:
+        refuse_build(build, "missing")
+    said = {}
+    for line in files[record][1].decode("utf-8", "replace").splitlines():
+        key, _, value = line.partition("=")
+        if key in said:
+            refuse_build(build, "record")
+        said[key] = value
+    low = prefix.lower()
+    expected = {
+        low + "_version": pin[prefix + "_VERSION"],
+        low + "_commit": pin[prefix + "_COMMIT"],
+        low + "_tree": pin[prefix + "_TREE"],
+        low + "_manifest_sha256": pin[prefix + "_MANIFEST_SHA256"],
+        low + "_file": library.rsplit("/", 1)[-1],
+        low + "_sha256": base.sha256(files[library][1]),
+    }
+    if any(said.get(key) != value for key, value in expected.items()):
+        refuse_build(build, "record")
+    return {
+        "name": build["name"],
+        "version": pin[prefix + "_VERSION"],
+        "commit": pin[prefix + "_COMMIT"],
+        "tree": pin[prefix + "_TREE"],
+        "files_sha256": pin[prefix + "_MANIFEST_SHA256"],
+        "library": library,
+        "library_sha256": expected[low + "_sha256"],
+    }
+
+
 def inventory_of(files: dict, allowed: dict) -> dict:
     """The installed packages, or a refusal if any file is not accounted for."""
     if DATABASE not in files or WORLD not in files:
@@ -220,8 +328,16 @@ def inventory_of(files: dict, allowed: dict) -> dict:
             changed.append(
                 {"path": path, "sha256": base.sha256(_stable(path, content))}
             )
+    sourced = allowed.get("sourced", {})
+    for path in sorted(sourced):
+        if path in checksums or files.get(path, ("",))[:2] != sourced[path]:
+            refuse("source_file_differs:" + path)
     for path, (kind, content, *_) in sorted(files.items()):
         if kind == "d" or path in checksums:
+            continue
+        if path in sourced:
+            value = content if kind == "l" else _stable(path, content)
+            outside.append({"path": path, "sha256": base.sha256(value)})
             continue
         if kind == "l":
             # busybox installs its applets as links; a link is accepted only to a packaged file.
@@ -246,7 +362,15 @@ def inventory_of(files: dict, allowed: dict) -> dict:
     }
 
 
-def image_record(archive: Path, rule: dict, stage: str, commit: str, line: int) -> dict:
+def image_record(
+    archive: Path,
+    rule: dict,
+    stage: str,
+    commit: str,
+    line: int,
+    sources: list[tuple] = (),
+) -> dict:
+    """``sources`` are ``(build, source stage files, context blobs)``."""
     digest, config, files = read_archive(archive)
     stage_rule = rule["stages"][stage]
     allowed = {
@@ -254,6 +378,10 @@ def image_record(archive: Path, rule: dict, stage: str, commit: str, line: int) 
         "changed": set(rule["changed"]),
         "prefixes": stage_rule.get("prefixes", []),
     }
+    for build, produced, context in sources:
+        allowed.setdefault("sourced", {}).update(
+            sourced_files(build, stage, produced, context)
+        )
     if not stage:
         labels = (config.get("config") or {}).get("Labels") or {}
         if labels.get(rule["source_label"]) != commit:
@@ -272,7 +400,42 @@ def image_record(archive: Path, rule: dict, stage: str, commit: str, line: int) 
         "content_digest": content_digest(files, config),
     }
     record.update(inventory_of(files, allowed))
+    record["source_builds"] = [
+        check_built(build, files, config, record["packages"])
+        for build, _, _ in sources
+        if not stage
+    ]
+    if any(
+        p["name"] in build["forbidden_packages"]
+        for build, _, _ in sources
+        for p in record["packages"]
+    ):
+        refuse("source_build:distribution_package")
     return record
+
+
+def image_records(
+    repository: Path, commit: str, rule: dict, directory: Path, lines: dict
+) -> list[dict]:
+    """The records of every stage of one image, from its archives."""
+
+    def archive(stage):
+        return directory / f"{rule['name']}.{stage or 'final'}.oci.tar"
+
+    tree = base.commit_tree(repository, commit)
+    sources = []
+    for build in rule["source_builds"]:
+        prefix = rule["context"].rstrip("/") + "/" + build["context"]
+        own = {p: o for p, (_, o) in tree.items() if p.startswith(prefix)}
+        blobs = base.read_blobs(repository, list(own.values()))
+        context = {p[len(prefix) :]: blobs[o] for p, o in own.items()}
+        sources.append((build, read_archive(archive(build["stage"]))[2], context))
+    return [
+        image_record(
+            archive(stage), rule, stage, commit, lines.get(stage, 0), sources
+        )
+        for stage in sorted(rule["stages"])
+    ]
 
 
 def check_declared(document: dict, images: list[dict]) -> None:
@@ -384,9 +547,7 @@ def build_records(repository: Path, commit: str, destination: Path) -> list[dict
     records = []
     for rule in required_images(base.commit_tree(repository, commit)):
         stages = build(repository, commit, rule, pinned, destination)
-        for stage, line in sorted(stages.items()):
-            archive = destination / f"{rule['name']}.{stage or 'final'}.oci.tar"
-            records.append(image_record(archive, rule, stage, commit, line))
+        records += image_records(repository, commit, rule, destination, stages)
     return records
 
 
@@ -480,14 +641,9 @@ def verify(repository: Path, directory: Path, data: bytes, rebuild: bool) -> Non
             lines[(image.get("name"), image.get("stage"))] = image["dockerfile_line"]
     records = []
     for rule in required_images(base.commit_tree(repository, commit)):
-        for stage in sorted(rule["stages"]):
-            archive = (
-                directory
-                / IMAGE_DIRECTORY
-                / f"{rule['name']}.{stage or 'final'}.oci.tar"
-            )
-            line = lines.get((rule["name"], stage), 0)
-            records.append(image_record(archive, rule, stage, commit, line))
+        own = {stage: lines.get((rule["name"], stage), 0) for stage in rule["stages"]}
+        images = directory / IMAGE_DIRECTORY
+        records += image_records(repository, commit, rule, images, own)
     check_declared(manifest, records)
 
     wrong = []

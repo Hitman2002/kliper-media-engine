@@ -991,7 +991,67 @@ def dockerfile_step(instruction: str, state: dict) -> list[tuple[str, str | None
     return []
 
 
-def read_dockerfile_apk(path: str, body: bytes) -> list[dict]:
+def docker_stages(text: str) -> list[tuple[str, list[tuple[int, str]]]]:
+    """``(stage name, [(line, instruction)])`` for every FROM; unnamed stages are ``""``."""
+    stages: list = []
+    for number, instruction in docker_instructions(text):
+        words = instruction.split()
+        if words and words[0].upper() == "FROM":
+            named = len(words) > 2 and words[-2].upper() == "AS"
+            stages.append((words[-1] if named else "", []))
+        if stages:
+            stages[-1][1].append((number, instruction))
+    return stages
+
+
+def stage_digest(instructions: list[tuple[int, str]]) -> str:
+    """One build stage as BuildKit reads it: its instructions, without comments."""
+    return sha256(canonical([text for _, text in instructions]))
+
+
+def read_pin(path: str, body: bytes) -> dict[str, str]:
+    """A pin file a shell script sources: comments and literal ``NAME=value`` lines only."""
+    values: dict[str, str] = {}
+    for line in _source_text(path, body).split("\n"):
+        if not line or line.startswith("#"):
+            continue
+        match = re.fullmatch(r"([A-Z][A-Z0-9_]*)=([A-Za-z0-9._:/-]+)", line)
+        if not match or match[1] in values:
+            raise Failure(EXIT_INPUT, "source_build_pin:" + path)
+        values[match[1]] = match[2]
+    return values
+
+
+def check_source_build(build: dict, dockerfile: str, tree: dict, body) -> set[int]:
+    """The lines of the accepted script call, or a refusal.
+
+    Only exactly the accepted thing passes: the whole stage, the script, the pinned upstream
+    identity and no further file in the directory the stage copies.
+    """
+
+    def refuse(reason):
+        raise Failure(EXIT_INPUT, f"source_build:{build['name']}:{reason}")
+
+    present = sorted(p for p in tree if p.startswith(build["directory"]))
+    if present != sorted([build["pin"], build["script"]]):
+        refuse("directory")
+    if read_pin(build["pin"], body(build["pin"])) != build["accepted"]:
+        refuse("pin")
+    if sha256(body(build["script"])) != build["script_sha256"]:
+        refuse("script")
+    text = _source_text(dockerfile, body(dockerfile))
+    own = [i for name, i in docker_stages(text) if name == build["stage"]]
+    if len(own) != 1 or stage_digest(own[0]) != build["stage_sha256"]:
+        refuse("stage")
+    lines = {n for n, t in own[0] if t.startswith("RUN " + build["command"] + " ")}
+    if len(lines) != 1:
+        refuse("command")
+    return lines
+
+
+def read_dockerfile_apk(
+    path: str, body: bytes, accepted: frozenset[int] = frozenset()
+) -> list[dict]:
     """Every package the Dockerfile installs with apk, or a refusal; never a part of the list."""
 
     def refuse():
@@ -1005,6 +1065,8 @@ def read_dockerfile_apk(path: str, body: bytes) -> list[dict]:
         refuse()
     found, state = {}, {}
     for number, instruction in docker_instructions(text):
+        if number in accepted:  # an accepted source build; it installs no package
+            continue
         try:
             packages = dockerfile_step(instruction, state)
         except ValueError:
@@ -1185,13 +1247,15 @@ class _Inventory:
 
     def dependencies(self) -> list[dict]:
         found, listed = [], set()
+        accepted = self.source_builds(found)
         for source in self.rules["dependency_sources"]:
             path = source["path"]
             listed.add(path)
             if path not in self.tree:
                 self.gap("missing_lock", path)
                 continue
-            found += PARSERS[source["parser"]](path, self.body(path))
+            extra = {"accepted": accepted[path]} if path in accepted else {}
+            found += PARSERS[source["parser"]](path, self.body(path), **extra)
         for path in self.tree:
             base = path.rsplit("/", 1)[-1]
             if path not in listed and (
@@ -1203,6 +1267,36 @@ class _Inventory:
             if not item["hashes"]:
                 self.gap("hashless_dependency", f"{item['source_file']}:{item['name']}")
         return sorted(found, key=_dependency_key)
+
+    def source_builds(self, found: list) -> dict[str, frozenset[int]]:
+        """Check and declare what is built from source; ``{Dockerfile: accepted lines}``."""
+        accepted: dict[str, frozenset[int]] = {}
+        for image in self.rules["built_images"]:
+            for build in image.get("source_builds", []):
+                # The pin file is what says that this commit builds from source.
+                if build["pin"] not in self.tree:
+                    continue
+                dockerfile = image["dockerfile"]
+                if dockerfile not in self.tree:
+                    raise Failure(EXIT_INPUT, f"source_build:{build['name']}:stage")
+                lines = check_source_build(build, dockerfile, self.tree, self.body)
+                accepted[dockerfile] = accepted.get(dockerfile, frozenset()) | lines
+                pin = build["accepted"]
+                prefix = build["prefix"]
+                item = _dependency(
+                    "source",
+                    build["pin"],
+                    build["name"],
+                    pin[prefix + "_REPO"],
+                    version=pin[prefix + "_VERSION"],
+                )
+                item["hashes"] = [
+                    "git-commit:" + pin[prefix + "_COMMIT"],
+                    "git-tree:" + pin[prefix + "_TREE"],
+                    "sha256-files:" + pin[prefix + "_MANIFEST_SHA256"],
+                ]
+                found.append(item)
+        return accepted
 
     def images(self) -> list[dict]:
         found = {}
