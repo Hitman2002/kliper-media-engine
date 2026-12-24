@@ -1,0 +1,2 @@
+# Runtime dependency of the release manifest: the parser pip 25.3 vendors.
+packaging==25.0 --hash=sha256:29572ef2b1f17581046b3a2227d5c611fb25ec70ca1ba8554b24b0e69331a484
