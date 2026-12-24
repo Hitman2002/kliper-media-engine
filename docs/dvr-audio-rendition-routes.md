@@ -42,3 +42,12 @@ Prema obaveštenju autora helpera; proveriti u kodu kad se #47 spoji. Dizajn rut
 5. `index.m3u8` i muxed `.ts` nedirnuti. Za master pri čitanju: `master(names, bandwidth, average)` i `peak_rate(veličine, trajanja)` nad izvedenim segmentima.
 
 Ništa od ovoga ne menja odobrene odluke vlasnika.
+
+## Dopuna ugovora (#47, glava `6ec1886`, draft, nije spojen)
+
+Prema obaveštenju autora helpera, proveriti u kodu kad se #47 spoji (detalji u njihovom `docs/proxy-audio-renditions.md`):
+
+- Rute serviraju isključivo kroz `renditions.serve(session_dir, relativna_putanja) -> (bytes, epoha)`; master, playliste i segmenti nose `ep-<id>` u URI-ju; `Expired` se mapira na 410 kad epoha istekne.
+- `.gen-*` više ne postoji, `.view` pokazuje na `ep-<id>`; `reap`, `publish` i `withdraw` dele lock; svaka PAT/PMT pojava se proverava.
+- Autorizaciju sesije i koren (`session_dir`) određuje naša ruta pre `serve()`; ovo je tačka u kojoj su obavezni negativni testovi autorizacije (tuđa sesija, nepostojeća sesija, pokušaj izlaska iz korena).
+- Ovo menja raniju odluku „sopstveno ograničenje keša i konkurentnosti na našoj strani”: šta od toga pokriva `serve()` utvrđujem čitanjem koda posle spajanja, pa tek onda dodajem samo ono što nedostaje.
