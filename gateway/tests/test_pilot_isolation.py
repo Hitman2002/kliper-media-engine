@@ -11,6 +11,7 @@ import uuid
 
 import test_gateway as gw
 
+FFMPEG_IMAGE = os.environ.get("KLIPER_TEST_FFMPEG_IMAGE", "kliper-ffmpeg-srt:phase1a1-test")  # libsrt 1.5.7
 ALPINE = "alpine:3.20.3@sha256:1e42bbe2508154c9126d48c2b8a75420c3544343bf86fd041fb7527e017a4b4a"
 REGISTRY = "registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373"
 PILOT = "kliper-engine-gateway-pilot"
@@ -173,7 +174,7 @@ class PilotIsolation(unittest.TestCase):
             url = "srt://gateway-pilot:11020?mode=caller&latency=120000&passphrase=fixture-only-passphrase&pbkeylen=16"
             sender = subprocess.run(["docker", "run", "--rm", "--network", f"{PILOT}_pilot",
                                      "--entrypoint", "ffmpeg",
-                                     "bluenviron/mediamtx:1.21.2-ffmpeg@sha256:c0feb4acc548d5f410d57d9046f62dfa355e2abc4098f5243de9e86430c77a95",
+                                     FFMPEG_IMAGE,
                                      "-hide_banner", "-loglevel", "error", "-re", "-f", "lavfi", "-i",
                                      "testsrc2=size=160x120:rate=10", "-f", "lavfi", "-i", "sine=frequency=440",
                                      "-t", "2", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",

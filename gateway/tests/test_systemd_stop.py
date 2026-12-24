@@ -18,7 +18,7 @@ import unittest
 import uuid
 
 
-from test_gateway import IMAGE, MEDIA_IMAGE
+from test_gateway import FFMPEG_IMAGE, IMAGE, MEDIA_IMAGE
 
 MODE = os.environ.get("KLIPER_TEST_SYSTEMD")
 UNIT_FILE = Path(__file__).resolve().parents[2] / "lab/review/kliper-gw@.service"
@@ -145,7 +145,7 @@ class SystemdStopTest(unittest.TestCase):
         self.start()
         source = subprocess.Popen(
             ["docker", "run", "--rm", "--name", self.unit + "-src", "--network", "host",
-             "--entrypoint", "ffmpeg", MEDIA_IMAGE, "-nostdin", "-loglevel", "error", "-re",
+             "--entrypoint", "ffmpeg", FFMPEG_IMAGE, "-nostdin", "-loglevel", "error", "-re",
              "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25", "-c:v", "mpeg2video",
              "-f", "mpegts", f"srt://127.0.0.1:{INGEST}?mode=caller"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

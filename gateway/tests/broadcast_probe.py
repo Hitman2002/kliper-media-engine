@@ -11,7 +11,7 @@ import uuid
 
 import ci_diagnostics
 
-MEDIA = "bluenviron/mediamtx:1.21.2-ffmpeg@sha256:c0feb4acc548d5f410d57d9046f62dfa355e2abc4098f5243de9e86430c77a95"
+MEDIA = os.environ.get("KLIPER_TEST_FFMPEG_IMAGE", "kliper-ffmpeg-srt:phase1a1-test")  # libsrt 1.5.7, GATEWAY-SEC-1.1
 # The synthetic sender closes its SRT socket as soon as ffmpeg finishes writing. Without a linger
 # the last ~0.4 s of buffered media (and sometimes half of the final frame) is discarded by the
 # sender itself, so the received file ends early; this is independent of the Gateway (see

@@ -55,11 +55,34 @@ Ovaj test je u `.github/workflows/gateway-ci.yml`.
 - API i ponašanje Gateway-a nisu menjani (nijedan `.c` fajl nije dirnut).
 - Runtime zavisnosti libsrt-a: libstdc++, libgcc, libcrypto3 (instalirani po verziji), jansson.
 
-## Ostale komponente koje nisu menjane, ali treba znati
+## GATEWAY-SEC-1.1 · konačna integracija i zatvaranje preostalih blokada
 
-- **FFmpeg test image** (`bluenviron/mediamtx:1.21.2-ffmpeg`) je samo test pošiljalac/primalac i nosi sopstveni distributivni `libsrt` (Alpine paket `libsrt-1.5.3-r1`, provereno). To nije Gateway artefakt; nije menjan. Ako se FFmpeg ikad izloži nepouzdanoj mreži, isti problem važi i za njega.
-- **Lab/VM artefakti** (`lab/review/*`, `lab/install/*`, `docs/phase1b2.*-results.md`) i dalje zapisuju stari inventar Gateway runtime-a sa libsrt 1.5.3. Nisu menjani (zabrana VM-a i lab provisioning-a). **Pre bilo kakve upotrebe VM-a runtime artefakt mora da se ponovo izgradi iz ovog recepta.**
-- DVR, Proxy, frontend i Clipper ugovor nisu menjani.
+Nezavisna bezbednosna revizija je dala GO za tehnički sadržaj (libsrt 1.5.7 izgrađen iz pinovanog izvora, `41a3999`). Ovaj odeljak se odnosi samo na razliku posle toga.
+
+| Blokada | Stanje pre | Zatvaranje |
+|---|---|---|
+| Integraciona grana posle PR #41 | grana PR #37 nije imala QA FFmpeg/FFprobe korake | spojena (`33175e6`); konflikt u `gateway-ci.yml` rešen tako da ostaju `gateway/libsrt/*.sh` provere sintakse i instalacija `ffmpeg`/`ffprobe` |
+| FFmpeg pošiljalac u Gateway testovima | `bluenviron/mediamtx:1.21.2-ffmpeg` sa distributivnim libsrt 1.5.3-r1 pričao je SRT sa Gateway-om u `test_gateway`, `test_caller_attempt_limit`, `test_systemd_stop`, `test_pilot_isolation`, `broadcast_probe` i CI koraku „Check pinned FFmpeg SRT capability" | sve FFmpeg/ffprobe uloge koriste `kliper-ffmpeg-srt:phase1a1-test` (`gateway/tests/Dockerfile.ffmpeg`: Alpine 3.24.4, `ffmpeg-8.1.4-r0`, libsrt 1.5.7 iz istog pinovanog recepta, distributivni libsrt uklonjen; build pada ako ostane trag). Isti recept kao slika iz PR #40, premešten pod `gateway/tests/` da PR #37 ne zavisi od PR #40 |
+| MediaMTX server u `test_systemd_stop` | koristio je `-ffmpeg` varijantu | koristi običnu pinovanu sliku iz `dev/compose.yaml` (`bluenviron/mediamtx:1.21.2@sha256:c7540465…`); u njoj nema FFmpeg-a i nema libsrt-a (Go gosrt) |
+| `dev/Dockerfile.netem-sender` | `FROM` stari `-ffmpeg` image | gradi se nad `kliper-ffmpeg-srt:phase1a1-test` (redosled gradnje u zaglavlju fajla) |
+| `lab/review/artifact_check.py` | zahtevao `apk` `libsrt=1.5.3-r0` i `jansson=2.14-r4`, pa bi odbio novu sliku | libsrt više nije apk paket: verifikator zahteva (a) nijedan paket sa imenom `libsrt*`/`srt*`, (b) nijedan `libsrt*.so`/`.a` van `/usr/local/lib`, (c) da biblioteka koju Gateway učitava (`libsrt.so.1.5` iz `closure`) bude u `/usr/local/lib`, (d) zapis `/usr/local/share/kliper/libsrt-build.txt` sa tačno pinovanim verzijom, commit-om, stablom i SHA-256 manifesta i sa imenom i SHA-256 učitanog fajla, (e) tačne apk verzije `jansson 2.15.0-r0`, `libcrypto3 3.5.10-r0`, `libstdc++`/`libgcc 15.2.0-r5`. Nijedna ranija provera (labels, hooks, ELF, RPATH, musl loader, setgid, mount tačke, dve nezavisne izgradnje) nije uklonjena. Vrednosti pina su ponovljene u verifikatoru namerno, a `test_pins_in_the_verifier_match_the_source_pin_file` pada ako odstupe od `pin.env` |
+| `lab/review/artifact.json` | `base_only` Alpine 3.20.3; kandidat sa libsrt 1.5.3-r0 | `base_only` je Alpine 3.24.4 sa digest-om; kandidat je označen `stale` (sagrađen pre GATEWAY-SEC-1, nevažeći za laboratoriju, mora ponovo `build_artifacts.sh` iz prihvaćenog SHA). Odluka ostaje NO-GO |
+
+Stvarno učitana biblioteka u FFmpeg slici (a ne metapodaci) proverena je istom sondom kao za Gateway (`srtver`): verzija 1.5.7, fajl `/usr/local/lib/libsrt.so.1.5`, SHA-256 jednak zapisu izgradnje, `ld-musl --list libavformat` razrešava `libsrt.so.1.5` u `/usr/local/lib`, `apk info` bez libsrt-a, jedini `libsrt*` u slici pod `/usr/local/`, i `ffmpeg -protocols` izlistava `srt` (`test_libsrt_version.py`, 2 nova testa).
+
+### Izolacija i preostali rizici testnog medijskog lanca
+
+| Komponenta | SRT implementacija | Stanje i izolacija |
+|---|---|---|
+| Gateway (sve slike), peer, ASan/UBSan, FFmpeg pošiljalac | libsrt 1.5.7 (pinovani izvor) | zatvoreno; proverava se binarno u CI |
+| MediaMTX `bluenviron/mediamtx:1.21.2` (dev compose, `test_systemd_stop`, lab) | Go `github.com/datarhei/gosrt v0.12.0`, **ne libsrt** | advisory-ji za libsrt se ne odnose na njega, ali gosrt nije pregledan (najnovije izdanje 0.14.0). Preostali rizik: koristi se samo na loopback/internim Docker mrežama bez objavljenih portova; ne izlagati nepouzdanoj mreži pre zasebne ocene gosrt-a |
+| Host `ffmpeg`/`ffprobe` (QA media koraci, `dev/qa_media`) | ne učestvuje u SRT-u (čita i generiše lokalne fajlove) | nije u SRT putanji |
+| `alpine:3.20.3` u `test_gateway`/`test_safe_stop`/`test_pilot_isolation` | nema SRT-a (samo `cat`, `sleep`, `udp` pomoćne komande, busybox) | nije u SRT putanji; osnova je zastarela (van podrške) i treba je zameniti 3.24.4 u zasebnoj izmeni sa promenom `approved-image.txt` u pilot testu |
+| `lab/upgrade/simulate/Dockerfile` (Ubuntu 24.04) | nema libsrt/FFmpeg | nije u SRT putanji |
+| Istorijski dokazi i skripte u `docs/evidence/**` (npr. `e2e-caller.sh`, `tailcmp.py`, `stream_integrity.py`) | pozivaju stari `-ffmpeg` image | nepromenjeni zapisi prošlih izvršavanja; **ne pokretati ih ponovo bez zamene slike** |
+| Lab/VM runtime artefakti (`lab/install/*`, `docs/phase1b2.*-results.md`) | opisuju Gateway 1.5.3 | istorijski zapisi; VM se ne pokreće dok se runtime ne izgradi ponovo iz ovog recepta i `artifact_check.py` ne prihvati sliku |
+
+Važi isto kao ranije: DVR, Proxy, frontend i Clipper ugovor nisu menjani; nijedan `.c` fajl Gateway-a nije izmenjen.
 
 ## Dokazi regresija
 

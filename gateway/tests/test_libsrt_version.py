@@ -4,7 +4,7 @@ Checks the BUILT binaries, not package metadata: a probe linked against libsrt a
 library for its version and its file, and the file's SHA-256 is compared with the build record.
 Pin: gateway/libsrt/pin.env (libsrt 1.5.7 closes GHSA-m96h-3rc9-xx6h, CVE-2026-55868, CVE-2026-55869).
 Environment: KLIPER_TEST_GATEWAY_IMAGE (release or hooks image), KLIPER_TEST_PEER_IMAGE,
-KLIPER_TEST_SANITIZER_IMAGE (optional; skipped when unset).
+KLIPER_TEST_FFMPEG_IMAGE (the test SRT sender, GATEWAY-SEC-1.1), KLIPER_TEST_SANITIZER_IMAGE (optional; skipped when unset).
 """
 import hashlib
 import json
@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GATEWAY_IMAGE = os.environ.get("KLIPER_TEST_GATEWAY_IMAGE", "kliper-gateway:phase1a1-test")
 PEER_IMAGE = os.environ.get("KLIPER_TEST_PEER_IMAGE", "kliper-srt-peer:phase1a1-test")
 SANITIZER_IMAGE = os.environ.get("KLIPER_TEST_SANITIZER_IMAGE")
+FFMPEG_IMAGE = os.environ.get("KLIPER_TEST_FFMPEG_IMAGE", "kliper-ffmpeg-srt:phase1a1-test")
 MINIMUM = (1, 5, 7)  # first release that closes all three published advisories
 
 
@@ -100,6 +101,32 @@ class LibsrtVersionTest(unittest.TestCase):
     def test_the_test_peer_uses_the_same_patched_library(self):
         result = run(["docker", "run", "--rm", "--entrypoint", "/srtver", PEER_IMAGE])
         self.assertEqual(json.loads(result.stdout)["version"], self.pin["LIBSRT_VERSION"])
+
+    def test_the_ffmpeg_sender_loads_the_patched_library_and_has_no_distribution_copy(self):
+        loaded = self.probe(FFMPEG_IMAGE)
+        self.assertEqual(loaded["version"], self.pin["LIBSRT_VERSION"], loaded)
+        self.assertEqual(loaded["library"], "/usr/local/lib/libsrt.so.1.5", loaded)
+        record = dict(line.split("=", 1) for line in run(
+            ["docker", "run", "--rm", "--entrypoint", "cat", FFMPEG_IMAGE,
+             "/usr/local/share/kliper/libsrt-build.txt"]).stdout.splitlines())
+        for key in ("version", "commit", "tree", "manifest_sha256"):
+            self.assertEqual(record["libsrt_" + key], self.pin["LIBSRT_" + key.upper()], key)
+        sha = run(["docker", "run", "--rm", "--entrypoint", "sha256sum", FFMPEG_IMAGE,
+                   f"/usr/local/lib/{record['libsrt_file']}"]).stdout.split()[0]
+        self.assertEqual(sha, record["libsrt_sha256"])
+        packages = run(["docker", "run", "--rm", "--entrypoint", "apk", FFMPEG_IMAGE, "info"]).stdout
+        self.assertNotRegex(packages, r"(?m)^libsrt")
+        found = run(["docker", "run", "--rm", "--entrypoint", "find", FFMPEG_IMAGE,
+                     "/", "-xdev", "-name", "libsrt*"]).stdout.split()
+        self.assertTrue(found and all(path.startswith("/usr/local/") for path in found), found)
+
+    def test_the_ffmpeg_libraries_resolve_libsrt_to_that_file_and_ffmpeg_speaks_srt(self):
+        listing = run(["docker", "run", "--rm", "--entrypoint", "/bin/sh", FFMPEG_IMAGE, "-c",
+                       "for f in /usr/lib/libavformat.so.*; do /lib/ld-musl-x86_64.so.1 --list \"$f\"; done"]).stdout
+        self.assertRegex(listing, r"libsrt\.so\.1\.5 => /usr/local/lib/libsrt\.so\.1\.5 ")
+        protocols = run(["docker", "run", "--rm", "--entrypoint", "ffmpeg", FFMPEG_IMAGE,
+                         "-hide_banner", "-protocols"]).stdout
+        self.assertRegex(protocols, r"(?m)^\s+srt$")
 
     @unittest.skipUnless(SANITIZER_IMAGE, "KLIPER_TEST_SANITIZER_IMAGE not set")
     def test_the_sanitizer_image_links_the_patched_library(self):

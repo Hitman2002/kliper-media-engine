@@ -14,7 +14,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_gateway as base  # noqa: E402
 
-IMAGE, MEDIA_IMAGE, PEER_IMAGE, run = base.IMAGE, base.MEDIA_IMAGE, base.PEER_IMAGE, base.run
+IMAGE, FFMPEG_IMAGE, PEER_IMAGE, run = base.IMAGE, base.FFMPEG_IMAGE, base.PEER_IMAGE, base.run
 setUpModule = base.setUpModule
 
 
@@ -59,7 +59,7 @@ class CallerAttemptLimit(unittest.TestCase):
 
     def make_source(self):
         made = run(["docker", "run", "--rm", "-v", f"{self.path}:/output", "--entrypoint", "ffmpeg",
-                    MEDIA_IMAGE, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
+                    FFMPEG_IMAGE, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
                     "testsrc2=size=160x120:rate=10", "-f", "lavfi", "-i", "sine=frequency=440",
                     "-t", "2", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",
                     "-f", "mpegts", "/output/source.ts"], timeout=40)
@@ -140,7 +140,7 @@ class CallerAttemptLimit(unittest.TestCase):
         self.addCleanup(run, ["docker", "rm", "-f", holder])
         # FFmpeg's UDP output binds without SO_REUSEADDR, so the port is really exclusive.
         started = run(["docker", "run", "-d", "--name", holder, "--network", self.network,
-                       "--entrypoint", "ffmpeg", MEDIA_IMAGE, "-nostdin", "-loglevel", "error",
+                       "--entrypoint", "ffmpeg", FFMPEG_IMAGE, "-nostdin", "-loglevel", "error",
                        "-re", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=5", "-t", "120",
                        "-f", "mpegts", f"udp://127.0.0.1:9?localport={self.port}"])
         self.assertEqual(started.returncode, 0, started.stderr)

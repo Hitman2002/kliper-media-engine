@@ -34,10 +34,12 @@ jobs:
         run: docker build -t kliper-gateway:phase1a1-test gateway
       - name: Build test-only libsrt peer
         run: docker build -f gateway/tests/Dockerfile.peer -t kliper-srt-peer:phase1a1-test gateway
+      - name: Build test-only FFmpeg SRT sender (libsrt 1.5.7)
+        run: docker build -f gateway/tests/Dockerfile.ffmpeg -t kliper-ffmpeg-srt:phase1a1-test gateway
       - name: Build isolated output-hook image
         run: docker build --build-arg ENABLE_TEST_HOOKS=1 -t kliper-gateway:output-hooks-test gateway
       - name: Check pinned FFmpeg SRT capability
-        run: docker run --rm --entrypoint ffmpeg bluenviron/mediamtx:1.21.2-ffmpeg@sha256:c0feb4acc548d5f410d57d9046f62dfa355e2abc4098f5243de9e86430c77a95 -protocols | grep srt
+        run: docker run --rm --entrypoint ffmpeg kliper-ffmpeg-srt:phase1a1-test -hide_banner -protocols | grep -w srt
       - name: Run gateway integration tests on ephemeral runner
         run: python3 -m unittest discover -s gateway/tests -v
       - name: Stop the real gateway under real systemd with the reviewed KillMode

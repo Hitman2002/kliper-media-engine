@@ -1,3 +1,8 @@
-FROM bluenviron/mediamtx:1.21.2-ffmpeg@sha256:c0feb4acc548d5f410d57d9046f62dfa355e2abc4098f5243de9e86430c77a95
+# Netem SRT sender. Built on the test FFmpeg image (libsrt 1.5.7, GATEWAY-SEC-1.1), not on the former
+# bluenviron/mediamtx:*-ffmpeg image whose libsrt was 1.5.3-r1. Build both, in this order:
+#   docker build -f gateway/tests/Dockerfile.ffmpeg -t kliper-ffmpeg-srt:phase1a1-test gateway
+#   docker build -f dev/Dockerfile.netem-sender -t kliper-netem-sender:phase1a2 dev
+ARG FFMPEG_BASE=kliper-ffmpeg-srt:phase1a1-test
+FROM ${FFMPEG_BASE}
 RUN apk add --no-cache iproute2=7.0.0-r0
 ENTRYPOINT ["/bin/sh"]

@@ -111,8 +111,7 @@ class ArtifactTests(unittest.TestCase):
         return image(root, kw.pop("layers", [layer(BASE)]), **kw)
 
     def model(self, layers):
-        root = self.tmp / "m"
-        root.mkdir()
+        root = Path(tempfile.mkdtemp(dir=self.tmp))  # a test may build several models
         return ac.build_model(image(root, layers))[3]
 
     def test_nested_index_is_followed(self):
@@ -285,6 +284,76 @@ class ArtifactTests(unittest.TestCase):
         self.assertTrue(info["needed"])
         with self.assertRaises(ValueError):
             ac.elf_info(b"#!/bin/sh\n")
+
+    # --- GATEWAY-SEC-1.1: libsrt is a pinned source build in /usr/local, not an apk package ---
+
+    def srt_files(self, **change):
+        """A rootfs holding the pinned libsrt as the gateway image ships it, with one thing changed."""
+        import hashlib
+        lib = b"\x7fELFlibsrt-1.5.7"
+        record = dict(ac.LIBSRT_PIN, libsrt_file="libsrt.so.1.5.7", libsrt_sha256=hashlib.sha256(lib).hexdigest())
+        record.update(change.pop("record", {}))
+        files = {
+            **BASE,
+            "usr": ("dir", 0o755), "usr/local": ("dir", 0o755), "usr/local/lib": ("dir", 0o755),
+            "usr/local/share": ("dir", 0o755), "usr/local/share/kliper": ("dir", 0o755),
+            "usr/local/lib/libsrt.so.1.5.7": dict(data=lib, mode=0o755),
+            "usr/local/lib/libsrt.so.1.5": ("link", "libsrt.so.1.5.7"),
+            "usr/local/share/kliper/libsrt-build.txt": dict(
+                data="".join(f"{k}={v}\n" for k, v in record.items()).encode(), mode=0o644),
+        }
+        files.update(change.pop("files", {}))
+        return files, {"libsrt.so.1.5": "usr/local/lib/libsrt.so.1.5.7"}
+
+    def check_srt(self, versions=None, **change):
+        files, libs = self.srt_files(**change)
+        model = self.model([layer(files)])
+        return ac.libsrt_evidence(model, versions or {"jansson": "2.15.0-r0"}, libs)
+
+    def test_pins_in_the_verifier_match_the_source_pin_file(self):
+        pin = (Path(__file__).resolve().parents[2] / "gateway/libsrt/pin.env").read_text()
+        values = dict(line.split("=", 1) for line in pin.splitlines() if "=" in line and not line.startswith("#"))
+        self.assertEqual(ac.LIBSRT_PIN, {
+            "libsrt_version": values["LIBSRT_VERSION"], "libsrt_commit": values["LIBSRT_COMMIT"],
+            "libsrt_tree": values["LIBSRT_TREE"], "libsrt_manifest_sha256": values["LIBSRT_MANIFEST_SHA256"]})
+
+    def test_pinned_source_build_is_accepted_and_described(self):
+        found = self.check_srt()
+        self.assertEqual(found["libsrt_version"], "1.5.7")
+        self.assertEqual(found["file"], "usr/local/lib/libsrt.so.1.5.7")
+
+    def test_a_distribution_libsrt_package_is_refused(self):
+        for name in ("libsrt", "srt", "libsrt-dev"):
+            with self.assertRaisesRegex(ValueError, "distribution libsrt"):
+                self.check_srt(versions={name: "1.5.3-r0"})
+
+    def test_a_second_libsrt_outside_usr_local_is_refused(self):
+        for path in ("usr/lib/libsrt.so.1.5", "lib/libsrt.so.1.5.3"):
+            parent = path.rsplit("/", 1)[0]
+            files = {"usr": ("dir", 0o755), "usr/lib": ("dir", 0o755)} if parent == "usr/lib" else {"lib": ("dir", 0o755)}
+            files[path] = dict(data=b"\x7fELFold", mode=0o755)
+            with self.assertRaisesRegex(ValueError, "outside usr/local/lib"):
+                self.check_srt(files=files)
+
+    def test_a_build_record_that_differs_from_the_pin_is_refused(self):
+        for key, value in (("libsrt_version", "1.5.3"), ("libsrt_commit", "0" * 40),
+                           ("libsrt_tree", "0" * 40), ("libsrt_manifest_sha256", "0" * 64)):
+            with self.assertRaisesRegex(ValueError, f"differs from the pin: {key}"):
+                self.check_srt(record={key: value})
+
+    def test_a_record_that_does_not_describe_the_loaded_file_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "does not describe the loaded file"):
+            self.check_srt(record={"libsrt_sha256": "0" * 64})
+        with self.assertRaisesRegex(ValueError, "does not describe the loaded file"):
+            self.check_srt(record={"libsrt_file": "libsrt.so.1.5.3"})
+
+    def test_a_missing_record_or_unloaded_library_is_refused(self):
+        files, libs = self.srt_files()
+        del files["usr/local/share/kliper/libsrt-build.txt"]
+        with self.assertRaisesRegex(ValueError, "record missing"):
+            ac.libsrt_evidence(self.model([layer(files)]), {}, libs)
+        with self.assertRaisesRegex(ValueError, "not the source build"):
+            ac.libsrt_evidence(self.model([layer(files)]), {}, {"libsrt.so.1.5": "usr/lib/libsrt.so.1.5"})
 
     def test_labels_and_source_are_required(self):
         sha = "a" * 40
