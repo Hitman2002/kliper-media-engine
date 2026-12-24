@@ -491,8 +491,10 @@ def libsrt_evidence(model, versions, libs):
     if any(name.startswith("libsrt") or name.startswith("srt") for name in versions):
         raise ValueError("a distribution libsrt package is installed")
     stray = sorted(
-        path for path, entry in model.entries.items()
-        if entry.kind in ("f", "l") and re.fullmatch(r"libsrt.*\.(so(\..*)?|a)", PurePosixPath(path).name)
+        path
+        for path, entry in model.entries.items()
+        if entry.kind in ("f", "l")
+        and re.fullmatch(r"libsrt.*\.(so(\..*)?|a)", PurePosixPath(path).name)
         and str(PurePosixPath(path).parent) != LIBSRT_DIR
     )
     if stray:
@@ -510,9 +512,15 @@ def libsrt_evidence(model, versions, libs):
     for key, expected in LIBSRT_PIN.items():
         if record.get(key) != expected:
             raise ValueError(f"libsrt build record differs from the pin: {key}")
-    if PurePosixPath(loaded).name != record.get("libsrt_file") or model.entries[loaded].content != record.get("libsrt_sha256"):
+    if PurePosixPath(loaded).name != record.get("libsrt_file") or model.entries[
+        loaded
+    ].content != record.get("libsrt_sha256"):
         raise ValueError("libsrt build record does not describe the loaded file")
-    return {**{k: record[k] for k in LIBSRT_PIN}, "file": loaded, "sha256": model.entries[loaded].content}
+    return {
+        **{k: record[k] for k in LIBSRT_PIN},
+        "file": loaded,
+        "sha256": model.entries[loaded].content,
+    }
 
 
 # ---------------------------------------------------------------- evidence
