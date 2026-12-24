@@ -179,10 +179,10 @@ DVR-TAIL-1 ([dvr-tail-1.md](dvr-tail-1.md)):
 
 | Putanja | Odgovornost | Test |
 |---|---|---|
-| dvr/segmenter.py | `Segment.follow`, `Segment.pes_whole`, `SessionWriter._trim_tail`, `close_segment(stop=True)`: poslednji segment Stop-a završava na celim PES paketima | dvr/tests/test_tail.py |
+| dvr/segmenter.py, dvr/recorder.py, dvr/settings.py | `Segment.follow/pes_whole`, `SessionWriter._trim_tail/stop_wait`, `close_segment(seal=True)`; `Channel.control` (ograničeno čekanje Stop-a); `stop_wait_seconds` | dvr/tests/test_tail.py |
 | dvr/tests/tailcheck.py | samo čitanje: `pes_report`, `strict_decode`, `video_frames` | dvr/tests/test_tail.py |
-| dvr/tests/tailrig.py | rig: pravi `Channel` i API, Stop na zadatom bajtu | dvr/tests/test_tail.py |
-| docs/evidence/dvr-tail-1/ | `reproduce_tail.py` (stari i novi kod, isti rezovi), `bench_packet.py`, logovi | isto |
+| dvr/tests/tailrig.py | rig: pravi `Channel` i API; Stop na zadatom bajtu (izvor nastavlja / nestaje); signal_lost, data_loss, source_reconnect, gašenje | dvr/tests/test_tail.py |
+| docs/evidence/dvr-tail-1/ | `controls_160.py`, `proof_boundary.py`, `latency_stop.py`, `bench_packet.py`, logovi; `v1/` prva verzija | isto |
 
 ## Phase 2A · Administratorski panel
 

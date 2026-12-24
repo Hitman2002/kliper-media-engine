@@ -110,3 +110,44 @@ def video_frames(path):
         timeout=120,
     ).stdout.split()
     return int(out[0]) if out and out[0].isdigit() else None
+
+
+def source_units(data: bytes, cut: int):
+    """What a Stop at packet ``cut`` of the source ``data`` has completely received.
+
+    {pid: {"started": PES packets that start before the cut, "whole": those whose last TS packet is
+    before the cut}}; a PES ends where the next one of the same PID starts, the last at its last packet.
+    Read-only; the independent oracle of the tail tests."""
+    packets = [data[i : i + SIZE] for i in range(0, len(data) - SIZE + 1, SIZE)]
+    spans, seen = {}, {}
+    for index, packet in enumerate(packets):
+        pid = mpegts.pid_of(packet)
+        if pid not in (0x100, 0x101, 0x102) or not mpegts.payload_of(packet):
+            continue
+        if mpegts.payload_start(packet):
+            spans.setdefault(pid, []).append([index, index])
+        elif spans.get(pid):
+            spans[pid][-1][1] = index
+        seen[pid] = index
+    # a start packet that carries only a PES start also ends there; extend by the last packet seen
+    return {
+        pid: {
+            "started": sum(1 for start, _ in items if start < cut),
+            "whole": sum(1 for _, end in items if end < cut),
+        }
+        for pid, items in spans.items()
+    }
+
+
+def media_packets(data: bytes):
+    packets = [data[i : i + SIZE] for i in range(0, len(data) - SIZE + 1, SIZE)]
+    return [p for p in packets if mpegts.pid_of(p) in (0x100, 0x101, 0x102)]
+
+
+def pes_counts(chunks):
+    """Total PES packets per PID over the segments (each parsed alone)."""
+    total = {}
+    for data in chunks:
+        for pid, row in pes_report(data).items():
+            total[pid] = total.get(pid, 0) + row["pes"]
+    return total

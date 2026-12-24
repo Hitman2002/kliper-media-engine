@@ -1,4 +1,5 @@
-"""DVR-TAIL-1: the last segment of a Stop ends on whole PES packets (needs host ffmpeg)."""
+"""DVR-TAIL-1/1.1: the last segment of a Stop, of a lost signal and of a shutdown ends on whole PES
+packets, and a Stop keeps every unit that was completely received (needs host ffmpeg)."""
 
 from hashlib import sha256
 from pathlib import Path
@@ -9,58 +10,62 @@ from unittest import mock
 
 from dvr import mpegts, segmenter
 from dvr.tests import tailcheck
-from dvr.tests.tailrig import stop_and_inspect
+from dvr.tests.tailrig import break_and_inspect, stop_and_inspect
 from dvr.tests.test_dvr import make_ts
 
 CLOCK = 90000
+AUDIO = (0x101, 0x102)
 
 
 def judge(sid, rows, session, directory, catalog):
-    """Everything a consumer relies on about the last segment of a stopped session."""
-    last = rows[-1]
-    path = directory / last["name"]
-    data = path.read_bytes()
-    report = tailcheck.pes_report(data)
-    rc, lines = tailcheck.strict_decode(path)
-    first = [p for p in (data[i : i + 188] for i in range(0, 188 * 8, 188))]
-    timeline = [t for t in catalog.timelines(sid) if t["timeline"] == last["timeline"]][
-        0
-    ]
-    return {
+    """Everything a consumer relies on about the segments of a stopped session."""
+    last = rows[-1] if rows else None
+    chunks = [(directory / row["name"]).read_bytes() for row in rows]
+    result = {
         "rows": rows,
         "state": session["state"],
-        "bytes_row": last["bytes"],
-        "bytes_file": len(data),
-        "digest_ok": sha256(data).hexdigest() == last["sha256"],
+        "error": session["error"],
         "session_bytes": session["bytes"],
-        "total_rows": sum(r["bytes"] for r in rows),
-        "cut": {p: r["cut"] for p, r in report.items() if r["cut"]},
-        "adts": {
+        "total_rows": sum(row["bytes"] for row in rows),
+        "events": [event["reason"] for event in catalog.events(sid)],
+        "files": sorted(x.name for x in directory.iterdir()),
+        "counts": tailcheck.pes_counts(chunks),
+        "media": [p for data in chunks for p in tailcheck.media_packets(data)],
+    }
+    if not last:
+        return result
+    path = directory / last["name"]
+    data = chunks[-1]
+    report = tailcheck.pes_report(data)
+    rc, lines = tailcheck.strict_decode(path)
+    timeline = next(
+        t for t in catalog.timelines(sid) if t["timeline"] == last["timeline"]
+    )
+    first = next(
+        p
+        for p in (data[i : i + 188] for i in range(0, len(data), 188))
+        if mpegts.payload_start(p) and mpegts.pes_times(p)
+    )
+    result.update(
+        bytes_row=last["bytes"],
+        bytes_file=len(data),
+        digest_ok=sha256(data).hexdigest() == last["sha256"],
+        cut={p: r["cut"] for p, r in report.items() if r["cut"]},
+        adts={
             p: r["adts_incomplete"] for p, r in report.items() if r["adts_incomplete"]
         },
-        "lead": {
-            p: r["continuation_first"]
-            for p, r in report.items()
-            if r["continuation_first"]
-        },
-        "pids": sorted(report),
-        "rc": rc,
-        "errors": lines,
-        "frames": tailcheck.video_frames(path),
-        "duration": last["duration"],
-        "tables_first": [mpegts.pid_of(p) for p in first[:2]],
-        "pts_row": last["pts_start"],
-        "utc_row": last["utc_us"],
-        "anchor": (timeline["anchor_utc_us"], timeline["anchor_pts"]),
-        "first_pts": mpegts.pes_times(
-            next(
-                p
-                for p in (data[i : i + 188] for i in range(0, len(data), 188))
-                if mpegts.payload_start(p) and mpegts.pes_times(p)
-            )
-        )[0],
-        "files": sorted(x.name for x in directory.iterdir()),
-    }
+        pids=sorted(report),
+        rc=rc,
+        errors=lines,
+        frames=tailcheck.video_frames(path),
+        duration=last["duration"],
+        tables_first=[mpegts.pid_of(data[i : i + 188]) for i in (0, 188)],
+        pts_row=last["pts_start"],
+        utc_row=last["utc_us"],
+        anchor=(timeline["anchor_utc_us"], timeline["anchor_pts"]),
+        first_pts=mpegts.pes_times(first)[0],
+    )
+    return result
 
 
 class TailTest(unittest.TestCase):
@@ -72,9 +77,12 @@ class TailTest(unittest.TestCase):
             Path(cls.media.name) / "a.ts", seconds=8, audio=2, size="320x240"
         )
         cls.packets = len(cls.stream) // 188
+        cls.source = tailcheck.media_packets(cls.stream)
 
-    def stop(self, packets):
-        return stop_and_inspect(self.stream, packets * 188, judge)
+    def stop(self, packets, mode="continue", **settings):
+        return stop_and_inspect(
+            self.stream, packets * 188, judge, mode=mode, **settings
+        )
 
     def assertWhole(self, result):
         self.assertEqual(result["state"], "completed")
@@ -88,13 +96,17 @@ class TailTest(unittest.TestCase):
         self.assertEqual(result["bytes_row"], result["bytes_file"])
         self.assertEqual(result["bytes_file"] % 188, 0)
         self.assertEqual(result["session_bytes"], result["total_rows"])
-        self.assertEqual(
-            result["tables_first"], [0, result["tables_first"][1]]
-        )  # PAT leads the segment
-        # the duration the catalog states is the frames the file holds (25 fps)
+        self.assertEqual(result["tables_first"][0], 0)  # PAT leads the segment
         self.assertEqual(result["frames"], round(result["duration"] * 25))
 
-    def test_stop_at_many_packet_boundaries_ends_on_whole_pes(self):
+    def assertSlice(self, result):
+        """The recorded media packets are the source's, in order, without a gap."""
+        media = result["media"]
+        start = self.source.index(media[0])
+        self.assertEqual(media, self.source[start : start + len(media)])
+        return start, start + len(media)
+
+    def test_a_stop_in_a_running_stream_keeps_every_unit_that_was_received(self):
         cuts = sorted(
             random.Random(7).sample(range(self.packets // 4, self.packets - 5), 14)
         )
@@ -102,45 +114,87 @@ class TailTest(unittest.TestCase):
             with self.subTest(cut_packet=packets):
                 result = self.stop(packets)
                 self.assertWhole(result)
-                if (
-                    result["duration"] >= 0.3
-                ):  # shorter ones may hold no audio frame yet
-                    self.assertEqual(
-                        len(result["pids"]),
-                        3,
-                        "video and both audio tracks stay in the segment",
+                self.assertNotIn(
+                    "tail_incomplete",
+                    result["events"],
+                    "nothing may be lost while the signal lives",
+                )
+                begin, end = self.assertSlice(result)
+                got = tailcheck.source_units(self.stream, packets)
+                for pid, units in got.items():
+                    # started before the stop: kept (the one in flight is completed, then the boundary)
+                    self.assertGreaterEqual(
+                        result["counts"].get(pid, 0),
+                        units["started"] - (pid in AUDIO),
+                        (pid, units),
                     )
+                    if pid in AUDIO:
+                        self.assertGreaterEqual(
+                            result["counts"].get(pid, 0), units["whole"], (pid, units)
+                        )
+                self.assertEqual(
+                    len([1 for pid in result["pids"] if pid in AUDIO]),
+                    2
+                    if result["duration"] >= 0.3
+                    else len([1 for pid in result["pids"] if pid in AUDIO]),
+                )
+
+    def test_a_stop_when_the_signal_is_gone_ends_on_a_whole_boundary_and_says_what_it_lost(
+        self,
+    ):
+        cuts = sorted(
+            random.Random(8).sample(range(self.packets // 4, self.packets - 5), 10)
+        )
+        lost = 0
+        for packets in cuts:
+            with self.subTest(cut_packet=packets):
+                result = self.stop(packets, mode="gone", stop_wait_seconds=0.4)
+                self.assertWhole(result)
+                begin, end = self.assertSlice(result)
+                self.assertLessEqual(end, packets)
+                got = tailcheck.source_units(self.stream, packets)
+                for pid, units in got.items():
+                    if pid in AUDIO:
+                        self.assertGreaterEqual(
+                            result["counts"].get(pid, 0) + 1,
+                            units["whole"],
+                            (pid, units),
+                        )
+                lost += "tail_incomplete" in result["events"]
+        self.assertGreater(
+            lost, 0, "no cut ever dropped a tail: the cut points are useless"
+        )
+
+    def test_a_stop_at_a_clean_end_waits_for_nothing(self):
+        result = stop_and_inspect(self.stream, len(self.stream), judge, mode="gone")
+        self.assertWhole(result)
+        self.assertLess(result["latency"], 0.2)
+        self.assertEqual(result["events"], [])
+        self.assertEqual(
+            result["media"], self.source[self.source.index(result["media"][0]) :]
+        )
+
+    def test_stop_wait_zero_does_not_wait_and_the_wait_is_bounded(self):
+        packets = self.packets * 6 // 10 + 3
+        for seconds in (0, 0.3):
+            with self.subTest(wait=seconds):
+                result = self.stop(packets, mode="gone", stop_wait_seconds=seconds)
+                self.assertWhole(result)
+                self.assertLess(result["latency"], seconds + 0.6)
 
     def test_pts_and_utc_mapping_of_the_last_segment_are_unchanged(self):
         result = self.stop(self.packets * 7 // 10)
         self.assertWhole(result)
         anchor_utc, anchor_pts = result["anchor"]
-        # the stored PTS is the PTS of the first video unit in the file, and the UTC follows from the anchor
         self.assertEqual(result["pts_row"] % (1 << 33), result["first_pts"])
         self.assertEqual(
             result["utc_row"],
             anchor_utc + (result["pts_row"] - anchor_pts) * 1_000_000 // CLOCK,
         )
 
-    def test_earlier_segments_are_not_touched(self):
-        early = self.stop(self.packets * 9 // 10)
-        late = self.stop(self.packets * 9 // 10)
-        self.assertEqual(len(early["rows"]), len(late["rows"]))
-        for a, b in zip(early["rows"][:-1], late["rows"][:-1]):
-            self.assertEqual(
-                a["sha256"], b["sha256"]
-            )  # same input, same bytes: not trimmed
-
     def test_a_segment_without_one_whole_video_unit_is_set_aside_not_published(self):
         result = stop_and_inspect(
-            self.stream,
-            30 * 188,
-            lambda sid, rows, session, directory, catalog: {
-                "rows": rows,
-                "state": session["state"],
-                "error": session["error"],
-                "files": sorted(x.name for x in directory.iterdir()),
-            },
+            self.stream, 30 * 188, judge, mode="gone", stop_wait_seconds=0.3
         )
         self.assertEqual(result["rows"], [])
         self.assertEqual(result["state"], "failed")
@@ -157,32 +211,98 @@ class TailTest(unittest.TestCase):
         )
 
     def test_the_check_is_not_vacuous(self):
-        """Without the trim the same cut points do damage the last segment: the checks find it."""
+        """Without the seal the same cut points do damage the last segment: the checks find it."""
         original = segmenter.SessionWriter.close_segment
 
-        def untrimmed(self, next_dts=None, stop=False):
+        def unsealed(self, next_dts=None, seal=False):
             return original(self, next_dts, False)
 
         damaged = 0
-        with mock.patch.object(segmenter.SessionWriter, "close_segment", untrimmed):
+        with mock.patch.object(segmenter.SessionWriter, "close_segment", unsealed):
             for packets in range(self.packets // 3, self.packets // 3 + 8 * 11, 11):
-                result = self.stop(packets)
+                result = self.stop(packets, mode="gone", stop_wait_seconds=0)
                 damaged += bool(
                     result["cut"] or result["adts"] or result["errors"] or result["rc"]
                 )
         self.assertGreater(
             damaged,
             0,
-            "the untrimmed tail never showed damage: the cut points are useless",
+            "the unsealed tail never showed damage: the cut points are useless",
         )
 
-    def test_follow_tracks_declared_lengths(self):
-        def ts(start, payload, pid=0x101, pad=0):
-            """One TS packet; ``pad`` bytes of adaptation field (stuffing) shorten the payload."""
+    def segments_clean(self, sid, rows, session, directory, catalog):
+        """Every published segment alone: no cut PES, no incomplete ADTS frame, strict decode clean."""
+        bad = []
+        for row in rows:
+            path = directory / row["name"]
+            data = path.read_bytes()
+            report = tailcheck.pes_report(data)
+            rc, lines = tailcheck.strict_decode(path)
+            if (
+                any(r["cut"] or r["adts_incomplete"] for r in report.values())
+                or rc
+                or lines
+            ):
+                bad.append((row["seq"], rc, lines[:1]))
+        return {
+            "bad": bad,
+            "segments": len(rows),
+            "events": [e["reason"] for e in catalog.events(sid)],
+            "state": session["state"],
+            "digests": all(
+                sha256((directory / r["name"]).read_bytes()).hexdigest() == r["sha256"]
+                for r in rows
+            ),
+        }
+
+    def test_the_other_ways_a_segment_ends_leave_whole_pes_packets_and_say_what_was_lost(
+        self,
+    ):
+        cuts = sorted(
+            random.Random(11).sample(range(self.packets // 4, self.packets // 2), 5)
+        )
+        for how in ("signal_lost", "data_loss", "source_reconnect", "shutdown"):
+            lost = 0
+            for packets in cuts:
+                with self.subTest(how=how, cut_packet=packets):
+                    result = break_and_inspect(
+                        self.stream, packets * 188, how, self.segments_clean
+                    )
+                    self.assertEqual(
+                        result["bad"], [], "a published segment is damaged"
+                    )
+                    self.assertTrue(result["digests"])
+                    self.assertEqual(result["state"], "completed")
+                    lost += "tail_incomplete" in result["events"]
+            self.assertGreater(lost, 0, f"{how}: no cut ever dropped a tail")
+
+    def test_the_other_ways_damage_the_tail_without_the_seal(self):
+        original = segmenter.SessionWriter.close_segment
+
+        def unsealed(self, next_dts=None, seal=False):
+            return original(self, next_dts, False)
+
+        cuts = sorted(
+            random.Random(11).sample(range(self.packets // 4, self.packets // 2), 5)
+        )
+        damaged = 0
+        with mock.patch.object(segmenter.SessionWriter, "close_segment", unsealed):
+            for how in ("signal_lost", "data_loss"):
+                for packets in cuts:
+                    damaged += bool(
+                        break_and_inspect(
+                            self.stream, packets * 188, how, self.segments_clean
+                        )["bad"]
+                    )
+        self.assertGreater(damaged, 0)
+
+    def test_follow_tracks_declared_lengths_and_stuffing(self):
+        def ts(start, payload, pid=0x101, pad=0, flags=0):
+            """One TS packet; ``pad`` bytes of adaptation field shorten the payload."""
             head = bytes([0x47, (0x40 if start else 0) | pid >> 8, pid & 0xFF])
             if pad:
                 adaptation = bytes([pad - 1]) + (
-                    b"\x00" + b"\xff" * (pad - 2) if pad > 1 else b""
+                    bytes([flags]) + b"\xff" * (pad - 2) if pad > 1 else b""
                 )
                 return (
                     head + b"\x30" + adaptation + payload.ljust(188 - 4 - pad, b"\x00")
@@ -190,30 +310,40 @@ class TailTest(unittest.TestCase):
             return head + b"\x10" + payload.ljust(184, b"\x00")
 
         segment = segmenter.Segment.__new__(segmenter.Segment)
-        segment.open_pes = {}
-        # declared length 200: 206 bytes with the 6-byte header; the first packet carries 184
+        segment.open_pes, segment.padding_broken = {}, False
         first = (
             b"\x00\x00\x01\xc0"
-            + (200).to_bytes(2, "big")
+            + (394).to_bytes(2, "big")
             + b"\x80\x00\x00"
             + b"\x11" * 175
         )
         segment.follow(0x101, ts(True, first))
-        self.assertEqual(segment.open_pes[0x101], [206, 184])
+        self.assertEqual(segment.open_pes[0x101][:2], [400, 184])
         self.assertFalse(segment.pes_whole())
-        segment.follow(
-            0x101, ts(False, b"\x22" * 21, pad=163)
-        )  # 21 payload bytes: 205, one short
-        self.assertFalse(segment.pes_whole())
-        segment.follow(0x101, ts(False, b"\x22", pad=183))  # the last byte
+        segment.follow(0x101, ts(False, b"\x22" * 184))
+        self.assertFalse(segment.pes_whole())  # 368 of 400
+        segment.follow(0x101, ts(False, b"\x22" * 32, pad=152))
         self.assertTrue(segment.pes_whole())
-        # a video PES (no declared length) on another PID cannot be proven whole here
-        segment.follow(
-            0x102, ts(True, b"\x00\x00\x01\xe0\x00\x00\x80\x00\x00", pid=0x102)
-        )
+        self.assertFalse(segment.padding_broken)
+        # video: no declared length; whole only when its last packet is stuffing-only
+        video = b"\x00\x00\x01\xe0\x00\x00\x80\x00\x00" + b"\x33" * 175
+        segment.follow(0x100, ts(True, video, pid=0x100))
         self.assertFalse(segment.pes_whole())
-        segment.open_pes.pop(0x102)
+        self.assertTrue(segment.pes_whole(ignore=0x100))
+        segment.follow(0x100, ts(False, b"\x44" * 30, pid=0x100, pad=154))
         self.assertTrue(segment.pes_whole())
+        # a start packet with a PCR or a random access indicator is not stuffing
+        for flags in (0x10, 0x40):
+            segment.follow(0x100, ts(True, video, pid=0x100, pad=8, flags=flags))
+            self.assertFalse(segment.pes_whole())
+            self.assertFalse(segment.padding_broken)
+        # the evidence is withdrawn for good if a stuffed packet is followed by more of the same PES
+        segment.follow(0x100, ts(False, b"\x44" * 30, pid=0x100, pad=154))
+        self.assertTrue(segment.pes_whole())
+        segment.follow(0x100, ts(False, b"\x44" * 184, pid=0x100))
+        self.assertTrue(segment.padding_broken)
+        segment.follow(0x100, ts(False, b"\x44" * 30, pid=0x100, pad=154))
+        self.assertFalse(segment.pes_whole())
         # a start packet that is not a PES start is not tracked
         segment.follow(0x103, ts(True, b"\x00\x01\x02", pid=0x103))
         self.assertNotIn(0x103, segment.open_pes)

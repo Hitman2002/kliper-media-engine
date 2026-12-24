@@ -84,6 +84,10 @@ class Channel:
                 self.program.observe(packet)
             if self.writer and self.program.ready:
                 self.writer.packet(packet, self.program, record.received_us)
+        if self.writer and self.writer.stop_boundary:
+            # The Stop waited for the unit in flight and its boundary has come: end the session now.
+            self.writer.finalize()
+            self.writer = None
 
     def control(self):
         """Apply what the catalog asks for; runs a few times per second."""
@@ -102,8 +106,10 @@ class Channel:
                 )
                 self.catalog.finish_operations(session["id"], "start")
         if session and session["stop_requested"]:
-            self.writer.finalize()
-            self.writer = None
+            wait_us = int(self.settings.stop_wait_seconds * 1_000_000)
+            if not self.writer.stop_wait(now_us(), self.last_data_us, wait_us):
+                self.writer.finalize()
+                self.writer = None
         idle_us = self.settings.idle_close_seconds * 1_000_000
         if (
             self.writer
@@ -127,7 +133,7 @@ class Channel:
     def shutdown(self):
         """Publish the open segment; the session stays active and resumes later."""
         if self.writer:
-            self.writer.close_segment()
+            self.writer.close_segment(seal=True)
             self.writer._end_epoch()
             self.writer.release_feed()
 

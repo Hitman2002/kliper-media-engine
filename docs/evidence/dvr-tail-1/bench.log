@@ -1,0 +1,7 @@
+# bench_packet.py (follow tracking on/off, same code), best of 7 rounds, one pass each:
+packets=28115 bytes=5285620 with=0.260s without=0.269s extra=-0.317us/packet (-3.3% of the record path)
+# A/B against the unchanged base (origin/feature/local-media-pipeline, no tracking), alternating, best of 5, three repetitions:
+# BASE = base tree "with" column; NEW = this branch "with" column (seconds for 28115 TS packets, 5.3 MB, real Channel.record path)
+BASE with=0.313 0.329 0.316   NEW with=0.341 0.289 0.296
+# base-vs-base noise (same code, "with" vs "without" no-op): +0.755, -0.471, -0.559 us/packet; new-vs-no-op: +1.582, -0.010, -0.275 us/packet
+# conclusion: no difference beyond the +-0.5..1.6 us/packet noise of this machine; worst observed 1.6 us/packet = 0.85 % of a core at 5.3k packets/s (8 Mb/s)

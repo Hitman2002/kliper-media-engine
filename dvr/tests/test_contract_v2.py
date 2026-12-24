@@ -14,6 +14,7 @@ import tempfile
 import threading
 import unittest
 from unittest import mock
+import time
 import uuid
 
 from fastapi.testclient import TestClient
@@ -123,7 +124,13 @@ class V2Case(unittest.TestCase):
             "stop",
             {"channel_id": CHANNEL_A, "session_id": sid or self.sid},
         )
-        self.channel.control()
+        # DVR-TAIL-1.1: a Stop may wait, boundedly, for the unit in flight to end
+        deadline = time.monotonic() + 4
+        while True:
+            self.channel.control()
+            if self.channel.writer is None or time.monotonic() > deadline:
+                break
+            time.sleep(0.02)
 
     def generation(self, announcement, backend="cpu"):
         return self.store.reserve_generation(
@@ -204,7 +211,6 @@ class WrapTest(V2Case):
         self.assertGreater(self.catalog.segments(self.sid)[-1]["pts_start"], WRAP)
         fixture = v2.case("wrap")
         checked = 0
-        last_pts = fixture["segments"][-1]["frames"][-1][1]
         for segment in fixture["segments"]:
             for _, original, proxy in segment["frames"]:
                 found = self.store.resolve(
@@ -217,18 +223,8 @@ class WrapTest(V2Case):
                 )
                 self.assertEqual(found["original_pts"], original)
                 self.assertEqual(found["utc_us"], expected)
-                if original == last_pts:
-                    # DVR-TAIL-1: a Stop ends the Original before a video unit that cannot be
-                    # proven whole (no declared PES length); the frame is said to be missing,
-                    # never READY from an unproven tail.
-                    self.assertEqual(found["original"]["status"], "UNVERIFIED")
-                    self.assertEqual(
-                        found["original"]["reason"],
-                        "frame_not_found_in_original_segment",
-                    )
-                else:
-                    self.assertEqual(found["original"]["status"], "READY", (original,))
-                    self.assertEqual(found["original"]["verification"], "CONFIRMED")
+                self.assertEqual(found["original"]["status"], "READY", (original,))
+                self.assertEqual(found["original"]["verification"], "CONFIRMED")
                 checked += 1
         self.assertEqual(checked, 150)
         # The frame exactly at the wrap: one second after the start.

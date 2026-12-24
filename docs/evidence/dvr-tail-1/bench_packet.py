@@ -5,6 +5,7 @@
 
 Feeds the same generated stream through the real Channel.record path, with and without the tracking
 (follow replaced by a no-op), alternating, and prints the best time per pass and the difference."""
+
 import sys
 import tempfile
 import time
@@ -20,11 +21,17 @@ from dvr.wire import Record
 
 def one_pass(data):
     with rig() as (_, api, _, catalog, channel):
-        api.post(f"/api/v1/channels/{CHANNEL}/recording/start", json={},
-                 headers={**AUTH, "Idempotency-Key": str(uuid.uuid4())})
+        api.post(
+            f"/api/v1/channels/{CHANNEL}/recording/start",
+            json={},
+            headers={**AUTH, "Idempotency-Key": str(uuid.uuid4())},
+        )
         channel.control()
         channel.feed_wait()
-        records = [Record(0, n, now_us() + n * 40, data[i:i + 1316]) for n, i in enumerate(range(0, len(data), 1316))]
+        records = [
+            Record(0, n, now_us() + n * 40, data[i : i + 1316])
+            for n, i in enumerate(range(0, len(data), 1316))
+        ]
         started = time.perf_counter()
         for record in records:
             channel.record(record)
@@ -45,8 +52,10 @@ def main():
         best["without"] = min(best["without"], one_pass(data))
     segmenter.Segment.follow = real
     extra = best["with"] - best["without"]
-    print(f"packets={packets} bytes={len(data)} with={best['with']:.3f}s without={best['without']:.3f}s "
-          f"extra={extra * 1e6 / packets:.3f}us/packet ({100 * extra / best['without']:.1f}% of the record path)")
+    print(
+        f"packets={packets} bytes={len(data)} with={best['with']:.3f}s without={best['without']:.3f}s "
+        f"extra={extra * 1e6 / packets:.3f}us/packet ({100 * extra / best['without']:.1f}% of the record path)"
+    )
 
 
 if __name__ == "__main__":

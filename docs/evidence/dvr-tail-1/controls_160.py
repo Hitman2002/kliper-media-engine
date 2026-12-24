@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""DVR-TAIL-1.1: the 160 target controls (40 cuts of 320x240/8 s + 120 cuts of 640x360/12 s, fixed seed).
+
+    PYTHONPATH=. python3 docs/evidence/dvr-tail-1/controls_160.py MODE [N1 N2]      MODE: continue | gone | legacy
+
+``continue``: a Stop while the source goes on (the rest of the stream keeps arriving); ``gone``: the signal is
+gone at the cut; ``legacy``: the Stop path of before DVR-TAIL-1 (segment published as received; gone).
+Per cut, from the REAL recorder (Channel/SessionWriter, API, catalog): published segments' PES/ADTS integrity,
+strict ``ffmpeg -xerror`` of the last segment alone and per stream, digest, frames == duration, the recorded media
+packets as a gapless slice of the source, and the units the Stop had completely received (independent oracle on
+the source) against the units kept, plus the explicit ``tail_incomplete`` event where bytes were dropped."""
+
+import json
+import random
+import sys
+import tempfile
+from pathlib import Path
+
+from dvr import segmenter
+from dvr.tests import tailcheck
+from dvr.tests.tailrig import stop_and_inspect
+from dvr.tests.test_dvr import make_ts
+from dvr.tests.test_tail import AUDIO, judge
+
+
+def run(mode, seconds, size, count, seed):
+    with tempfile.TemporaryDirectory() as media:
+        data = make_ts(Path(media) / "a.ts", seconds=seconds, audio=2, size=size)
+    total = len(data) // 188
+    source = tailcheck.media_packets(data)
+    cuts = sorted(random.Random(seed).sample(range(total // 4, total - 5), count))
+    rows = []
+    for cut in cuts:
+        result = stop_and_inspect(
+            data,
+            cut * 188,
+            judge,
+            mode="continue" if mode == "continue" else "gone",
+            stop_wait_seconds=1.0 if mode == "continue" else 0.4,
+        )
+        media = result["media"]
+        start = source.index(media[0])
+        slice_ok = media == source[start : start + len(media)]
+        units = tailcheck.source_units(data, cut)
+        short = []
+        for pid, row in units.items():
+            kept = result["counts"].get(pid, 0)
+            need = (
+                row["started"] - (1 if pid in AUDIO else 0)
+                if mode == "continue"
+                else (row["whole"] if pid in AUDIO else row["started"] - 1)
+            )
+            if kept < need - (0 if mode == "continue" else 1):
+                short.append((hex(pid), kept, need))
+        damaged = bool(
+            result["cut"]
+            or result["adts"]
+            or result["errors"]
+            or result["rc"]
+            or not result["digest_ok"]
+            or result["frames"] != round(result["duration"] * 25)
+            or not slice_ok
+        )
+        row = {
+            "size": size,
+            "cut_packet": cut,
+            "damaged": damaged,
+            "slice_ok": slice_ok,
+            "units_short": short,
+            "events": result["events"],
+            "latency": round(result["latency"], 3),
+            "strict_rc": result["rc"],
+            "strict_errors": len(result["errors"]),
+            "cut_pes": bool(result["cut"]),
+            "adts": bool(result["adts"]),
+            "frames": result["frames"],
+            "duration": result["duration"],
+        }
+        rows.append(row)
+        print(json.dumps(row), flush=True)
+    return rows
+
+
+def main():
+    mode = sys.argv[1]
+    n1 = int(sys.argv[2]) if len(sys.argv) > 2 else 40
+    n2 = int(sys.argv[3]) if len(sys.argv) > 3 else 120
+    if mode == "legacy":
+        original = segmenter.SessionWriter.close_segment
+        segmenter.SessionWriter.close_segment = lambda self, next_dts=None, seal=False: (
+            original(self, next_dts, False)
+        )
+    rows = run(mode, 8, "320x240", n1, 40) + run(mode, 12, "640x360", n2, 40)
+    lat = sorted(r["latency"] for r in rows)
+    summary = {
+        "mode": mode,
+        "runs": len(rows),
+        "damaged": sum(r["damaged"] for r in rows),
+        "units_short": sum(bool(r["units_short"]) for r in rows),
+        "tail_incomplete_events": sum("tail_incomplete" in r["events"] for r in rows),
+        "latency_s": {
+            "p50": lat[len(lat) // 2],
+            "p95": lat[int(len(lat) * 0.95)],
+            "max": lat[-1],
+        },
+    }
+    print(json.dumps(summary))
+    return 1 if summary["damaged"] and mode != "legacy" else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

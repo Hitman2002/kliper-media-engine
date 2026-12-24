@@ -1,69 +1,80 @@
-# DVR-TAIL-1 · Kraj poslednjeg segmenta na Stop-u
+# DVR-TAIL-1 / 1.1 · Kraj segmenta: Stop, gubitak signala, gubitak podataka, novi izvor, gašenje
 
-Zasebna ciljana korekcija. Ne dira F2 dizajn (PR #30). Polazna osnova: `origin/feature/local-media-pipeline`; nalaz N1 iz STANDALONE-LAB-1.1 (PR #40, SHA `7c27cbbd9f604a46d8fb7b90e049306b43b9bb1c`, `dev/standalone/diagnose_tail.py`, `docs/evidence/standalone-lab-1/run/tail-diagnosis.json`). Bez merge-a i deploymenta.
+Zasebna ciljana korekcija, nezavisna od F2 dizajna (PR #30). Nalaz N1 iz STANDALONE-LAB-1.1 (PR #40, SHA `7c27cbbd9f604a46d8fb7b90e049306b43b9bb1c`, `dev/standalone/diagnose_tail.py`). PR #45 je draft; bez merge-a i deploymenta.
+
+**1.1 menja odluku iz prve verzije:** Contract v2.0 ostaje 150/150 (originalni test, bez ijedne izmene tvrdnji), a Stop ne gubi kompletno primljenu jedinicu. Prva verzija je uvek odbacivala poslednju video jedinicu i zato je spuštala v2.0 na 149/150; to je povučeno.
 
 ## Nalaz
 
-Kad Stop stigne dok izvor šalje, recorder staje između dva TS paketa, što je skoro uvek usred PES paketa. Poslednji segment sesije se objavljivao kakav je primljen. U PR-u #40 to je šest puta izmereno: video (`corrupt decoded frame`, `rc=183`) ili druga audio traka (`corrupt input packet`, ADTS okvir 139 B nepotpun), a ostali segmenti i prethodne linije se čisto dekodiraju. Uzrok je u `dvr/segmenter.py`: `finalize()` je zvao `close_segment()` bez ikakve provere granice PES-a (granica reza je TS paket).
+Kad izvor šalje, recorder staje između dva TS paketa, što je skoro uvek usred PES paketa. Segment se objavljivao kakav je primljen: poslednji segment Stop-a, ali i segment zatvoren zbog `signal_lost`, `data_loss`, `source_reconnect` i gašenja recorder-a. U PR-u #40 je šest puta izmereno da video (`corrupt decoded frame`, `rc=183`) ili druga audio traka (ADTS okvir 139 B nepotpun) ne prolaze strogo `-xerror` dekodiranje.
 
-## Reprodukcija na stvarnom kodu (pre ispravke)
+## Pravilo (šta je „cela” jedinica)
 
-`docs/evidence/dvr-tail-1/reproduce_tail.py` šalje generisan tok (H.264 + dve AAC trake, host ffmpeg) stvarnom `Channel`/`SessionWriter` do zadatog TS paketa, traži Stop kroz API i analizira objavljeni poslednji segment (cut PES, ADTS, `ffmpeg -xerror` nad samim segmentom, broj kadrova, digest iz kataloga). Isti rezovi pre i posle (fiksno seme).
+`Segment.follow` prati PES paket po PID-u (video i obe audio trake). PES je **ceo** kad je:
+1. stigla deklarisana dužina (audio uvek; video kad je deklariše), ili
+2. počeo sledeći PES istog toka (jedini dokaz za video bez deklarisane dužine; to je granica na kojoj Stop sme da završi), ili
+3. poslednji TS paket mu je **samo popuna** (adaptation field bez ijedne zastavice: bez PCR, RAI, privatnih podataka). To je **dokaz po svedočenju, ne po definiciji**: muksor popunjava samo paket koji završava PES. Zato se proverava u hodu: ako posle popunjenog paketa stigne još paketa istog PES-a, `padding_broken` se trajno upisuje za sesiju i ovaj dokaz se više ne koristi. Preostali rizik: muksor koji popuni usred PES-a, a prekid padne baš tada, pre prvog takvog primerka. Ostaje dokumentovan.
 
-| Serija | Rezova | Oštećen poslednji segment | `-xerror` greške | `rc=183` | PES presečen / ADTS nepotpun |
+PAT/PMT, PTS, `utc_us`, sidro, prethodni segmenti: nepromenjeni. Strogo `-xerror` nije ublaženo nigde.
+
+## Stop (`stop_wait`, ograničeno čekanje)
+
+`Channel.control` više ne zatvara odmah. Ako je sve u toku dokazano celo (tačka 1–3), Stop se završava odmah (čist kraj toka: nulta čekanja, 150/150). Inače sačeka **najviše `stop_wait_seconds` (podrazumevano 1,0 s, opseg 0–5, 0 = ne čekaj)** da počne sledeća video jedinica uz sve audio PES-ove celim: tada se segment zatvara tačno tu (`close_segment(next_dts=dts)`, isto kao prirodna granica), `stop_boundary` se postavlja i sve primljeno posle toga se ne čuva. Čekanje se prekida i ranije kad nema paketa 250 ms (ili 3 kadra): signal je nestao. Zatim `close_segment(seal=True)`.
+
+Nema neograničenog blokiranja: `control` se samo vraća (nikad ne spava), `record` nastavlja da prima. Posle granice `Channel.record` odmah završava sesiju.
+
+## Svi ostali putevi zatvaranja
+
+`break_timeline` (`signal_lost`, `data_loss`, `source_reconnect`, `timestamp_jump`) i gašenje recorder-a zovu `close_segment(seal=True)`. `_trim_tail` ostavlja segment ako je sve celo, inače ga odseca na poslednjoj početnoj granici video jedinice sa celim audio PES-ovima (`whole_until`), a ako takve nema, segment se ne objavljuje nego ostaje kao `orphan…`. Svaki odsečeni bajt (ili odbačen segment) se **eksplicitno beleži** događajem `tail_incomplete` u `events` (API: `gaps[]`, `has_gaps`), uz postojeći razlog prekida. Prirodne granice (ključni kadar) nisu menjane; njih proveravaju testovi preko svih objavljenih segmenata.
+
+## Dokazi
+
+**Šta granica PES-a znači za dekodirani sadržaj** (`proof_boundary.py`, bez menjanja koda): za SVAKI TS-paketni rez generisanog toka, `follow`/`pes_whole` se poredi sa nezavisnom istinom iz celog izvora.
+
+| Tok | Rezova | tvrdi „celo” | istina „celo” | lažno „celo” | propušteno (tačan pogodak popune) |
 |---|---|---|---|---|---|
-| pre ispravke, 320×240 (`before.log`, stvaran stari kod) | 40 | **35** | 32 | 1 | 4 / 4 |
-| pre ispravke, 640×360 (`before-640x360-legacy.log`, stari Stop put) | 120 | **115** | 110 | 3 | 8 / 8 |
-| posle ispravke, 320×240 (`after.log`) | 40 | **0** | 0 | 0 | 0 / 0 |
-| posle ispravke, 640×360 (`after-640x360.log`) | 120 | **0** | 0 | 0 | 0 / 0 |
+| 320×240, 8 s | 5.309 | 407 | 410 | **0** | 3 |
+| 640×360, 12 s | 16.793 | 612 | 614 | **0** | 2 |
 
-Napomena o merenju: većina oštećenja je presečen video PES (`Invalid level prefix` i slične poruke), koje ovaj ffmpeg prijavljuje kao grešku dekodera uz `rc=0`; zato se za oštećenje računa svaka poruka grešaka, ne samo `rc`. U PR-u #40 isto stanje daje `rc=183`.
+Dekodiranje (`ffmpeg -xerror`) 60+60 nasumičnih rezova po toku: **60/60 „celih” rezova je čisto**, broj dekodiranih video kadrova jednak broju video PES-ova i svi ADTS okviri celi; **60/60 „nije celo” rezova je oštećeno** (granica je bitna). Dokazi: `proof_boundary-*.log`. Ograničenje: ovo je dokaz za muksor ffmpeg-a; preostali rizik opisan gore.
 
-## Ispravka
+**160 ciljnih kontrola** (`controls_160.py`; isti rezovi kao u v1: 40 × 320×240/8 s + 120 × 640×360/12 s, seme 40; pravi `Channel`/`SessionWriter`, API, katalog):
 
-`dvr/segmenter.py`:
-- `Segment.follow(pid, paket)` prati PES pakete po PID-u (deklarisana dužina i primljeni bajtovi); `pes_whole()` je istina kad svaki praćeni PES ima celu deklarisanu dužinu.
-- Na svakom početku video jedinice `SessionWriter._video_unit` pamti `whole_until = (pomeraj, dts)` ako su svi audio PES paketi tada celi. Jedinica koja prethodi je tada završena, jer je sledeća počela (video PES nema deklarisanu dužinu, pa je to jedini dokaz).
-- `finalize()` zove `close_segment(stop=True)` → `_trim_tail`: ako je svaki PES u toku dokazano ceo, segment ostaje; inače se datoteka odseca (`truncate`) na `whole_until`, `sha256` i `bytes` se računaju iznova iz fajla, a trajanje se završava na DTS-u te tačke (isto kao na prirodnoj granici). Ako ne postoji nijedna dokazano cela video jedinica, segment se ne objavljuje nego se čuva kao `orphan…` (postojeće pravilo za nezavršene fajlove); bez ijednog segmenta sesija već danas završava kao `failed`/`no_media_recorded`.
-- Ništa se ne briše; PAT/PMT, PTS, `utc_us`, sidro timeline-a i prethodni segmenti su nepromenjeni. Putanje `break_timeline` (gubitak signala, rupa, ponovno povezivanje) i gašenje recorder-a **nisu menjane** (nisu deo ovog zadatka; vidi ograničenja).
+| Režim | Oštećen segment | Izgubljena kompletna jedinica | `tail_incomplete` | Stop (rig, bez takta) p50 / p95 / max |
+|---|---|---|---|---|
+| **v1 (staro, pre DVR-TAIL-1)** | **150 / 160** | — | 0 | — |
+| 1.1, izvor nastavlja posle Stop-a (`continue`) | **0 / 160** | **0** | 0 | 0,033 / 0,048 / 0,059 s |
+| 1.1, signal nestaje pri rezu (`gone`) | **0 / 160** | 0 | 150 (10 rezova su pali tačno na granicu) | 0,286 / 0,308 / 0,320 s |
 
-## Cena i izmereni efekat
+Za svaki rez: `-xerror` nad samim poslednjim segmentom čist, bez presečenog PES-a i nepotpunog ADTS-a, `sha256` i `bytes` u katalogu jednaki fajlu, `ffprobe` kadrovi == `round(duration·25)`, snimljeni media paketi su **neprekinut isečak izvora**, i svaka jedinica koju je Stop potpuno primio je sačuvana (nezavisni računski oracle nad izvorom).
 
-- Po Stop-u se ne čuva najviše jedan video kadar (0,04 s pri 25 fps) i audio uz njega: najviše 19.364 B u 155 uporedivih Stop-ova; u 5 slučajeva je Stop pao odmah posle ključnog kadra pa je ceo segment od jednog kadra odbačen (`orphan…`).
-- Trajanje u katalogu odgovara kadrovima u fajlu (`ffprobe -count_frames` == `round(duration·25)` u svih 160 rezova); digest iz kataloga jednak fajlu; `sessions.bytes` jednak zbiru segmenata.
-- Per-paketni trošak praćenja: `bench_packet.py` — 0,74 µs po TS paketu (7,4 % puta `Channel.record`, uključujući sha256 i upis; ≈ 4 ms CPU u sekundi na kanalu od 8 Mb/s). To je merenje na ovoj mašini, ne granica.
+**Contract v2.0:** `WrapTest::test_pts_wrap_gives_exact_utc_and_ready` prolazi **bez ijedne izmene tvrdnji**: 150/150 `READY`.
 
-## Promenjena očekivanja
+**Drugi putevi** (`test_tail.py`): za `signal_lost`, `data_loss`, `source_reconnect` i gašenje recorder-a × 5 rezova: svi objavljeni segmenti čisto dekodiraju, `sha256` jednak, sesija `completed`, `tail_incomplete` zabeležen; negativna kontrola bez pečata pokazuje oštećenje.
 
-Tri postojeća testa pretpostavljala su da se Stop nad tokom koji se završi čisto čuva do poslednjeg bajta. ffmpeg (i izvor u laboratoriji) upisuje video PES bez deklarisane dužine, pa poslednja video jedinica **ne može da se dokaže celom**; to je isti uslov koji čini rep oštećenim u PR-u #40.
+**Stop latencija** (`latency_stop.py`; izvor 6,95 Mb/s 1280×720 u realnom vremenu, takt `control` 200 ms kao u `serve`, 20 Stop-ova po režimu; vreme od API zahteva do završene sesije):
 
-| Test | Pre | Posle |
-|---|---|---|
-| `test_dvr.py::test_active_playlist_grows_and_ends_only_after_stop` | trajanja `[2.0, 2.0, 2.0, 2.0]` | `[2.0, 2.0, 2.0, 1.96]` |
-| `test_dvr.py::test_media_packets_are_original_and_both_audio_tracks_kept` | snimak je sufiks originala | snimak je neprekidan isečak originala (isti paketi, isti redosled) kome nedostaje manje od jedne video jedinice na kraju |
-| `test_contract_v2.py::WrapTest::test_pts_wrap_gives_exact_utc_and_ready` | svih 150 kadrova `READY` | 149 `READY`, poslednji `UNVERIFIED` / `frame_not_found_in_original_segment` (Original ga namerno ne čuva) |
+| Režim | p50 | p95 | max |
+|---|---|---|---|
+| staro (odmah, bez pečata) | 0,150 s | 0,224 s | 0,224 s |
+| 1.1, izvor nastavlja | 0,285 s | 0,388 s | 0,388 s |
+| 1.1, signal nestaje | 0,364 s | 0,471 s | 0,471 s |
 
-**Treći red menja ponašanje prihvaćenog Contract v2.0 testa i traži odluku vlasnika** (ispod). Proxy je za poslednji kadar primio bajtove iz `tap`-a (uključujući nepotpun deo), pa Proxy kadar bez Original kadra sada kaže `UNVERIFIED`, a ne `READY` nad oštećenim Original-om.
+Gornja granica po konstrukciji: `stop_wait_seconds` + jedan takt (1,2 s); izmereno ≤ 0,47 s. Dodatno ≈ 0,14 s u odnosu na staro: čeka se granica sledećeg kadra (≤ 40 ms) i celina audio PES-a, a idle prag od 250 ms važi kad signala nema.
 
-## Ostalo što je provereno
+**Performanse** (`bench.log`): praćenje po paketu nije merljivo iznad šuma ove mašine (±0,5–1,6 µs po TS paketu u tri uzastopna A/B poređenja sa nepromenjenom osnovom); najgore uočeno 1,6 µs = 0,85 % jednog jezgra pri 5,3k paketa/s (8 Mb/s). To su uzorci, ne granice.
 
-- `dvr/tests/test_tail.py` (6 testova): 14 slučajnih Stop-ova (nema presečenog PES-a, nema nepotpunog ADTS-a, `-xerror` čist, digest i bajtovi, tabele na početku, sve tri trake kad je segment ≥ 0,3 s), PTS/UTC mapiranje poslednjeg segmenta (`pts_start` je PTS prve video jedinice u fajlu; `utc_us` sledi iz sidra), prethodni segmenti bajt-za-bajt isti, segment bez cele jedinice se ne objavljuje, **negativna kontrola** (isti rezovi sa starim Stop putem moraju pokazati oštećenje), jedinični test praćenja deklarisanih dužina (uključujući popunu i video bez dužine).
-- Ceo `dvr/tests` (277 testova) pre izmene testova: 3 pada (gore); posle: videti izveštaj o izvršenim testovima u PR-u.
+## Promene postojećih testova
+
+Samo pomoćna funkcija `stop()` u `test_dvr.py` i `V2Case.stop` u `test_contract_v2.py`: posle API Stop-a zove `control()` u petlji (do 4 s) dok sesija ne završi, jer Stop sada ograničeno čeka. **Nijedna tvrdnja nije menjena** (trajanja `[2.0, 2.0, 2.0, 2.0]`, sufiks originala i 150/150 su kao u osnovi). Ceo `dvr/tests`: 281/281 lokalno (271 postojeći + 10 novih u `test_tail.py`).
 
 ## Ograničenja (iskreno)
 
-- Ostali putevi zatvaranja (`signal_lost`, `data_loss`, `source_reconnect`, gašenje recorder-a) i dalje objavljuju segment kakav je primljen; prekid usred PES-a je moguć i na njima. Lab ih nije pokazao (linije koje se završe gubitkom signala su čiste), ali to nije dokaz. Isti `_trim_tail` bi se mogao primeniti, uz odluku o ceni.
-- Proxy dovod (`tap`) i dalje prima poslednje bajtove netaknute; Proxy segmenti ostaju posao Proxy-ja.
-- Dokaz celine je deklarisana dužina (audio) i sledeći početak (video). Muksor koji video PES deklariše **sa** dužinom čuva i poslednju jedinicu; muksor koji ispunjava PES mimo deklarisane dužine nije obuhvaćen.
-- Praćenje pretpostavlja da audio PES svake trake ima deklarisanu dužinu; PES bez nje (nelogično za AAC) se tretira kao nedokaziv i vraća rez na raniju tačku ili odbacuje segment.
-- Provereno samo na H.264 + 1–2 AAC traka, 25 fps, 160 Stop-ova; HEVC i drugi muksori nisu merenja.
+- Dokaz celine po popuni (tačka 3) je svedočenje muksora, proveren u hodu; dokazan nad ffmpeg tokom (0 lažnih u svim rezovima), ne nad svim muksorima/enkoderima. HEVC, drugi muksori i hardverski enkoderi nisu izmereni.
+- Pri gubitku podataka (`data_loss`, `source_reconnect`) bajtovi posle rupe ionako ne postoje; zapis `tail_incomplete` kaže da je i rep pre rupe odsečen.
+- Proxy dovod (`tap`) i dalje prima poslednje bajtove netaknute; granica Stop-a se poklapa sa njim jer posle granice ništa ne ide ni u `tap`.
+- Nije izvršen: stvarni SRT/Docker lab (PR #40) sa 10 min toka, više kanala, HEVC. To je ulaz ENGINE-E2E (ispod).
 
-## Odluke za vlasnika
+## Uključivanje u zajednički ENGINE-E2E laboratorijski test
 
-1. **Jedan kadar na Stop-u** (podrazumevano, ovde primenjeno): sigurno dekodiranje po cenu 0,04 s. Alternativa A: sačekati do sledeće video jedinice posle Stop zahteva (ograničeno, npr. 1 s) pa tada završiti, čime se ne gubi ni jedan primljeni kadar dok tok teče; menja `Channel.control`/`finalize` i trajanje Stop-a. Alternativa B: heuristika popune poslednjeg paketa (jeftina, ali nije dokaz za svaki muksor; ne preporučuje se uz strogo `-xerror`).
-2. **Contract v2.0 test** (`READY` 149/150 umesto 150/150): potvrditi da je poslednji kadar posle Stop-a `UNVERIFIED` prihvatljiv, ili izabrati Alternativu A.
-3. Proširiti isto pravilo na `signal_lost`/`data_loss`/gašenje recorder-a (posebna odluka i zasebna revizija).
-
-## Izvršeno i planirano
-
-Izvršeno: sve gore navedeno u lokalnom okruženju (host ffmpeg 7.x/8.x, Python 3.12). Nije izvršeno: stvarni SRT/Docker lab iz PR-a #40 sa 10 min toka, više kanala, HEVC, Firefox/WebKit; to ostaje planirano i traži zaseban zahtev.
+Konačni kandidat je SHA grane `fix/dvr-tail-1-stop-final-segment` (u izveštaju PR-a). Promena je samo u `dvr/` (+ dokumentacija): **nema novih ruta, šeme baze ni izmena API ugovora**; nova opcija `stop_wait_seconds` (podrazumevano 1,0) u DVR konfiguraciji; novi razlog `tail_incomplete` u `gaps[]` kataloga. Prijemni kriterijumi za E2E: (1) Stop na živom SRT toku daje poslednji segment koji prolazi `ffmpeg -xerror`; (2) nijedan `tail_incomplete` pri Stop-u dok signal postoji; (3) `/recording`, `/api/v1/sessions/{id}` i `/proxy/...` odgovori nepromenjeni; (4) latencija Stop-a ≤ 1,2 s.
