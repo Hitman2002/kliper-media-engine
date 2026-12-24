@@ -25,7 +25,7 @@ Proxy HLS (`/proxy/{session}/index.m3u8`, muxed, N audio traka) dobija master pl
 2. `master.m3u8` samo za sesije sa najmanje 2 audio trake; za 0 ili 1 traku ostaje današnji `index.m3u8` bez promene ponašanja. Broj traka iz `audio_count()` prvog segmenta, keširan po sesiji; ako se broj traka menja usred sesije, master se ne nudi.
 3. Imena „Traka 1..N” po indeksu audio toka u TS-u; jezik/naslov tek kad ugovor Clipper/Proxy to prosledi (`names=`); jezik se ne izmišlja.
 
-Status: preporuke, nisu odluka. Implementacija ruta počinje tek kad vlasnik spoji #47 i potvrdi ove tačke.
+**Odluka vlasnika (2026-12-24):** sve tri tačke odobrene; keš dodatno ograničen po veličini, a konkurentno generisanje ograničeno. Originalni snimci i postojeći Proxy segmenti ostaju bajt-za-bajt isti. Implementacija počinje tek posle nezavisnog prihvatanja i integracije PR-a #47, na zasebnoj grani, u koordinaciji sa vlasnikom PR-a #44; otvara se zaseban draft PR. Obavezni testovi: pozitivna i negativna autorizacija, integritet, konkurentan pristup, obe audio trake.
 
 ## Testovi (plan, nisu izvršeni)
 
