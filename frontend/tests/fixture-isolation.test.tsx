@@ -37,7 +37,7 @@ describe('fixture fault injection', () => {
   it('API mode ignores fixture-ttl, fixture-fail-after and fixture-delay', async () => {
     mount('api');
     const started = Date.now();
-    const ticket = await captured!.issue({ kind: 'proxy-dvr', sessionId: 'dvr-0001' });
+    const ticket = await captured!.issue({ kind: 'proxy-dvr', sessionId: 'dvr-0001', slot: 1 });
     expect(Date.now() - started).toBeLessThan(2_000); // not delayed by 20 s
     expect(Date.parse(ticket.expires_at) - Date.now()).toBeGreaterThan(30_000); // not 1 s
     await expect(captured!.issue({ kind: 'proxy-live', slot: 1 })).resolves.toBeDefined(); // not failing
@@ -81,7 +81,7 @@ describe('fixture fault injection', () => {
     await act(async () => {});
     expect(window).not.toHaveProperty('__fixturePlayback');
     expect(captured).not.toBe(demoAdapter);
-    const ticket = await captured!.issue({ kind: 'proxy-dvr', sessionId: 'dvr-0001' });
+    const ticket = await captured!.issue({ kind: 'proxy-dvr', sessionId: 'dvr-0001', slot: 1 });
     expect(Date.parse(ticket.expires_at) - Date.now()).toBeGreaterThan(30_000);
   });
 

@@ -1,6 +1,8 @@
 """FastAPI entry point for the Phase 1B.1 control plane."""
 
 import logging
+import os
+import time
 from typing import Annotated
 from uuid import UUID
 
@@ -27,7 +29,18 @@ from .models import (
     Status,
     Telemetry,
 )
+from .integration import Integration
 from .lab_gate import LabGate
+from .links import canonical
+from .playback import (
+    SESSION,
+    PlaybackRequest,
+    PlaybackTicket,
+    edge,
+    issue,
+    verify_session,
+)
+from .telemetry import MonitoringChannels, Sources, monitor_all, monitor_channel
 from .request_guard import ChannelMutationGuard
 from .settings import Credential, Settings
 
@@ -36,7 +49,11 @@ bearer = HTTPBearer(auto_error=False, scheme_name="KliperBearer")
 
 
 def create_app(
-    settings: Settings | None = None, lab_gate: LabGate | None = None
+    settings: Settings | None = None,
+    lab_gate: LabGate | None = None,
+    integration: Integration | None = None,
+    clock=time.time,
+    fetch=None,
 ) -> FastAPI:
     """Create the application with injected or owner-only file settings."""
     if settings is None:
@@ -44,6 +61,12 @@ def create_app(
             settings = Settings.load()
         except (OSError, ValueError, KeyError, TypeError):
             raise RuntimeError("invalid control-plane settings") from None
+    if integration is None and os.environ.get("KLIPER_INTEGRATION_FILE"):
+        try:
+            integration = Integration.load(os.environ["KLIPER_INTEGRATION_FILE"])
+        except (OSError, ValueError, KeyError, TypeError):
+            raise RuntimeError("invalid integration settings") from None
+    sources = Sources(integration, clock, fetch) if integration else None
     app = FastAPI(title="Kliper Media Engine Control Plane", version="1.0.0")
     app.add_middleware(ChannelMutationGuard, settings=settings)
     api = "/api/v1/channels"
@@ -238,10 +261,54 @@ def create_app(
     def status(channel_id: UUID) -> Status:
         return lookup(channel_id).status
 
-    @app.get(api + "/{channel_id}/telemetry", dependencies=[Depends(identify)])
+    @app.get(
+        api + "/{channel_id}/telemetry",
+        dependencies=[Depends(identify)],
+        response_model_exclude_none=True,
+    )
     def telemetry(channel_id: UUID) -> Telemetry:
-        lookup(channel_id)
-        return Telemetry()
+        channel = lookup(channel_id)
+        if sources is None:
+            return Telemetry()
+        reading = monitor_channel(sources, channel)
+        # `available` is true only when the Gateway itself reported fresh data; the detail is per field.
+        fresh = reading.gateway_state.available
+        return Telemetry(
+            available=fresh,
+            reason=None if fresh else reading.gateway_state.reason,
+            monitoring=reading.model_dump(exclude_none=True),
+        )
+
+    if sources is not None:
+
+        @app.get(
+            "/api/v1/monitoring/channels",
+            dependencies=[Depends(identify)],
+            response_model_exclude_none=True,
+        )
+        def monitoring() -> MonitoringChannels:
+            return monitor_all(sources, database.list_channels(settings))
+
+        @app.post(api + "/{channel_id}/playback", dependencies=[Depends(manage)])
+        def playback(channel_id: UUID, body: PlaybackRequest) -> PlaybackTicket:
+            channel = lookup(channel_id)
+            if not integration.playback_key_file or not integration.public_base_url:
+                raise HTTPException(503, {"code": "playback_not_configured"})
+            if body.kind == "proxy-dvr":
+                if not SESSION.fullmatch(body.session_id or ""):
+                    raise HTTPException(422, "Invalid request configuration")
+                try:
+                    verify_session(
+                        sources, canonical(channel.id), body.session_id or ""
+                    )
+                except HTTPException as error:
+                    raise HTTPException(error.status_code, error.detail) from None
+            ticket = issue(integration, channel.id, body, sources.clock())
+            return JSONResponse(
+                ticket.model_dump(), headers={"Cache-Control": "no-store"}
+            )
+
+        app.include_router(edge(integration, sources, sources.clock))
 
     gate = lab_gate if lab_gate is not None else LabGate(settings.lab_lifecycle)
 

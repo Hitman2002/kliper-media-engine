@@ -6,7 +6,7 @@
  * as a whole with a controlled error, never partially used.
  */
 import { ApiError } from './errors';
-import type { Channel, Config, OperationAccepted, OperationView, Status, Telemetry } from './types';
+import type { Channel, Config, OperationAccepted, OperationView, Status, Telemetry, WireReading } from './types';
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
@@ -128,10 +128,47 @@ export function operation(raw: unknown): OperationView {
   };
 }
 
+const READING_KEYS = [
+  'gateway_state',
+  'signal',
+  'input_bitrate_kbps',
+  'rtt_ms',
+  'loss_percent',
+  'retransmissions',
+  'uptime_seconds',
+  'reconnects',
+  'dvr',
+  'proxy',
+  'video',
+  'audio_tracks',
+] as const;
+
+/**
+ * Telemetry is either the legacy "supervisor not connected" answer or a real monitoring object.
+ * A reading is a value or a reason, never both and never neither; anything else is refused whole.
+ */
 export function telemetry(raw: unknown): Telemetry {
   const t = object(raw);
-  if (t.available !== false || t.reason !== 'supervisor_not_connected') fail();
-  return { available: false, reason: 'supervisor_not_connected' };
+  if (typeof t.available !== 'boolean') fail();
+  const reason = t.reason === undefined ? undefined : text(t.reason, 64, TOKEN);
+  if (t.monitoring === undefined) {
+    if (t.available !== false || reason !== 'supervisor_not_connected') fail();
+    return { available: false, reason };
+  }
+  if (t.available === (reason !== undefined)) fail();
+  const m = object(t.monitoring);
+  const monitoring: Record<string, WireReading> = {};
+  for (const key of READING_KEYS) {
+    const r = object(m[key]);
+    if (typeof r.available !== 'boolean') fail();
+    if (r.available) {
+      if (r.value === undefined || r.value === null || r.reason !== undefined) fail();
+      monitoring[key] = { available: true, value: r.value };
+    } else {
+      monitoring[key] = { available: false, reason: text(r.reason, 64, TOKEN) };
+    }
+  }
+  return { available: bool(t.available), reason, monitoring };
 }
 
 /** Runs a parser on a response; any mismatch becomes one controlled error. */

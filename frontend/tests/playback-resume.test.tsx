@@ -13,7 +13,7 @@ import { Player } from '../src/components/Player';
 import { RETRY } from '../src/components/playbackSession';
 
 const live = { kind: 'proxy-live', slot: 1 } as const;
-const dvr = { kind: 'proxy-dvr', sessionId: 'dvr-0001' } as const;
+const dvr = { kind: 'proxy-dvr', sessionId: 'dvr-0001', slot: 1 } as const;
 const ticket = (ms: number, n: number, isLive: boolean): PlaybackTicket => ({
   url: `/signed/${n}/x.m3u8`, expires_at: new Date(Date.now() + ms).toISOString(), origin: 'engine', live: isLive,
 });

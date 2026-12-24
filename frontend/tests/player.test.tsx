@@ -14,7 +14,7 @@ import { Player, RETRY, renewDelay } from '../src/components/Player';
 import { signedPath } from '../scripts/synthetic-live';
 
 const live: PlaybackRequest = { kind: 'proxy-live', slot: 1 };
-const dvr: PlaybackRequest = { kind: 'proxy-dvr', sessionId: 'dvr-0001' };
+const dvr: PlaybackRequest = { kind: 'proxy-dvr', sessionId: 'dvr-0001', slot: 1 };
 
 /** Records every attach/destroy so tests can prove nothing is left running. */
 function harness() {
@@ -263,7 +263,7 @@ describe('signed URL helpers', () => {
   });
 
   it('refuses a malformed recording id', async () => {
-    await expect(new MockPlaybackApi().issue({ kind: 'proxy-dvr', sessionId: '../x' })).rejects.toBeInstanceOf(
+    await expect(new MockPlaybackApi().issue({ kind: 'proxy-dvr', sessionId: '../x', slot: 1 })).rejects.toBeInstanceOf(
       PlaybackUnavailable,
     );
   });

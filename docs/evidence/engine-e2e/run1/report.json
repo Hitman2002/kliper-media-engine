@@ -1,0 +1,341 @@
+{
+ "source": {
+  "sha256": "0e3bf2ec294cf8158c5ffe6a317027fa81aaff1ff97ac350ad5b3a4e90a39cd7",
+  "seconds": 60,
+  "actual_total_kbps": 2375,
+  "audio_hz": [
+   440,
+   880
+  ]
+ },
+ "measured_input_kbps": 2551.767,
+ "identities": {
+  "control_plane": "95725060-8592-42e1-960b-c137193d6ab9",
+  "gateway_config": "95725060-8592-42e1-960b-c137193d6ab9",
+  "dvr_status": "95725060-8592-42e1-960b-c137193d6ab9",
+  "dvr_session": "95725060-8592-42e1-960b-c137193d6ab9"
+ },
+ "negative_set": {
+  "no_signature": {
+   "status": 403,
+   "media_bytes": 0
+  },
+  "bad_signature": {
+   "status": 403,
+   "media_bytes": 0
+  },
+  "other_channel": {
+   "status": 403,
+   "media_bytes": 0
+  },
+  "later_expiry": {
+   "status": 403,
+   "media_bytes": 0
+  },
+  "original_route": {
+   "status": 404,
+   "media_bytes": 0
+  },
+  "dvr_original_direct": {
+   "status": 404,
+   "media_bytes": 0
+  },
+  "traversal": {
+   "status": 404,
+   "media_bytes": 0
+  },
+  "kind_swapped": {
+   "status": 403,
+   "media_bytes": 0
+  },
+  "private_manifest": {
+   "status": 404,
+   "media_bytes": 0
+  }
+ },
+ "seek_boundary": {
+  "segment_pair": [
+   "1/000000000.ts",
+   "1/000000001.ts"
+  ],
+  "last_pts_s": 3.381333,
+  "next_first_pts_s": 3.421333,
+  "gap_s": 0.04
+ },
+ "checks": [
+  {
+   "name": "channel_created",
+   "ok": true,
+   "blocking": true,
+   "detail": {
+    "status": 201
+   }
+  },
+  {
+   "name": "identity_links_consistent",
+   "ok": true,
+   "blocking": true,
+   "detail": []
+  },
+  {
+   "name": "telemetry_fresh_with_signal",
+   "ok": true,
+   "blocking": true,
+   "detail": {
+    "signal": {
+     "available": true,
+     "value": "present",
+     "source": "gateway_health"
+    },
+    "input_bitrate_kbps": {
+     "available": true,
+     "value": 8614.714,
+     "source": "gateway_health"
+    },
+    "rtt_ms": {
+     "available": true,
+     "value": 0.042,
+     "source": "gateway_health"
+    },
+    "loss_percent": {
+     "available": true,
+     "value": 0.0,
+     "source": "gateway_health"
+    }
+   }
+  },
+  {
+   "name": "input_bitrate_within_40_percent_of_source",
+   "ok": true,
+   "blocking": true,
+   "detail": {
+    "measured_kbps": 2551.767,
+    "source_kbps": 2375
+   }
+  },
+  {
+   "name": "recording_started",
+   "ok": true,
+   "blocking": true,
+   "detail": {
+    "status": 202
+   }
+  },
+  {
+   "name": "telemetry_reports_dvr_recording",
+   "ok": true,
+   "blocking": true,
+   "detail": null
+  },
+  {
+   "name": "one_identity_in_all_components",
+   "ok": true,
+   "blocking": true,
+   "detail": {
+    "control_plane": "95725060-8592-42e1-960b-c137193d6ab9",
+    "gateway_config": "95725060-8592-42e1-960b-c137193d6ab9",
+    "dvr_status": "95725060-8592-42e1-960b-c137193d6ab9",
+    "dvr_session": "95725060-8592-42e1-960b-c137193d6ab9"
+   }
+  },
+  {
+   "name": "live_ticket_playlist_served",
+   "ok": true,
+   "blocking": true,
+   "detail": null
+  },
+  {
+   "name": "live_playlist_no_store_and_no_credentials",
+   "ok": true,
+   "blocking": true,
+   "detail": null
+  },
+  {
+   "name": "live_segment_served",
+   "ok": true,
+   "blocking": true,
+   "detail": {
+    "bytes": 175404
+   }
+  },
+  {
+   "name": "live_has_one_video_and_two_audio",
+   "ok": true,
+   "blocking": true,
+   "detail": [
+    "video",
+    "audio",
+    "audio"
+   ]
+  },
+  {
+   "name": "live_audio_identity_440_880",
+   "ok": true,
+   "blocking": true,
+   "detail": [
+    440,
+    880
+   ]
+  },
+  {
+   "name": "negative_set_denied_with_zero_media_bytes",
+   "ok": true,
+   "blocking": true,
+   "detail": {
+    "no_signature": {
+     "status": 403,
+     "media_bytes": 0
+    },
+    "bad_signature": {
+     "status": 403,
+     "media_bytes": 0
+    },
+    "other_channel": {
+     "status": 403,
+     "media_bytes": 0
+    },
+    "later_expiry": {
+     "status": 403,
+     "media_bytes": 0
+    },
+    "original_route": {
+     "status": 404,
+     "media_bytes": 0
+    },
+    "dvr_original_direct": {
+     "status": 404,
+     "media_bytes": 0
+    },
+    "traversal": {
+     "status": 404,
+     "media_bytes": 0
+    },
+    "kind_swapped": {
+     "status": 403,
+     "media_bytes": 0
+    },
+    "private_manifest": {
+     "status": 404,
+     "media_bytes": 0
+    }
+   }
+  },
+  {
+   "name": "non_admin_token_gets_no_ticket",
+   "ok": true,
+   "blocking": true,
+   "detail": {
+    "status": 401
+   }
+  },
+  {
+   "name": "original_kind_refused",
+   "ok": true,
+   "blocking": true,
+   "detail": {
+    "status": 422
+   }
+  },
+  {
+   "name": "telemetry_signal_absent_after_source_stops",
+   "ok": true,
+   "blocking": true,
+   "detail": {
+    "available": true,
+    "value": "absent",
+    "source": "gateway_health"
+   }
+  },
+  {
+   "name": "telemetry_unavailable_with_reason_when_gateway_stops",
+   "ok": true,
+   "blocking": true,
+   "detail": {
+    "available": false,
+    "reason": "stale",
+    "rtt": {
+     "available": false,
+     "source": "gateway_health",
+     "reason": "stale"
+    }
+   }
+  },
+  {
+   "name": "telemetry_recovers_fresh_after_restart",
+   "ok": true,
+   "blocking": true,
+   "detail": null
+  },
+  {
+   "name": "recording_stopped",
+   "ok": true,
+   "blocking": true,
+   "detail": null
+  },
+  {
+   "name": "dvr_ticket_issued",
+   "ok": true,
+   "blocking": true,
+   "detail": {
+    "status": 200
+   }
+  },
+  {
+   "name": "dvr_playlist_served_and_complete",
+   "ok": true,
+   "blocking": true,
+   "detail": {
+    "status": 200,
+    "segments": 7
+   }
+  },
+  {
+   "name": "dvr_epoch_change_is_marked_discontinuity",
+   "ok": true,
+   "blocking": true,
+   "detail": {
+    "epoch_boundaries": 1
+   }
+  },
+  {
+   "name": "dvr_seek_across_segment_boundary_continuous",
+   "ok": true,
+   "blocking": true,
+   "detail": {
+    "segment_pair": [
+     "1/000000000.ts",
+     "1/000000001.ts"
+    ],
+    "last_pts_s": 3.381333,
+    "next_first_pts_s": 3.421333,
+    "gap_s": 0.04
+   }
+  },
+  {
+   "name": "dvr_has_one_video_and_two_audio",
+   "ok": true,
+   "blocking": true,
+   "detail": [
+    "video",
+    "audio",
+    "audio"
+   ]
+  },
+  {
+   "name": "dvr_audio_identity_440_880",
+   "ok": true,
+   "blocking": true,
+   "detail": [
+    440,
+    880
+   ]
+  },
+  {
+   "name": "dvr_proxy_segments_decode_with_xerror",
+   "ok": true,
+   "blocking": true,
+   "detail": []
+  }
+ ],
+ "summary": "PASS"
+}

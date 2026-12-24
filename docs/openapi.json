@@ -837,19 +837,36 @@
     "type": "object"
    },
    "Telemetry": {
-    "description": "Unavailable telemetry until the supervisor supplies observations.",
+    "description": "Telemetry for one channel. Without a connected source it stays unavailable with a named reason.\n\n``monitoring`` is present only when the control plane reads real Gateway, DVR and Proxy sources; each of its fields\nis a measured value or an explicit reason, never a guess.",
     "properties": {
      "available": {
-      "const": false,
       "default": false,
       "title": "Available",
       "type": "boolean"
      },
+     "monitoring": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Monitoring"
+     },
      "reason": {
-      "const": "supervisor_not_connected",
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
       "default": "supervisor_not_connected",
-      "title": "Reason",
-      "type": "string"
+      "title": "Reason"
      }
     },
     "title": "Telemetry",

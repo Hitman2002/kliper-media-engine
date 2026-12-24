@@ -13,7 +13,8 @@ import { ApiError } from '../api/errors';
 import type { ExtrasApi } from '../api/extras';
 import { HttpMonitoringApi } from '../api/http-monitoring';
 import type { ChannelMetrics, MonitoringApi } from '../api/monitoring';
-import { UnavailablePlaybackApi, type PlaybackApi } from '../api/playback';
+import { HttpPlaybackApi } from '../api/http-playback';
+import { type PlaybackApi } from '../api/playback';
 import { HttpControlApi } from '../api/http';
 import { MockControlApi } from '../api/mock/control';
 import { MockExtrasApi } from '../api/mock/extras';
@@ -144,7 +145,8 @@ export function EngineProvider({
     };
   }, [demo, fixtures]);
   const [playback] = useState<PlaybackApi>(
-    () => injectedPlayback ?? (demo ? fixtures : new UnavailablePlaybackApi()),
+    () => injectedPlayback ??
+      (demo ? fixtures : new HttpPlaybackApi(session.token, () => listRef.current)),
   );
   const listRef = useRef<Channel[] | undefined>(undefined);
 

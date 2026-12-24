@@ -53,9 +53,19 @@ export interface Channel {
   status: Status;
 }
 
+/** One reading as the control plane reports it: a value from a named source, or a reason. */
+export interface WireReading {
+  available: boolean;
+  value?: unknown;
+  reason?: string;
+}
+
 export interface Telemetry {
-  available: false;
-  reason: 'supervisor_not_connected';
+  available: boolean;
+  /** A short code; present when nothing is available. */
+  reason?: string;
+  /** Present only when the control plane reads real Gateway, DVR and Proxy sources. */
+  monitoring?: Record<string, WireReading>;
 }
 
 export interface OperationAccepted {
