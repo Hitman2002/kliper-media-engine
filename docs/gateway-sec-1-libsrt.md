@@ -70,6 +70,20 @@ Nezavisna bezbednosna revizija je dala GO za tehnički sadržaj (libsrt 1.5.7 iz
 
 Stvarno učitana biblioteka u FFmpeg slici (a ne metapodaci) proverena je istom sondom kao za Gateway (`srtver`): verzija 1.5.7, fajl `/usr/local/lib/libsrt.so.1.5`, SHA-256 jednak zapisu izgradnje, `ld-musl --list libavformat` razrešava `libsrt.so.1.5` u `/usr/local/lib`, `apk info` bez libsrt-a, jedini `libsrt*` u slici pod `/usr/local/`, i `ffmpeg -protocols` izlistava `srt` (`test_libsrt_version.py`, 2 nova testa).
 
+### Otvoren nalaz F-SEC11-1: pošiljalac sa libsrt 1.5.7 gubi poslednji SRT paket pri zatvaranju (blokira zamenu pošiljaoca u `test_broadcast`)
+
+Zamena FFmpeg pošiljaoca bezbednom slikom (libsrt 1.5.7) **ruši `test_broadcast.test_720p50_eight_mbps_sixty_seconds`** (strogo dekodiranje, `decode_rc=183`). Gateway se nije menjao. Merenja (isti Gateway `kliper-sec1:release`, libsrt 1.5.7, isti test):
+
+| Pošiljalac | Pokretanja | Rezultat |
+|---|---|---|
+| `bluenviron/mediamtx:1.21.2-ffmpeg` (FFmpeg 8.1.2, libsrt 1.5.3-r1) | 3 | 3 prošla |
+| Alpine 3.24.4 `ffmpeg-8.1.4-r0` sa distributivnim libsrt 1.5.3-r1 | 2 | 2 prošla |
+| Alpine 3.24.4 `ffmpeg-8.1.4-r0` sa libsrt 1.5.7 (`gateway/tests/Dockerfile.ffmpeg`) | 4 + CI | 4 pala, 1 prošao (3 pada bez i 1 pad sa `linger=5`, 1 prolaz sa `linger=5`, 3 pada sa `linger=30`); pad i na GitHub runneru (`46674e5`) |
+
+Šta je utvrđeno: Gateway primi tačno ono što je poslato (`received_bytes == output_written_bytes == 67 524 524`, gubitak 0, diskontinuiteta 0, `cc_errors` 0, `size_mod_188` 0), a razlika prema punom izlazu pošiljaoca (isti FFmpeg koji piše u fajl daje 67 524 712 B i dekodira se čisto) je tačno **188 B, jedan TS paket na kraju**: poslednji PES audio toka je nepotpun (`PES packet size mismatch`, `dts` 61,35 s). Kod libsrt 1.5.3 kao pošiljaoca tail stigne, kod 1.5.7 ne. Kod linger-a nema razlike između izdanja (`CUDT::closeInternal` i podrazumevane vrednosti za live su iste u 1.5.3 i 1.5.7), pa uzrok nije utvrđen; nije dokazano da li je to ponašanje pošiljaoca pri zatvaranju ili prijema pri SHUTDOWN-u. Ovo je isti oblik kvara kao nalaz N1 iz STANDALONE-LAB-1.1 (poslednji segment presečen usred PES-a pri Stop-u) i moguće objašnjenje istorijskog `decode_rc=183` (nepotvrđeno): u labu je pošiljalac takođe sa libsrt 1.5.7.
+
+Posledica: nijedan kriterijum nije ublažen. Dok uzrok nije utvrđen, odluka (vlasnik): (a) za ovaj jedan test dozvoliti pošiljaoca sa libsrt 1.5.3 kao dokumentovan izuzetak (privatna mreža, pošiljalac prima samo pakete Gateway-a), ili (b) istražiti zatvaranje na strani pošiljaoca/prijema. Preostalih 106 testova u lokalnom pokretanju prolazi sa novim pošiljaocem (jedini drugi pad je `test_pilot_isolation`, koji lokalno zahteva Docker Desktop).
+
 ### Izolacija i preostali rizici testnog medijskog lanca
 
 | Komponenta | SRT implementacija | Stanje i izolacija |
