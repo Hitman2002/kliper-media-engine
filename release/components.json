@@ -1,0 +1,359 @@
+{
+  "attestations": [
+    {
+      "file": "lab/review/artifact.json",
+      "inputs": [
+        "gateway/Dockerfile",
+        "gateway/dvr_sink.c",
+        "gateway/dvr_sink.h",
+        "gateway/gateway.c",
+        "gateway/media_sink.c",
+        "gateway/media_sink.h",
+        "gateway/queue_lock.h"
+      ],
+      "name": "gateway"
+    }
+  ],
+  "buildkit": "moby/buildkit:v0.26.2@sha256:de10faf919fc71ba4eb1dd7bd6449566d012b0c9436b1c61bfee21d621b009aa",
+  "built_images": [
+    {
+      "changed": [
+        "etc/group",
+        "etc/passwd",
+        "etc/shadow"
+      ],
+      "context": "gateway",
+      "dockerfile": "gateway/Dockerfile",
+      "name": "gateway",
+      "platform": "linux/amd64",
+      "source_argument": "GATEWAY_SOURCE_SHA",
+      "source_label": "io.kliper.source-sha",
+      "stages": {
+        "": {
+          "unpackaged": [
+            "usr/local/bin/kliper-gateway"
+          ]
+        },
+        "build": {
+          "prefixes": [
+            "src/"
+          ],
+          "unpackaged": [
+            "gateway"
+          ]
+        }
+      },
+      "unpackaged": [
+        "etc/alpine-release",
+        "etc/apk/arch",
+        "etc/apk/repositories",
+        "etc/apk/world",
+        "etc/group-",
+        "etc/issue",
+        "etc/os-release",
+        "etc/passwd-",
+        "etc/secfixes.d/alpine",
+        "etc/shadow-",
+        "lib/apk/db/installed",
+        "lib/apk/db/lock",
+        "lib/apk/db/scripts.tar",
+        "lib/apk/db/triggers"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "except_prefix": [],
+      "files": [
+        "gateway/Dockerfile",
+        "gateway/dvr_sink.c",
+        "gateway/dvr_sink.h",
+        "gateway/gateway.c",
+        "gateway/media_sink.c",
+        "gateway/media_sink.h",
+        "gateway/queue_lock.h"
+      ],
+      "name": "gateway",
+      "prefix": [],
+      "role": "product"
+    },
+    {
+      "except_prefix": [],
+      "files": [
+        "gateway/channel.example.json",
+        "gateway/compose.pilot.yaml",
+        "gateway/kliper-pilot-ctl.sh",
+        "gateway/kliper-pilot-rollback.sh"
+      ],
+      "name": "gateway-pilot",
+      "prefix": [],
+      "role": "lab"
+    },
+    {
+      "except_prefix": [],
+      "files": [],
+      "name": "gateway-tests",
+      "prefix": [
+        "gateway/tests/"
+      ],
+      "role": "test"
+    },
+    {
+      "except_prefix": [
+        "control_plane/tests/",
+        "control_plane/requirements-test"
+      ],
+      "files": [],
+      "name": "control-plane",
+      "prefix": [
+        "control_plane/"
+      ],
+      "role": "product"
+    },
+    {
+      "except_prefix": [],
+      "files": [],
+      "name": "control-plane-tests",
+      "prefix": [
+        "control_plane/tests/",
+        "control_plane/requirements-test"
+      ],
+      "role": "test"
+    },
+    {
+      "except_prefix": [
+        "dvr/tests/"
+      ],
+      "files": [],
+      "name": "dvr",
+      "prefix": [
+        "dvr/"
+      ],
+      "role": "product"
+    },
+    {
+      "except_prefix": [],
+      "files": [],
+      "name": "dvr-tests",
+      "prefix": [
+        "dvr/tests/"
+      ],
+      "role": "test"
+    },
+    {
+      "except_prefix": [],
+      "files": [
+        "proxy/__init__.py",
+        "proxy/__main__.py",
+        "proxy/branch.py",
+        "proxy/contract-v2.schema.json",
+        "proxy/contract.py",
+        "proxy/coordinator.py",
+        "proxy/delivery.py",
+        "proxy/profile.py",
+        "proxy/timeline.py"
+      ],
+      "name": "proxy",
+      "prefix": [],
+      "role": "product"
+    },
+    {
+      "except_prefix": [],
+      "files": [],
+      "name": "proxy-tests",
+      "prefix": [
+        "proxy/fixtures/",
+        "proxy/test_"
+      ],
+      "role": "test"
+    },
+    {
+      "except_prefix": [],
+      "files": [
+        "proxy/bench.py",
+        "proxy/check.py",
+        "proxy/dvr_loss_probe.py",
+        "proxy/example.json"
+      ],
+      "name": "proxy-tools",
+      "prefix": [
+        "proxy/prep/"
+      ],
+      "role": "dev"
+    },
+    {
+      "except_prefix": [],
+      "files": [
+        "frontend/index.html",
+        "frontend/package-lock.json",
+        "frontend/package.json",
+        "frontend/tsconfig.json",
+        "frontend/vite.config.ts"
+      ],
+      "name": "frontend",
+      "prefix": [
+        "frontend/src/"
+      ],
+      "role": "product"
+    },
+    {
+      "except_prefix": [],
+      "files": [
+        "frontend/playwright.config.ts"
+      ],
+      "name": "frontend-tests",
+      "prefix": [
+        "frontend/e2e/",
+        "frontend/tests/"
+      ],
+      "role": "test"
+    },
+    {
+      "except_prefix": [],
+      "files": [
+        "frontend/.gitignore",
+        "frontend/README.md"
+      ],
+      "name": "frontend-tools",
+      "prefix": [
+        "frontend/scripts/"
+      ],
+      "role": "dev"
+    },
+    {
+      "except_prefix": [],
+      "files": [],
+      "name": "lab",
+      "prefix": [
+        "lab/",
+        "staging/"
+      ],
+      "role": "lab"
+    },
+    {
+      "except_prefix": [],
+      "files": [
+        ".gitattributes",
+        ".gitignore"
+      ],
+      "name": "dev-tools",
+      "prefix": [
+        "dev/",
+        "poc/"
+      ],
+      "role": "dev"
+    },
+    {
+      "except_prefix": [],
+      "files": [],
+      "name": "root-tests",
+      "prefix": [
+        "tests/"
+      ],
+      "role": "test"
+    },
+    {
+      "except_prefix": [],
+      "files": [
+        "AGENTS.md",
+        "CLAUDE.md",
+        "NEXT_TASK.md",
+        "PROJECT_CONTEXT.md",
+        "PROJECT_STATUS.md",
+        "README.md"
+      ],
+      "name": "docs",
+      "prefix": [
+        "docs/"
+      ],
+      "role": "docs"
+    },
+    {
+      "except_prefix": [],
+      "files": [],
+      "name": "ci",
+      "prefix": [
+        ".github/"
+      ],
+      "role": "ci"
+    },
+    {
+      "except_prefix": [
+        "release/tests/"
+      ],
+      "files": [],
+      "name": "release-tool",
+      "prefix": [
+        "release/"
+      ],
+      "role": "dev"
+    },
+    {
+      "except_prefix": [],
+      "files": [],
+      "name": "release-tests",
+      "prefix": [
+        "release/tests/"
+      ],
+      "role": "test"
+    }
+  ],
+  "contracts": [
+    "docs/dvr-openapi.json",
+    "docs/openapi.json",
+    "proxy/contract-v2.schema.json"
+  ],
+  "dependency_sources": [
+    {
+      "parser": "pip-lock",
+      "path": "control_plane/requirements-runtime.lock"
+    },
+    {
+      "parser": "pip-lock",
+      "path": "control_plane/requirements-test.lock"
+    },
+    {
+      "parser": "pip-lock",
+      "path": "release/requirements.lock"
+    },
+    {
+      "parser": "pip-lock",
+      "path": "release/requirements-pip24.lock"
+    },
+    {
+      "parser": "pip-lock",
+      "path": "release/requirements-pip25.lock"
+    },
+    {
+      "parser": "pip-lock",
+      "path": "release/requirements-test.lock"
+    },
+    {
+      "parser": "npm-lock-v3",
+      "path": "frontend/package-lock.json"
+    },
+    {
+      "parser": "dockerfile-apk",
+      "path": "gateway/Dockerfile"
+    }
+  ],
+  "image_repositories": [
+    "alpine",
+    "ubuntu",
+    "postgres",
+    "python",
+    "node",
+    "bluenviron/mediamtx",
+    "mcr.microsoft.com/playwright"
+  ],
+  "migrations_prefix": "control_plane/migrations/",
+  "sqlite_definitions": [
+    "dvr/catalog.py",
+    "dvr/proxy_store.py"
+  ],
+  "undeclared_dependency_modules": [
+    "dvr",
+    "proxy"
+  ],
+  "version_file": "release/VERSION"
+}
