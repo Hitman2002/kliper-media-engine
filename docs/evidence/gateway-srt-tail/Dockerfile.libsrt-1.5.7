@@ -1,0 +1,15 @@
+FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS libsrt
+RUN apk add --no-cache build-base=0.5-r4 cmake=4.2.3-r0 git=2.54.1-r0 linux-headers=7.0.0-r1 openssl-dev=3.5.10-r0
+COPY libsrt/ /libsrt/
+RUN /libsrt/build-libsrt.sh /opt/libsrt
+FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS build
+RUN apk add --no-cache build-base
+COPY --from=libsrt /opt/libsrt/include /usr/local/include
+COPY --from=libsrt /opt/libsrt/lib /usr/local/lib
+COPY tail.c /tail.c
+RUN cc -O2 -o /tail /tail.c -lsrt
+FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+RUN apk add --no-cache libstdc++ libgcc libcrypto3
+COPY --from=libsrt /opt/libsrt/lib /usr/local/lib
+COPY --from=build /tail /tail
+ENTRYPOINT ["/tail"]

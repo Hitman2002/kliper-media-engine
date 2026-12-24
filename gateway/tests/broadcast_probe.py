@@ -12,16 +12,21 @@ import uuid
 import ci_diagnostics
 
 MEDIA = os.environ.get("KLIPER_TEST_FFMPEG_IMAGE", "kliper-ffmpeg-srt:phase1a1-test")  # libsrt 1.5.7, GATEWAY-SEC-1.1
-# The synthetic sender closes its SRT socket as soon as ffmpeg finishes writing. Without a linger
-# the last ~0.4 s of buffered media (and sometimes half of the final frame) is discarded by the
-# sender itself, so the received file ends early; this is independent of the Gateway (see
-# docs/gateway-listener-recovery.md). `linger` only makes the sender drain its own buffer before it
-# closes; it changes neither the Gateway nor the decode criteria (`-xerror` stays).
-SENDER_LINGER_SECONDS = 5
+# GATEWAY-SEC-1.2 (F-SEC11-1): libsrt's receiver discards packets that have not yet reached their play time when the
+# sender's SHUTDOWN arrives, so a sender that closes right after its last write loses up to `latency` of stream tail
+# (the last TS packet in this test), with libsrt 1.5.3 and 1.5.7 alike. FFmpeg's srt:// output closes immediately and
+# `linger` does not address it (it waits for the sender buffer, not for the receiver's play time). The sender therefore
+# pipes FFmpeg into `srt-send`, which drains and then holds the connection for LATENCY_MS + margin before closing. The
+# Gateway and the decode criteria (`-xerror`) are unchanged.
+LATENCY_MS = 120
+SENDER_HOLD_MS = LATENCY_MS + 380
 
 
-def sender_url():
-    return f"srt://gateway:11020?mode=caller&latency=120000&linger={SENDER_LINGER_SECONDS}"
+def sender_command(ffmpeg_args):
+    """Shell-free argv: ffmpeg writes MPEG-TS to stdout, srt-send relays it and keeps the link open past the latency."""
+    script = ('set -o pipefail; ffmpeg "$@" -f mpegts pipe:1 | '
+              f'/usr/local/bin/srt-send gateway 11020 {LATENCY_MS} {SENDER_HOLD_MS}')
+    return ["sh", "-c", script, "sh", *ffmpeg_args]
 
 
 def run(*args, **kwargs):
@@ -88,7 +93,6 @@ def main():
             cpu_start = cpu_usec()
             start = time.monotonic()
             target = int(args.video_mbps * 1000000)
-            url = sender_url()
             if args.low_source:
                 rate_args = []
             elif args.vbr:
@@ -101,12 +105,12 @@ def main():
             mux_rate = int(args.mux_mbps * 1000000) if args.mux_mbps else target + 1000000
             mux_args = [] if args.low_source or args.vbr else ["-muxrate", str(mux_rate)]
             sender = run("docker", "run", "--rm", "--network", network,
-                         "--entrypoint", "ffmpeg", MEDIA, "-hide_banner", "-loglevel", "error",
-                         "-re", "-f", "lavfi", "-i", f"testsrc2=size={args.size}:rate={args.fps}",
-                         "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
-                         "-t", str(args.duration), "-c:v", "libx264", "-preset", "ultrafast",
-                         *rate_args, "-c:a", "aac", "-b:a", "128k",
-                         "-f", "mpegts", *mux_args, url,
+                         "--entrypoint", "sh", MEDIA,
+                         *sender_command(["-hide_banner", "-loglevel", "error",
+                                          "-re", "-f", "lavfi", "-i", f"testsrc2=size={args.size}:rate={args.fps}",
+                                          "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+                                          "-t", str(args.duration), "-c:v", "libx264", "-preset", "ultrafast",
+                                          *rate_args, "-c:a", "aac", "-b:a", "128k", *mux_args])[1:],
                          timeout=args.duration + 30)
             elapsed = time.monotonic() - start
             load_after = ci_diagnostics.host_load()

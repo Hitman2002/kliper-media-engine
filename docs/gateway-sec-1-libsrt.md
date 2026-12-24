@@ -70,19 +70,29 @@ Nezavisna bezbednosna revizija je dala GO za tehnički sadržaj (libsrt 1.5.7 iz
 
 Stvarno učitana biblioteka u FFmpeg slici (a ne metapodaci) proverena je istom sondom kao za Gateway (`srtver`): verzija 1.5.7, fajl `/usr/local/lib/libsrt.so.1.5`, SHA-256 jednak zapisu izgradnje, `ld-musl --list libavformat` razrešava `libsrt.so.1.5` u `/usr/local/lib`, `apk info` bez libsrt-a, jedini `libsrt*` u slici pod `/usr/local/`, i `ffmpeg -protocols` izlistava `srt` (`test_libsrt_version.py`, 2 nova testa).
 
-### Otvoren nalaz F-SEC11-1: pošiljalac sa libsrt 1.5.7 gubi poslednji SRT paket pri zatvaranju (blokira zamenu pošiljaoca u `test_broadcast`)
+### Nalaz F-SEC11-1 (GATEWAY-SEC-1.2): zatvoren, uzrok je prijemni bafer libsrt-a, a ne verzija
 
-Zamena FFmpeg pošiljaoca bezbednom slikom (libsrt 1.5.7) **ruši `test_broadcast.test_720p50_eight_mbps_sixty_seconds`** (strogo dekodiranje, `decode_rc=183`). Gateway se nije menjao. Merenja (isti Gateway `kliper-sec1:release`, libsrt 1.5.7, isti test):
+Zamena FFmpeg pošiljaoca slikom sa libsrt 1.5.7 rušila je `test_broadcast.test_720p50_eight_mbps_sixty_seconds` (`decode_rc=183`, poslednji TS paket od 188 B nedostaje). Gateway nije menjan, `-xerror` i kriterijumi su nepromenjeni.
 
-| Pošiljalac | Pokretanja | Rezultat |
-|---|---|---|
-| `bluenviron/mediamtx:1.21.2-ffmpeg` (FFmpeg 8.1.2, libsrt 1.5.3-r1) | 3 | 3 prošla |
-| Alpine 3.24.4 `ffmpeg-8.1.4-r0` sa distributivnim libsrt 1.5.3-r1 | 2 | 2 prošla |
-| Alpine 3.24.4 `ffmpeg-8.1.4-r0` sa libsrt 1.5.7 (`gateway/tests/Dockerfile.ffmpeg`) | 4 bez `linger` + 2 sa `linger=5` + 3 sa `linger=30` + CI | bez `linger`: 4 pada (lokalno) i pad na GitHub runneru (`46674e5`); `linger=5`: 1 pad, 1 prolaz; `linger=30`: 3 pada |
+**Uzrok (izmeren minimalnom reprodukcijom `docs/evidence/gateway-srt-tail/`, bez 60 s testa):** kada pošiljaoca stigne `srt_close`, šalje se SHUTDOWN. Prijemnik libsrt-a pri SHUTDOWN-u (`processCtrlShutdown`, `receiveMessage` u grani `m_bBroken`) vraća samo pakete čije je TSBPD vreme reprodukcije već prošlo; sve ostalo iz prijemnog bafera ostaje nečitljivo, a soket postaje nevažan (`SRT_EINVSOCK`, ponovni pokušaj čitanja u trajanju 400 ms vraća 0 paketa). Zato se gubi sve što je poslato u poslednjih `latency` ms pre zatvaranja, a u ovom testu to je tačno poslednji paket.
 
-Šta je utvrđeno: Gateway primi tačno ono što je poslato (`received_bytes == output_written_bytes == 67 524 524`, gubitak 0, diskontinuiteta 0, `cc_errors` 0, `size_mod_188` 0), a razlika prema punom izlazu pošiljaoca (isti FFmpeg koji piše u fajl daje 67 524 712 B i dekodira se čisto) je tačno **188 B, jedan TS paket na kraju**: poslednji PES audio toka je nepotpun (`PES packet size mismatch`, `dts` 61,35 s). Kod libsrt 1.5.3 kao pošiljaoca tail stigne, kod 1.5.7 ne. Kod linger-a nema razlike između izdanja (`CUDT::closeInternal` i podrazumevane vrednosti za live su iste u 1.5.3 i 1.5.7), pa uzrok nije utvrđen; nije dokazano da li je to ponašanje pošiljaoca pri zatvaranju ili prijema pri SHUTDOWN-u. Ovo je isti oblik kvara kao nalaz N1 iz STANDALONE-LAB-1.1 (poslednji segment presečen usred PES-a pri Stop-u) i moguće objašnjenje istorijskog `decode_rc=183` (nepotvrđeno): u labu je pošiljalac takođe sa libsrt 1.5.7.
+| Dokaz | Rezultat |
+|---|---|
+| Minimalni pošiljalac/prijemnik, zatvaranje odmah posle poslednjeg slanja (latencija 120 ms) | libsrt 1.5.7→1.5.7, 1.5.7→1.5.3, 1.5.3→1.5.7, 1.5.3→1.5.3: isti gubitak, nijedna kombinacija ne primi završni paket (3 pokretanja po varijanti) |
+| Isti pošiljalac, čekanje pre zatvaranja 30 ms / `linger=5` / pražnjenje pošiljaočevog bafera | gubitak ostaje (u obe verzije) |
+| Čekanje pre zatvaranja 130 ms (> latencija) | završni paket stigne (u obe verzije, 3/3) |
+| Prag zavisi od latencije | latencija 40 ms: čekanje 20 ms gubi, 60 ms prolazi; latencija 300 ms: 150 ms gubi, 320 ms prolazi |
+| Prijemnik posle SHUTDOWN-a | ne može da pročita rep (`SRT_EINVSOCK`, 0 paketa u 400 ms) |
+| FFmpeg pošiljalac `linger=5` → minimalni prijemnik | 1.5.7: dva pokretanja, oba bez 2 × 188 B; 1.5.3: jedno pokretanje bez 188 B, jedno potpuno. Verzija dakle nije uzrok. |
+| Kod libsrt-a | `closeInternal`/linger, `processCtrlShutdown` i `receiveMessage` su u 1.5.3 i 1.5.7 isti u ovom delu |
 
-Posledica: nijedan kriterijum nije ublažen. Dok uzrok nije utvrđen, odluka (vlasnik): (a) za ovaj jedan test dozvoliti pošiljaoca sa libsrt 1.5.3 kao dokumentovan izuzetak (privatna mreža, pošiljalac prima samo pakete Gateway-a), ili (b) istražiti zatvaranje na strani pošiljaoca/prijema. Preostalih 106 testova u lokalnom pokretanju prolazi sa novim pošiljaocem (jedini drugi pad je `test_pilot_isolation`, koji lokalno zahteva Docker Desktop).
+Zašto je 1.5.3 ranije "prolazio": gubitak zavisi od toga da li se poslednje slanje poklopi sa prozorom latencije pre zatvaranja, što je vremenski slučaj. Stari rezultat 3/3 sa libsrt 1.5.3 i raniji `linger=5` (PR #32; 18 od 18 bez pada) nisu bili dokaz ispravnosti; `linger` čeka samo pošiljaočev bafer, ne prijemni TSBPD. Veza sa istorijskim `decode_rc=183` i nalazom N1 (poslednji segment presečen u PES-u pri Stop-u) je moguća jer je isti oblik kvara, ali nije dokazana ovim ispitivanjem.
+
+**Ispravka (samo test lanac):** `gateway/tests/srt_send.c` je mali stdin→SRT relej (libsrt 1.5.7, deo `Dockerfile.ffmpeg`); posle kraja ulaza prazni svoj bafer i drži vezu otvorenom `LATENCY_MS + 380 ms = 500 ms` pre zatvaranja. `broadcast_probe.py` šalje `ffmpeg … -f mpegts pipe:1 | srt-send`; `&linger=5` je uklonjen jer nije rešavao uzrok. Gateway, `-xerror`, prag od 7,5 Mb/s, jednakost bajtova i ostali kriterijumi su nepromenjeni.
+
+**Rezultat:** originalni 60 s test sa libsrt 1.5.7 pošiljaocem i Gateway-om: 3 od 3 prolaze (65,0–65,5 s po pokretanju). Libsrt 1.5.3 je korišćen samo kao izolovana dijagnostička kontrola i nije u konačnom kandidatu.
+
+**Posledica za proizvodnju (rizik, ne ispravka u ovom PR-u):** pravi enkoder koji zatvori vezu odmah posle poslednjeg paketa izgubi najviše `latency` ms kraja toka bez obzira na Gateway. Gateway to ne može da povrati. Kraj segmenta/sesije koji zavisi od poslednjih bajtova toka (N1, DVR Stop) mora to uzeti u obzir; dalja analiza je za vlasnike DVR i Proxy modula.
 
 ### Izolacija i preostali rizici testnog medijskog lanca
 
