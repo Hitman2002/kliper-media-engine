@@ -84,18 +84,9 @@ def run(mode, seconds, size, count, seed):
     return rows
 
 
-def main():
-    mode = sys.argv[1]
-    n1 = int(sys.argv[2]) if len(sys.argv) > 2 else 40
-    n2 = int(sys.argv[3]) if len(sys.argv) > 3 else 120
-    if mode == "legacy":
-        original = segmenter.SessionWriter.close_segment
-        segmenter.SessionWriter.close_segment = lambda self, next_dts=None, seal=False: (
-            original(self, next_dts, False)
-        )
-    rows = run(mode, 8, "320x240", n1, 40) + run(mode, 12, "640x360", n2, 40)
-    lat = sorted(r["latency"] for r in rows)
-    summary = {
+def summarize(mode, rows):
+    lat = sorted(r["latency"] for r in rows) or [0.0]
+    return {
         "mode": mode,
         "runs": len(rows),
         "damaged": sum(r["damaged"] for r in rows),
@@ -107,8 +98,45 @@ def main():
             "max": lat[-1],
         },
     }
+
+
+def verdict(summary):
+    """Exit code: any damaged segment or ANY lost whole unit fails (``legacy`` is the negative control
+    of the old behaviour and only reports)."""
+    if summary["mode"] == "legacy":
+        return 0
+    return 1 if summary["damaged"] or summary["units_short"] > 0 else 0
+
+
+def check_log(path):
+    """Negative control: recompute the verdict from the rows of an earlier run log. The historical log
+    with the 12 lost units (v1_1/controls-gone.t1-before-fix.log) must fail."""
+    rows = []
+    for line in open(path):
+        line = line.strip()
+        if line.startswith("{") and '"cut_packet"' in line:
+            rows.append(json.loads(line))
+    mode = next((r.get("mode") for r in rows if r.get("mode")), "gone")
+    summary = summarize(mode, rows)
     print(json.dumps(summary))
-    return 1 if summary["damaged"] and mode != "legacy" else 0
+    return verdict(summary)
+
+
+def main():
+    mode = sys.argv[1]
+    if mode == "check-log":
+        return check_log(sys.argv[2])
+    n1 = int(sys.argv[2]) if len(sys.argv) > 2 else 40
+    n2 = int(sys.argv[3]) if len(sys.argv) > 3 else 120
+    if mode == "legacy":
+        original = segmenter.SessionWriter.close_segment
+        segmenter.SessionWriter.close_segment = lambda self, next_dts=None, seal=False: (
+            original(self, next_dts, False)
+        )
+    rows = run(mode, 8, "320x240", n1, 40) + run(mode, 12, "640x360", n2, 40)
+    summary = summarize(mode, rows)
+    print(json.dumps(summary))
+    return verdict(summary)
 
 
 if __name__ == "__main__":

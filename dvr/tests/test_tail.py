@@ -404,3 +404,33 @@ class TailTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ControlsVerdictTest(unittest.TestCase):
+    """The 160-controls script must FAIL on any lost whole unit (negative control: the historical log
+    with the 12 losses of DVR-TAIL-1.2) and pass on the accepted logs."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+
+        base = Path(__file__).resolve().parents[2] / "docs" / "evidence" / "dvr-tail-1"
+        spec = importlib.util.spec_from_file_location(
+            "controls_160", base / "controls_160.py"
+        )
+        cls.controls = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.controls)
+        cls.base = base
+
+    def test_the_historical_log_with_twelve_losses_fails(self):
+        log = self.base / "v1_1" / "controls-gone.t1-before-fix.log"
+        self.assertEqual(self.controls.check_log(log), 1)
+
+    def test_the_accepted_logs_pass(self):
+        for name in ("controls-gone.log", "controls-continue.log"):
+            self.assertEqual(self.controls.check_log(self.base / name), 0, name)
+
+    def test_one_lost_unit_is_enough_to_fail(self):
+        summary = {"mode": "continue", "damaged": 0, "units_short": 1}
+        self.assertEqual(self.controls.verdict(summary), 1)
+        self.assertEqual(self.controls.verdict({**summary, "units_short": 0}), 0)
