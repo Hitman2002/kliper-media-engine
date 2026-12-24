@@ -110,3 +110,7 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 ## QA-1.2 · Proxy referentni sadržaj
 
 [QA vodič i rezultati](qa-1.2-proxy-content.md) · [Harness](../dev/qa_proxy.py) · [Testovi](../dev/test_qa_proxy.py) · [Dokazi](evidence/qa-1.2/).
+
+## QA-2 · Paralelni lokalni medijski tok
+
+[Vodič i rezultati](qa-2-concurrent-media.md) · [Harness](../dev/qa2.py) · [Medijski oracle](../dev/qa2_media.py) · [Testovi](../dev/test_qa2.py) · [Dokazi](evidence/qa-2/).
