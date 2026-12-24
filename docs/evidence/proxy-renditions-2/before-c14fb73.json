@@ -1,0 +1,73 @@
+{
+ "R1": {
+  "25": {
+   "tracks": 2,
+   "strict_rc": {
+    "index": 0,
+    "v": 183,
+    "a0": 0,
+    "a1": 0,
+    "master": 183
+   },
+   "counter_breaks": {
+    "v": 16,
+    "a0": 16,
+    "a1": 16
+   },
+   "originals_untouched": true
+  },
+  "59.94": {
+   "tracks": 2,
+   "strict_rc": {
+    "index": 0,
+    "v": 183,
+    "a0": 0,
+    "a1": 0,
+    "master": 183
+   },
+   "counter_breaks": {
+    "v": 16,
+    "a0": 16,
+    "a1": 16
+   },
+   "originals_untouched": true
+  },
+  "half": {
+   "tracks": 2,
+   "strict_rc": {
+    "index": 0,
+    "v": 183,
+    "a0": 0,
+    "a1": 0,
+    "master": 183
+   },
+   "counter_breaks": {
+    "v": 16,
+    "a0": 16,
+    "a1": 16
+   },
+   "originals_untouched": true
+  }
+ },
+ "R2": {
+  "master_bandwidth": 400000,
+  "measured_peak_video_plus_heaviest_audio": 503840,
+  "bandwidth_covers_peak": false
+ },
+ "R3": {
+  "after_two_to_one_track": {
+   "publish_returned": 0,
+   "master_still_served": true,
+   "stale_playlists": [
+    "a0.m3u8",
+    "a1.m3u8",
+    "v.m3u8"
+   ]
+  },
+  "swapped_tracks_same_names": {
+   "a0_tone_hz_after_swap": 440,
+   "expected_hz": 880
+  },
+  "empty_derived_file_after_republish_bytes": 0
+ }
+}
