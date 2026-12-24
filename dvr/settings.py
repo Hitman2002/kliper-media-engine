@@ -19,6 +19,9 @@ class Settings:
     proxy_target_seconds: int = 8  # fixed TARGETDURATION of the proxy playlist
     proxy_lease_seconds: int = 60  # a generation's owner must renew within this
     idle_close_seconds: float = 5.0
+    stop_wait_seconds: float = (
+        1.0  # a Stop waits at most this long for the unit in flight to end
+    )
     feed_close_seconds: float = 2.0  # one deadline for closing the proxy feed journal
     retention_days: int = 30
     archive_root: str | None = None
@@ -38,6 +41,8 @@ class Settings:
             raise ValueError("root must be an absolute path of at most 60 bytes")
         if not (1 <= settings.segment_seconds <= settings.max_segment_seconds <= 30):
             raise ValueError("invalid segment durations")
+        if not 0 <= settings.stop_wait_seconds <= 5:
+            raise ValueError("stop_wait_seconds must be 0..5")
         # Contract v2.0 fixes 8 s (720000 ticks) as the upper bound; a smaller
         # value is stricter, a larger one is not allowed.
         if (

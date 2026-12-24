@@ -31,6 +31,7 @@ WRAP = 1 << 33
 MAX_FORWARD_JUMP = 10 * CLOCK
 MAX_BACKWARD_JUMP = CLOCK
 RETRY_AFTER_ERROR_US = 1_000_000
+STOP_IDLE_US = 250_000  # no packet for this long (or 3 frames): the signal is gone, a Stop stops waiting
 SPACE_CHECK_BYTES = 1 << 20
 TAP_CHUNK_BYTES = 188 * 174  # whole packets, half of the proxy's chunk limit
 FPS_SAMPLES = 8
@@ -74,19 +75,96 @@ def unwrap(previous: int, raw: int) -> int:
 
 
 class Segment:
-    def __init__(self, seq, path, partial, pts, dts, utc_us, ingest_us, independent):
+    def __init__(
+        self,
+        seq,
+        path,
+        partial,
+        pts,
+        dts,
+        utc_us,
+        ingest_us,
+        independent,
+        padding_broken=False,
+    ):
         self.seq, self.path, self.partial = seq, path, partial
+        self.padding_broken = padding_broken
         self.pts, self.dts = pts, dts
         self.utc_us, self.ingest_us = utc_us, ingest_us
         self.independent = independent
         self.handle = open(partial, "xb", buffering=1 << 16)
         self.digest = hashlib.sha256()
         self.bytes = 0
+        # PES packets in flight: pid -> [declared size or 0, bytes received, ended by stuffing].
+        self.open_pes = {}
+        # (offset, dts) of the start of the latest video unit: where a dropped last unit ended the video.
+        self.unit_start = None
+        self.video_pid = None
 
     def write(self, data: bytes):
         self.handle.write(data)
         self.digest.update(data)
         self.bytes += len(data)
+
+    def follow(self, pid: int, packet: bytes):
+        """Track the PES packet that ``packet`` belongs to.
+
+        A PES packet is known to be whole when its declared length has arrived, or, if it declares
+        none (video), when its last TS packet is a stuffing-only packet: a muxer pads only the
+        packet that ends a PES. That is evidence, not a proof, so it is checked as the stream goes:
+        a stuffed packet that is followed by more of the same PES sets ``padding_broken`` and the
+        evidence is not used again for the session. Tested with the ffmpeg mpegts muxer, H.264 and
+        AAC only (docs/dvr-tail-1.md)."""
+        control = packet[3] >> 4 & 3
+        if control == 1:
+            start, stuffed = 4, False
+        elif control == 3:
+            start = 5 + packet[4]
+            # an adaptation field that is only stuffing: no flag set (no PCR, no random access
+            # indicator, no private data), as muxers write it to end a PES packet
+            stuffed = packet[5] == 0 if packet[4] else True
+        else:
+            return
+        if start >= 188:
+            return
+        stuffed = stuffed and start > 4
+        if packet[1] & 0x40:
+            body = packet[start:]
+            if len(body) >= 6 and body[:3] == b"\x00\x00\x01":
+                declared = body[4] << 8 | body[5]
+                # size 0: no declared length, so only the stuffing evidence can end it
+                self.open_pes[pid] = [
+                    declared + 6 if declared else 0,
+                    len(body),
+                    stuffed,
+                    self.bytes - 188,  # where this PES packet starts in the segment
+                ]
+            else:
+                self.open_pes.pop(pid, None)  # not a PES start: nothing to prove
+        elif pid in self.open_pes:
+            entry = self.open_pes[pid]
+            if entry[2]:
+                self.padding_broken = True  # a stuffed packet in the middle of a PES
+            entry[1] += 188 - start
+            entry[2] = stuffed
+
+    def pes_whole(self, ignore=None) -> bool:
+        """Every tracked PES packet (except PID ``ignore``) is whole: its declared length has
+        arrived, or it ended on a stuffing-only packet while that evidence has held."""
+        return not self.unfinished(ignore)
+
+    def unfinished(self, ignore=None) -> dict:
+        """{pid: offset where its last PES packet starts} for every PES packet that is not whole."""
+        return {
+            pid: entry[3]
+            for pid, entry in self.open_pes.items()
+            if pid != ignore
+            and not (
+                entry[1] >= entry[0]
+                if entry[0]
+                else entry[2] and not self.padding_broken
+            )
+        }
 
 
 class SessionWriter:
@@ -142,6 +220,13 @@ class SessionWriter:
         self.retry_after_us = 0
         self.unchecked = 0
         self.discarded_bytes = 0
+        self.padding_broken = (
+            False  # stuffing evidence of a whole PES failed (Segment.follow)
+        )
+        self.stopping_since = None  # a Stop is waiting for the unit in flight to end
+        self.stop_boundary = (
+            False  # the segment ended on a whole boundary; nothing more is kept
+        )
         self._set_aside_leftovers()
         if previous:
             self.break_timeline("recorder_restart")
@@ -172,7 +257,7 @@ class SessionWriter:
 
     def break_timeline(self, reason: str):
         """Publish what is complete and remember why the next segment does not follow."""
-        self.close_segment()
+        self.close_segment(seal=True)
         self._end_epoch()
         self.anchor = None
         self.last_dts = self.max_dts = None
@@ -202,6 +287,11 @@ class SessionWriter:
 
     def packet(self, packet: bytes, program, received_us: int):
         """Add one packet; segments begin on video keyframes."""
+        if (
+            self.stop_boundary
+        ):  # the Stop's boundary is reached: later packets are not kept
+            self.discarded_bytes += len(packet)
+            return
         if self.feed_phase == "opening":
             self.feed_advance()  # S5-S7; never waits
         video = mpegts.pid_of(packet) == program.video_pid
@@ -218,6 +308,9 @@ class SessionWriter:
             packet = program.renumber(packet)
         try:
             self.segment.write(packet)
+            number = mpegts.pid_of(packet)
+            if number in program.streams:
+                self.segment.follow(number, packet)
             if self.tapping:
                 self._tap(packet)
             self.unchecked += len(packet)
@@ -263,6 +356,15 @@ class SessionWriter:
             self.tap_from = min(self.tap_from, pts)
             self.tap_high = max(self.tap_high, pts)
         if self.segment:
+            self.segment.unit_start = (self.segment.bytes, dts)
+            if self.segment.pes_whole(ignore=program.video_pid):
+                # Everything before this unit is whole PES packets (the unit before it is
+                # closed by this one); a Stop may end the segment exactly here.
+                if self.stopping_since is not None:
+                    # The Stop waited for this: the unit in flight is complete, this one is not kept.
+                    self.close_segment(next_dts=dts)
+                    self.stop_boundary = True
+                    return
             elapsed = (dts - self.segment.dts) / CLOCK
             # EXTINF rounded to an integer must never exceed TARGETDURATION.
             limit = (
@@ -313,7 +415,9 @@ class SessionWriter:
                 utc_us,
                 received_us,
                 independent,
+                self.padding_broken,
             )
+            self.segment.video_pid = program.video_pid
             tables = program.tables()
             self.segment.write(tables)
             if self.tapping:
@@ -646,11 +750,107 @@ class SessionWriter:
         self.tap.clear()
         self.fps = None
 
-    def close_segment(self, next_dts=None):
-        """Make the current segment durable, then list it."""
+    def _trim_tail(self, segment):
+        """The stream ends under the segment (Stop that could not wait, lost signal, lost data, new
+        source, recorder shutdown), between two TS packets, so the last PES packet of a stream may be
+        cut. Keep every media unit that is provably whole, of every stream, and drop only the packets
+        of the PES packet that is not: the last one of its PID, so the packets of the other PIDs and
+        all earlier units stay as they were and the continuity counters stay consecutive.
+
+        A PES packet is whole when its declared length arrived, when it ended on a stuffing-only packet
+        (evidence that is checked as the stream goes), or when the next PES packet of its PID has
+        started (the unit before it is closed by it).
+
+        Returns ``(publish, dts, lost)``: ``dts`` ends the segment when its last video unit was dropped
+        (None: after the last unit); ``publish`` is False if no whole video unit is left (the unfinished
+        file is then set aside like any unfinished file); ``lost`` says that received bytes were
+        dropped. Raises OSError."""
+        segment.handle.flush()
+        drop = segment.unfinished()
+        if not drop:
+            return True, None, False
+        with open(segment.partial, "rb") as written:
+            data = written.read()
+        kept, videos = bytearray(), 0
+        for offset in range(0, len(data) - 187, 188):
+            packet = data[offset : offset + 188]
+            pid = mpegts.pid_of(packet)
+            if pid in drop and offset >= drop[pid]:
+                continue
+            kept += packet
+            videos += pid == segment.video_pid and mpegts.payload_start(packet)
+        if not videos:
+            log.warning(
+                "session %s: no whole video unit in the last segment, set aside",
+                self.id,
+            )
+            segment.handle.close()
+            return False, None, True
+        dropped = len(data) - len(kept)
+        segment.handle.seek(0)
+        segment.handle.write(bytes(kept))
+        segment.handle.truncate(len(kept))
+        segment.handle.flush()
+        segment.digest, segment.bytes = hashlib.sha256(kept), len(kept)
+        log.info(
+            "session %s: %d bytes of unfinished PES packets dropped", self.id, dropped
+        )
+        end = None
+        if segment.video_pid in drop:
+            start = segment.unit_start
+            end = (
+                start[1]
+                if start and start[0] == drop[segment.video_pid]
+                else self.max_dts
+            )
+        return True, end, True
+
+    def _note_tail_loss(self):
+        """Say, in the catalog, that bytes after the last published segment were not kept."""
+        if not self.next_seq:
+            return
+        try:
+            self.catalog.db.execute(
+                "INSERT INTO events (session_id,next_seq,reason,at_us) VALUES (?,?,?,?)",
+                (self.id, self.next_seq, "tail_incomplete", now_us()),
+            )
+        except sqlite3.Error:
+            log.warning("session %s: tail loss not recorded", self.id)
+
+    def stop_wait(self, now: int, last_data_us: int, wait_us: int) -> bool:
+        """A Stop was requested: True while it is worth waiting for the unit in flight to end.
+
+        Not worth waiting when nothing is open, when everything in flight is already whole, when the
+        boundary was reached, after ``wait_us``, or when the signal is gone (no packet for a few
+        frame intervals): the segment is then ended by ``close_segment(seal=True)``."""
+        if self.stopping_since is None:
+            self.stopping_since = now
+        if self.stop_boundary or self.segment is None or self.segment.pes_whole():
+            return False
+        if wait_us <= 0 or now - self.stopping_since >= wait_us:
+            return False
+        idle = max(STOP_IDLE_US, 3 * self.frame * 1_000_000 // CLOCK)
+        return now - last_data_us < idle
+
+    def close_segment(self, next_dts=None, seal=False):
+        """Make the current segment durable, then list it. ``seal``: the stream ends under the
+        segment, so it ends on a whole PES boundary (``_trim_tail``)."""
         segment, self.segment = self.segment, None
         if not segment:
             return
+        self.padding_broken = self.padding_broken or segment.padding_broken
+        lost = False
+        if seal:
+            try:
+                publish_it, next_dts, lost = self._trim_tail(segment)
+            except OSError:
+                self.segment = segment
+                self._fail("write_error")
+                return
+            if not publish_it:
+                self._set_aside_leftovers()
+                self._note_tail_loss()
+                return
         end = next_dts if next_dts is not None else self.max_dts + self.frame
         duration = round(max(end - segment.dts, self.frame) / CLOCK, 3)
         try:
@@ -717,6 +917,8 @@ class SessionWriter:
         self.end_us = segment.utc_us + int(duration * 1e6)
         self.set_health("ok")
         self.write_playlist()
+        if lost:
+            self._note_tail_loss()
 
     def write_playlist(self):
         """Keep a copy next to the segments, for archive and offline use."""
@@ -733,7 +935,7 @@ class SessionWriter:
 
     def finalize(self):
         """Publish the last segment and end the session."""
-        self.close_segment()
+        self.close_segment(seal=True)
         self._end_epoch()
         crc = self.feed_finish(confirm=True)  # E1-E4; None unless CLOSED is durable
         state = "completed" if self.next_seq else "failed"

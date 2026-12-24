@@ -1,0 +1,2 @@
+{"part": 1, "packets": 16795, "cuts_checked": 16793, "claim_whole": 612, "truth_whole": 614, "false_positive": 0, "false_negative_exact_fit": 2, "padding_broken": false, "pes": {"0x100": 300, "0x101": 38, "0x102": 38}}
+{"part": 2, "decoded_claim_whole": 60, "claim_whole_bad": 0, "decoded_claim_not_whole": 60, "of_which_damaged": 60}

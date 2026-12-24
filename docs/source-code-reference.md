@@ -175,6 +175,15 @@ ADAPTER-1 F1 ([adapter1-f1.md](adapter1-f1.md)):
 | dvr/tests/feed_crash.py | podproces za scenarije pada i stvaran ENOSPC | dvr/tests/test_feed_journal.py |
 | dvr/tests/test_feed_locks.py | brave 0,35/3/7/30 s, maksimalno opterećenje, latencija | isto |
 
+DVR-TAIL-1 ([dvr-tail-1.md](dvr-tail-1.md)):
+
+| Putanja | Odgovornost | Test |
+|---|---|---|
+| dvr/segmenter.py, dvr/recorder.py, dvr/settings.py | `Segment.follow/pes_whole`, `SessionWriter._trim_tail/stop_wait`, `close_segment(seal=True)`; `Channel.control` (ograničeno čekanje Stop-a); `stop_wait_seconds` | dvr/tests/test_tail.py |
+| dvr/tests/tailcheck.py | samo čitanje: `pes_report`, `strict_decode`, `video_frames` | dvr/tests/test_tail.py |
+| dvr/tests/tailrig.py | rig: pravi `Channel` i API; Stop na zadatom bajtu (izvor nastavlja / nestaje); signal_lost, data_loss, source_reconnect, gašenje | dvr/tests/test_tail.py |
+| docs/evidence/dvr-tail-1/ | `controls_160.py`, `proof_boundary.py`, `latency_stop.py`, `bench_packet.py`, logovi; `v1/` prva verzija | isto |
+
 ## Phase 2A · Administratorski panel
 
 Putanje, javni interfejsi i testovi po modulu su u [dokumentaciji panela](admin-frontend.md#struktura-i-komponente). Phase 2D.1 dodaje `frontend/src/api/monitoring.ts`, `http-monitoring.ts`, `playback.ts`, `mock/monitoring.ts`, `mock/playback.ts`, `mock/signing.ts` i prepisan `components/Player.tsx`; ugovor je u [admin-frontend-api-contract.md](admin-frontend-api-contract.md).

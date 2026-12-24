@@ -83,6 +83,8 @@ Prekid nikad nije skriven: otvoreni segment se objavljuje, beleži se razlog, a 
 | `recorder_restart` | recorder je nastavio postojeću sesiju |
 | `low_disk_space`, `quota_exceeded`, `write_error`, `catalog_error` | storage je odbio upis |
 
+**Kraj segmenta pod tokom (DVR-TAIL-1/1.1).** Stop, `signal_lost`, `data_loss`, `source_reconnect`, `timestamp_jump` i gašenje recorder-a staju između dva TS paketa, obično usred PES-a. Zato se takav segment završava na granici celih PES paketa (`close_segment(seal=True)`): ostaje kakav jeste ako je sve u toku celo, inače se odseca na poslednjoj video granici sa celim audio PES-ovima; odsečeni bajtovi se beleže događajem `tail_incomplete`. **Stop ograničeno čeka** (`stop_wait_seconds`, podrazumevano 1 s; 0 = ne čekaj) da počne sledeća video jedinica, pa ne gubi nijednu kompletno primljenu jedinicu; ako signal nestane (250 ms bez paketa), odseca se i beleži gubitak. PTS, `utc_us` i sidro se ne menjaju. Detalji, dokazi i granice: [dvr-tail-1.md](dvr-tail-1.md).
+
 Obrisan ili skraćen fajl segmenta ostaje na svom mestu u plejlisti sa `#EXT-X-GAP` (verzija 8), a sam segment vraća 410. Podrška playera za GAP nije testirana.
 
 ### Plejlista
@@ -187,6 +189,14 @@ Konfiguracija mora biti `0600`. U gateway konfiguraciju dodati `"dvr_sink": {"en
 | `dvr/archiver.py`, `settings.py` | `put_proxy`, timeline-i u `session.json`, `proxy_target_seconds` | `test_archive_keeps_every_map_and_epoch_reference` |
 | `dev/dvr_proxy_lab.py`, `dev/dvr_pts_probe.py` (novi) | integracija sa Proxy modulom, merenje PTS kroz MediaMTX | ručno pokretanje |
 | `dvr/tests/fixtures/dvr-2c/` (novo) | 14 mapa i popis iz Proxy predaje | |
+
+### DVR-TAIL-1
+
+| Fajl | Promena |
+|---|---|
+| `dvr/segmenter.py`, `recorder.py`, `settings.py` | `Segment.follow/pes_whole` (praćenje PES paketa po PID-u), `whole_until`, `SessionWriter._trim_tail`, `stop_wait`, `close_segment(seal=True)`; `Channel.control/record` (ograničeno čekanje Stop-a), `stop_wait_seconds` |
+| `dvr/tests/test_tail.py`, `tailcheck.py`, `tailrig.py` | regresioni testovi Stop-a, provera PES/ADTS/`-xerror`, rig sa pravim `Channel` |
+| `dvr/tests/test_dvr.py`, `test_contract_v2.py` | samo pomoćna `stop()` koja ponavlja `control()` dok Stop ne završi; tvrdnje nepromenjene |
 
 ### Phase 2B.3
 
