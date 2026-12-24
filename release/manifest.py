@@ -329,6 +329,14 @@ def check_semantics(manifest: dict) -> None:
             valid = locator == ""
         elif dependency["ecosystem"] == "npm":
             valid = is_relative_path(locator)
+        elif dependency["ecosystem"] == "source":
+            valid = bool(re.search(r"^https://[A-Za-z0-9._/-]+" + END, locator))
+            if [h.split(":")[0] for h in dependency["hashes"]] != [
+                "git-commit",
+                "git-tree",
+                "sha256-files",
+            ]:
+                refuse("source_hashes")
         else:
             valid = bool(re.search(r"^stage-line-[1-9][0-9]*" + END, locator))
         if not valid:
