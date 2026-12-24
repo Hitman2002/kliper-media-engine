@@ -30,3 +30,15 @@ Proxy HLS (`/proxy/{session}/index.m3u8`, muxed, N audio traka) dobija master pl
 ## Testovi (plan, nisu izvršeni)
 
 Bajt-identičnost `index.m3u8` i muxed segmenata pre/posle; paket-po-paket (pts, dts, size) izvedenih segmenata; sesija sa 1 i 2 audio trake; strogi `-xerror` svake rendition; uklonjen/oštećen segment daje 410 kao muxed ruta.
+
+## Ažurirani ugovor helpera (#47 posle nezavisne revizije R1–R3, glava `7989b2f`, draft, CI u toku)
+
+Prema obaveštenju autora helpera; proveriti u kodu kad se #47 spoji. Dizajn ruta se prilagođava:
+
+1. Izvođenje je čista funkcija bez FFmpeg-a: `derive(bajtovi, selektor) -> bajtovi`, selektor `v`, `a0`, `a1`…; izvedeni segment čine originalni TS paketi izvora bajt-po-bajt (brojači kontinuiteta očuvani), PMT prepisan, za audio dodati PCR-only paketi.
+2. Keš: `identity(bajtovi, selektor)` i `SegmentCache(dir).get(bajtovi, selektor)` odbacuju prazne, skraćene i izmenjene unose; `SegmentError` za ulaz koji nije ceo broj TS paketa ili nema tok. Rute koriste taj keš umesto sopstvenog; ostaje na nama ograničenje veličine keša i konkurentnog generisanja.
+3. `audio_count` čita PMT (bez ffprobe); `parse(bajtovi)` vraća `(pmt_pid, pcr_pid, tokovi)`.
+4. `publish(dir, names=None, bandwidth=None, codecs=None)`: BANDWIDTH se računa (RFC 8216). Pri manje od 2 trake ili neslaganju broja traka među segmentima master se povlači: ruta se vraća na `index.m3u8` i ne sme se osloniti samo na postojanje `master.m3u8`.
+5. `index.m3u8` i muxed `.ts` nedirnuti. Za master pri čitanju: `master(names, bandwidth, average)` i `peak_rate(veličine, trajanja)` nad izvedenim segmentima.
+
+Ništa od ovoga ne menja odobrene odluke vlasnika.
