@@ -182,6 +182,15 @@ ADAPTER-1 F1 ([adapter1-f1.md](adapter1-f1.md)):
 | dvr/tests/feed_crash.py | podproces za scenarije pada i stvaran ENOSPC | dvr/tests/test_feed_journal.py |
 | dvr/tests/test_feed_locks.py | brave 0,35/3/7/30 s, maksimalno opterećenje, latencija | isto |
 
+DVR-TAIL-1 ([dvr-tail-1.md](dvr-tail-1.md)):
+
+| Putanja | Odgovornost | Test |
+|---|---|---|
+| dvr/segmenter.py, dvr/recorder.py, dvr/settings.py | `Segment.follow/pes_whole`, `SessionWriter._trim_tail/stop_wait`, `close_segment(seal=True)`; `Channel.control` (ograničeno čekanje Stop-a); `stop_wait_seconds` | dvr/tests/test_tail.py |
+| dvr/tests/tailcheck.py | samo čitanje: `pes_report`, `strict_decode`, `video_frames` | dvr/tests/test_tail.py |
+| dvr/tests/tailrig.py | rig: pravi `Channel` i API; Stop na zadatom bajtu (izvor nastavlja / nestaje); signal_lost, data_loss, source_reconnect, gašenje | dvr/tests/test_tail.py |
+| docs/evidence/dvr-tail-1/ | `controls_160.py`, `proof_boundary.py`, `latency_stop.py`, `bench_packet.py`, logovi; `v1/` prva verzija | isto |
+
 ## Phase 2A · Administratorski panel
 
 Putanje, javni interfejsi i testovi po modulu su u [dokumentaciji panela](admin-frontend.md#struktura-i-komponente). Phase 2D.1 dodaje `frontend/src/api/monitoring.ts`, `http-monitoring.ts`, `playback.ts`, `mock/monitoring.ts`, `mock/playback.ts`, `mock/signing.ts` i prepisan `components/Player.tsx`; ugovor je u [admin-frontend-api-contract.md](admin-frontend-api-contract.md).
@@ -307,6 +316,8 @@ Phase 2D.2.3: `api/validate.ts` (strogi parseri odgovora: UUID identifikatori, p
 |---|---|---|
 | release/manifest.py | operater i CI → `generate`, `validate`, `verify`; `inventory`; funkcije `generate`, `validate`, `verify`, `write_output`, `parse_requirement`, `is_marker` | Standardna biblioteka, `git` i zaključani `packaging`; čita samo git objekte. Izlazni kodovi 0/2/3/4/5/70. [Ugovor](release/manifest.md) |
 | release/inventory.py | `inventory` i `verify` → `create`, `verify`, `read_archive`, `inventory_of`, `check_declared`; piše `installed.json` i OCI arhive | Docker buildx i pinovan BuildKit; gradi iz git objekata; nepripisan fajl je 2, neslaganje 4, odsustvo inventara 5. [Ugovor](release/manifest.md#installed-inventory) |
+| release/manifest.py, release/inventory.py (izvorni build) | `check_source_build`, `read_pin`, `docker_stages`; `sourced_files`, `check_built` | Jedini prihvaćeni build iz izvora je libsrt iz `components.json`. [Ugovor](release/manifest.md#source-builds) |
+| release/tests/test_source_build.py | prihvaćen libsrt build i odbijanja: pin, skripta, faza, fajlovi, zapis | Bez Dockera; pravila usmerena na mali fixture |
 | release/tests/test_inventory.py | sintetičke OCI arhive (bez Dockera) i stvarne gradnje neprijateljskih Dockerfile-a | Stvarne gradnje uz `KLIPER_BUILDKIT_ORACLE=1` |
 | release/components.json | alat → klasifikacija svakog fajla, izvori zavisnosti, atestacije, ugovori, migracije | Preklapanje pravila je greška 2; neklasifikovan fajl je blocker |
 | release/schema/manifest-v1.schema.json | `validate` → zatvoren podskup JSON Schema 2020-12 | Nepoznata ključna reč je greška 2; test slaganja sa `jsonschema` |

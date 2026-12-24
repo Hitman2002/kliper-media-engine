@@ -14,6 +14,7 @@ import tempfile
 import threading
 import unittest
 from unittest import mock
+import time
 import uuid
 
 from fastapi.testclient import TestClient
@@ -123,7 +124,13 @@ class V2Case(unittest.TestCase):
             "stop",
             {"channel_id": CHANNEL_A, "session_id": sid or self.sid},
         )
-        self.channel.control()
+        # DVR-TAIL-1.1: a Stop may wait, boundedly, for the unit in flight to end
+        deadline = time.monotonic() + 4
+        while True:
+            self.channel.control()
+            if self.channel.writer is None or time.monotonic() > deadline:
+                break
+            time.sleep(0.02)
 
     def generation(self, announcement, backend="cpu"):
         return self.store.reserve_generation(

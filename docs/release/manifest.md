@@ -97,8 +97,9 @@ if `/etc/apk/world` names it), the repositories, files outside packages and chan
 
 **Refused (exit 2, nothing written):** a file or link that neither a package nor `built_images`
 accounts for; a package file that is missing or does not match the database checksum, except the
-three account files; a missing or malformed database; a declared apk package (or pinned version)
-absent from the stage that declares it; a final image whose source label is not the commit; other
+three account files; anything a source build does not allow (below); a missing or malformed database; a declared apk package (or pinned version)
+absent from the stage that declares it (the stage is found by its
+name); a final image whose source label is not the commit; other
 stages than listed; a failed build. A symlink of no package is accepted only when it points to a
 packaged file (busybox applets).
 
@@ -124,7 +125,8 @@ can write the directory can forge all of them.
   repository changes them, a rebuild of the same commit differs and `verify` returns 4; when a
   pinned version is withdrawn, the build fails. Keep the archives of a release.
 - `adduser` writes the current day into `/etc/shadow`. That field is left out of the comparisons,
-  so builds on different days have different digests and the same content.
+  so builds on different days have different digests and the same content. The same holds for
+  the time of each run in `/var/log/apk.log`.
 - Only `linux/amd64`. Only the images of `built_images`; another product file named like a
   Dockerfile or Containerfile blocks (`unlisted_image_build`). Images defined otherwise are not
   detected.
@@ -132,6 +134,42 @@ can write the directory can forge all of them.
 
 The builder `kliper-release-<digest prefix>` stays for later runs; remove it with
 `docker buildx rm <name>`.
+
+## Source builds
+
+A library compiled from pinned upstream source is accepted only as listed in `source_builds` of
+`components.json`, one entry per library; today that is libsrt for the gateway. A commit uses the
+entry when it holds its pin file. There is no general way to run a script or to install a file that
+no package owns.
+
+**`generate`** requires all of the following (else 2, `source_build:<name>:<reason>`):
+
+- the pin file holds only comments and literal `NAME=value` lines, and its values are exactly the
+  `accepted` ones: version, repository, commit, tree and file-manifest SHA-256;
+- the build script has the accepted SHA-256;
+- the directory the stage copies holds only the pin file and the script;
+- the whole build stage (every instruction from its `FROM`, comments aside) has the accepted
+  SHA-256, and calls the script once.
+
+Only that call is left out of the apk reader; the rest of the stage is read as usual. The manifest
+declares the library under ecosystem `source` with the three hashes.
+
+**`inventory` and `verify`** check the images (else 2):
+
+- in the source stage, a file of no package is a copied context file (equal to its Git blob), a
+  build output below `opt/libsrt/`, or one of exactly the listed runtime files, equal to its output;
+- in later stages every such file is byte-identical to the one the source stage produced, at the
+  place `copies` names, and nothing is missing;
+- the released library is the file the build record names, with that SHA-256; the record repeats
+  version, commit, tree and manifest hash; the version label agrees;
+- no stage holds the distribution packages `libsrt` or `libsrt-dev`.
+
+`installed.json` records the library and its SHA-256 under `source_builds` of the released image.
+
+**Limits.** That the checkout had the pinned commit, tree and files is checked by the pinned script
+during the build; the tool does not fetch upstream itself. The build needs network access to the
+upstream repository, so it is not an offline build. A new libsrt version, script or stage needs a
+reviewed change of `components.json`.
 
 ## Sources and completeness
 
