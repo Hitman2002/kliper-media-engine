@@ -171,7 +171,7 @@ proof of completeness: a line ending in two backslashes, among others, is read d
 BuildKit, and a hook can install more. What is installed is answered by `installed.json` alone.
 Within the subset the list counts every branch of `if`, `case`, `&&` and `||`, taken or not.
 
-**Lines** are joined as BuildKit joins them: comment lines and empty lines disappear, also inside
+**Lines** are joined like BuildKit does in the common cases, not in all (see above): comment lines and empty lines disappear, also inside
 a continuation; `\` may be followed by blanks. No `# syntax=` directive, no other `# escape=`, no
 control characters.
 
