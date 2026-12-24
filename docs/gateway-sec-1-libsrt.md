@@ -78,7 +78,7 @@ Zamena FFmpeg pošiljaoca bezbednom slikom (libsrt 1.5.7) **ruši `test_broadcas
 |---|---|---|
 | `bluenviron/mediamtx:1.21.2-ffmpeg` (FFmpeg 8.1.2, libsrt 1.5.3-r1) | 3 | 3 prošla |
 | Alpine 3.24.4 `ffmpeg-8.1.4-r0` sa distributivnim libsrt 1.5.3-r1 | 2 | 2 prošla |
-| Alpine 3.24.4 `ffmpeg-8.1.4-r0` sa libsrt 1.5.7 (`gateway/tests/Dockerfile.ffmpeg`) | 4 + CI | 4 pala, 1 prošao (3 pada bez i 1 pad sa `linger=5`, 1 prolaz sa `linger=5`, 3 pada sa `linger=30`); pad i na GitHub runneru (`46674e5`) |
+| Alpine 3.24.4 `ffmpeg-8.1.4-r0` sa libsrt 1.5.7 (`gateway/tests/Dockerfile.ffmpeg`) | 4 bez `linger` + 2 sa `linger=5` + 3 sa `linger=30` + CI | bez `linger`: 4 pada (lokalno) i pad na GitHub runneru (`46674e5`); `linger=5`: 1 pad, 1 prolaz; `linger=30`: 3 pada |
 
 Šta je utvrđeno: Gateway primi tačno ono što je poslato (`received_bytes == output_written_bytes == 67 524 524`, gubitak 0, diskontinuiteta 0, `cc_errors` 0, `size_mod_188` 0), a razlika prema punom izlazu pošiljaoca (isti FFmpeg koji piše u fajl daje 67 524 712 B i dekodira se čisto) je tačno **188 B, jedan TS paket na kraju**: poslednji PES audio toka je nepotpun (`PES packet size mismatch`, `dts` 61,35 s). Kod libsrt 1.5.3 kao pošiljaoca tail stigne, kod 1.5.7 ne. Kod linger-a nema razlike između izdanja (`CUDT::closeInternal` i podrazumevane vrednosti za live su iste u 1.5.3 i 1.5.7), pa uzrok nije utvrđen; nije dokazano da li je to ponašanje pošiljaoca pri zatvaranju ili prijema pri SHUTDOWN-u. Ovo je isti oblik kvara kao nalaz N1 iz STANDALONE-LAB-1.1 (poslednji segment presečen usred PES-a pri Stop-u) i moguće objašnjenje istorijskog `decode_rc=183` (nepotvrđeno): u labu je pošiljalac takođe sa libsrt 1.5.7.
 
