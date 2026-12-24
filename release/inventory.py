@@ -25,6 +25,7 @@ IMAGE_DIRECTORY = "images"
 DATABASE = "lib/apk/db/installed"
 WORLD = "etc/apk/world"
 SHADOW = ("etc/shadow", "etc/shadow-")
+APK_LOG = "var/log/apk.log"
 
 
 def refuse(reason: str):
@@ -188,7 +189,13 @@ def _matches_checksum(content: bytes, checksum: str) -> bool:
 
 
 def _stable(path: str, content: bytes) -> bytes:
-    """adduser writes today's day number into shadow; that field alone is not compared."""
+    """What depends on the day of the build is not compared, and nothing else.
+
+    adduser writes today's day number into shadow; apk 3 logs when it was run.
+    """
+    if path == APK_LOG:
+        when = rb"(?m)^(Running `.*` at )\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$"
+        return re.sub(when, rb"\1", content)
     if path not in SHADOW:
         return content
     lines = content.split(b"\n")

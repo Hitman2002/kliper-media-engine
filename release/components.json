@@ -112,7 +112,9 @@
         "lib/apk/db/installed",
         "lib/apk/db/lock",
         "lib/apk/db/scripts.tar",
-        "lib/apk/db/triggers"
+        "lib/apk/db/scripts.tar.gz",
+        "lib/apk/db/triggers",
+        "var/log/apk.log"
       ]
     }
   ],
