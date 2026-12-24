@@ -225,7 +225,12 @@ class R2Bandwidth(unittest.TestCase):
     def test_the_function_has_no_default_value_and_refuses_a_value_below_the_peak(self):
         with self.assertRaises(ValueError):
             renditions.publish(self.root, bandwidth=400_000)
-        self.assertFalse((self.root / "master.m3u8").exists())
+        self.assertFalse((self.root / "master.m3u8").exists(), "a refused first publication leaves nothing behind")
+        renditions.publish(self.root)
+        accepted = (self.root / "master.m3u8").read_text()
+        with self.assertRaises(ValueError):
+            renditions.publish(self.root, bandwidth=1)
+        self.assertEqual((self.root / "master.m3u8").read_text(), accepted, "the accepted release is unchanged")
         renditions.publish(self.root, bandwidth=self.peak("v") + 10**7)
         self.assertGreater(self.bandwidth(), 10**7)
 
