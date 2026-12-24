@@ -1,0 +1,56 @@
+=== prepare
+=== republish
+a0 000000000.ts Hz 440
+a0 000000001.ts Hz 440
+a0 000000002.ts Hz 440
+a1 000000000.ts Hz 880
+a1 000000001.ts Hz 880
+a1 000000002.ts Hz 880
+low-limit ValueError('bandwidth 1 is below the peak segment bit rate 4108928') remaining 13 master True changed []
+live 2 remaining 13 master True changed ['a0.m3u8', 'a1.m3u8', 'master.m3u8', 'v.m3u8']
+#EXT-X-STREAM-INF:BANDWIDTH=6000000,AVERAGE-BANDWIDTH=4027462,AUDIO="audio"
+=== rates
+count 2
+short4.36 2 [2.0, 2.0, 0.44] RFC (4148945, 4126177) actual (4148945, 4126177) True
+count 2
+short4.52 2 [2.0, 2.0, 0.6] RFC (4121134, 4111152) actual (4121134, 4111152) True
+count 2
+short4.72 2 [2.0, 2.0, 0.8] RFC (4103987, 4100594) actual (4103987, 4100594) True
+count 2
+short4.88 2 [2.0, 2.0, 0.96] RFC (4103664, 4089910) actual (4103664, 4089910) True
+=== scan
+strict 2 index 0 
+strict 2 v 0 
+strict 2 a0 0 
+strict 2 a1 0 
+strict 2 master 0 
+=== ts
+programs ['1,', '2,']
+multi SegmentError only single-program streams are supported
+duplicate SegmentError two streams of the PMT share a PID
+bad-crc SegmentError PSI section on PID 4096 has an invalid CRC-32
+span SegmentError PSI section on PID 4096 spans several packets
+no-PAT SegmentError no PSI section on PID 0
+truncated SegmentError segment size is not a whole number of TS packets
+sync SegmentError segment is not aligned to TS sync bytes
+=== readers
+reader 4 label 440 Hz tones [440, 440, 440]
+reader 5 label 440 Hz tones [440, 440, 440]
+reader 6 label 440 Hz tones [440, 440, 440]
+reader 7 label 440 Hz tones [440, 440, 440]
+public symlinks [('.view', 'ep-1798110969186968241-128295'), ('a0', '.view/a0'), ('a1', '.view/a1'), ('v', '.view/v')]
+normal links confined True
+31s old generation immediately after switch: old exists True open descriptor intact True new exists True
+withdrawn True old within grace True
+reaped True
+=== cleanup2
+publish waits for the cleaner: True
+publish result 2
+old (retired, grace 30 not elapsed) kept: True new exists: True master: True view resolves: True
+=== repeat
+pid 0 bad-first CRC remainder 79764919 publish SegmentError('PSI section on PID 0 has an invalid CRC-32') master False
+pid 0 repeat-clean CRC remainder 0 publish 2 master True
+pid 0 bad-second CRC remainder 79764919 publish SegmentError('PSI section on PID 0 has an invalid CRC-32') master False
+pid 4096 bad-first CRC remainder 79764919 publish SegmentError('PSI section on PID 4096 has an invalid CRC-32') master False
+pid 4096 repeat-clean CRC remainder 0 publish 2 master True
+pid 4096 bad-second CRC remainder 79764919 publish SegmentError('PSI section on PID 4096 has an invalid CRC-32') master False

@@ -1,0 +1,29 @@
+=== prepare
+media/match/0 {'000000002.ts': ('9e594b94af4bed54e72c9f2c10624ea760121038401e7360d46da12c282e1253', 1798109543067243989), '000000000.ts': ('59ce3f782a9bc97fab728ef97706a75da661293a5d2dca0d634205811cf4d031', 1798109543066732414), '000000001.json': ('915cd2f483c
+media/match/1 {'000000002.ts': ('25d41df57d420905b33cd9260b5b7df1747a1424a7fe1aa0f3f40a686b365a30', 1798109543069997708), '000000000.ts': ('11c92173a5d912217fe9596915cad92e5615217cf987569576ae20318db45875', 1798109543069514921), '000000001.json': ('48344a0bfbc
+media/match/2 {'000000002.ts': ('b1d6738db28d15b65ea0c81d8a78aa9a872bee19f8ad5030e58f5a43d64b4f74', 1798109543071947107), '000000000.ts': ('554059c6c5444a4c2925641048baf89267cc5459204a090373fe00c92b3ded38', 1798109543071341783), '000000001.json': ('bee32ab589f
+=== readers
+old .gen-1798109543247134789-69172 new .gen-1798109543369544774-69172 old still there True
+reader 0 label 440 Hz tones [440, 880, 880]
+reader 1 label 440 Hz tones [440, 880, 880]
+reader 2 label 440 Hz tones [440, 880, 880]
+reader 3 label 440 Hz tones [440, 880, 880]
+reader 4 label 440 Hz tones [440, 880, 880]
+reader 5 label 440 Hz tones [440, 880, 880]
+reader 6 label 440 Hz tones [440, 880, 880]
+reader 7 label 440 Hz tones [440, 880, 880]
+public symlinks [('master.m3u8', '.view/master.m3u8'), ('a0.m3u8', '.view/a0.m3u8'), ('.view', '.gen-1798109543369544774-69172'), ('a0', '.view/a0'), ('a1', '.view/a1'), ('v', '.view/v'), ('v.m3u8', '.view/v.m3u8'), ('a1.m3u8', '.view/a1.m3u8')]
+normal links confined True
+31s old generation immediately after switch: old exists False open descriptor intact True new exists True
+withdrawn True old within grace True
+reaped True
+=== cleanup
+after publish old,new,master: True True True
+after concurrent reap(0) old,new,master: True False False
+=== repeat
+pid 0 bad-first CRC remainder 79764919 publish SegmentError('PSI section on PID 0 has an invalid CRC-32') master False
+pid 0 repeat-clean CRC remainder 0 publish 2 master True
+pid 0 bad-second CRC remainder 79764919 publish 2 master True
+pid 4096 bad-first CRC remainder 79764919 publish SegmentError('PSI section on PID 4096 has an invalid CRC-32') master False
+pid 4096 repeat-clean CRC remainder 0 publish 2 master True
+pid 4096 bad-second CRC remainder 79764919 publish 2 master True

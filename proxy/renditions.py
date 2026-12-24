@@ -4,24 +4,44 @@ The Proxy writes MPEG-TS segments that carry the video and every audio track (`p
 only the first audio PID of such a segment, so an operator cannot choose a track. This module leaves that muxed
 output, its hashes and its frame map untouched and publishes a second view next to it:
 
-    master.m3u8            EXT-X-MEDIA audio renditions + one video variant
+    master.m3u8            EXT-X-MEDIA audio renditions + one video variant (the entry point)
     v.m3u8,  v/NNN.ts      video only
     a0.m3u8, a0/NNN.ts     audio track 0 only (a1, a2 ... likewise)
 
-A derived segment is a pure function of the source segment bytes and the selector (`derive`). It is made of the
-source's own TS packets, copied byte for byte: the PAT and SDT, the packets of the selected PID (continuity counters,
-adaptation fields, PES payload, PTS and DTS unchanged, so a legitimate source discontinuity stays where it was) and
-the PMT, rewritten to list only the selected stream. The only packets that do not come from the source are the
-PCR-only packets an audio rendition needs on its own PID; they carry the source's PCR values and repeat the
-continuity counter of the previous packet of that PID, as ISO/IEC 13818-1 requires for adaptation-only packets.
-Nothing is decoded or re-encoded and no external program is run. A stream with fewer than two audio tracks gets no
-view.
+DERIVATION. A derived segment is a pure function of the source segment bytes and the selector (`derive`). It is made
+of the source's own TS packets, copied byte for byte: the PAT and SDT, the packets of the selected PID (continuity
+counters, adaptation fields, PES payload, PTS and DTS unchanged, so a legitimate source discontinuity stays where it
+was) and the PMT, rewritten to list only the selected stream. The only packets that do not come from the source are
+the PCR-only packets an audio rendition needs on its own PID; they carry the source's PCR values and repeat the
+continuity counter of the previous packet of that PID (ISO/IEC 13818-1). Nothing is decoded or re-encoded and no
+external program is run. A stream with fewer than two audio tracks gets no view. Unsupported input is refused with
+`SegmentError`: several programs, a PID used twice, a PSI section with a wrong CRC-32 anywhere in the segment
+(every repetition of the PAT and the PMT is checked and all must agree), sections that do not fit one packet, a
+PCR PID that carries no stream, and a segment that is not a whole number of TS packets.
+
+EPOCHS. Content that is already published never changes under the same URI. A published view lives in an *epoch*
+directory `ep-<id>`: its segments are immutable there, new segments are added as the window slides and old ones are
+removed, and the playlists inside it are replaced atomically. The epoch changes only when something that was already
+published would otherwise change: other bytes under an existing segment name, another number, order, PID layout or
+display name of the tracks. A new epoch is built in an isolated staging directory, validated, read back, renamed into
+place and made current by moving one symlink (`.view`). The master lists its playlists as `ep-<id>/v.m3u8`,
+`ep-<id>/aN.m3u8`; those list `v/NNN.ts`, `aN/NNN.ts` relative to the epoch. A client that follows the URIs of the
+master therefore stays in one epoch for the whole session, however many requests it takes, and gets an explicit
+`Expired` (HTTP 404/410) once that epoch has been retired and its retention is over, never the content of another one.
+The root playlists (`v.m3u8`, `aN.m3u8`) carry URIs qualified with the epoch (`ep-<id>/aN/NNN.ts`), so they are
+consistent too; the root names `v/` and `aN/` are symlinks to the current epoch and are only a convenience for
+inspection. `serve` is the single safe reader a route should use.
+
+PUBLICATION is all or nothing: every step is recorded with its undo and any failure undoes what was done (a failed
+undo withdraws the whole view). RETENTION counts from retirement (supersession or withdrawal), not from creation, and
+every cleanup runs under the same lock as publication, so the current epoch can never be removed.
 
 A derived segment is identified by SHA-256(source segment) + selector + `PARAMETERS`; `SegmentCache` stores them under
-that identity and refuses empty, truncated or altered entries.
+that identity, refuses empty, truncated or altered entries and is bounded in size.
 """
 
 from contextlib import contextmanager
+import errno
 import fcntl
 from fractions import Fraction
 import hashlib
@@ -30,23 +50,83 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import tempfile
 import time
 
 PARAMETERS = "tsfilter1"  # bump when `derive` changes the bytes it produces
 PACKET = 188
 SEGMENT = re.compile(r"^(\d{9})\.ts$")
-TRACK = re.compile(r"^(?:v|a\d+)$")
+EPOCH = re.compile(r"^ep-(\d+)-(\d+)$")
+TRACK = re.compile(r"^(?:v|a\d{1,3})$")
 VIDEO_TYPES = {0x01, 0x02, 0x10, 0x1B, 0x24, 0x42}
 AUDIO_TYPES = {0x03, 0x04, 0x0F, 0x11, 0x81, 0x87}
 AUDIO_DESCRIPTORS = {0x6A, 0x7A, 0x81, 0x7F}  # AC-3, E-AC-3, ATSC AC-3, extension
 DEFAULT_NAME = "Traka {}"
-VIEW = ".view"  # symlink to the generation that is currently published
-GRACE_SECONDS = 30  # a replaced or withdrawn generation is kept this long for readers that are still resolving paths
+NAME = re.compile(r"^[^\x00-\x1f\x7f\"\\]{1,64}$")
+CODECS = re.compile(r"^[A-Za-z0-9.,]{1,128}$")
+VIEW = ".view"  # symlink to the epoch that is currently published
+GRACE_SECONDS = 30  # how long a retired epoch stays readable, counted from its retirement
+MAX_SEGMENT_BYTES = 256 * 1024 * 1024
+MAX_INDEX_BYTES = 4 * 1024 * 1024
+MAX_SEGMENTS = 5000
+CACHE_BYTES = 512 * 1024 * 1024
+UNSUPPORTED_TAGS = ("#EXT-X-KEY", "#EXT-X-MAP", "#EXT-X-BYTERANGE", "#EXT-X-PART", "#EXT-X-PRELOAD-HINT", "#EXT-X-SKIP")
 
 
 class SegmentError(ValueError):
     """The bytes are not a usable MPEG-TS segment, or do not have what the selector asks for."""
+
+
+class Expired(LookupError):
+    """The epoch named in a URI has been retired and removed: the client has to start again from the master."""
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Files
+# ---------------------------------------------------------------------------------------------------------------
+
+
+def _read_regular(path, limit, dir_fd=None):
+    """Read a regular file without following a symlink; refuse anything larger than `limit`."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=dir_fd)
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise SegmentError("a symbolic link is refused") from None
+        raise
+    with os.fdopen(fd, "rb") as handle:
+        info = os.fstat(handle.fileno())
+        if not stat.S_ISREG(info.st_mode):
+            raise SegmentError("not a regular file")
+        if info.st_size > limit:
+            raise SegmentError("file is too large")
+        return handle.read()
+
+
+def _write(path, data):
+    """Atomic publication of one file: a unique temporary file next to the target, fsync, rename."""
+    path = Path(path)
+    handle, name = tempfile.mkstemp(prefix=path.name + ".", suffix=".part", dir=path.parent)
+    try:
+        with os.fdopen(handle, "wb") as out:
+            out.write(data)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(name, path)
+    except BaseException:
+        Path(name).unlink(missing_ok=True)
+        raise
+
+
+def _write_text(path, text):
+    _write(path, text.encode())
+
+
+def _replace_text(path, text):
+    """The step a publication uses to install a playlist (the undo uses `_write_text`, so a fault injected here
+    does not also break the rollback)."""
+    _write_text(path, text)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -66,6 +146,8 @@ def _crc32(data):
 def _check(data):
     if not data or len(data) % PACKET:
         raise SegmentError("segment size is not a whole number of TS packets")
+    if len(data) > MAX_SEGMENT_BYTES:
+        raise SegmentError("segment is too large")
     if any(data[i] != 0x47 for i in range(0, len(data), PACKET)):
         raise SegmentError("segment is not aligned to TS sync bytes")
 
@@ -85,33 +167,47 @@ def _payload(packet):
     return packet[start:] if start < PACKET else b""
 
 
-def _section(data, pid):
-    """The first complete PSI section carried by `pid` (PAT or PMT), which must fit one packet."""
+def _psi(data, pid):
+    """The one PSI section carried by `pid`. EVERY occurrence is checked: it starts a packet (pointer field 0), fits
+    it, is followed by stuffing only, has a valid CRC-32, and all occurrences are identical."""
+    sections = []
     for i in range(0, len(data), PACKET):
         packet = data[i : i + PACKET]
-        if _pid(packet) == pid and packet[1] & 0x40:
-            body = _payload(packet)
-            if not body:
-                continue
-            body = body[1 + body[0] :]
-            if len(body) < 3:
-                continue
-            length = ((body[1] & 0x0F) << 8) | body[2]
-            if len(body) < 3 + length:
-                raise SegmentError("PSI section spans several packets")
-            section = body[: 3 + length]
-            if length < 9 or _crc32(section[:-4]) != int.from_bytes(section[-4:], "big"):
-                raise SegmentError(f"PSI section on PID {pid} has an invalid CRC-32")
-            return packet, section
-    raise SegmentError(f"no PSI section on PID {pid}")
+        if _pid(packet) != pid:
+            continue
+        body = _payload(packet)
+        if not body:
+            continue
+        if not packet[1] & 0x40:
+            raise SegmentError(f"PSI section on PID {pid} spans several packets")
+        if body[0] != 0:
+            raise SegmentError(f"PSI section on PID {pid} does not start its packet")
+        body = body[1:]
+        if len(body) < 3:
+            raise SegmentError(f"PSI section on PID {pid} is truncated")
+        length = ((body[1] & 0x0F) << 8) | body[2]
+        if length < 9 or 3 + length > len(body):
+            raise SegmentError(f"PSI section on PID {pid} spans several packets")
+        section = bytes(body[: 3 + length])
+        if any(byte != 0xFF for byte in body[3 + length :]):
+            raise SegmentError(f"PSI PID {pid} carries several sections in one packet")
+        if _crc32(section[:-4]) != int.from_bytes(section[-4:], "big"):
+            raise SegmentError(f"PSI section on PID {pid} has an invalid CRC-32")
+        sections.append(section)
+    if not sections:
+        raise SegmentError(f"no PSI section on PID {pid}")
+    if len(set(sections)) != 1:
+        raise SegmentError(f"the PSI sections on PID {pid} differ inside one segment")
+    return sections[0]
 
 
 def parse(data):
-    """(pmt pid, pcr pid, [(kind, pid, stream type, es info)]) of the first program; kind is `v`, `a` or `x`."""
+    """(pmt pid, pcr pid, [(kind, pid, stream type, es info)]) of the one program; kind is `v`, `a` or `x`."""
+    data = bytes(data)
     _check(data)
-    _, pat = _section(data, 0)
-    if pat[0] != 0x00:
-        raise SegmentError("PID 0 does not carry a PAT")
+    pat = _psi(data, 0)
+    if pat[0] != 0x00 or pat[6] != 0 or pat[7] != 0:
+        raise SegmentError("PID 0 does not carry a single-section PAT")
     programs = [
         (((pat[8 + n] << 8) | pat[9 + n]), ((pat[10 + n] & 0x1F) << 8) | pat[11 + n])
         for n in range(0, len(pat) - 12, 4)
@@ -121,17 +217,24 @@ def parse(data):
         raise SegmentError("PAT lists no program")
     if len(programs) != 1:
         raise SegmentError("only single-program streams are supported")
-    pmt_pid = programs[0][1]
-    _, pmt = _section(data, pmt_pid)
-    if pmt[0] != 0x02:
-        raise SegmentError("the program map PID does not carry a PMT")
+    program, pmt_pid = programs[0]
+    pmt = _psi(data, pmt_pid)
+    if pmt[0] != 0x02 or pmt[6] != 0 or pmt[7] != 0:
+        raise SegmentError("the program map PID does not carry a single-section PMT")
+    if ((pmt[3] << 8) | pmt[4]) != program:
+        raise SegmentError("the PMT is not the program the PAT announces")
     pcr_pid = ((pmt[8] & 0x1F) << 8) | pmt[9]
-    position = 12 + (((pmt[10] & 0x0F) << 8) | pmt[11])
+    start = 12 + (((pmt[10] & 0x0F) << 8) | pmt[11])
+    if start > len(pmt) - 4:
+        raise SegmentError("PMT program info overruns the section")
+    position = start
     streams = []
     while position + 5 <= len(pmt) - 4:
         stream_type = pmt[position]
         pid = ((pmt[position + 1] & 0x1F) << 8) | pmt[position + 2]
         info_length = ((pmt[position + 3] & 0x0F) << 8) | pmt[position + 4]
+        if position + 5 + info_length > len(pmt) - 4:
+            raise SegmentError("PMT stream info overruns the section")
         info = bytes(pmt[position + 5 : position + 5 + info_length])
         kind = "x"
         if stream_type in VIDEO_TYPES:
@@ -140,11 +243,15 @@ def parse(data):
             kind = "a"
         streams.append((kind, pid, stream_type, info))
         position += 5 + info_length
+    if position != len(pmt) - 4:
+        raise SegmentError("PMT stream loop does not end at the CRC")
     pids = [stream[1] for stream in streams]
     if len(set(pids)) != len(pids):
         raise SegmentError("two streams of the PMT share a PID")
     if set(pids) & {0, 17, pmt_pid, 0x1FFF}:
         raise SegmentError("a stream of the PMT uses a reserved or table PID")
+    if pcr_pid not in pids:
+        raise SegmentError("the PCR PID carries no stream of the PMT")
     return pmt_pid, pcr_pid, streams
 
 
@@ -163,12 +270,18 @@ def audio_count(segment):
     return sum(1 for kind, *_ in parse(bytes(data))[2] if kind == "a")
 
 
+def _layout(data):
+    """The structure that must not change inside one view: PMT PID, PCR PID and every stream with its PID and type."""
+    pmt_pid, pcr_pid, streams = parse(data)
+    return pmt_pid, pcr_pid, tuple((kind, pid, stream_type, info) for kind, pid, stream_type, info in streams)
+
+
 def _select(streams, selector):
     video = [s for s in streams if s[0] == "v"]
     audio = [s for s in streams if s[0] == "a"]
     if selector == "v":
         chosen = video[:1]
-    elif re.fullmatch(r"a\d+", selector or ""):
+    elif re.fullmatch(r"a\d{1,3}", selector or ""):
         chosen = audio[int(selector[1:]) : int(selector[1:]) + 1]
     else:
         raise SegmentError(f"unknown selector {selector!r}")
@@ -237,7 +350,7 @@ def derive(data, selector):
         packet = data[i : i + PACKET]
         current = _pid(packet)
         if current == pmt_pid:
-            out.append(_pmt_packet(packet, pid, stream))
+            out.append(_pmt_packet(packet, pid, stream) if _payload(packet) else packet)
         elif current in (0, 17):
             out.append(packet)
         elif current == pid:
@@ -274,35 +387,22 @@ def validate(derived, selector=None):
     return True
 
 
-def _write(path, data):
-    """Atomic publication: a unique temporary file next to the target, fsync, rename."""
-    path = Path(path)
-    handle, name = tempfile.mkstemp(prefix=path.name + ".", suffix=".part", dir=path.parent)
-    try:
-        with os.fdopen(handle, "wb") as out:
-            out.write(data)
-            out.flush()
-            os.fsync(out.fileno())
-        os.replace(name, path)
-    except BaseException:
-        Path(name).unlink(missing_ok=True)
-        raise
-
-
 class SegmentCache:
     """Derived segments on disk, keyed by `identity`. A stored name carries the SHA-256 of the derived bytes, so a
-    cached segment that is empty, truncated or altered is detected on every read, removed and derived again."""
+    cached segment that is empty, truncated or altered is detected on every read, removed and derived again. The cache
+    is bounded: beyond `max_bytes` the least recently stored entries are removed (never the one just stored)."""
 
-    def __init__(self, directory):
+    def __init__(self, directory, max_bytes=CACHE_BYTES):
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
+        self.max_bytes = max_bytes
 
     def get(self, data, selector):
         key = identity(data, selector)
         for candidate in sorted(self.directory.glob(key + ".*.ts")):
             expected = candidate.name[len(key) + 1 : -3]
             try:
-                stored = candidate.read_bytes()
+                stored = _read_regular(candidate, MAX_SEGMENT_BYTES)
                 if hashlib.sha256(stored).hexdigest() == expected:
                     validate(stored, selector)
                     return stored
@@ -311,8 +411,26 @@ class SegmentCache:
             candidate.unlink(missing_ok=True)
         derived = derive(data, selector)
         validate(derived, selector)
-        _write(self.directory / f"{key}.{hashlib.sha256(derived).hexdigest()}.ts", derived)
+        kept = self.directory / f"{key}.{hashlib.sha256(derived).hexdigest()}.ts"
+        _write(kept, derived)
+        self._evict(kept)
         return derived
+
+    def _evict(self, keep):
+        entries = []
+        for entry in self.directory.glob("*.ts"):
+            try:
+                info = entry.stat()
+            except OSError:
+                continue
+            entries.append((info.st_mtime_ns, entry, info.st_size))
+        total = sum(size for _, _, size in entries)
+        for _, entry, size in sorted(entries, key=lambda item: item[0]):
+            if total <= self.max_bytes:
+                break
+            if entry != keep:
+                entry.unlink(missing_ok=True)
+                total -= size
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -321,19 +439,26 @@ class SegmentCache:
 
 
 def _entries(playlist):
-    """(lines, [(line index, segment name, duration)], target duration) of a media playlist; durations are exact."""
+    """(lines, [(line index, segment name, duration)], target duration) of a media playlist. Anything this module does
+    not derive (encryption, maps, byte ranges, parts, other URIs) is refused."""
     lines = playlist.splitlines()
     found = []
     duration = None
     target = None
     for i, line in enumerate(lines):
+        if line.startswith(UNSUPPORTED_TAGS):
+            raise SegmentError(f"the playlist uses {line.split(':')[0]}, which is not supported")
         if line.startswith("#EXT-X-TARGETDURATION:"):
             target = int(line.split(":")[1])
         elif line.startswith("#EXTINF:"):
             duration = Fraction(line[8:].split(",")[0].strip())
+        elif line.startswith("#") or not line.strip():
+            continue
         elif SEGMENT.match(line):
             found.append((i, line, duration))
             duration = None
+        else:
+            raise SegmentError(f"the playlist lists {line!r}, which is not a segment of this directory")
     return lines, found, target
 
 
@@ -367,25 +492,32 @@ def peak_rate(sizes, durations, target=None):
     return best if best is not None else Fraction(sum(bits)) / sum(durations)
 
 
-def master(names, bandwidth, average=None, codecs=None):
+def master(names, bandwidth, average=None, codecs=None, epoch=None):
+    """The entry playlist. With `epoch` its URIs are qualified (`ep-<id>/aN.m3u8`) and so pin the session to it."""
+    prefix = f"{epoch}/" if epoch else ""
     media = [
         f'#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="{name}",DEFAULT={"YES" if n == 0 else "NO"},'
-        f'AUTOSELECT=YES,URI="a{n}.m3u8"'
+        f'AUTOSELECT=YES,URI="{prefix}a{n}.m3u8"'
         for n, name in enumerate(names)
     ]
     info = f"#EXT-X-STREAM-INF:BANDWIDTH={int(bandwidth)}"
     if average:
         info += f",AVERAGE-BANDWIDTH={int(average)}"
     info += ',AUDIO="audio"' + (f',CODECS="{codecs}"' if codecs else "")
-    return "\n".join(["#EXTM3U", "#EXT-X-VERSION:3", *media, info, "v.m3u8"]) + "\n"
+    return "\n".join(["#EXTM3U", "#EXT-X-VERSION:3", *media, info, f"{prefix}v.m3u8"]) + "\n"
 
 
-def _previous_bandwidth(generation):
+def _previous_bandwidth(root):
     try:
-        found = re.search(r"BANDWIDTH=(\d+)", (generation / "master.m3u8").read_text())
-    except (OSError, TypeError):
+        found = re.search(r"BANDWIDTH=(\d+)", (root / "master.m3u8").read_text())
+    except OSError:
         return 0
     return int(found.group(1)) if found else 0
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The published view: epochs, the `.view` pointer, retention, serving
+# ---------------------------------------------------------------------------------------------------------------
 
 
 @contextmanager
@@ -399,15 +531,20 @@ def _locked(root):
 
 
 def _link_names(count):
-    return ["v.m3u8", "v"] + [f"a{n}.m3u8" for n in range(count)] + [f"a{n}" for n in range(count)]
+    return ["v"] + [f"a{n}" for n in range(count)]
+
+
+def _playlist_names(count):
+    return ["v.m3u8"] + [f"a{n}.m3u8" for n in range(count)]
 
 
 def _current(root):
+    """The published epoch directory, or None. The pointer must be a plain epoch name inside the directory."""
     link = root / VIEW
     if link.is_symlink():
-        target = root / os.readlink(link)
-        if target.is_dir():
-            return target
+        name = os.readlink(link)
+        if EPOCH.match(name) and (root / name).is_dir() and not (root / name).is_symlink():
+            return root / name
     return None
 
 
@@ -420,125 +557,280 @@ def _remove_entry(path):
 
 
 def _ensure_links(root, names):
-    """The names a route serves are stable symlinks through `.view`; they are created, never rewritten, so only the
-    `.view` pointer decides which generation a reader sees."""
+    """The names `v/` and `aN/` are symlinks through `.view`; they are created, never rewritten."""
     for name in names:
         path = root / name
         wanted = f"{VIEW}/{name}"
         if path.is_symlink() and os.readlink(path) == wanted:
             continue
-        _remove_entry(path)  # a pre-generation layout (real files) is replaced
+        _remove_entry(path)
         os.symlink(wanted, path)
 
 
-def _swap(root, generation):
-    """The one atomic step of a publication: `.view` now points to the finished generation."""
+def _swap(root, epoch):
+    """The step that makes an epoch current: `.view` is replaced atomically."""
     temporary = root / f"{VIEW}.{os.getpid()}.tmp"
     temporary.unlink(missing_ok=True)
-    os.symlink(generation.name, temporary)
+    os.symlink(epoch.name, temporary)
     os.replace(temporary, root / VIEW)
 
 
-def reap(directory, grace=None):
-    """Delete generations that are neither published nor younger than `grace` seconds. A reader that already opened a
-    file keeps it (unlink does not touch open files); the grace covers readers that are between two path lookups."""
-    root = Path(directory)
-    grace = GRACE_SECONDS if grace is None else grace
-    current = _current(root)
-    for entry in sorted(root.glob(".gen-*")):
-        if entry == current:
-            continue
-        stamp = re.match(r"\.gen-(\d+)-", entry.name)
-        age = (time.time_ns() - int(stamp.group(1))) / 1e9 if stamp else grace + 1
-        if age >= grace:
-            shutil.rmtree(entry, ignore_errors=True)
-    for stray in root.glob(f"{VIEW}.*.tmp"):
+def _retire(epoch, now=None):
+    """Retention is counted from here."""
+    if epoch is not None and epoch.is_dir():
+        _write_text(epoch / ".retired", str(now or time.time_ns()))
+
+
+def _alias_playlist(epoch, folder, text):
+    return "\n".join(f"{epoch}/{line}" if line.startswith(f"{folder}/") else line for line in text.splitlines()) + "\n"
+
+
+def _repair(root, current):
+    """Make the root names agree with the current epoch (a publication that stopped after the switch). The epoch holds
+    the authoritative master and playlists; the root files are derived from them."""
+    try:
+        master_text = (current / "master.m3u8").read_text()
+    except OSError:
+        return
+    count = len([line for line in master_text.splitlines() if line.startswith("#EXT-X-MEDIA")])
+    wanted = {"master.m3u8": master_text}
+    for folder in ["v"] + [f"a{n}" for n in range(count)]:
+        try:
+            wanted[f"{folder}.m3u8"] = _alias_playlist(current.name, folder, (current / f"{folder}.m3u8").read_text())
+        except OSError:
+            return
+    _ensure_links(root, _link_names(count))
+    for name, text in wanted.items():
+        if _read_text(root / name) != text:
+            _write_text(root / name, text)
+
+
+def _recover(root):
+    """Whatever an interrupted publication left behind. Called with the lock held, so nothing found here is in use."""
+    for stray in root.glob(".stage-*"):
+        shutil.rmtree(stray, ignore_errors=True)
+    for stray in [*root.glob(f"{VIEW}.*.tmp"), *root.glob("*.part"), *root.glob("*.tmp")]:
         stray.unlink(missing_ok=True)
+    current = _current(root)
+    if current is not None:
+        for stray in current.rglob("*.part"):
+            stray.unlink(missing_ok=True)
+        try:
+            _repair(root, current)
+        except OSError:
+            pass
+
+
+def _reap(root, grace=None):
+    """Remove retired epochs whose retention is over. The current epoch is never touched. An epoch nobody retired (a
+    publication that stopped between rename and switch) starts its retention now."""
+    grace_ns = int((GRACE_SECONDS if grace is None else grace) * 1_000_000_000)
+    current = _current(root)
+    now = time.time_ns()
+    for entry in sorted(root.glob("ep-*")):
+        if not EPOCH.match(entry.name) or entry == current or entry.is_symlink() or not entry.is_dir():
+            continue
+        try:
+            retired = int((entry / ".retired").read_text())
+        except (OSError, ValueError):
+            retired = now
+            try:
+                _write_text(entry / ".retired", str(now))
+            except OSError:
+                continue
+        if now - retired >= grace_ns:
+            shutil.rmtree(entry, ignore_errors=True)
 
 
 def _withdraw(root, grace=None):
-    """Make the view unreachable at once (master first, then the rest, then the pointer); the generations behind it
-    are reaped after the grace period, so an in-flight read of a file path still finishes."""
-    for name in ["master.m3u8", *sorted(p.name for p in root.iterdir() if re.fullmatch(r"(?:v|a\d+)(?:\.m3u8)?", p.name))]:
+    """Make the view unreachable at once (master first, then the playlists, the names, the pointer); the epoch behind
+    it is retired now and removed after the retention, so a read that is already under way still finishes."""
+    current = _current(root)
+    for name in ["master.m3u8"]:
         _remove_entry(root / name)
+    for entry in sorted(root.iterdir()):
+        if re.fullmatch(r"(?:v|a\d{1,3})(?:\.m3u8)?", entry.name):
+            _remove_entry(entry)
     (root / VIEW).unlink(missing_ok=True)
-    reap(root, grace)
+    _retire(current)
+    _reap(root, grace)
 
 
 def withdraw(directory, grace=None):
-    """Public form of `_withdraw`: the whole derived view stops being served; routes fall back to `index.m3u8`."""
+    """The whole derived view stops being served; routes fall back to `index.m3u8`."""
     root = Path(directory)
     if root.is_dir():
         with _locked(root):
             _withdraw(root, grace)
 
 
-def _stage(root, stage, current, found, sources, folders, lines, durations_target, names, bandwidth, codecs):
-    """Build one complete generation in `stage`; nothing outside it is touched. Returns the number of segments reused."""
-    durations = [duration for _, _, duration in found]
-    sizes = {folder: [] for folder in folders}
+def reap(directory, grace=None):
+    """Remove retired epochs after their retention. Safe at any time and from any process: it takes the same lock as
+    `publish`, so it can never remove the epoch a concurrent publication is installing or has just installed."""
+    root = Path(directory)
+    if root.is_dir():
+        with _locked(root):
+            _recover(root)
+            _reap(root, grace)
+
+
+_ROOT_FILE = re.compile(r"^(master\.m3u8|(?:v|a\d{1,3})\.m3u8)$")
+_ALIAS_SEGMENT = re.compile(r"^((?:v|a\d{1,3})/\d{9}\.ts)$")
+_EPOCH_FILE = re.compile(r"^(ep-\d+-\d+)/((?:v|a\d{1,3})\.m3u8|(?:v|a\d{1,3})/\d{9}\.ts)$")
+
+
+def serve(directory, relative):
+    """What a route may serve, as `(bytes, epoch name or None)`. `relative` is the URI path below the session
+    directory (no query). Only these shapes exist: `master.m3u8`, `v.m3u8`, `aN.m3u8`, `v/NNNNNNNNN.ts`,
+    `aN/NNNNNNNNN.ts` (the current epoch) and `ep-<id>/v.m3u8`, `ep-<id>/aN.m3u8`, `ep-<id>/v/NNNNNNNNN.ts`,
+    `ep-<id>/aN/NNNNNNNNN.ts` (that epoch). Every component is opened relative to the session directory with
+    O_NOFOLLOW, so no symlink inside the directory can lead out of it; the `.view` pointer is read, not followed, and
+    must be a plain epoch name. `FileNotFoundError` for anything else or missing, `Expired` for a retired epoch."""
+    root_fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        epoch = None
+        explicit = _EPOCH_FILE.match(relative)
+        if explicit:
+            epoch = explicit.group(1)
+            parts = [epoch, *explicit.group(2).split("/")]
+        elif _ROOT_FILE.match(relative):
+            try:
+                return _read_regular(relative, MAX_INDEX_BYTES, dir_fd=root_fd), None
+            except SegmentError:
+                raise FileNotFoundError(relative) from None
+        elif _ALIAS_SEGMENT.match(relative):
+            try:
+                epoch = os.readlink(VIEW, dir_fd=root_fd)
+            except OSError:
+                raise FileNotFoundError(relative) from None
+            if not EPOCH.match(epoch):
+                raise FileNotFoundError(relative)
+            parts = [epoch, *relative.split("/")]
+        else:
+            raise FileNotFoundError(relative)
+        fd = root_fd
+        opened = []
+        try:
+            for part in parts[:-1]:
+                try:
+                    fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+                except FileNotFoundError:
+                    if explicit and part == epoch:
+                        raise Expired(epoch) from None
+                    raise
+                except OSError as error:
+                    if error.errno in (errno.ELOOP, errno.ENOTDIR):
+                        raise FileNotFoundError(relative) from None
+                    raise
+                opened.append(fd)
+            try:
+                data = _read_regular(parts[-1], MAX_SEGMENT_BYTES, dir_fd=fd)
+            except SegmentError:
+                raise FileNotFoundError(relative) from None
+            return data, epoch
+        finally:
+            for descriptor in opened:
+                os.close(descriptor)
+    except NotADirectoryError:
+        raise FileNotFoundError(relative) from None
+    finally:
+        os.close(root_fd)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Publication
+# ---------------------------------------------------------------------------------------------------------------
+
+
+class _Transaction:
+    """Each step of a publication is recorded with its undo. A failure undoes what was done, newest first; if an undo
+    itself fails the caller withdraws the whole view instead of leaving a half-installed one."""
+
+    def __init__(self):
+        self.undo = []
+
+    def do(self, action, undo):
+        action()
+        self.undo.append(undo)
+
+    def rollback(self):
+        clean = True
+        for undo in reversed(self.undo):
+            try:
+                undo()
+            except Exception:  # noqa: BLE001
+                clean = False
+        self.undo.clear()
+        return clean
+
+
+def _restore_text(path, old):
+    if old is None:
+        Path(path).unlink(missing_ok=True)
+    else:
+        _write_text(path, old)
+
+
+def _read_text(path):
+    try:
+        return Path(path).read_text()
+    except OSError:
+        return None
+
+
+def _stage(root, stage, current, found, folders, sizes):
+    """Derive every segment into `stage`; a segment whose derived bytes already exist in the current epoch is a hard
+    link to it. Returns (names that are new, names whose existing bytes would change)."""
+    new, changed = set(), set()
     for folder in folders:
         (stage / folder).mkdir()
-        for _, name, _ in found:
-            derived = derive(sources[name], folder)
+    for _, name, _ in found:
+        data = _read_regular(root / name, MAX_SEGMENT_BYTES)
+        for folder in folders:
+            derived = derive(data, folder)
             validate(derived, folder)
             target = stage / folder / name
-            reused = current / folder / name if current else None
-            if reused is not None and reused.is_file() and reused.read_bytes() == derived:
-                os.link(reused, target)
+            existing = current / folder / name if current is not None else None
+            if existing is not None and existing.is_file():
+                if existing.read_bytes() == derived:
+                    os.link(existing, target)
+                    sizes[folder].append(len(derived))
+                    continue
+                changed.add(name)
             else:
-                _write(target, derived)
+                new.add(name)
+            _write(target, derived)
             sizes[folder].append(len(derived))
-    total = sum(durations)
-    computed = math.ceil(
-        peak_rate(sizes["v"], durations, durations_target)
-        + max(peak_rate(sizes[folder], durations, durations_target) for folder in folders[1:])
-    )
-    average = Fraction(8 * sum(sizes["v"]), 1) / total + max(Fraction(8 * sum(sizes[f]), 1) / total for f in folders[1:])
-    if not any(line.startswith("#EXT-X-ENDLIST") for line in lines):
-        computed = max(computed, _previous_bandwidth(current))
-    if bandwidth is not None and bandwidth < computed:
-        raise ValueError(f"bandwidth {bandwidth} is below the peak segment bit rate {computed}")
-    for folder in folders:
-        (stage / f"{folder}.m3u8").write_text(_rendition_playlist(lines, found, folder))
-    (stage / "master.m3u8").write_text(master(names, bandwidth or computed, math.ceil(average), codecs))
+    return new, changed
 
 
-def _verify(stage, found, folders, names):
-    """Read the finished generation back from disk: every playlist, segment and the master must be complete."""
-    master_text = (stage / "master.m3u8").read_text()
-    if master_text.count("#EXT-X-MEDIA:TYPE=AUDIO") != len(names) or "v.m3u8" not in master_text:
-        raise SegmentError("the staged master does not describe the staged tracks")
+def _verify(directory, found, folders, names):
+    """Read a finished epoch (or stage) back from disk: every playlist and segment must be complete and consistent."""
     for folder in folders:
-        uris = [line for line in (stage / f"{folder}.m3u8").read_text().splitlines() if line and not line.startswith("#")]
+        uris = [
+            line for line in (directory / f"{folder}.m3u8").read_text().splitlines() if line and not line.startswith("#")
+        ]
         if uris != [f"{folder}/{name}" for _, name, _ in found]:
             raise SegmentError(f"the staged playlist {folder}.m3u8 does not list the source segments")
         for _, name, _ in found:
-            validate((stage / folder / name).read_bytes(), folder)
+            validate((directory / folder / name).read_bytes(), folder)
 
 
-def _same(current, stage):
-    names = sorted(p.relative_to(stage) for p in stage.rglob("*") if p.is_file())
-    if names != sorted(p.relative_to(current) for p in current.rglob("*") if p.is_file()):
-        return False
-    return all(os.path.samefile(current / n, stage / n) or (current / n).read_bytes() == (stage / n).read_bytes() for n in names)
+def _check_names(names, codecs):
+    if names is not None and not all(NAME.match(str(name)) for name in names):
+        raise ValueError("a track name is empty, too long or contains a quote, a backslash or a control character")
+    if codecs is not None and not CODECS.match(str(codecs)):
+        raise ValueError("codecs may only contain letters, digits, dots and commas")
 
 
 def publish(directory, names=None, bandwidth=None, codecs=None, grace=None):
-    """Derive the renditions of every segment listed in `directory/index.m3u8` and publish them as one generation.
+    """Derive the renditions of every segment listed in `directory/index.m3u8` and publish them.
 
     Returns the number of audio tracks (0 when there is nothing to offer, in which case any earlier view, master
     included, is withdrawn so a route falls back to `index.m3u8`). `index.m3u8` and the muxed segments are never
-    modified.
-
-    Publication is all or nothing. The new view is built and validated in an isolated generation directory
-    (`.gen-*`), read back, compared with the published one and only then installed by one atomic step: the
-    `.view` symlink is moved to it. The names a route serves (`master.m3u8`, `v.m3u8`, `v/`, `aN.m3u8`, `aN/`) are
-    stable symlinks through `.view`, so a reader sees either the whole previous view or the whole new one. Any
-    failure before that step (a bad segment, a refused bandwidth, a full disk) removes the staging directory and leaves
-    the published view exactly as it was. Unchanged segments are hard links to the previous generation. Replaced and
-    withdrawn generations are deleted after `grace` seconds (`GRACE_SECONDS`) by the next `publish`, `withdraw` or
-    `reap`. If `index.m3u8` is gone the view is withdrawn and 0 is returned. Callers are serialised by a lock.
+    modified. See the module documentation for epochs, atomicity and retention. Callers are serialised by a lock;
+    `grace` is the retention of a retired epoch in seconds (`GRACE_SECONDS` by default). Memory use is one source
+    segment plus its derived segments, whatever the length of the window (at most `MAX_SEGMENTS`).
 
     BANDWIDTH is computed, never assumed: the peak bit rate (RFC 8216 4.1, runs of segments lasting 0.5 to 1.5 times
     the target duration) of the video plus that of the most demanding audio track. A finished session (ENDLIST) is
@@ -548,59 +840,140 @@ def publish(directory, names=None, bandwidth=None, codecs=None, grace=None):
     root = Path(directory)
     if not root.is_dir():
         return 0
+    _check_names(names, codecs)
     with _locked(root):
-        index = root / "index.m3u8"
-        if not index.is_file():
+        _recover(root)
+        try:
+            text = _read_regular(root / "index.m3u8", MAX_INDEX_BYTES).decode()
+        except FileNotFoundError:
             _withdraw(root, grace)
             return 0
-        lines, found, target = _entries(index.read_text())
+        lines, found, target = _entries(text)
         if not found:
             _withdraw(root, grace)
             return 0
+        if len(found) > MAX_SEGMENTS:
+            raise SegmentError(f"the playlist lists more than {MAX_SEGMENTS} segments")
         if not all(duration for _, _, duration in found):
             raise SegmentError("a segment of the playlist has no EXTINF duration")
-        try:
-            sources = {name: (root / name).read_bytes() for _, name, _ in found}
-        except OSError as error:
-            raise SegmentError(f"a listed segment cannot be read: {error}") from None
-        counts = {audio_count(data) for data in sources.values()}
-        if len(counts) != 1:
-            _withdraw(root, grace)
-            raise SegmentError(f"the segments disagree on the number of audio tracks: {sorted(counts)}")
-        count = counts.pop()
+        layout = None
+        for _, name, _ in found:
+            try:
+                data = _read_regular(root / name, MAX_SEGMENT_BYTES)
+            except OSError as error:
+                raise SegmentError(f"a listed segment cannot be read: {error}") from None
+            seen = _layout(data)
+            if layout is not None and seen != layout:
+                _withdraw(root, grace)
+                raise SegmentError("the segments disagree on the tracks (number, order, PIDs or types)")
+            layout = seen
+        count = sum(1 for kind, *_ in layout[2] if kind == "a")
         if count < 2:
             _withdraw(root, grace)
             return 0
         names = names or [DEFAULT_NAME.format(n + 1) for n in range(count)]
         if len(names) != count:
             raise ValueError(f"{count} audio tracks, {len(names)} names")
+        _check_names(names, codecs)
         folders = ["v"] + [f"a{n}" for n in range(count)]
+        meta = f"{count}|{list(names)}|{hashlib.sha256(repr(layout).encode()).hexdigest()}"
         current = _current(root)
-        stage = root / f".gen-{time.time_ns()}-{os.getpid()}"
-        installed = False
+        stamp = f"{time.time_ns()}-{os.getpid()}"
+        stage = root / f".stage-{stamp}"
+        sizes = {folder: [] for folder in folders}
+        transaction = _Transaction()
         try:
             stage.mkdir()
-            _stage(root, stage, current, found, sources, folders, lines, target or max(1, math.ceil(max(d for _, _, d in found))), names, bandwidth, codecs)
+            new, changed = _stage(root, stage, current, found, folders, sizes)
+            durations = [duration for _, _, duration in found]
+            tdur = target or max(1, math.ceil(max(durations)))
+            total = sum(durations)
+            computed = math.ceil(
+                peak_rate(sizes["v"], durations, tdur) + max(peak_rate(sizes[f], durations, tdur) for f in folders[1:])
+            )
+            average = Fraction(8 * sum(sizes["v"])) / total + max(Fraction(8 * sum(sizes[f])) / total for f in folders[1:])
+            if not any(line.startswith("#EXT-X-ENDLIST") for line in lines):
+                computed = max(computed, _previous_bandwidth(root))
+            if bandwidth is not None and bandwidth < computed:
+                raise ValueError(f"bandwidth {bandwidth} is below the peak segment bit rate {computed}")
+            same_epoch = current is not None and _read_text(current / ".meta") == meta and not changed
+            epoch_dir = current if same_epoch else root / f"ep-{stamp}"
+            epoch = epoch_dir.name
+            inner = {f: _rendition_playlist(lines, found, f) for f in folders}
+            alias = {f: _rendition_playlist(lines, found, f"{epoch}/{f}") for f in folders}
+            master_text = master(names, bandwidth or computed, math.ceil(average), codecs, epoch)
+            for folder in folders:
+                _write_text(stage / f"{folder}.m3u8", inner[folder])
             _verify(stage, found, folders, names)
-            if current is not None and _same(current, stage):
-                shutil.rmtree(stage)
-                _ensure_links(root, ["master.m3u8", *_link_names(count)])
-                return count
-            _ensure_links(root, _link_names(count))
-            _swap(root, stage)
-            installed = True
+            live = {name for _, name, _ in found}
+            if same_epoch:
+                _install_in_place(root, stage, current, folders, found, new, live, inner, alias, master_text, transaction)
+            else:
+                _write_text(stage / ".meta", meta)
+                _write_text(stage / "master.m3u8", master_text)
+                _install_new_epoch(root, stage, epoch_dir, current, folders, count, alias, master_text, transaction)
         except BaseException:
-            if not installed:
-                shutil.rmtree(stage, ignore_errors=True)
+            if not transaction.rollback():
+                _withdraw(root, grace)
+            shutil.rmtree(stage, ignore_errors=True)
             raise
+        shutil.rmtree(stage, ignore_errors=True)
         try:
-            _ensure_links(root, ["master.m3u8"])
+            if not same_epoch:
+                _retire(current)
             for entry in sorted(root.iterdir()):
-                match = re.fullmatch(r"a(\d+)(?:\.m3u8)?", entry.name)
+                match = re.fullmatch(r"a(\d{1,3})(?:\.m3u8)?", entry.name)
                 if match and int(match.group(1)) >= count:
                     _remove_entry(entry)
+            if same_epoch:  # a segment that left the window leaves with it, as in the Proxy's own playlist
+                for folder in folders:
+                    for stale in (epoch_dir / folder).iterdir():
+                        if stale.name not in live:
+                            stale.unlink(missing_ok=True)
         except OSError:
-            _withdraw(root, grace)  # never leave a half-linked view
-            raise
-        reap(root, grace)
+            pass  # the new release is installed; leftovers are removed by the next publication
+        _reap(root, grace)
         return count
+
+
+def _install_new_epoch(root, stage, epoch_dir, current, folders, count, alias, master_text, transaction):
+    transaction.do(lambda: os.rename(stage, epoch_dir), lambda: shutil.rmtree(epoch_dir, ignore_errors=True))
+    _ensure_links(root, _link_names(count))
+    previous = current
+    if previous is not None:
+        transaction.do(lambda: _swap(root, epoch_dir), lambda: _swap(root, previous))
+    else:
+        transaction.do(lambda: _swap(root, epoch_dir), lambda: (root / VIEW).unlink(missing_ok=True))
+    for folder in folders:
+        old = _read_text(root / f"{folder}.m3u8")
+        transaction.do(lambda f=folder: _replace_text(root / f"{f}.m3u8", alias[f]),
+                       lambda f=folder, o=old: _restore_text(root / f"{f}.m3u8", o))
+    old = _read_text(root / "master.m3u8")
+    transaction.do(lambda: _replace_text(root / "master.m3u8", master_text), lambda: _restore_text(root / "master.m3u8", old))
+
+
+def _install_in_place(root, stage, current, folders, found, new, live, inner, alias, master_text, transaction):
+    """The epoch stays: new segments are added (never replaced), then the playlists are replaced, then the master."""
+    _ensure_links(root, _link_names(len(folders) - 1))
+    for folder in folders:
+        for name in sorted(new):
+            target = current / folder / name
+            transaction.do(lambda s=stage / folder / name, t=target: os.link(s, t), lambda t=target: t.unlink(missing_ok=True))
+    for folder in folders:
+        old = _read_text(current / f"{folder}.m3u8")
+        if old != inner[folder]:
+            transaction.do(lambda f=folder: _replace_text(current / f"{f}.m3u8", inner[f]),
+                           lambda f=folder, o=old: _restore_text(current / f"{f}.m3u8", o))
+    for folder in folders:
+        old = _read_text(root / f"{folder}.m3u8")
+        if old != alias[folder]:
+            transaction.do(lambda f=folder: _replace_text(root / f"{f}.m3u8", alias[f]),
+                           lambda f=folder, o=old: _restore_text(root / f"{f}.m3u8", o))
+    old = _read_text(root / "master.m3u8")
+    if old != master_text:
+        transaction.do(lambda: _replace_text(root / "master.m3u8", master_text),
+                       lambda: _restore_text(root / "master.m3u8", old))
+    old = _read_text(current / "master.m3u8")
+    if old != master_text:
+        transaction.do(lambda: _replace_text(current / "master.m3u8", master_text),
+                       lambda: _restore_text(current / "master.m3u8", old))

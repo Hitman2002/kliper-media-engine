@@ -11,6 +11,7 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -44,7 +45,7 @@ def served(root):
 
 
 def generations(root):
-    return sorted(p.name for p in Path(root).glob(".gen-*"))
+    return sorted(p.name for p in Path(root).glob("ep-*"))
 
 
 def leftovers(root):
@@ -256,25 +257,28 @@ class Release(unittest.TestCase):
             renditions.publish(self.root, grace=0)
         self.assert_untouched("a listed segment that cannot be read")
 
-    def test_a_failure_after_the_switch_withdraws_the_view_and_recovery_is_clean(self):
-        self.source_b()
-        calls = []
-        original = renditions._ensure_links
+    def test_a_failure_after_the_switch_leaves_no_half_installed_view_and_recovery_is_clean(self):
+        # a first-time publication: nothing is published yet, the master is the last file written after the switch
+        fresh = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, fresh, True)
+        for item in self.root.glob("0*.ts"):
+            shutil.copy(item, fresh)
+        shutil.copy(self.root / "index.m3u8", fresh)
+        original = renditions._replace_text
 
-        def fail_on_the_master_only(root, names):
-            calls.append(list(names))
-            if names == ["master.m3u8"]:
+        def fail_on_the_master_only(path, text):
+            if Path(path).name == "master.m3u8":
                 raise OSError("denied")
-            return original(root, names)
+            return original(path, text)
 
-        (self.root / "master.m3u8").unlink()  # a first-time publication: the master name is created after the switch
-        with mock.patch.object(renditions, "_ensure_links", fail_on_the_master_only):
+        with mock.patch.object(renditions, "_replace_text", fail_on_the_master_only):
             with self.assertRaises(OSError):
-                renditions.publish(self.root, grace=0)
-        self.assertFalse(os.path.lexists(self.root / "master.m3u8"))
-        self.assertFalse((self.root / ".view").exists())
-        self.assertEqual(leftovers(self.root), [])
-        self.recover("after the master link failed")
+                renditions.publish(fresh, grace=0)
+        self.assertFalse(os.path.lexists(fresh / "master.m3u8"))
+        self.assertFalse(os.path.lexists(fresh / ".view"))
+        self.assertEqual(generations(fresh), [])
+        self.assertEqual(leftovers(fresh), [])
+        self.assertEqual(renditions.publish(fresh, grace=0), 2, "a later publication succeeds")
 
     def test_readers_never_see_a_mixed_or_partial_view_while_releases_alternate(self):
         stop = threading.Event()
