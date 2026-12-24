@@ -7,6 +7,8 @@
         "gateway/dvr_sink.c",
         "gateway/dvr_sink.h",
         "gateway/gateway.c",
+        "gateway/libsrt/build-libsrt.sh",
+        "gateway/libsrt/pin.env",
         "gateway/media_sink.c",
         "gateway/media_sink.h",
         "gateway/queue_lock.h"
@@ -27,6 +29,59 @@
       "name": "gateway",
       "platform": "linux/amd64",
       "source_argument": "GATEWAY_SOURCE_SHA",
+      "source_builds": [
+        {
+          "accepted": {
+            "LIBSRT_COMMIT": "899348d8318eb9a3c5a5b6ec43c4a1114288773a",
+            "LIBSRT_MANIFEST_SHA256": "b9f02b8c959fc14a350e6918c5346abe24274e6c26682c26c78517e303b99ea1",
+            "LIBSRT_REPO": "https://github.com/Haivision/srt",
+            "LIBSRT_TREE": "95b14102dbc108629a4e6f0edfbb9e67ced984bb",
+            "LIBSRT_VERSION": "1.5.7"
+          },
+          "command": "/libsrt/build-libsrt.sh",
+          "context": "libsrt/",
+          "copies": {
+            "": [
+              [
+                "opt/runtime",
+                "usr/local"
+              ]
+            ],
+            "build": [
+              [
+                "opt/libsrt/include",
+                "usr/local/include"
+              ],
+              [
+                "opt/libsrt/lib",
+                "usr/local/lib"
+              ]
+            ]
+          },
+          "directory": "gateway/libsrt/",
+          "forbidden_packages": [
+            "libsrt",
+            "libsrt-dev"
+          ],
+          "library": "lib/libsrt.so.{version}",
+          "name": "libsrt",
+          "output": "opt/libsrt",
+          "pin": "gateway/libsrt/pin.env",
+          "prefix": "LIBSRT",
+          "record": "share/kliper/libsrt-build.txt",
+          "runtime": "opt/runtime",
+          "runtime_files": [
+            "lib/libsrt.so.{series}",
+            "lib/libsrt.so.{version}",
+            "share/kliper/libsrt-build.txt"
+          ],
+          "script": "gateway/libsrt/build-libsrt.sh",
+          "script_sha256": "aef87f6c449a85a10d11ebf7d7876449f09138aa4e34ed1690815ea8163ea7d0",
+          "stage": "libsrt",
+          "stage_sha256": "4f2c79613ae5ca51befd0df5eee829898b238466e166c8e9c824bad6449b300a",
+          "version_label": "io.kliper.libsrt-version"
+        }
+      ],
       "source_label": "io.kliper.source-sha",
       "stages": {
         "": {
@@ -57,7 +112,9 @@
         "lib/apk/db/installed",
         "lib/apk/db/lock",
         "lib/apk/db/scripts.tar",
-        "lib/apk/db/triggers"
+        "lib/apk/db/scripts.tar.gz",
+        "lib/apk/db/triggers",
+        "var/log/apk.log"
       ]
     }
   ],
@@ -69,6 +126,8 @@
         "gateway/dvr_sink.c",
         "gateway/dvr_sink.h",
         "gateway/gateway.c",
+        "gateway/libsrt/build-libsrt.sh",
+        "gateway/libsrt/pin.env",
         "gateway/media_sink.c",
         "gateway/media_sink.h",
         "gateway/queue_lock.h"
