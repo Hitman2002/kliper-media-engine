@@ -1,0 +1,2 @@
+# A pip release whose reading of lock files the grammar is tested against.
+pip==25.3 --hash=sha256:9655943313a94722b7774661c21049070f6bbb0a1516bf02f7c8d5d9201514cd

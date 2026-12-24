@@ -111,6 +111,10 @@ Za kontrolni servis pogledaj [hardening rezultate](phase1b1.1-results.md) i [ADR
 
 [Vodič, ugovor i rezultati](engine-e2e.md) · [Kod](../control_plane/telemetry.py) · [Playback](../control_plane/playback.py) · [Testovi](../control_plane/tests/test_engine_e2e.py) · [E2E](../dev/engine_e2e/run.py) · [Izveštaj](evidence/engine-e2e/run1/report.json).
 
+## RE-1.1 · Release manifest
+
+[Ugovor i upotreba](release/manifest.md) · [Alat](../release/manifest.py) · [Stvarni inventar](../release/inventory.py) · [Pravila komponenti](../release/components.json) · [Šema](../release/schema/manifest-v1.schema.json) · [Testovi](../release/tests/) · [CI](../.github/workflows/release-ci.yml) · [Izvorni kod](source-code-reference.md#re-11--release-manifest)
+
 ## QA-1.2 · Proxy referentni sadržaj
 
 [QA vodič i rezultati](qa-1.2-proxy-content.md) · [Harness](../dev/qa_proxy.py) · [Testovi](../dev/test_qa_proxy.py) · [Dokazi](evidence/qa-1.2/).
