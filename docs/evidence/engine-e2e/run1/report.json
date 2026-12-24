@@ -1,6 +1,6 @@
 {
  "source": {
-  "sha256": "95655b57f7857ca299ad0f5ec82e0ea5e7cf85dea7987d68191ee93c3e5b062b",
+  "sha256": "0e3bf2ec294cf8158c5ffe6a317027fa81aaff1ff97ac350ad5b3a4e90a39cd7",
   "seconds": 60,
   "actual_total_kbps": 2375,
   "audio_hz": [
@@ -8,12 +8,12 @@
    880
   ]
  },
- "measured_input_kbps": 2556.26,
+ "measured_input_kbps": 2551.767,
  "identities": {
-  "control_plane": "d109f6d1-e36e-44e1-a985-4c22a8a1119e",
-  "gateway_config": "d109f6d1-e36e-44e1-a985-4c22a8a1119e",
-  "dvr_status": "d109f6d1-e36e-44e1-a985-4c22a8a1119e",
-  "dvr_session": "d109f6d1-e36e-44e1-a985-4c22a8a1119e"
+  "control_plane": "95725060-8592-42e1-960b-c137193d6ab9",
+  "gateway_config": "95725060-8592-42e1-960b-c137193d6ab9",
+  "dvr_status": "95725060-8592-42e1-960b-c137193d6ab9",
+  "dvr_session": "95725060-8592-42e1-960b-c137193d6ab9"
  },
  "negative_set": {
   "no_signature": {
@@ -89,12 +89,12 @@
     },
     "input_bitrate_kbps": {
      "available": true,
-     "value": 7200.441,
+     "value": 8614.714,
      "source": "gateway_health"
     },
     "rtt_ms": {
      "available": true,
-     "value": 0.023,
+     "value": 0.042,
      "source": "gateway_health"
     },
     "loss_percent": {
@@ -109,7 +109,7 @@
    "ok": true,
    "blocking": true,
    "detail": {
-    "measured_kbps": 2556.26,
+    "measured_kbps": 2551.767,
     "source_kbps": 2375
    }
   },
@@ -132,10 +132,10 @@
    "ok": true,
    "blocking": true,
    "detail": {
-    "control_plane": "d109f6d1-e36e-44e1-a985-4c22a8a1119e",
-    "gateway_config": "d109f6d1-e36e-44e1-a985-4c22a8a1119e",
-    "dvr_status": "d109f6d1-e36e-44e1-a985-4c22a8a1119e",
-    "dvr_session": "d109f6d1-e36e-44e1-a985-4c22a8a1119e"
+    "control_plane": "95725060-8592-42e1-960b-c137193d6ab9",
+    "gateway_config": "95725060-8592-42e1-960b-c137193d6ab9",
+    "dvr_status": "95725060-8592-42e1-960b-c137193d6ab9",
+    "dvr_session": "95725060-8592-42e1-960b-c137193d6ab9"
    }
   },
   {
@@ -155,7 +155,7 @@
    "ok": true,
    "blocking": true,
    "detail": {
-    "bytes": 175216
+    "bytes": 175404
    }
   },
   {

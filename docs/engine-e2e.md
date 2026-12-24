@@ -18,6 +18,8 @@ Rute: `GET /api/v1/channels/{id}/telemetry` (isti put kao ranije; polja `monitor
 
 Ivica (`GET /play/…`) proverava potpis, istek, kanal i vrstu **pre bilo kog bajta**. Služi samo Proxy: Live iz `proxy_live_dir/<uuid>/` (samo `index.m3u8` i `NNN.ts`; `private.m3u8`, mape i simbolički linkovi se ne služe) ili Proxy DVR sa DVR API-ja (`/proxy/{session}/…`) uz sopstveni čitalački token Control Plane-a, koji pregledač nikad ne vidi. Putanja nema rutu za Original. Greške: 403 `ticket_invalid`, 404, 409 `proxy_not_ready`, 503.
 
+**Audio renditioni (PR #47):** `live_file` služi i `master.m3u8`, `v.m3u8`, `a0`–`a7.m3u8` i segmente `v|aN/NNN.ts`, pod istim potpisom; tiket za Live pokazuje na `master.m3u8` kad postoji, inače na `index.m3u8`. Sve ostalo (privatne playliste, mape, dublje putanje, `aN` van 0–7, simbolički linkovi) je 404. DVR rute za renditione čekaju PR #45 i koordinaciju sa DVR modulom.
+
 Ugovor sa Proxy-jem: Proxy (ili njegov koordinator) održava `proxy_live_dir/<uuid>` kao trenutni Live prozor. `dev/engine_e2e/recorder.py` to radi atomskom zamenom linka na početku epohe; to je laboratorijski spoj, ne produkcioni koordinator.
 
 ## Frontend
@@ -28,7 +30,7 @@ Panel u režimu stvarnog API-ja: `validate.telemetry` prihvata stari odgovor ili
 
 | Provera | Rezultat |
 |---|---|
-| `control_plane/tests/test_engine_e2e.py` (PostgreSQL 18.7, 17 testova + guard) | OK: identitet 3/3 i svaka nepodudarnost, sveža/zastarela/neispravna/tuđa telemetrija, svi razlozi, tiket samo za admina, Live i DVR reprodukcija, negativni skup (13 napada) bez ijednog medijskog bajta, potpis veže sve ulaze, bez integracije ugovor je nepromenjen (`/openapi.json` jednak `docs/openapi.json`, nema ruta playback/monitoring) |
+| `control_plane/tests/test_engine_e2e.py` (PostgreSQL 18.7, 21 test) | OK: identitet 3/3 i svaka nepodudarnost, sveža/zastarela/neispravna/tuđa telemetrija, svi razlozi, tiket samo za admina, Live i DVR reprodukcija, negativni skup (13 napada, plus 13 za renditione) bez ijednog medijskog bajta, potpis veže sve ulaze, bez integracije ugovor je nepromenjen (`/openapi.json` jednak `docs/openapi.json`, nema ruta playback/monitoring) |
 | Frontend (`tsc -b`, `vitest`) | 17 fajlova, 513 testova OK (jedanaest novih: adapteri, DVR zahtev sa slotom, negativna provera tiketa kroz HTTP adapter, zadržavanje plejera) |
 | Izolovani E2E, jedan sintetički SRT signal ([report](evidence/engine-e2e/run1/report.json)) | 26 provera, 0 palih |
 

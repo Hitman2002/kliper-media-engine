@@ -24,7 +24,10 @@ from .links import canonical
 
 HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 SESSION = re.compile(r"[A-Za-z0-9_-]{1,64}")
-SEGMENT = re.compile(r"\d{9}\.ts|\d{1,9}\.ts")
+SEGMENT = re.compile(r"\d{1,9}\.ts")
+# Live files: the muxed window, and the alternative-rendition view of docs/proxy-audio-renditions.md (PR #47).
+LIVE_PLAYLIST = re.compile(r"index\.m3u8|master\.m3u8|v\.m3u8|a[0-7]\.m3u8")
+RENDITION_DIR = re.compile(r"v|a[0-7]")
 MEDIA_TYPES = {"m3u8": "application/vnd.apple.mpegurl", "ts": "video/mp2t"}
 
 
@@ -73,7 +76,8 @@ def issue(integration: Integration, channel_id, body: PlaybackRequest, now: floa
     if body.kind == "proxy-live":
         if body.session_id is not None:
             raise HTTPException(422, "Invalid request configuration")
-        tail, session = f"{uid}/live/index.m3u8", "-"
+        entry = "master.m3u8" if live_master_exists(integration, uid) else "index.m3u8"
+        tail, session = f"{uid}/live/{entry}", "-"
     else:
         if not body.session_id or not SESSION.fullmatch(body.session_id):
             raise HTTPException(422, "Invalid request configuration")
@@ -87,27 +91,43 @@ def issue(integration: Integration, channel_id, body: PlaybackRequest, now: floa
     )
 
 
+def live_master_exists(integration: Integration, uid: str) -> bool:
+    """The Proxy publishes master.m3u8 only when it has two or more audio tracks; otherwise the muxed index is the entry."""
+    if not integration.proxy_live_dir:
+        return False
+    path = Path(integration.proxy_live_dir) / uid / "master.m3u8"
+    return path.is_file() and not path.is_symlink()
+
+
 def media_response(data: bytes, name: str) -> Response:
     return Response(
         data, media_type=MEDIA_TYPES[name.rsplit(".", 1)[1]], headers=HEADERS
     )
 
 
-def live_file(integration: Integration, uid: str, name: str) -> Response:
-    if not integration.proxy_live_dir or not (
-        name == "index.m3u8" or SEGMENT.fullmatch(name)
-    ):
+def live_file(
+    integration: Integration, uid: str, name: str, part: str | None = None
+) -> Response:
+    """One Live file: a playlist, a muxed segment, or a rendition's segment (`part` = v or aN). Nothing else is served."""
+    allowed = (
+        SEGMENT.fullmatch(name) and RENDITION_DIR.fullmatch(part)
+        if part is not None
+        else LIVE_PLAYLIST.fullmatch(name) or SEGMENT.fullmatch(name)
+    )
+    if not integration.proxy_live_dir or not allowed:
         raise HTTPException(404, {"code": "not_found"}, headers=HEADERS)
-    path = Path(integration.proxy_live_dir) / uid / name
+    relative = f"{part}/{name}" if part is not None else name
+    path = Path(integration.proxy_live_dir) / uid / relative
     try:
         # The directory may be the Proxy's own (a link maintained by it); a file that is itself a link is never served.
         if path.is_symlink():
             raise FileNotFoundError
         data = path.read_bytes()
     except OSError:
-        code = "proxy_not_ready" if name == "index.m3u8" else "not_found"
+        playlist = part is None and name.endswith(".m3u8")
+        code = "proxy_not_ready" if playlist else "not_found"
         raise HTTPException(
-            409 if name == "index.m3u8" else 404, {"code": code}, headers=HEADERS
+            409 if playlist else 404, {"code": code}, headers=HEADERS
         ) from None
     return media_response(data, name)
 
@@ -146,6 +166,11 @@ def edge(integration: Integration, sources, clock=time.time) -> APIRouter:
     def live(token: str, uid: str, name: str):
         channel = authorize(token, uid, "proxy-live", "-")
         return live_file(integration, channel, name)
+
+    @router.get("/play/{token}/{uid}/live/{part}/{name}")
+    def live_rendition(token: str, uid: str, part: str, name: str):
+        channel = authorize(token, uid, "proxy-live", "-")
+        return live_file(integration, channel, name, part)
 
     @router.get("/play/{token}/{uid}/dvr/{session}/{name}")
     def dvr_root(token: str, uid: str, session: str, name: str):

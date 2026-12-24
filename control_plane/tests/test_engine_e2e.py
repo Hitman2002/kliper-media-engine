@@ -336,6 +336,103 @@ class EngineE2E(DatabaseFixture):
             self.client.get(url.replace("index.m3u8", "private.m3u8")).status_code, 404
         )
 
+    def renditions(self):
+        directory = Path(self.integration.proxy_live_dir) / self.uid
+        directory.mkdir(exist_ok=True)
+        for name in (
+            "master.m3u8",
+            "v.m3u8",
+            "a0.m3u8",
+            "a1.m3u8",
+            "index.m3u8",
+            "private.m3u8",
+        ):
+            (directory / name).write_bytes(b"#EXTM3U\n" + name.encode())
+        for part in ("v", "a0", "a1"):
+            (directory / part).mkdir(exist_ok=True)
+            (directory / part / "000000001.ts").write_bytes(b"\x47" + part.encode())
+            (directory / part / "private.json").write_text("map")
+        return directory
+
+    def test_live_ticket_prefers_master_and_falls_back_to_index(self):
+        directory = Path(self.integration.proxy_live_dir) / self.uid
+        directory.mkdir()
+        (directory / "index.m3u8").write_bytes(SECRET_BYTES)
+        first = self.ticket({"kind": "proxy-live"}).json()["url"]
+        self.assertTrue(first.endswith("/live/index.m3u8"), first)
+        self.renditions()
+        second = self.ticket({"kind": "proxy-live"}).json()["url"]
+        self.assertTrue(second.endswith("/live/master.m3u8"), second)
+
+    def test_rendition_files_are_served_under_the_same_signed_path(self):
+        self.renditions()
+        url = self.path_of(self.ticket({"kind": "proxy-live"}).json()["url"])
+        base = url.rsplit("/", 1)[0]
+        for tail, expected in (
+            ("master.m3u8", b"#EXTM3U\nmaster.m3u8"),
+            ("v.m3u8", b"#EXTM3U\nv.m3u8"),
+            ("a1.m3u8", b"#EXTM3U\na1.m3u8"),
+            ("v/000000001.ts", b"\x47v"),
+            ("a1/000000001.ts", b"\x47a1"),
+        ):
+            response = self.client.get(f"{base}/{tail}")  # no Authorization header
+            self.assertEqual(response.status_code, 200, tail)
+            self.assertEqual(response.content, expected, tail)
+            self.assertEqual(response.headers["cache-control"], "no-store")
+
+    def test_rendition_negative_controls_serve_no_media_byte(self):
+        self.renditions()
+        self.serve_dvr()
+        url = self.path_of(self.ticket({"kind": "proxy-live"}).json()["url"])
+        base = url.rsplit("/", 1)[0]
+        token = base.split("/")[2]
+        expiry, signature = token.split(".")
+        other = str(uuid4())
+        dvr = self.path_of(
+            self.ticket({"kind": "proxy-dvr", "session_id": self.session}).json()["url"]
+        )
+        attacks = {
+            "private playlist": f"{base}/private.m3u8",
+            "rendition map": f"{base}/v/private.json",
+            "unknown part": f"{base}/x/000000001.ts",
+            "track out of range": f"{base}/a9.m3u8",
+            "track dir out of range": f"{base}/a9/000000001.ts",
+            "playlist in a rendition dir": f"{base}/v/index.m3u8",
+            "deeper path": f"{base}/v/a0/000000001.ts",
+            "traversal in part": f"{base}/..%2f/000000001.ts",
+            "traversal in name": f"{base}/v/..%2fprivate.json",
+            "no signature": f"{base}/master.m3u8".replace(token, expiry),
+            "other channel": f"{base}/master.m3u8".replace(self.uid, other),
+            "later expiry": f"{base}/master.m3u8".replace(
+                token, f"{int(expiry) + 999}.{signature}"
+            ),
+            "dvr ticket on live rendition": f"{base}/v/000000001.ts".replace(
+                token, dvr.split("/")[2]
+            ),
+        }
+        for name, attack in attacks.items():
+            with self.subTest(name):
+                response = self.client.get(attack)
+                self.assertIn(response.status_code, {403, 404}, name)
+                self.assertNotIn(b"#EXTM3U", response.content, name)
+                self.assertNotIn(b"\x47", response.content, name)
+        self.assertEqual(self.client.get(f"{base}/master.m3u8").status_code, 200)
+        self.clock[0] = NOW + 60
+        for tail in ("master.m3u8", "v.m3u8", "a1/000000001.ts"):
+            self.assertEqual(self.client.get(f"{base}/{tail}").status_code, 403, tail)
+
+    def test_a_rendition_file_that_is_a_link_is_not_served(self):
+        directory = self.renditions()
+        (directory / "v" / "000000002.ts").symlink_to(
+            self.integration.playback_key_file
+        )
+        base = self.path_of(self.ticket({"kind": "proxy-live"}).json()["url"]).rsplit(
+            "/", 1
+        )[0]
+        response = self.client.get(f"{base}/v/000000002.ts")
+        self.assertEqual(response.status_code, 404)
+        self.assertNotIn(KEY.encode(), response.content)
+
     def test_live_not_ready_is_409(self):
         url = self.path_of(self.ticket({"kind": "proxy-live"}).json()["url"])
         response = self.client.get(url)
