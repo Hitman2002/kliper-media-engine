@@ -69,3 +69,7 @@ PR #8 je integrisan u 1076155. [1B.2.4](phase1b2.4-results.md) uvodi kod za sist
 ## QA-1.2 · Proxy referentni sadržaj
 
 [Odobreni lokalni obim i kriterijumi](qa-1.2-proxy-content.md): stvarni CPU H.264 Proxy 2.0 nad svih deset prihvaćenih QA-1.1 izvora, source/half, obe audio trake, nezavisno semantičko poređenje i precizna originalna/Proxy PTS mapa. Poseban draft PR, nezavisna revizija pre integracije.
+
+## RE-1.1 · Release manifest i inventar — završeno
+
+PR #38 spojen merge commit-om `b7667e4` (24.12.2026), posle nezavisne revizije RE-1.8 (GO). Ovo nije odobrenje izdanja proizvoda: `stale_attestation` i `attestation_not_approved` ostaju. Sledeće: [paketi i offline distribucija](release/re2-plan.md).

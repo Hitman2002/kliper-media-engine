@@ -171,3 +171,9 @@ Na zasebnoj QA grani implementiran i lokalno proveren referentni skup deset krat
 ## QA-1.1 integracija i QA-1.2
 
 QA-1.1 je prihvaćen na `70f5639eea2cbb68c4a38d30bf9322d27e800087` i integrisan kroz PR #34 na `0d16d52b470e38afea8c239d710e7f1fbc62cc65` nakon zelenog post-merge CI-ja PR #28. Gateway, Channel Manager, DVR i Admin Frontend post-merge CI su uspešni. DVR-T ostaje otvoren i prag se ne menja. QA-1.2 lokalni draft uvodi [stvarnu Proxy semantičku proveru](docs/qa-1.2-proxy-content.md) sa 20 sesija source/half i očuvanim QA-1.1 referencama. Nezavisna revizija QA-1.2 je sledeća kontrolna tačka.
+
+# RE-1.1 · Release manifest i inventar instaliranih paketa · ZAVRŠENO
+
+[PR #38](https://github.com/Hitman2002/kliper-media-engine/pull/38) spojen (`b7667e4`, stablo identično prihvaćenom `579fd7b`), nezavisna revizija RE-1.8 GO. [Ugovor](docs/release/manifest.md) · [sledeća faza](docs/release/re2-plan.md). Otvoreno: OpenSSL build/runtime razlika (Gateway), prilagođavanje alata za PR #37, atestacija gateway-a. Nije odobrenje izdanja; bez deploymenta.
+
+Post-merge CI na `b7667e4`: Release manifest i Channel Manager zeleni; Native gateway i DVR crveni, jer pin `libc6-dev=2.39-0ubuntu8.13` u `gateway/tests/Dockerfile.sanitizer` više ne postoji kao razrešiv (arhiva nudi 8.14). Ista greška postoji i pre merge-a na drugim PR-ovima; #38 nije menjao gateway. Popravka je kod vlasnika gateway-a i **nije urađena**.
