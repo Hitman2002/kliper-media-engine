@@ -32,6 +32,14 @@ The root playlists (`v.m3u8`, `aN.m3u8`) carry URIs qualified with the epoch (`e
 consistent too; the root names `v/` and `aN/` are symlinks to the current epoch and are only a convenience for
 inspection. `serve` is the single safe reader a route should use.
 
+COMMIT. What a reader may see is decided by one thing only: the commit record `.window` of an epoch (validated: exact
+fields, SHA-256, the same window and the same time in every playlist, a verified ledger of every name the epoch ever
+served) and, for an epoch that is not current, the fact that it was current (`.retiring`/`.retired`). In an epoch the
+record is replaced as the LAST step; the sequence mark of the root is raised before it, so after any interruption the
+record is either equal to its mark (confirmed) or one below it (the commit is unconfirmed: served, never continued).
+A new epoch is readable by its URI only after `.view` has moved to it. A failed durability step after a rename is a
+`DurabilityError`: visible, never undone.
+
 PUBLICATION is all or nothing: every step is recorded with its undo and any failure undoes what was done (a failed
 undo withdraws the whole view). RETENTION counts from retirement (supersession or withdrawal), not from creation, and
 every cleanup runs under the same lock as publication, so the current epoch can never be removed.
@@ -76,10 +84,12 @@ MAX_LEDGER = 20_000  # names one epoch remembers; beyond it the next change of t
 WINDOW = ".window"  # the commit record of an epoch: its playlists, its master and a reference to the ledger
 RECORD_VERSION = 1
 MAX_RECORD = 16 * 1024 * 1024
-STATE = ".renditions.seq"  # root: the highest committed sequence of every epoch (detects a restored older record)
+STATE = ".renditions.seq"  # root: per epoch the sequence about to be committed, raised BEFORE the record (detects an older record put back)
 WITHDRAWING = ".rend-withdrawing"  # root: the durable intent to withdraw; recovery completes it, never undoes it
 TEMP = ".rend-"  # every temporary name this module creates in a session directory starts with it (and nothing else is touched)
 STAGE_PREFIX = ".rend-stage-"
+RETIRING = ".retiring"  # in the epoch that is current, written before `.view` moves: "this epoch was committed, it is being replaced"
+RETIRED = ".retired"  # in a replaced or withdrawn epoch: the time its retention counts from
 CACHE_BYTES = 512 * 1024 * 1024
 UNSUPPORTED_TAGS = ("#EXT-X-KEY", "#EXT-X-MAP", "#EXT-X-BYTERANGE", "#EXT-X-PART", "#EXT-X-PRELOAD-HINT", "#EXT-X-SKIP")
 
@@ -91,6 +101,12 @@ class SegmentError(ValueError):
 class RecoveryError(RuntimeError):
     """The state left by an interrupted operation could not be repaired (for instance an I/O error). Nothing that is
     not committed is served meanwhile, and the next call repeats the repair."""
+
+
+class DurabilityError(RuntimeError):
+    """A rename or replacement was done (readers may already see the new state) but making the directory entry
+    durable failed. Nothing is undone; the next `publish`/`reap` confirms the state again (`RecoveryError` if it
+    cannot)."""
 
 
 class Expired(LookupError):
@@ -587,21 +603,21 @@ def _restore(path, old):
 
 
 def _fsync_dir(path):
+    """Make the directory entries of `path` durable. A failure is never ignored: it is `DurabilityError`."""
     try:
         fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
-    except OSError:
-        return
-    try:
-        os.fsync(fd)
-    except OSError:
-        pass
-    finally:
-        os.close(fd)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except OSError as error:
+        raise DurabilityError(f"the directory {path} could not be made durable: {error}") from error
 
 
 def _commit(path, data):
-    """The commit write: atomic replacement, then the directory is made durable. Once this returns the new content is
-    the committed one."""
+    """The commit write: atomic replacement, then the directory is made durable. A failure of the replacement itself
+    (`OSError`) leaves the old content; a failure of the durability step is `DurabilityError` and the new content is
+    already the committed one."""
     _write(path, data)
     _fsync_dir(Path(path).parent)
 
@@ -645,9 +661,46 @@ def _swap(root, epoch):
 
 
 def _retire(epoch, now=None):
-    """Retention is counted from here."""
+    """Retention is counted from here. `.retired` is written first, the `.retiring` announcement removed after it, so
+    an interruption leaves one of them (both mean: this epoch was committed and has been replaced)."""
     if epoch is not None and epoch.is_dir() and not epoch.is_symlink():
-        _write_text(epoch / ".retired", str(now or time.time_ns()))
+        marker = epoch / RETIRING
+        if now is None:
+            if (epoch / RETIRED).is_file():
+                marker.unlink(missing_ok=True)
+                return
+            raw = _read_bytes(marker)
+            try:
+                now = int(raw) if raw else None
+            except ValueError:
+                now = None
+        _write_text(epoch / RETIRED, str(now or time.time_ns()))
+        marker.unlink(missing_ok=True)
+
+
+def _announce_retirement(epoch):
+    """Before `.view` moves away from `epoch` it is recorded, durably, that this epoch is committed (it is current
+    now) and is about to be replaced. That is what lets `serve` tell a replaced, retained epoch from one that was
+    never committed, whichever way the process stops after the move."""
+    if epoch is not None and epoch.is_dir() and not epoch.is_symlink():
+        _write_text(epoch / RETIRING, str(time.time_ns()))
+
+
+def _was_committed(epoch_fd, name, current):
+    """True for the current epoch and for an epoch that was current and has been replaced or withdrawn."""
+    if name == current:
+        return True
+    for marker in (RETIRED, RETIRING):
+        try:
+            os.stat(marker, dir_fd=epoch_fd, follow_symlinks=False)
+            return True
+        except FileNotFoundError:
+            continue
+        except OSError as error:
+            if error.errno in (errno.ENOTDIR, errno.ELOOP):
+                continue
+            raise
+    return False
 
 
 def _alias_playlist(epoch, folder, text):
@@ -686,16 +739,83 @@ def _marks(root_fd):
 
 
 def _mark(root, epoch, seq):
-    """Raise the high-water mark after a commit (best effort: a lower mark only weakens detection, never serving)."""
+    """Raise the high-water mark of `epoch` to `seq`, durably, BEFORE the record of that sequence is committed. The
+    mark is therefore never below a committed sequence. After an interruption between the two steps the record is
+    one below its mark; that state is not trusted for continuing the epoch (see `_record_from_fd`). Every failure is
+    an `OSError` of an ordinary step before the commit and is undone with it."""
     fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
     try:
         marks = _marks(fd)
     finally:
         os.close(fd)
-    marks = {} if marks is None else marks
+    if marks is None:
+        raise OSError(errno.EIO, "the sequence marks are damaged")
     if marks.get(epoch, 0) < seq:
         marks[epoch] = seq
         _write(root / STATE, json.dumps(marks, sort_keys=True).encode())
+        try:
+            _fsync_dir(root)
+        except DurabilityError as error:
+            raise OSError(errno.EIO, str(error)) from error
+
+
+def _shape(text):
+    """(media sequence, discontinuity sequence, target duration, ended, [(discontinuity before, EXTINF line, URI)]) of
+    a playlist this module wrote, or None when it is not well formed. The same window in every rendition has the same
+    shape apart from the URIs' folders."""
+    sequence = discontinuity_sequence = target = None
+    ended = False
+    entries = []
+    extinf = None
+    discontinuity = False
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        if line.startswith("#EXT-X-MEDIA-SEQUENCE:"):
+            if sequence is not None or not line[22:].isdigit():
+                return None
+            sequence = int(line[22:])
+        elif line.startswith("#EXT-X-DISCONTINUITY-SEQUENCE:"):
+            if discontinuity_sequence is not None or not line[30:].isdigit():
+                return None
+            discontinuity_sequence = int(line[30:])
+        elif line.startswith("#EXT-X-TARGETDURATION:"):
+            if target is not None or not line[22:].isdigit():
+                return None
+            target = int(line[22:])
+        elif line.startswith("#EXT-X-ENDLIST"):
+            ended = True
+        elif line.startswith("#EXT-X-DISCONTINUITY") and line == "#EXT-X-DISCONTINUITY":
+            discontinuity = True
+        elif line.startswith("#EXTINF:"):
+            if extinf is not None:
+                return None
+            extinf = line
+        elif line.startswith("#"):
+            continue
+        else:
+            if extinf is None:
+                return None
+            entries.append((discontinuity, extinf, line))
+            extinf = None
+            discontinuity = False
+    if extinf is not None or discontinuity:
+        return None
+    return (sequence or 0, discontinuity_sequence or 0, target, ended, entries)
+
+
+def _same_time(shapes):
+    """Every playlist of one record describes the same window: equal media sequence, discontinuity sequence, target
+    duration, end of list, and for every position the same EXTINF and the same discontinuity before it."""
+    reference = None
+    for shape in shapes:
+        if shape is None:
+            return False
+        key = shape[:4] + ([(d, e) for d, e, _ in shape[4]],)
+        if reference is not None and key != reference:
+            return False
+        reference = key
+    return True
 
 
 def _valid_body(name, body):
@@ -716,6 +836,8 @@ def _valid_body(name, body):
     if not all(isinstance(text, str) and len(text) <= MAX_INDEX_BYTES for text in files.values()):
         return False
     names = None
+    if not _same_time(_shape(files[f"{folder}.m3u8"]) for folder in folders):
+        return False
     for folder in folders:
         lines = _window_lines(files[f"{folder}.m3u8"])
         pattern = re.compile(rf"^{folder}/(\d{{9}}\.ts)$")
@@ -744,10 +866,56 @@ def _valid_body(name, body):
     )
 
 
-def _record_from_fd(root_fd, epoch_fd, name, ledger=False):
+_LEDGERS = {}  # (device, inode, size, mtime_ns, sha256) -> verified entries; a few of them, re-verified on any change
+
+
+def _ledger_entries(epoch_fd, descriptor):
+    """The entries of the ledger a record names, verified against its SHA-256 and count; None when it is missing,
+    damaged or not what the record says."""
+    try:
+        fd = os.open(descriptor["file"], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=epoch_fd)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            return None
+        raise
+    with os.fdopen(fd, "rb") as handle:
+        info = os.fstat(handle.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_RECORD:
+            return None
+        key = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, descriptor["sha256"])
+        if key in _LEDGERS:
+            return _LEDGERS[key]
+        text = handle.read()
+    if _sha(text) != descriptor["sha256"]:
+        return None
+    try:
+        entries = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(entries, dict) or len(entries) != descriptor["count"]:
+        return None
+    if not all(
+        re.fullmatch(r"\d{9}\.ts", k) and isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v)
+        for k, v in entries.items()
+    ):
+        return None
+    if len(_LEDGERS) >= 8:
+        _LEDGERS.clear()
+    _LEDGERS[key] = entries
+    return entries
+
+
+def _record_from_fd(root_fd, epoch_fd, name, ledger=True):
     """The validated commit record of an open epoch directory, or None for anything unknown, damaged, incomplete,
-    stale (older than a sequence already committed) or of another identity. With `ledger` the ledger it names is
-    verified and loaded too (`record['ledger_map']`)."""
+    stale or of another identity. The ledger it names is verified too (`record['ledger_map']`).
+
+    Sequence rule (the mark is raised before a record is committed): a record whose sequence equals its mark is
+    confirmed; one below the mark by exactly one is what an interruption between raising the mark and committing
+    leaves (or an older record put back): its content is still served, because every URI it names has always had
+    these bytes, but `record['ambiguous']` is set and the epoch is never continued; anything older is stale and
+    refused."""
     try:
         raw = _read_regular(WINDOW, MAX_RECORD, dir_fd=epoch_fd)
     except (FileNotFoundError, SegmentError):
@@ -762,19 +930,12 @@ def _record_from_fd(root_fd, epoch_fd, name, ledger=False):
     if not _valid_body(name, body):
         return None
     marks = _marks(root_fd)
-    if marks is None or marks.get(name, 0) > body["seq"]:
+    if marks is None or marks.get(name, 0) > body["seq"] + 1:
         return None
+    body["ambiguous"] = marks.get(name, 0) > body["seq"]
     if ledger:
-        try:
-            text = _read_regular(body["ledger"]["file"], MAX_RECORD, dir_fd=epoch_fd)
-            if _sha(text) != body["ledger"]["sha256"]:
-                return None
-            entries = json.loads(text)
-        except (FileNotFoundError, SegmentError, ValueError):
-            return None
-        if not isinstance(entries, dict) or len(entries) != body["ledger"]["count"]:
-            return None
-        if not all(re.fullmatch(r"\d{9}\.ts", k) and isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v) for k, v in entries.items()):
+        entries = _ledger_entries(epoch_fd, body["ledger"])
+        if entries is None:
             return None
         listed = _window_lines(body["files"]["v.m3u8"])
         if not all(line.split("/")[1] in entries for line in listed):
@@ -783,7 +944,7 @@ def _record_from_fd(root_fd, epoch_fd, name, ledger=False):
     return body
 
 
-def _committed(root, ledger=False):
+def _committed(root, ledger=True):
     """(epoch directory, record) of the published epoch, or None (nothing published, withdrawing, or no valid
     record)."""
     root = Path(root)
@@ -863,6 +1024,9 @@ def _finish_withdrawal(root):
             raise ValueError
     except (ValueError, KeyError, TypeError):
         epoch, at = None, time.time_ns()
+    if epoch is None:  # an intent that cannot be read: the epoch that is current now is the one being withdrawn
+        current = _current(root)
+        epoch = current.name if current is not None else None
     _remove_entry(root / "master.m3u8")
     for entry in sorted(root.iterdir()):
         if re.fullmatch(r"(?:v|a\d{1,3})(?:\.m3u8)?", entry.name):
@@ -888,44 +1052,71 @@ def _withdraw(root, grace=None):
     _reap(root, grace)
 
 
+def _settle_epochs(root, current):
+    """An epoch that carries the announcement of its replacement: if it is still current the replacement never
+    happened (the announcement is removed); otherwise it was replaced and retention starts from the announcement."""
+    for entry in sorted(root.glob("ep-*")):
+        if not EPOCH.match(entry.name) or entry.is_symlink() or not entry.is_dir():
+            continue
+        if (entry / RETIRING).is_file() or (entry / RETIRING).is_symlink():
+            if current is not None and entry == current:
+                (entry / RETIRING).unlink(missing_ok=True)
+            else:
+                _retire(entry)
+
+
 def _recover(root):
-    """Bring the directory to a committed, mirrored state; then (and only then) remove what is certainly ours and
-    dead. Called with the lock held. An error is raised as `RecoveryError`; nothing is destroyed that a later
-    repair would need, and the next call starts again."""
+    """Bring the directory to a committed, mirrored and durable state; then (and only then) remove what is certainly
+    ours and dead. Called with the lock held. Any error, including a directory that cannot be made durable, is
+    raised as `RecoveryError`; nothing is destroyed that a later repair would need, and the next call starts again."""
     try:
         if not _finish_withdrawal(root):
-            if _current(root) is not None:
+            fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+            try:
+                marks = _marks(fd)
+            finally:
+                os.close(fd)
+            if marks is None:  # damaged sequence marks cannot vouch for any record: nothing is served, start again
+                _withdraw(root)
+                (root / STATE).unlink(missing_ok=True)
+            elif _current(root) is not None:
                 hit = _committed(root)
                 if hit is None:
                     _withdraw(root)  # a view without a valid commit record is not served: it is withdrawn
                 else:
                     _repair(root, *hit)
+        _settle_epochs(root, _current(root))
         for stray in root.glob(f"{STAGE_PREFIX}*"):
             shutil.rmtree(stray, ignore_errors=True)
         for stray in [*root.glob(f"{TEMP}*.part"), *root.glob(f"{TEMP}*.tmp")]:
             stray.unlink(missing_ok=True)
-    except OSError as error:
+        _fsync_dir(root)
+        current = _current(root)
+        if current is not None:
+            _fsync_dir(current)
+    except (OSError, DurabilityError) as error:
         raise RecoveryError(f"recovery of {root} failed: {error}") from error
 
 
 def _reap(root, grace=None):
-    """Remove retired epochs whose retention is over. The current epoch is never touched. An epoch nobody retired (a
-    publication that stopped before the commit) starts its retention now."""
+    """Remove retired epochs whose retention is over. The current epoch is never touched. An epoch that never was
+    current (a publication that stopped before the commit) was never served and is removed at once."""
     grace_ns = int((GRACE_SECONDS if grace is None else grace) * 1_000_000_000)
     current = _current(root)
     now = time.time_ns()
     for entry in sorted(root.glob("ep-*")):
         if not EPOCH.match(entry.name) or entry == current or entry.is_symlink() or not entry.is_dir():
             continue
-        try:
-            retired = int((entry / ".retired").read_text())
-        except (OSError, ValueError):
-            retired = now
+        retired = None
+        for marker in (RETIRED, RETIRING):
             try:
-                _write_text(entry / ".retired", str(now))
-            except OSError:
+                retired = int((entry / marker).read_text())
+                break
+            except (OSError, ValueError):
                 continue
-        if now - retired >= grace_ns:
+        if retired is None:
+            shutil.rmtree(entry, ignore_errors=True)
+        elif now - retired >= grace_ns:
             shutil.rmtree(entry, ignore_errors=True)
     fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -1001,6 +1192,13 @@ def serve(directory, relative):
                 raise FileNotFoundError(relative) from None
             raise
         try:
+            if explicit:
+                try:
+                    current = os.readlink(VIEW, dir_fd=root_fd)
+                except OSError:
+                    current = None
+                if not _was_committed(epoch_fd, epoch, current):
+                    raise FileNotFoundError(relative)  # present, but never committed: it does not exist for a reader
             record = _record_from_fd(root_fd, epoch_fd, epoch)
             if record is None:
                 raise FileNotFoundError(relative)
@@ -1043,18 +1241,29 @@ def serve(directory, relative):
 class _Transaction:
     """Each step before the commit is recorded with its undo. A failure undoes what was done, newest first; if an
     undo itself fails the caller withdraws the whole view. `commit` runs the one step that makes the new state the
-    committed one: nothing is undone after it."""
+    committed one: nothing is undone after it. A `DurabilityError` from the commit step means the replacement was
+    done: the transaction is committed (and not undone) and the error is the caller's to see."""
 
     def __init__(self):
         self.undo = []
         self.committed = False
 
-    def do(self, action, undo):
-        action()
-        self.undo.append(undo)
+    def do(self, action, undo, early=False):
+        """`early`: the undo is recorded before the action runs (for an action that may fail after having an effect)."""
+        if early:
+            self.undo.append(undo)
+            action()
+        else:
+            action()
+            self.undo.append(undo)
 
     def commit(self, action):
-        action()
+        try:
+            action()
+        except DurabilityError:
+            self.committed = True
+            self.undo.clear()
+            raise
         self.committed = True
         self.undo.clear()
 
@@ -1190,9 +1399,10 @@ def publish(directory, names=None, bandwidth=None, codecs=None, grace=None):
         _check_names(names, codecs)
         folders = ["v"] + [f"a{n}" for n in range(count)]
         meta = f"{count}|{list(names)}|{hashlib.sha256(repr(layout).encode()).hexdigest()}"
-        hit = _committed(root, ledger=True)
+        hit = _committed(root)
         current = hit[0] if hit else _current(root)
-        record = hit[1] if hit and hit[1]["meta"] == meta else None
+        # the epoch is continued only from a confirmed record: same meta and a sequence that equals its mark
+        record = hit[1] if hit and hit[1]["meta"] == meta and not hit[1]["ambiguous"] else None
         ledger = record["ledger_map"] if record is not None else None
         stamp = f"{time.time_ns()}-{os.getpid()}"
         stage = root / f"{STAGE_PREFIX}{stamp}"
@@ -1240,7 +1450,6 @@ def publish(directory, names=None, bandwidth=None, codecs=None, grace=None):
         shutil.rmtree(stage, ignore_errors=True)
         # Committed. Whatever fails below is repaired by the next call; nothing is undone.
         try:
-            _mark(root, epoch, seq)
             if not same_epoch:
                 _retire(current)
             after = _committed(root)
@@ -1256,7 +1465,10 @@ def publish(directory, names=None, bandwidth=None, codecs=None, grace=None):
 
 
 def _install_new_epoch(root, stage, epoch_dir, folders, alias, master_text, transaction):
-    """A complete, validated epoch is renamed into place, the root mirror is written, and `.view` is moved last."""
+    """A complete, validated epoch is renamed into place, the root mirror is written, the epoch that is current is
+    announced as replaced, and `.view` is moved last (the commit). The new epoch is not readable by its URI before
+    that move: `serve` answers for an epoch only if it is current or carries `.retired`/`.retiring`."""
+    previous = _current(root)
     transaction.do(lambda: os.rename(stage, epoch_dir), lambda: shutil.rmtree(epoch_dir, ignore_errors=True))
     _ensure_links(root, folders)
     for folder in folders:
@@ -1266,6 +1478,10 @@ def _install_new_epoch(root, stage, epoch_dir, folders, alias, master_text, tran
     path = root / "master.m3u8"
     old = _read_bytes(path)
     transaction.do(lambda: _replace_text(path, master_text), lambda p=path, o=old: _restore(p, o))
+    if previous is not None:
+        transaction.do(
+            lambda: _announce_retirement(previous), lambda: (previous / RETIRING).unlink(missing_ok=True), early=True
+        )
     transaction.commit(lambda: _swap(root, epoch_dir))
 
 
@@ -1286,4 +1502,6 @@ def _install_in_place(root, stage, current, folders, new, files, alias, seq, led
         old = _read_bytes(path)
         if old != text.encode():
             transaction.do(lambda p=path, t=text: _replace_text(p, t), lambda p=path, o=old: _restore(p, o))
+    marks = _read_bytes(root / STATE)
+    transaction.do(lambda: _mark(root, current.name, seq), lambda: _restore(root / STATE, marks), early=True)
     transaction.commit(lambda: _commit(current / WINDOW, window_text.encode()))

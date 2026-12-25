@@ -9,6 +9,12 @@ N4  an I/O error in recovery is a `RecoveryError`; nothing uncommitted is served
 N5  `serve` shows only committed content: not segments added by a publication that has not committed or that failed,
     not half-replaced playlists; an answered URI never answers with other bytes
 N6  recovery and cleanup touch only what this module created (`.rend-` names), never the Proxy's own temporary files
+
+PROXY-RENDITION-13 (see `Closure` at the end): the sequence mark is raised before the record is committed and an
+interruption in between is never continued (N1); an epoch that was never current is unreadable by its URI before the
+move of `.view`, after a failure and after a kill (N5); a failed directory fsync is visible and the committed state is
+neither undone nor served as other than what is committed (N4); every playlist of a record describes the same time
+(media sequence, EXTINF, discontinuities).
 """
 
 import errno
@@ -68,6 +74,15 @@ class Published(Base):
 # ---------------------------------------------------------------------------------------------------------------
 
 
+def ledger_bytes(root):
+    path = window_path(root)
+    try:
+        name = json.loads(path.read_text())["ledger"]["file"]
+        return (path.parent / name).read_bytes()
+    except (OSError, ValueError, KeyError):
+        return None
+
+
 def rewrite(path, change):
     record = json.loads(Path(path).read_text())
     change(record)
@@ -85,22 +100,31 @@ class RecordIntegrity(Published):
         def ledger(root):
             return window(root).parent / json.loads(window(root).read_text())["ledger"]["file"]
 
-        def other_window(root):  # a record that is valid in itself but belongs to another epoch
-            clone = window(root).parent.with_name("ep-1-1")
-            shutil.copytree(window(root).parent, clone)
-            window(root).write_bytes((clone / ".window").read_bytes())
+        def other_window(root):  # a record that is valid in itself (own checksum) but belongs to another epoch
+            rewrite(window(root), lambda x: x.update(epoch="ep-1-1"))
+
+        def wrong_checksum(root):
+            record = json.loads(window(root).read_text())
+            record["seq"] += 1  # the content changes, the checksum does not
+            window(root).write_text(renditions._canonical(record))
+
+        def different_windows(root):  # one rendition lists a name that is not in the window of the others
+            def change(x):
+                text = x["files"]["a0.m3u8"]
+                first = renditions._window_lines(text)[0].split("/")[1]
+                x["files"]["a0.m3u8"] = text.replace(first, "000000777.ts")
+
+            rewrite(window(root), change)
 
         return {
             "empty record": lambda r: window(r).write_bytes(b""),
             "not json": lambda r: window(r).write_bytes(b"{not json"),
-            "wrong checksum": lambda r: window(r).write_text(window(r).read_text().replace('"seq":2', '"seq":3')),
+            "wrong checksum": wrong_checksum,
             "unknown version": lambda r: rewrite(window(r), lambda x: x.update(version=2)),
             "missing field": lambda r: rewrite(window(r), lambda x: x.pop("meta")),
             "extra field": lambda r: rewrite(window(r), lambda x: x.update(extra=1)),
             "another epoch's record": other_window,
-            "playlists of different windows": lambda r: rewrite(
-                window(r), lambda x: x["files"].update({"a0.m3u8": x["files"]["a0.m3u8"].replace("000000001", "000000007")})
-            ),
+            "playlists of different windows": different_windows,
             "master of another epoch": lambda r: rewrite(
                 window(r), lambda x: x["files"].update({"master.m3u8": x["files"]["master.m3u8"].replace("ep-", "ep-9")})
             ),
@@ -116,11 +140,20 @@ class RecordIntegrity(Published):
             with self.subTest(label):
                 self.tearDown()
                 self.setUp()
+                left = f"{self.epoch}/a0/000000000.ts"  # a name that has long left the window
+                left_original = renditions.serve(self.root, left)[0]
                 self.slide(1)
                 self.slide(2)
                 uri = f"{self.epoch}/a0/000000002.ts"
                 original = renditions.serve(self.root, uri)[0]
+                before = (window_path(self.root).read_bytes(), ledger_bytes(self.root))
                 damage(self.root)
+                self.assertNotEqual(
+                    (window_path(self.root).read_bytes() if window_path(self.root).exists() else None, ledger_bytes(self.root)),
+                    before,
+                    f"{label}: the damage changed nothing, the case would test nothing",
+                )
+                self.assertIsNone(renditions._committed(self.root), f"{label}: the damaged evidence is still trusted")
                 # the name 2 comes back with other bytes (and the epoch's evidence is damaged)
                 write_window(self.root, 2, [2, 3], 1)
                 try:
@@ -132,8 +165,45 @@ class RecordIntegrity(Published):
                         self.assertEqual(renditions.serve(self.root, uri)[0], original, label)
                     except (FileNotFoundError, renditions.Expired):
                         pass
+                # and the name that left the window long ago comes back with other bytes
+                write_window(self.root, 0, [0, 1], 1)
+                try:
+                    self.publish()
+                except (renditions.SegmentError, renditions.RecoveryError):
+                    pass
+                try:
+                    self.assertEqual(renditions.serve(self.root, left)[0], left_original, label)
+                except (FileNotFoundError, renditions.Expired):
+                    pass
                 if (self.root / ".view").exists():
                     assert_whole(self, self.root, label)
+
+    def test_a_name_that_left_the_window_does_not_come_back_with_other_bytes_in_the_same_epoch(self):
+        left = f"{self.epoch}/a0/000000000.ts"
+        self.slide(1)
+        self.slide(2)
+        with self.assertRaises(FileNotFoundError):
+            renditions.serve(self.root, left)
+        write_window(self.root, 0, [0, 1], 1)  # name 0 again, other bytes: it was served by this epoch before
+        self.assertEqual(self.publish(), 2)
+        self.assertNotEqual(epoch_of(self.root), self.epoch, "the history of the epoch forces a new epoch")
+        with self.assertRaises((FileNotFoundError, renditions.Expired)):
+            renditions.serve(self.root, left)
+
+    def test_a_record_one_below_its_mark_is_served_but_never_continued(self):
+        old_window = window_path(self.root).read_bytes()
+        ledger_name = json.loads(old_window)["ledger"]["file"]
+        old_ledger = (window_path(self.root).parent / ledger_name).read_bytes()
+        self.slide(1)
+        window_path(self.root).write_bytes(old_window)  # the previous record comes back
+        (window_path(self.root).parent / ledger_name).write_bytes(old_ledger)
+        hit = renditions._committed(self.root)
+        self.assertIsNotNone(hit)
+        self.assertTrue(hit[1]["ambiguous"])
+        self.assertIn(b"000000000.ts", renditions.serve(self.root, f"{self.epoch}/a0.m3u8")[0])
+        write_window(self.root, 1, [1, 2], 0)
+        self.assertEqual(self.publish(), 2)
+        self.assertNotEqual(epoch_of(self.root), self.epoch)
 
     def test_a_stale_record_is_refused_even_with_its_own_ledger(self):
         old_window = window_path(self.root).read_bytes()
@@ -149,6 +219,10 @@ class RecordIntegrity(Published):
         (window_path(self.root).parent / old_name).write_bytes(old_ledger)
         with self.assertRaises(FileNotFoundError):
             renditions.serve(self.root, uri)  # the stale evidence is not trusted
+        for name in ("master.m3u8", f"{epoch}/a0.m3u8", f"{epoch}/v.m3u8"):  # nor are its playlists
+            with self.assertRaises(FileNotFoundError, msg=name):
+                renditions.serve(self.root, name)
+        self.assertIsNone(renditions._committed(self.root))
         write_window(self.root, 2, [2, 3], 1)
         self.assertEqual(self.publish(), 2)
         later = epoch_of(self.root)
@@ -302,6 +376,7 @@ class Withdrawal(Published):
 
     def test_an_interrupted_withdrawal_is_finished_and_the_master_never_comes_back(self):
         reached = 0
+        reached_targets = set()
         for target in ("_commit", "_remove_entry", "_retire", "_fsync_dir"):
             for number in range(1, 14):
                 done = False
@@ -317,6 +392,7 @@ class Withdrawal(Published):
                             done = True
                             continue
                         reached += 1
+                        reached_targets.add(target)
                         # the intent was recorded, or nothing was done: either way no mirror of the view is served
                         marker = (self.root / renditions.WITHDRAWING).exists()
                         if not (self.root / "master.m3u8").exists():
@@ -345,6 +421,7 @@ class Withdrawal(Published):
                 if done:
                     break
         self.assertGreater(reached, 8)
+        self.assertEqual(reached_targets, {"_commit", "_remove_entry", "_retire", "_fsync_dir"})
 
     def test_a_withdrawal_in_progress_is_not_mirrored_back_by_a_repair_or_a_publication_that_fails(self):
         marker = {"epoch": self.epoch, "at": 1}
@@ -403,11 +480,11 @@ class RecoveryErrors(Published):
         (self.root / ".rend-stage-1-1").mkdir()
         window = window_path(self.root).read_bytes()
         for target in ("_write_text", "_ensure_links", "_prune"):
-            with mock.patch.object(renditions, target, side_effect=OSError(errno.EIO, "io")):
-                try:
+            (self.root / "v").unlink(missing_ok=True)  # a repair has to recreate the link, so `_ensure_links` is reached
+            with mock.patch.object(renditions, target, side_effect=OSError(errno.EIO, "io")) as hook:
+                with self.assertRaises(renditions.RecoveryError, msg=target):
                     renditions.reap(self.root)
-                except renditions.RecoveryError:
-                    pass
+            self.assertTrue(hook.called, f"{target} was never reached: the case tests nothing")
             self.assertEqual(window_path(self.root).read_bytes(), window, target)
             self.assertTrue(any(self.root.glob(f"{self.epoch}/.ledger-*")), target)
         renditions.reap(self.root)
@@ -529,6 +606,7 @@ class ReaderIsolation(Published):
 
     def test_parallel_readers_never_see_an_uncommitted_segment_or_a_changed_uri(self):
         seen, problems = {}, []
+        reads = [0]
         stop = threading.Event()
 
         def reader():
@@ -546,6 +624,7 @@ class ReaderIsolation(Published):
                             digest = renditions._sha(renditions.serve(self.root, f"{epoch}/{track}/{name}")[0])
                         except (FileNotFoundError, renditions.Expired):
                             continue
+                        reads[0] += 1
                         if seen.setdefault((epoch, track, name), digest) != digest:
                             problems.append(f"{epoch}/{track}/{name} changed")
 
@@ -565,6 +644,8 @@ class ReaderIsolation(Published):
             for thread in threads:
                 thread.join()
         self.assertEqual(problems, [])
+        self.assertGreater(reads[0], 50, "the readers read next to nothing: the case tests nothing")
+        self.assertGreater(len({key[0] for key in seen} | {key[2] for key in seen}), 3)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -632,14 +713,413 @@ class OnlyOurTemporaryFiles(Published):
         self.put()
         for number in range(1, 8):
             write_window(self.root, number, [number, number + 1], 0)
-            subprocess.run([sys.executable, "-c", KILL.replace('names=["N1", "N2"], grace=0', 'names=["Traka 1", "Traka 2"]'),
-                            str(self.root), "_write", str(number), "before"], cwd=REPO, capture_output=True,
-                           env={**os.environ, "PYTHONPATH": str(REPO)})
+            run = subprocess.run([sys.executable, "-c", KILL.replace('names=["N1", "N2"], grace=0', 'names=["Traka 1", "Traka 2"]'),
+                                  str(self.root), "_write", str(number), "before"], cwd=REPO, capture_output=True, text=True,
+                                 env={**os.environ, "PYTHONPATH": str(REPO)})
+            self.assertEqual(run.returncode, 9, f"the child was not killed at write #{number}: {run.stderr[-300:]}")
             leftovers = [p.name for p in self.root.iterdir() if p.suffix in (".part", ".tmp") and p.name not in PROXY_FILES]
             self.assertTrue(all(name.startswith(".rend-") for name in leftovers), leftovers)
             renditions.reap(self.root)
             self.check(f"after kill {number}")
             self.assertEqual([p.name for p in self.root.iterdir() if p.name.startswith(".rend-")], [])
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# PROXY-RENDITION-13
+# ---------------------------------------------------------------------------------------------------------------
+
+
+def child(root, target, number, when, names=NAMES):
+    """`publish` in a separate process that is killed (exit code 9) before/after the `number`-th call of `target`."""
+    from .test_renditions_epochs import KILL
+
+    code = KILL.replace('names=["N1", "N2"], grace=0', f"names={list(names)!r}")
+    run = subprocess.run([sys.executable, "-c", code, str(root), target, str(number), when], cwd=REPO,
+                         capture_output=True, text=True, env={**os.environ, "PYTHONPATH": str(REPO)})
+    return run
+
+
+def answer(root, uri):
+    """The bytes a reader gets for `uri`, or the name of the refusal."""
+    try:
+        return renditions.serve(root, uri)[0]
+    except (FileNotFoundError, renditions.Expired) as error:
+        return type(error).__name__
+
+
+class dir_fsync_failing:
+    """Make the n-th fsync of a DIRECTORY fail (n = 0: only count). Regular files are fsynced normally."""
+
+    def __init__(self, n, errno_=errno.EIO):
+        self.n, self.errno, self.calls, self.failed = n, errno_, 0, 0
+        self.real = os.fsync
+
+    def __enter__(self):
+        def fsync(fd):
+            import stat as _stat
+
+            if _stat.S_ISDIR(os.fstat(fd).st_mode):
+                self.calls += 1
+                if self.n and self.calls == self.n:
+                    self.failed += 1
+                    raise OSError(self.errno, "injected directory fsync failure")
+            return self.real(fd)
+
+        self.patch = mock.patch.object(renditions.os, "fsync", fsync)
+        self.patch.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.patch.stop()
+
+
+class Closure(Published):
+    # --- N1 -----------------------------------------------------------------------------------------------
+
+    def test_an_interruption_around_the_commit_and_a_later_partial_restore_never_changes_a_used_uri(self):
+        reached = set()
+        for target, when in (("_mark", "before"), ("_mark", "after"), ("_commit", "before"), ("_commit", "after")):
+            for reap_first in (True, False):
+                label = f"kill {when} {target}, {'reap' if reap_first else 'no reap'} before the restore"
+                with self.subTest(label):
+                    self.tearDown()
+                    self.setUp()
+                    old_window = window_path(self.root).read_bytes()
+                    ledger_name = json.loads(old_window)["ledger"]["file"]
+                    old_ledger = (window_path(self.root).parent / ledger_name).read_bytes()
+                    uris = [f"{self.epoch}/a0/{n:09}.ts" for n in (0, 1, 2)]
+                    seen = {uri: answer(self.root, uri) for uri in uris}
+                    write_window(self.root, 1, [1, 2], 0)
+                    run = child(self.root, target, 1, when)
+                    self.assertEqual(run.returncode, 9, run.stderr[-300:])
+                    reached.add((target, when))
+                    if reap_first:
+                        renditions.reap(self.root)
+                    for uri in uris:  # recovery or not, what a reader gets is what it got, or nothing
+                        now = answer(self.root, uri)
+                        if isinstance(seen[uri], bytes) and isinstance(now, bytes):
+                            self.assertEqual(now, seen[uri], uri)
+                        seen[uri] = seen[uri] if isinstance(seen[uri], bytes) else now
+                    # an old record and its ledger come back (a partial restore) ...
+                    window_path(self.root).write_bytes(old_window)
+                    (window_path(self.root).parent / ledger_name).write_bytes(old_ledger)
+                    # ... and the name 2 returns with other bytes
+                    write_window(self.root, 1, [1, 2], lambda i: 1 if i == 2 else 0)
+                    try:
+                        self.publish()
+                    except (renditions.RecoveryError, renditions.SegmentError):
+                        pass
+                    for uri in uris:
+                        now = answer(self.root, uri)
+                        if isinstance(seen[uri], bytes) and isinstance(now, bytes):
+                            self.assertEqual(now, seen[uri], f"{uri} answers with other bytes")
+                    if (self.root / ".view").exists():
+                        assert_whole(self, self.root, label)
+        self.assertEqual(len(reached), 4)
+
+    def test_an_epoch_is_not_continued_from_a_record_whose_commit_is_unconfirmed(self):
+        for target, when, continued in (("_commit", "before", False), ("_mark", "before", True), ("_commit", "after", True)):
+            with self.subTest(f"{when} {target}"):
+                self.tearDown()
+                self.setUp()
+                write_window(self.root, 1, [1, 2], 0)
+                self.assertEqual(child(self.root, target, 1, when).returncode, 9)
+                write_window(self.root, 2, [2, 3], 0)
+                self.assertEqual(self.publish(), 2)
+                self.assertEqual(epoch_of(self.root) == self.epoch, continued)
+                assert_whole(self, self.root)
+
+    def test_the_sequence_mark_is_never_below_a_committed_record(self):
+        for step in range(1, 5):
+            self.slide(step)
+            marks = json.loads((self.root / renditions.STATE).read_text())
+            self.assertEqual(marks[self.epoch], json.loads(window_path(self.root).read_text())["seq"])
+
+    def test_a_failure_of_the_mark_is_an_ordinary_failure_before_the_commit(self):
+        window = window_path(self.root).read_bytes()
+        marks = (self.root / renditions.STATE).read_bytes() if (self.root / renditions.STATE).exists() else None
+        write_window(self.root, 1, [1, 2], 0)
+        real = renditions._mark
+
+        def mark_without_durability(root, epoch, seq):
+            with mock.patch.object(renditions, "_fsync_dir", side_effect=renditions.DurabilityError("mark")):
+                real(root, epoch, seq)
+
+        for label, injected in (
+            ("mark", mock.patch.object(renditions, "_mark", side_effect=OSError(errno.EIO, "mark"))),
+            ("mark durability", mock.patch.object(renditions, "_mark", mark_without_durability)),
+        ):
+            with self.subTest(label):
+                with injected:
+                    with self.assertRaises(OSError) as raised:
+                        self.publish()
+                self.assertNotIsInstance(raised.exception, renditions.DurabilityError)
+                self.assertEqual(window_path(self.root).read_bytes(), window)
+                state = (self.root / renditions.STATE)
+                self.assertEqual(state.read_bytes() if state.exists() else None, marks)
+                assert_whole(self, self.root)
+        self.assertEqual(self.publish(), 2)
+        self.assertEqual(epoch_of(self.root), self.epoch)
+
+    def test_damaged_sequence_marks_withdraw_the_view_and_a_new_one_starts(self):
+        (self.root / renditions.STATE).write_text("{broken")
+        renditions.reap(self.root)
+        self.assertFalse((self.root / ".view").exists())
+        self.assertFalse((self.root / renditions.STATE).exists())
+        self.assertEqual(self.publish(), 2)
+        assert_whole(self, self.root)
+
+    # --- time consistency ------------------------------------------------------------------------------
+
+    def test_every_playlist_of_a_record_describes_the_same_time(self):
+        path = window_path(self.root)
+        self.assertIsNotNone(renditions._committed(self.root))
+        original = path.read_text()
+
+        def alter(track, change):
+            def edit(x):
+                x["files"][f"{track}.m3u8"] = change(x["files"][f"{track}.m3u8"])
+
+            return lambda: rewrite(path, edit)
+
+        cases = {
+            "media sequence": alter("a0", lambda t: t.replace("#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-MEDIA-SEQUENCE:8")),
+            "EXTINF": alter("a1", lambda t: t.replace("#EXTINF:2.000", "#EXTINF:1.000", 1)),
+            "EXTINF of the last segment": alter("v", lambda t: "#EXTINF:3.000,".join(t.rsplit("#EXTINF:2.000,", 1))),
+            "discontinuity": alter("a0", lambda t: t.replace("#EXTINF", "#EXT-X-DISCONTINUITY\n#EXTINF", 1)),
+            "discontinuity sequence": alter("v", lambda t: t.replace("#EXT-X-MEDIA-SEQUENCE", "#EXT-X-DISCONTINUITY-SEQUENCE:1\n#EXT-X-MEDIA-SEQUENCE", 1)),
+            "target duration": alter("a1", lambda t: t.replace("TARGETDURATION:2", "TARGETDURATION:3")),
+            "end of list": alter("a0", lambda t: t + "#EXT-X-ENDLIST\n"),
+            "repeated media sequence": alter("a0", lambda t: t.replace("#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-MEDIA-SEQUENCE:0")),
+            "EXTINF without a segment": alter("a0", lambda t: t + "#EXTINF:2.000,\n"),
+        }
+        for label, damage in cases.items():
+            with self.subTest(label):
+                path.write_text(original)
+                damage()
+                self.assertNotEqual(path.read_text(), original, f"{label}: nothing was changed")
+                self.assertIsNone(renditions._committed(self.root), label)
+                with self.assertRaises(FileNotFoundError):
+                    renditions.serve(self.root, f"{self.epoch}/a0.m3u8")
+        path.write_text(original)
+        self.assertIsNotNone(renditions._committed(self.root))
+
+    def test_a_record_the_writer_makes_is_consistent_with_discontinuities_in_the_source(self):
+        write_window(self.root, 1, [1, 2], 0, discontinuity=True)  # EXT-X-DISCONTINUITY-SEQUENCE:1
+        lines = (self.root / "index.m3u8").read_text().splitlines()
+        lines.insert(lines.index("000000002.ts") - 1, "#EXT-X-DISCONTINUITY")
+        (self.root / "index.m3u8").write_text("\n".join(lines) + "\n")
+        self.assertEqual(self.publish(), 2)
+        hit = renditions._committed(self.root)
+        self.assertIsNotNone(hit)
+        for track in ("v", "a0", "a1"):
+            self.assertIn("#EXT-X-DISCONTINUITY\n", hit[1]["files"][f"{track}.m3u8"])
+            self.assertIn("#EXT-X-DISCONTINUITY-SEQUENCE:1\n", hit[1]["files"][f"{track}.m3u8"])
+
+    def test_serve_and_recovery_refuse_a_damaged_ledger(self):
+        ledger = window_path(self.root).parent / json.loads(window_path(self.root).read_text())["ledger"]["file"]
+        ledger.write_text("{}")
+        with self.assertRaises(FileNotFoundError):
+            renditions.serve(self.root, "master.m3u8")
+        with self.assertRaises(FileNotFoundError):
+            renditions.serve(self.root, f"{self.epoch}/a0.m3u8")
+        renditions.reap(self.root)
+        self.assertFalse((self.root / ".view").exists())
+        self.assertFalse((self.root / "master.m3u8").exists())
+
+    # --- N5 ---------------------------------------------------------------------------------------------
+
+    def new_uris(self, epoch):
+        return [f"{epoch}/v.m3u8", f"{epoch}/a0.m3u8", f"{epoch}/v/000000000.ts", f"{epoch}/a0/000000000.ts"]
+
+    def test_an_epoch_that_was_never_committed_is_not_readable_by_its_uri_first_publication(self):
+        shutil.rmtree(self.root)
+        self.root.mkdir()
+        write_window(self.root, 0, [0, 1], 0)
+        probes = []
+        real = renditions._swap
+
+        def probing(root, epoch):
+            probes.append({u: answer(root, u) for u in self.new_uris(epoch.name)} | {"master": answer(root, "master.m3u8")})
+            raise OSError(errno.EIO, "no swap")
+
+        with mock.patch.object(renditions, "_swap", probing):
+            with self.assertRaises(OSError):
+                self.publish()
+        self.assertEqual(len(probes), 1)
+        self.assertTrue(all(v == "FileNotFoundError" for v in probes[0].values()), probes)
+        self.assertEqual(list(self.root.glob("ep-*")), [])
+        del real
+        # killed just before the move: the directory is there, and still unreadable, and a reap removes it
+        self.assertEqual(child(self.root, "_swap", 1, "before").returncode, 9)
+        stray = [p.name for p in self.root.glob("ep-*")]
+        self.assertEqual(len(stray), 1)
+        for uri in self.new_uris(stray[0]):
+            self.assertEqual(answer(self.root, uri), "FileNotFoundError", uri)
+        renditions.reap(self.root)
+        for uri in self.new_uris(stray[0]):
+            self.assertIn(answer(self.root, uri), ("FileNotFoundError", "Expired"), uri)
+        self.assertEqual(list(self.root.glob("ep-*")), [])
+        self.assertEqual(self.publish(), 2)
+        assert_whole(self, self.root)
+
+    def test_a_replacement_keeps_the_committed_epoch_and_hides_the_new_one_until_the_move(self):
+        old_uris = self.new_uris(self.epoch)
+        old = {u: answer(self.root, u) for u in old_uris}
+        self.assertTrue(all(isinstance(v, bytes) for v in old.values()))
+        write_window(self.root, 0, [0, 1], 1)  # other bytes under used names: a new epoch
+        observed = []
+
+        def probing(root, epoch):
+            observed.append(
+                (
+                    epoch.name,
+                    {u: answer(root, u) for u in self.new_uris(epoch.name)},
+                    {u: answer(root, u) for u in old_uris},
+                )
+            )
+            raise OSError(errno.EIO, "no swap")
+
+        with mock.patch.object(renditions, "_swap", probing):
+            with self.assertRaises(OSError):
+                self.publish()
+        name, fresh, kept = observed[0]
+        self.assertTrue(all(v == "FileNotFoundError" for v in fresh.values()), fresh)
+        self.assertEqual(kept, old)
+        self.assertEqual({u: answer(self.root, u) for u in old_uris}, old, "after the failure the committed epoch is whole")
+        self.assertEqual(epoch_of(self.root), self.epoch)
+        self.assertFalse((self.root / self.epoch / renditions.RETIRING).exists(), "the announcement was undone")
+        renditions.reap(self.root, grace=0)
+        for uri in self.new_uris(name):
+            self.assertIn(answer(self.root, uri), ("FileNotFoundError", "Expired"))
+        self.assertEqual({u: answer(self.root, u) for u in old_uris}, old, "the current epoch is never reaped")
+        # the real replacement: the new epoch answers, the replaced one stays for its retention
+        self.assertEqual(self.publish(), 2)
+        later = epoch_of(self.root)
+        self.assertNotEqual(later, self.epoch)
+        self.assertTrue(all(isinstance(answer(self.root, u), bytes) for u in self.new_uris(later)))
+        self.assertEqual({u: answer(self.root, u) for u in old_uris}, old, "the replaced epoch is retained")
+        renditions.reap(self.root, grace=0)
+        self.assertTrue(all(answer(self.root, u) == "Expired" for u in old_uris))
+
+    def test_a_kill_between_the_move_and_the_retirement_keeps_the_replaced_epoch_for_its_retention(self):
+        old_uris = self.new_uris(self.epoch)
+        old = {u: answer(self.root, u) for u in old_uris}
+        for target, when in (("_swap", "after"), ("_retire", "before")):
+            with self.subTest(f"{when} {target}"):
+                self.tearDown()
+                self.setUp()
+                old = {u: answer(self.root, u) for u in old_uris}
+                write_window(self.root, 0, [0, 1], 1)
+                self.assertEqual(child(self.root, target, 1, when).returncode, 9)
+                later = epoch_of(self.root)
+                self.assertNotEqual(later, self.epoch)
+                self.assertTrue((self.root / self.epoch / renditions.RETIRING).exists())
+                self.assertEqual({u: answer(self.root, u) for u in old_uris}, old, "committed and replaced: still answers")
+                self.assertTrue(all(isinstance(answer(self.root, u), bytes) for u in self.new_uris(later)))
+                renditions.reap(self.root)  # recovery turns the announcement into the retirement, nothing is removed
+                self.assertTrue((self.root / self.epoch / renditions.RETIRED).exists())
+                self.assertFalse((self.root / self.epoch / renditions.RETIRING).exists())
+                self.assertEqual({u: answer(self.root, u) for u in old_uris}, old)
+                renditions.reap(self.root, grace=0)
+                self.assertTrue(all(answer(self.root, u) == "Expired" for u in old_uris))
+
+    def test_an_announcement_on_the_current_epoch_is_removed_by_recovery(self):
+        renditions._announce_retirement(self.root / self.epoch)
+        renditions.reap(self.root)
+        self.assertFalse((self.root / self.epoch / renditions.RETIRING).exists())
+        self.assertFalse((self.root / self.epoch / renditions.RETIRED).exists())
+        assert_whole(self, self.root)
+
+    # --- N4 ---------------------------------------------------------------------------------------------
+
+    def run_with_directory_fsync_failing(self, n, action):
+        with dir_fsync_failing(n) as failing:
+            try:
+                action()
+                outcome = "ok"
+            except renditions.DurabilityError:
+                outcome = "durability"
+            except renditions.RecoveryError:
+                outcome = "recovery"
+            except OSError:
+                outcome = "oserror"
+        return outcome, failing
+
+    def test_a_failed_directory_fsync_is_visible_and_never_undoes_or_hides_what_is_committed(self):
+        for kind in ("in place", "new epoch"):
+            counter = None
+            outcomes = {}
+            self.tearDown()
+            self.setUp()
+            with dir_fsync_failing(0) as counting:
+                self.slide(1) if kind == "in place" else (write_window(self.root, 0, [0, 1], 1), self.publish())
+            counter = counting.calls
+            self.assertGreaterEqual(counter, 2, kind)
+            for n in range(1, counter + 1):
+                with self.subTest(f"{kind}: directory fsync #{n} fails"):
+                    self.tearDown()
+                    self.setUp()
+                    old_window = window_path(self.root).read_bytes()
+                    old_epoch = self.epoch
+                    uri = f"{old_epoch}/a0/000000000.ts"
+                    original = answer(self.root, uri)
+                    if kind == "in place":
+                        write_window(self.root, 1, [1, 2], 0)
+                    else:
+                        write_window(self.root, 0, [0, 1], 1)
+                    outcome, failing = self.run_with_directory_fsync_failing(n, self.publish)
+                    outcomes[n] = outcome
+                    self.assertEqual(failing.failed, 1, "the injected failure was reached")
+                    self.assertNotEqual(outcome, "ok", "the failure of a durability step is never swallowed")
+                    epoch, seen = view(self.root)  # whatever the outcome, what is served is one whole committed window
+                    self.assertEqual(len({str(v) for v in seen.values()}), 1)
+                    media = next(iter(seen.values()))[0]
+                    if outcome == "durability":  # the replacement was done: the new state is the committed one
+                        self.assertTrue(media == 1 if kind == "in place" else epoch != old_epoch, (kind, n, media))
+                    elif kind == "in place":
+                        self.assertEqual(window_path(self.root).read_bytes(), old_window)
+                        self.assertEqual(media, 0)
+                    else:
+                        self.assertEqual(epoch, old_epoch)
+                    now = answer(self.root, uri)
+                    if isinstance(now, bytes):  # a URI that answers still has its bytes
+                        self.assertEqual(now, original)
+                    renditions.reap(self.root)  # the next recovery brings the directory in line, durably
+                    assert_whole(self, self.root)
+                    self.assertEqual(self.publish(), 2)
+                    assert_whole(self, self.root)
+            self.assertIn("durability", outcomes.values(), f"{kind}: no step reported a durability error")
+
+    def test_recovery_that_cannot_make_the_directory_durable_says_so_and_serves_the_committed_state(self):
+        self.slide(1)
+        committed = answer(self.root, "master.m3u8")
+        for n in (1, 2):
+            with dir_fsync_failing(n) as failing:
+                with self.assertRaises(renditions.RecoveryError):
+                    renditions.reap(self.root)
+            self.assertEqual(failing.failed, 1)
+            self.assertEqual(answer(self.root, "master.m3u8"), committed)
+        renditions.reap(self.root)
+        assert_whole(self, self.root)
+
+    def test_an_interrupted_withdrawal_with_a_failed_fsync_is_finished_not_undone(self):
+        uri = f"{self.epoch}/a0/000000000.ts"
+        original = answer(self.root, uri)
+        with dir_fsync_failing(1) as failing:
+            with self.assertRaises(renditions.DurabilityError):
+                renditions.withdraw(self.root)
+        self.assertEqual(failing.failed, 1)
+        self.assertTrue((self.root / renditions.WITHDRAWING).exists())
+        self.assertEqual(answer(self.root, "master.m3u8"), "FileNotFoundError")
+        renditions.reap(self.root)
+        self.assertFalse((self.root / "master.m3u8").exists())
+        self.assertFalse((self.root / ".view").exists())
+        self.assertEqual(answer(self.root, uri), original)
+
+    def test_the_ci_runs_this_module(self):
+        workflow = (REPO / ".github" / "workflows" / "proxy-ci.yml").read_text()
+        self.assertIn("proxy.test_renditions_commit", workflow)
 
 
 if __name__ == "__main__":

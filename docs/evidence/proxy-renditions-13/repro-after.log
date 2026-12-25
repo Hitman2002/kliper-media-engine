@@ -1,0 +1,25 @@
+== N1: interruption around the commit, then a partial restore of the old record, then the name 2 returns with other bytes
+  kill before _mark    rc=92 before restore FileNotFoundError after restore+republish 06f7588aeac4 same epoch True ok
+  kill after  _mark    rc=92 before restore FileNotFoundError after restore+republish FileNotFoundError same epoch False ok
+  kill before _commit  rc=92 before restore FileNotFoundError after restore+republish FileNotFoundError same epoch False ok
+  kill after  _commit  rc=92 before restore d402fc1c7f81 after restore+republish FileNotFoundError same epoch False ok
+== N5: an epoch that was never committed, read by its explicit URI
+  first publication, swap refused: before the swap [('FileNotFoundError', 'FileNotFoundError')] after the failure [] ok
+  first publication, killed before the swap, after reap: rc=92 kept dirs 1 before reap [('FileNotFoundError', 'FileNotFoundError')] after reap [('Expired', 'Expired')] ok
+  replacement, swap refused: before the swap [('FileNotFoundError', 'FileNotFoundError')] after the failure [] ok
+    committed previous epoch still answers: 8e8cf13a4f44 28781cb6164b
+  replacement, killed before the swap, after reap: rc=92 kept dirs 1 before reap [('FileNotFoundError', 'FileNotFoundError')] after reap [('Expired', 'Expired')] ok
+    committed previous epoch still answers: 8e8cf13a4f44 28781cb6164b
+== N5: previous epoch during its retention (kill after the swap, before it is retired)
+  rc=92 new epoch current True; replaced epoch answers 28781cb6164b (before 28781cb6164b)
+== N4: a failed fsync of a directory
+  in place: 4 directory fsyncs, outcome when #n fails: ['RecoveryError', 'RecoveryError', 'OSError', 'DurabilityError'] ok
+  new epoch: 3 directory fsyncs, outcome when #n fails: ['RecoveryError', 'RecoveryError', 'DurabilityError'] ok
+  withdrawal: 2 directory fsyncs, outcome when #n fails: ['DurabilityError', 'DurabilityError'] ok
+== time consistency of the playlists of one record (checksum recomputed, so only the meaning is tested)
+  media sequence: served FileNotFoundError ok
+  EXTINF: served FileNotFoundError ok
+  discontinuity: served FileNotFoundError ok
+== ledger damaged: serve and recovery
+  serve after the ledger was emptied: FileNotFoundError FileNotFoundError
+  after reap the view is withdrawn

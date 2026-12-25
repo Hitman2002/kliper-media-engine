@@ -20,5 +20,5 @@ jobs:
       - run: PYTHONPATH="$PWD/dvr-contract" python3 -m unittest proxy.dvr_loss_probe -v
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
       - run: python3 -m venv "$RUNNER_TEMP/schema" && "$RUNNER_TEMP/schema/bin/pip" install jsonschema==4.23.0
-      - run: '"$RUNNER_TEMP/schema/bin/python" -m unittest proxy.test_proxy proxy.test_v2 proxy.test_bench proxy.test_renditions proxy.test_renditions_integrity proxy.test_renditions_release proxy.test_renditions_epochs proxy.test_renditions_live -v'
+      - run: '"$RUNNER_TEMP/schema/bin/python" -m unittest proxy.test_proxy proxy.test_v2 proxy.test_bench proxy.test_renditions proxy.test_renditions_integrity proxy.test_renditions_release proxy.test_renditions_epochs proxy.test_renditions_live proxy.test_renditions_commit -v'
       - run: python3 -m proxy.check "$RUNNER_TEMP/pairs"

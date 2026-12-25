@@ -402,19 +402,19 @@ class Interrupted(Base):
                 finally:
                     self.tearDown()
 
-    def test_leftovers_of_a_dead_process_are_removed_and_the_unfinished_epoch_is_retired(self):
+    def test_leftovers_of_a_dead_process_are_removed_and_an_epoch_that_was_never_committed_goes_with_them(self):
         (self.root / ".rend-stage-1-99999").mkdir()
         (self.root / ".rend-stage-1-99999" / "x.part").write_bytes(b"x")
         (self.root / ".rend-view-99999.tmp").symlink_to("ep-1-1")
         (self.root / ".rend-orphan.m3u8.abc.part").write_bytes(b"x")
         orphan = self.root / "ep-1-99999"
         shutil.copytree(self.root / os.readlink(self.root / ".view"), orphan)
-        renditions.reap(self.root)  # default retention: the orphan starts its retention now
+        with self.assertRaises(FileNotFoundError):  # never current: not readable by its URI before the clean-up either
+            renditions.serve(self.root, "ep-1-99999/v.m3u8")
+        renditions.reap(self.root)  # an epoch that never was current was never served: no retention
         self.assertFalse((self.root / ".rend-stage-1-99999").exists())
         self.assertFalse(os.path.lexists(self.root / ".rend-view-99999.tmp"))
         self.assertFalse((self.root / ".rend-orphan.m3u8.abc.part").exists())
-        self.assertTrue(orphan.exists())
-        renditions.reap(self.root, grace=0)
         self.assertFalse(orphan.exists())
         self.assertEqual(len(list(self.root.glob("ep-*"))), 1)
 
