@@ -1,0 +1,20 @@
+PASS reject-before-commit #EXTINF:2.0,
+PASS reject-before-commit #EXT-X-MEDIA-SEQUENCE:1
+PASS reject-before-commit #EXT-X-DISCONTINUITY
+PASS reject-before-commit #EXT-X-ENDLIST|#EXT-X-ENDLIST
+PASS initial epoch has mark 1
+PASS recovery does not advertise missing segment intact
+PASS old URI immutable intact
+PASS recovery does not advertise missing segment missing
+PASS old URI immutable missing
+PASS recovery does not advertise missing segment lower
+PASS old URI immutable lower
+PASS recovery does not advertise missing segment empty
+PASS old URI immutable empty
+PASS retention error preserved and reported EIO
+PASS retention error preserved and reported EACCES
+PASS retention error preserved and reported invalid
+PASS old URI continuous while root withdrawn
+PASS replacement retention: available at +0 and +29 s, expired at +31 s
+TOTAL 18/18
+exit 0

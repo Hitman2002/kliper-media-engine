@@ -1,0 +1,11 @@
+suffix '' publish 2 previous record retained False serve 1
+after reap 1
+suffix '#EXTINF:2.000,\n' publish SegmentError('candidate fails committed-record validation') previous record retained True serve 0
+after reap 0
+suffix '#EXT-X-MEDIA-SEQUENCE:1\n' publish SegmentError('candidate fails committed-record validation') previous record retained True serve 0
+after reap 0
+suffix '#EXT-X-DISCONTINUITY\n' publish SegmentError('candidate fails committed-record validation') previous record retained True serve 0
+after reap 0
+suffix '#EXT-X-ENDLIST\n#EXT-X-ENDLIST\n' publish SegmentError('candidate fails committed-record validation') previous record retained True serve 0
+after reap 0
+exit 0

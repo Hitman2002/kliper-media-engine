@@ -1,0 +1,36 @@
+media/match/0 2 [2.0, 2.0, 2.0] RFC (4108928, 4027462) actual (4108928, 4027462) True
+media/match/1 3 [2.002011, 2.002011, 2.002011] RFC (4297871, 4150126) actual (4297871, 4150126) True
+media/match/2 2 [2.0, 2.0, 2.0] RFC (4128480, 3977579) actual (4128480, 3977579) True
+count 2
+short4.36 2 [2.0, 2.0, 0.44] RFC (4148945, 4126177) actual (4148945, 4126177) True
+count 2
+short4.52 2 [2.0, 2.0, 0.6] RFC (4121134, 4111152) actual (4121134, 4111152) True
+count 2
+short4.72 2 [2.0, 2.0, 0.8] RFC (4103987, 4100594) actual (4103987, 4100594) True
+count 2
+short4.88 2 [2.0, 2.0, 0.96] RFC (4103664, 4089910) actual (4103664, 4089910) True
+---REPUBLISH
+missing-index 0 remaining 0 master False changed []
+empty-index 0 remaining 0 master False changed []
+missing-payload SegmentError("the segment carries no packet of selector 'a1'") remaining 13 master True changed []
+a0 000000000.ts Hz 440
+a0 000000001.ts Hz 440
+a0 000000002.ts Hz 440
+a1 000000000.ts Hz 880
+a1 000000001.ts Hz 880
+a1 000000002.ts Hz 880
+low-limit ValueError('bandwidth 1 is below the peak segment bit rate 4108928') remaining 13 master True changed []
+live 2 remaining 13 master True changed ['a0.m3u8', 'a1.m3u8', 'master.m3u8', 'v.m3u8']
+#EXT-X-STREAM-INF:BANDWIDTH=6000000,AVERAGE-BANDWIDTH=4027462,AUDIO="audio"
+---TS
+media/match/0 PAT PMT PCR checked [9, 9, 450]
+media/match/1 PAT PMT PCR checked [9, 9, 1080]
+media/match/2 PAT PMT PCR checked [9, 9, 225]
+programs ['1,', '2,']
+multi SegmentError only single-program streams are supported
+duplicate SegmentError two streams of the PMT share a PID
+bad-crc SegmentError PSI section on PID 4096 has an invalid CRC-32
+span SegmentError PSI section spans several packets
+no-PAT SegmentError no PSI section on PID 0
+truncated SegmentError segment size is not a whole number of TS packets
+sync SegmentError segment is not aligned to TS sync bytes

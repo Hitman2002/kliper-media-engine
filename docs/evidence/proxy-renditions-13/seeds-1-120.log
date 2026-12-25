@@ -1,0 +1,11 @@
+.........../usr/lib/python3.12/tempfile.py:1157: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/tmp1wsryx5_'>
+  _warnings.warn(warn_message, ResourceWarning)
+./usr/lib/python3.12/tempfile.py:1157: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/tmpglsqi_o5'>
+  _warnings.warn(warn_message, ResourceWarning)
+./usr/lib/python3.12/tempfile.py:1157: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/tmp/tmpm6cpkxp_'>
+  _warnings.warn(warn_message, ResourceWarning)
+.
+----------------------------------------------------------------------
+Ran 14 tests in 542.932s
+
+OK

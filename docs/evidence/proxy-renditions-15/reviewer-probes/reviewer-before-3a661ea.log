@@ -1,0 +1,19 @@
+FAIL reject-before-commit #EXTINF:2.0,
+FAIL reject-before-commit #EXT-X-MEDIA-SEQUENCE:1
+FAIL reject-before-commit #EXT-X-DISCONTINUITY
+FAIL reject-before-commit #EXT-X-ENDLIST|#EXT-X-ENDLIST
+FAIL initial epoch has mark 1
+FAIL recovery does not advertise missing segment intact
+PASS old URI immutable intact
+FAIL recovery does not advertise missing segment missing
+FAIL old URI immutable missing
+FAIL recovery does not advertise missing segment lower
+FAIL old URI immutable lower
+FAIL recovery does not advertise missing segment empty
+FAIL old URI immutable empty
+FAIL retention error preserved and reported EIO
+FAIL retention error preserved and reported EACCES
+FAIL retention error preserved and reported invalid
+FAIL old URI continuous while root withdrawn
+FAIL replacement retention: available at +0 and +29 s, expired at +31 s
+TOTAL 1/18

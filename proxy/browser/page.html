@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<video id="v" playsinline controls width="320"></video>
+<button id="go">Start</button>
+<script src="/hls.js"></script>
+<script>
+// The recovery contract of the application player (frontend/src/components/hlsEngine.ts): a fatal error is reported,
+// the player is attached again from the master with the position and the audio track NAME it had.
+const video = document.getElementById('v');
+const state = (window.state = { fatals: [], attaches: 0, tracks: [], selected: null, wanted: null, errors: [] });
+let hls = null;
+function attach(start) {
+  state.attaches++;
+  if (hls) hls.destroy();
+  if (!Hls.isSupported()) { video.src = '/s/master.m3u8'; video.play(); return; }
+  hls = new Hls({ liveSyncDurationCount: 3, maxBufferLength: 6, maxMaxBufferLength: 6, backBufferLength: 10, startPosition: start ?? -1 });
+  hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
+    state.tracks = hls.audioTracks.map((t) => t.name);
+    if (state.wanted !== null) {
+      const index = hls.audioTracks.findIndex((t) => t.name === state.wanted);
+      if (index >= 0) hls.audioTrack = index;
+    }
+    state.selected = hls.audioTracks[hls.audioTrack]?.name ?? null;
+  });
+  hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, () => { state.selected = hls.audioTracks[hls.audioTrack]?.name ?? null; });
+  hls.on(Hls.Events.ERROR, (_e, d) => {
+    state.errors.push([d.details, d.response?.code ?? null, d.fatal]);
+    if (!d.fatal) return;
+    if (d.type === Hls.ErrorTypes.MEDIA_ERROR && !state.recoveredMedia) { state.recoveredMedia = true; hls.recoverMediaError(); return; }
+    state.fatals.push([d.type, d.details, d.response?.code ?? null]);
+    setTimeout(() => attach(video.currentTime), 200);
+  });
+  hls.loadSource('/s/master.m3u8');
+  hls.attachMedia(video);
+  video.play().catch(() => {});
+}
+window.pick = (name) => { state.wanted = name; if (hls) { const i = hls.audioTracks.findIndex((t) => t.name === name); if (i >= 0) hls.audioTrack = i; } };
+document.getElementById('go').onclick = () => attach(0);
+</script>

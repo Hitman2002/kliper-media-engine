@@ -1,0 +1,25 @@
+first publication  kill points reached 60
+in place           kill points reached 60
+new epoch          kill points reached 52
+withdrawal         kill points reached 30
+total kill points 202, checks 10176, problems 134
+PROBLEM I3 first publication: kill before _write #13 (no recovery): ep-1798156221153737606-376736/v.m3u8 of an epoch that never was current answers
+PROBLEM I3 first publication: kill before _write #13 (no recovery): ep-1798156221153737606-376736/a0.m3u8 of an epoch that never was current answers
+PROBLEM I3 first publication: kill after _write #13 (no recovery): ep-1798156221367246399-376760/v.m3u8 of an epoch that never was current answers
+PROBLEM I3 first publication: kill after _write #13 (no recovery): ep-1798156221367246399-376760/a0.m3u8 of an epoch that never was current answers
+PROBLEM I3 first publication: kill before _write #14 (no recovery): ep-1798156221665701066-376762/v.m3u8 of an epoch that never was current answers
+PROBLEM I3 first publication: kill before _write #14 (no recovery): ep-1798156221665701066-376762/a0.m3u8 of an epoch that never was current answers
+PROBLEM I3 first publication: kill after _write #14 (no recovery): ep-1798156222013011040-376764/v.m3u8 of an epoch that never was current answers
+PROBLEM I3 first publication: kill after _write #14 (no recovery): ep-1798156222013011040-376764/a0.m3u8 of an epoch that never was current answers
+PROBLEM I3 first publication: kill before _write #15 (no recovery): ep-1798156222355579097-376765/v.m3u8 of an epoch that never was current answers
+PROBLEM I3 first publication: kill before _write #15 (no recovery): ep-1798156222355579097-376765/a0.m3u8 of an epoch that never was current answers
+PROBLEM I3 first publication: kill after _write #15 (no recovery): ep-1798156222655699933-376767/v.m3u8 of an epoch that never was current answers
+PROBLEM I3 first publication: kill after _write #15 (no recovery): ep-1798156222655699933-376767/a0.m3u8 of an epoch that never was current answers
+PROBLEM I3 first publication: kill before _write #16 (no recovery): ep-1798156223008832864-376769/v.m3u8 of an epoch that never was current answers
+PROBLEM I3 first publication: kill before _write #16 (no recovery): ep-1798156223008832864-376769/a0.m3u8 of an epoch that never was current answers
+PROBLEM I3 first publication: kill after _write #16 (no recovery): ep-1798156223366150490-376770/v.m3u8 of an epoch that never was current answers
+PROBLEM I3 first publication: kill after _write #16 (no recovery): ep-1798156223366150490-376770/a0.m3u8 of an epoch that never was current answers
+PROBLEM I3 first publication: kill before _replace_text #1 (no recovery): ep-1798156224637800385-376778/v.m3u8 of an epoch that never was current answers
+PROBLEM I3 first publication: kill before _replace_text #1 (no recovery): ep-1798156224637800385-376778/a0.m3u8 of an epoch that never was current answers
+PROBLEM I3 first publication: kill after _replace_text #1 (no recovery): ep-1798156224975565238-376779/v.m3u8 of an epoch that never was current answers
+PROBLEM I3 first publication: kill after _replace_text #1 (no recovery): ep-1798156224975565238-376779/a0.m3u8 of an epoch that never was current answers

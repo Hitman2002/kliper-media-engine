@@ -1,0 +1,11 @@
+Traceback (most recent call last):
+  File "/home/stankovic/Projects/kliper-wt-rend/docs/evidence/proxy-renditions-15/reviewer-probes/verify.py", line 26, in <module>
+    r.reap(d);print(mode,'after restore & reap, freshly read master',inspect(d))
+                                                                     ^^^^^^^^^^
+  File "/home/stankovic/Projects/kliper-wt-rend/docs/evidence/proxy-renditions-15/reviewer-probes/verify.py", line 11, in inspect
+    m=r.serve(d,'master.m3u8')[0].decode()
+      ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/stankovic/Projects/kliper-wt-rend/proxy/renditions.py", line 1242, in serve
+    raise FileNotFoundError(relative) from None
+FileNotFoundError: master.m3u8
+exit 1

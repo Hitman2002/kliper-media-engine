@@ -1,0 +1,25 @@
+== N1: interruption around the commit, then a partial restore of the old record, then the name 2 returns with other bytes
+  kill before _mark    rc=92 before restore d402fc1c7f81 after restore+republish 06f7588aeac4 same epoch True PROBLEM
+  kill after  _mark    rc=92 before restore d402fc1c7f81 after restore+republish FileNotFoundError same epoch False ok
+  kill before _commit  rc=92 before restore FileNotFoundError after restore+republish 06f7588aeac4 same epoch True ok
+  kill after  _commit  rc=92 before restore d402fc1c7f81 after restore+republish 06f7588aeac4 same epoch True PROBLEM
+== N5: an epoch that was never committed, read by its explicit URI
+  first publication, swap refused: before the swap [('8e8cf13a4f44', '28781cb6164b')] after the failure [] PROBLEM
+  first publication, killed before the swap, after reap: rc=92 kept dirs 1 before reap [('8e8cf13a4f44', '28781cb6164b')] after reap [('8e8cf13a4f44', '28781cb6164b')] PROBLEM
+  replacement, swap refused: before the swap [('8e8cf13a4f44', '5f764a69129e')] after the failure [] PROBLEM
+    committed previous epoch still answers: 8e8cf13a4f44 28781cb6164b
+  replacement, killed before the swap, after reap: rc=92 kept dirs 1 before reap [('8e8cf13a4f44', '5f764a69129e')] after reap [('8e8cf13a4f44', '5f764a69129e')] PROBLEM
+    committed previous epoch still answers: 8e8cf13a4f44 28781cb6164b
+== N5: previous epoch during its retention (kill after the swap, before it is retired)
+  rc=92 new epoch current True; replaced epoch answers 28781cb6164b (before 28781cb6164b)
+== N4: a failed fsync of a directory
+  in place: 1 directory fsyncs, outcome when #n fails: ['returned normally'] PROBLEM (1 swallowed)
+  new epoch: 1 directory fsyncs, outcome when #n fails: ['returned normally'] PROBLEM (1 swallowed)
+  withdrawal: 2 directory fsyncs, outcome when #n fails: ['returned normally', 'returned normally'] PROBLEM (2 swallowed)
+== time consistency of the playlists of one record (checksum recomputed, so only the meaning is tested)
+  media sequence: served c08d7440202e PROBLEM
+  EXTINF: served fc951e84291d PROBLEM
+  discontinuity: served fa7076dc9d7f PROBLEM
+== ledger damaged: serve and recovery
+  serve after the ledger was emptied: a0679f91a090 dd2cd96b2651
+  after reap the view is still published

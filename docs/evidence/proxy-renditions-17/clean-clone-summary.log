@@ -1,0 +1,8 @@
+test_legacy_archive (proxy.test_v2.FixtureTests.test_legacy_archive) ... skipped 'external legacy samples'
+Ran 169 tests in 219.209s
+OK (skipped=1)
+  6 passed (1.8m)
+seeds 1-120:
+Ran 14 tests in 596.430s
+OK
+exit 0
