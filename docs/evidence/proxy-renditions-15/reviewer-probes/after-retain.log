@@ -1,0 +1,19 @@
+withdraw before 28781cb6164b
+during withdrawal root FileNotFoundError old 28781cb6164b
+withdraw immediately after 28781cb6164b
+crash before 28781cb6164b
+child killed before retire root FileNotFoundError old 28781cb6164b intent True
+crash immediately after 28781cb6164b
+control before 28781cb6164b
+immediately before swap 28781cb6164b
+control immediately after 28781cb6164b
+delayed before 28781cb6164b
+immediately before swap 28781cb6164b
+delayed immediately after 28781cb6164b
+withdraw before 28781cb6164b
+during withdrawal root FileNotFoundError old 28781cb6164b
+withdraw immediately after 28781cb6164b
+crash before 28781cb6164b
+child killed before retire root FileNotFoundError old 28781cb6164b intent True
+crash immediately after 28781cb6164b
+exit 0

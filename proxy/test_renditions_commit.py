@@ -191,12 +191,9 @@ class RecordIntegrity(Published):
             renditions.serve(self.root, left)
 
     def test_a_record_one_below_its_mark_is_served_but_never_continued(self):
-        old_window = window_path(self.root).read_bytes()
-        ledger_name = json.loads(old_window)["ledger"]["file"]
-        old_ledger = (window_path(self.root).parent / ledger_name).read_bytes()
-        self.slide(1)
-        window_path(self.root).write_bytes(old_window)  # the previous record comes back
-        (window_path(self.root).parent / ledger_name).write_bytes(old_ledger)
+        """The state an interruption between raising the mark and committing leaves: the window it names is still
+        whole (segments are only pruned AFTER a commit), so it is served, but the epoch is never continued."""
+        self.assertEqual(child(self.root, "_commit", 1, "before").returncode, 9)
         hit = renditions._committed(self.root)
         self.assertIsNotNone(hit)
         self.assertTrue(hit[1]["ambiguous"])
@@ -204,6 +201,19 @@ class RecordIntegrity(Published):
         write_window(self.root, 1, [1, 2], 0)
         self.assertEqual(self.publish(), 2)
         self.assertNotEqual(epoch_of(self.root), self.epoch)
+
+    def test_an_old_record_whose_segments_are_gone_is_not_served(self):
+        """An old record put back after a later commit pruned its segments is an incomplete window: refused, never
+        advertised (the earlier version of this test fabricated exactly that state and expected it served)."""
+        old_window = window_path(self.root).read_bytes()
+        ledger_name = json.loads(old_window)["ledger"]["file"]
+        old_ledger = (window_path(self.root).parent / ledger_name).read_bytes()
+        self.slide(1)
+        window_path(self.root).write_bytes(old_window)
+        (window_path(self.root).parent / ledger_name).write_bytes(old_ledger)
+        self.assertIsNone(renditions._committed(self.root))
+        for relative in ("master.m3u8", "v.m3u8", f"{self.epoch}/a0.m3u8"):
+            self.assertEqual(answer(self.root, relative), "FileNotFoundError", relative)
 
     def test_a_stale_record_is_refused_even_with_its_own_ledger(self):
         old_window = window_path(self.root).read_bytes()
@@ -433,14 +443,22 @@ class Withdrawal(Published):
         self.assertEqual(self.publish(), 0)
         self.assertFalse((self.root / "master.m3u8").exists())
 
-    def test_the_retention_of_a_withdrawn_epoch_counts_from_the_recorded_withdrawal(self):
+    def test_the_retention_of_a_withdrawn_epoch_counts_from_its_retirement_not_from_the_intent(self):
+        """Decision: retention counts from the moment `.retired` is written (the recovery or the withdrawal itself).
+        Later than the recorded intent after an interruption (conservative: a reader is promised at least `grace`
+        seconds from the retirement), never earlier, and written once: a repeated recovery does not extend it."""
         (self.root / renditions.WITHDRAWING).write_text(json.dumps({"epoch": self.epoch, "at": 10**18}))
-        with mock.patch.object(renditions.time, "time_ns", return_value=10**18 + 5_000_000_000):
-            renditions.reap(self.root, grace=30)
-            self.assertTrue((self.root / self.epoch).exists())
-        with mock.patch.object(renditions.time, "time_ns", return_value=10**18 + 31_000_000_000):
-            renditions.reap(self.root, grace=30)
-        self.assertFalse((self.root / self.epoch).exists())
+        start = 10**18 + 5_000_000_000
+        for offset, exists in ((0, True), (29, True), (31, False)):
+            with mock.patch.object(renditions.time, "time_ns", return_value=start + offset * 10**9):
+                renditions.reap(self.root, grace=30)
+            self.assertEqual((self.root / self.epoch).exists(), exists, offset)
+
+    def test_an_intent_with_a_negative_time_is_an_unreadable_intent(self):
+        (self.root / renditions.WITHDRAWING).write_text(json.dumps({"epoch": self.epoch, "at": -1}))
+        renditions.reap(self.root, grace=30)
+        self.assertFalse((self.root / ".view").exists())
+        self.assertTrue((self.root / self.epoch / renditions.RETIRED).is_file())
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -818,7 +836,11 @@ class Closure(Published):
         self.assertEqual(len(reached), 4)
 
     def test_an_epoch_is_not_continued_from_a_record_whose_commit_is_unconfirmed(self):
-        for target, when, continued in (("_commit", "before", False), ("_mark", "before", True), ("_commit", "after", True)):
+        # Decision: a higher ledger left behind cannot be told from a coherent restore of an older record (window, ledger
+        # and mark put back together), so the interruption before the mark is treated as uncertain too: the next
+        # publication starts a new epoch (one change of URIs for readers) instead of risking one URI with two byte
+        # strings. Only a commit that is known to have happened is continued.
+        for target, when, continued in (("_commit", "before", False), ("_mark", "before", False), ("_commit", "after", True)):
             with self.subTest(f"{when} {target}"):
                 self.tearDown()
                 self.setUp()
@@ -1120,6 +1142,224 @@ class Closure(Published):
     def test_the_ci_runs_this_module(self):
         workflow = (REPO / ".github" / "workflows" / "proxy-ci.yml").read_text()
         self.assertIn("proxy.test_renditions_commit", workflow)
+
+
+class IndependentFindings(Published):
+    """The independent controls of PROXY-RENDITION-15 (a reviewer's probes, kept as negative controls of the suite):
+    one validation for writer and reader before the commit, URIs that never change their bytes, a complete window,
+    retention counted from the real retirement, storage errors that are reported and never read as 'absent'."""
+
+    def test_a_candidate_that_the_reader_would_refuse_is_never_committed(self):
+        for bad in ("#EXTINF:2.0,\n", "#EXT-X-MEDIA-SEQUENCE:1\n", "#EXT-X-DISCONTINUITY\n", "#EXT-X-ENDLIST\n#EXT-X-ENDLIST\n",
+                    "#EXT-X-DISCONTINUITY\n#EXT-X-DISCONTINUITY\n"):
+            with self.subTest(bad=bad):
+                before = window_path(self.root).read_bytes()
+                master = answer(self.root, "master.m3u8")
+                write_window(self.root, 1, [1, 2], 0)
+                index = self.root / "index.m3u8"
+                index.write_text(index.read_text() + bad)
+                with self.assertRaises(renditions.SegmentError):
+                    self.publish()
+                self.assertEqual(window_path(self.root).read_bytes(), before)
+                self.assertEqual(answer(self.root, "master.m3u8"), master)
+                assert_whole(self, self.root)
+
+    def test_the_first_epoch_has_its_mark_before_it_is_current(self):
+        self.assertEqual(json.loads((self.root / renditions.STATE).read_text()).get(self.epoch), 1)
+
+    def test_an_older_record_put_back_never_changes_a_uri_that_answered(self):
+        for mode in ("intact", "missing", "lower", "empty"):
+            with self.subTest(mode=mode):
+                self.tearDown()
+                self.setUp()
+                old = window_path(self.root).read_bytes()
+                ledger = window_path(self.root).parent / json.loads(old)["ledger"]["file"]
+                old_ledger = ledger.read_bytes()
+                self.slide(1)
+                uri = f"{self.epoch}/a0/000000002.ts"
+                before = answer(self.root, uri)
+                window_path(self.root).write_bytes(old)
+                ledger.write_bytes(old_ledger)
+                if mode == "missing":
+                    (self.root / renditions.STATE).unlink()
+                elif mode == "lower":
+                    (self.root / renditions.STATE).write_text(json.dumps({self.epoch: 1}))
+                elif mode == "empty":
+                    (self.root / renditions.STATE).write_text("{}")
+                try:
+                    renditions.reap(self.root)
+                except renditions.RecoveryError:
+                    pass
+                master = answer(self.root, "master.m3u8")
+                if master != "FileNotFoundError":  # a view that is served is a whole one
+                    assert_whole(self, self.root)
+                write_window(self.root, 1, [1, 2], lambda i: int(i == 2))
+                try:
+                    self.publish()
+                except (renditions.RecoveryError, renditions.SegmentError):
+                    pass
+                after = answer(self.root, uri)
+                self.assertIn(after, ("FileNotFoundError", "Expired", before), mode)
+
+    def test_a_coherent_restore_that_leaves_a_newer_ledger_is_detected(self):
+        write_window(self.root, 0, [0, 1, 2], 0)
+        self.assertEqual(self.publish(), 2)
+        old = window_path(self.root).read_bytes()
+        ledger = window_path(self.root).parent / json.loads(old)["ledger"]["file"]
+        old_ledger, old_mark = ledger.read_bytes(), (self.root / renditions.STATE).read_bytes()
+        write_window(self.root, 0, [0, 1, 2, 3], 0)
+        self.assertEqual(self.publish(), 2)
+        uri = f"{self.epoch}/a0/000000002.ts"
+        before = answer(self.root, uri)
+        window_path(self.root).write_bytes(old)
+        ledger.write_bytes(old_ledger)
+        (self.root / renditions.STATE).write_bytes(old_mark)
+        renditions.reap(self.root)
+        write_window(self.root, 0, [0, 1, 2], lambda i: int(i == 2))
+        self.publish()
+        after = answer(self.root, uri)
+        self.assertIn(after, ("FileNotFoundError", "Expired", before))
+
+    def test_a_window_that_lost_a_segment_is_not_advertised(self):
+        (self.root / self.epoch / "a0" / "000000001.ts").unlink()
+        for relative in ("a0.m3u8", f"{self.epoch}/a0.m3u8"):
+            self.assertEqual(answer(self.root, relative), "FileNotFoundError", relative)
+        self.assertIsInstance(answer(self.root, "v.m3u8"), bytes)  # the other tracks are whole
+        self.assertIsNone(renditions._committed(self.root))
+
+    def test_a_storage_error_on_a_retention_marker_is_reported_and_removes_nothing(self):
+        for fault in ("EIO", "EACCES", "invalid"):
+            with self.subTest(fault=fault):
+                self.tearDown()
+                self.setUp()
+                uri = f"{self.epoch}/a0/000000000.ts"
+                before = answer(self.root, uri)
+                write_window(self.root, 0, [0, 1], 1)
+                self.assertEqual(self.publish(), 2)  # a new epoch: the first one is retired
+                marker = self.root / self.epoch / renditions.RETIRED
+                real = Path.read_text
+
+                def read(path, *args, **kwargs):
+                    if path == marker:
+                        if fault == "invalid":
+                            return "not-an-integer"
+                        raise OSError(getattr(errno, fault), "injected read")
+                    return real(path, *args, **kwargs)
+
+                with mock.patch.object(Path, "read_text", read):
+                    with self.assertRaises((renditions.RecoveryError, OSError)):
+                        renditions.reap(self.root, grace=30)
+                self.assertTrue((self.root / self.epoch).is_dir())
+                self.assertEqual(answer(self.root, uri), before)
+
+    def test_the_replaced_epoch_stays_readable_from_the_switch_even_when_the_switch_is_slow(self):
+        uri = f"{self.epoch}/a0/000000000.ts"
+        before = answer(self.root, uri)
+        clock = [renditions.time.time_ns()]
+        write_window(self.root, 0, [0, 1], 1)
+        swap = renditions._swap
+
+        def slow(root, epoch):
+            clock[0] += 31 * 10**9  # the announcement is older than the retention when the pointer moves
+            return swap(root, epoch)
+
+        with mock.patch.object(renditions.time, "time_ns", side_effect=lambda: clock[0]), \
+                mock.patch.object(renditions, "_swap", slow):
+            self.assertEqual(self.publish(grace=30), 2)
+            self.assertEqual(answer(self.root, uri), before)
+            clock[0] += 29 * 10**9
+            renditions.reap(self.root, grace=30)
+            self.assertEqual(answer(self.root, uri), before)
+            clock[0] += 2 * 10**9
+            renditions.reap(self.root, grace=30)
+            self.assertIn(answer(self.root, uri), ("FileNotFoundError", "Expired"))
+
+    def test_the_old_epoch_is_readable_in_every_step_of_a_withdrawal(self):
+        uri = f"{self.epoch}/a0/000000000.ts"
+        before = answer(self.root, uri)
+        real, seen = renditions._retire, []
+
+        def probe(epoch):
+            seen.append((answer(self.root, "master.m3u8"), answer(self.root, uri)))
+            return real(epoch)
+
+        with mock.patch.object(renditions, "_retire", probe):
+            renditions.withdraw(self.root)
+        self.assertEqual(seen, [("FileNotFoundError", before)])
+        self.assertEqual(answer(self.root, uri), before)
+
+    def test_the_directories_of_a_publication_are_durable_before_its_commit(self):
+        """A committed record must never name an entry that a power loss could still take away: the track folders
+        (of the staged epoch, or of the current one for a slide) are made durable before the commit step."""
+        for label, change, commit in (("new epoch", lambda: write_window(self.root, 0, [0, 1], 1), "_swap"),
+                                      ("slide", lambda: write_window(self.root, 1, [1, 2], 0), "_commit")):
+            with self.subTest(label):
+                self.tearDown()
+                self.setUp()
+                change()
+                events = []
+                real_sync, real_commit = renditions._fsync_dir, getattr(renditions, commit)
+
+                def sync(path, real=real_sync):
+                    events.append(("sync", Path(path).name))
+                    return real(path)
+
+                def commit_step(*args, real=real_commit, **kwargs):
+                    if commit == "_swap" or Path(args[0]).name == ".window":
+                        events.append(("commit", None))
+                    return real(*args, **kwargs)
+
+                with mock.patch.object(renditions, "_fsync_dir", sync), mock.patch.object(renditions, commit, commit_step):
+                    self.assertEqual(self.publish(), 2)
+                before = events[: events.index(("commit", None))]
+                for folder in ("v", "a0", "a1"):
+                    self.assertIn(("sync", folder), before, f"{label}: {folder} is made durable before the commit")
+
+    def test_a_failed_fsync_of_a_track_folder_before_the_commit_is_an_ordinary_failure(self):
+        before = window_path(self.root).read_bytes()
+        master = answer(self.root, "master.m3u8")
+        real = renditions._fsync_dir
+
+        def sync(path):
+            if Path(path).name == "a0":
+                raise renditions.DurabilityError("injected")
+            return real(path)
+
+        write_window(self.root, 1, [1, 2], 0)
+        with mock.patch.object(renditions, "_fsync_dir", sync):
+            with self.assertRaises(OSError):
+                self.publish()
+        self.assertEqual(window_path(self.root).read_bytes(), before)
+        self.assertEqual(answer(self.root, "master.m3u8"), master)
+        assert_whole(self, self.root)
+
+    def test_a_retired_epoch_that_cannot_be_removed_is_reported_not_forgotten(self):
+        write_window(self.root, 0, [0, 1], 1)
+        self.assertEqual(self.publish(), 2)  # the first epoch is retired now
+        old = self.root / self.epoch
+        with mock.patch.object(renditions.shutil, "rmtree", side_effect=OSError(errno.EACCES, "injected")):
+            with self.assertRaises(renditions.RecoveryError):
+                renditions.reap(self.root, grace=0)
+        self.assertTrue(old.is_dir())
+        renditions.reap(self.root, grace=0)
+        self.assertFalse(old.exists())
+
+    def test_the_retirement_is_durable_before_the_announcement_goes(self):
+        write_window(self.root, 0, [0, 1], 1)
+        order = []
+        real = renditions._fsync_dir
+        old = self.root / self.epoch
+
+        def spy(path):
+            if Path(path) == old and ((old / renditions.RETIRED).exists() or (old / renditions.RETIRING).exists()):
+                order.append(((old / renditions.RETIRED).exists(), (old / renditions.RETIRING).exists()))
+            return real(path)
+
+        with mock.patch.object(renditions, "_fsync_dir", spy):
+            self.assertEqual(self.publish(), 2)
+        self.assertEqual(order[0], (False, True), "the announcement is durable before the pointer moves")
+        self.assertIn((True, True), order, "`.retired` is durable while `.retiring` still exists")
+        self.assertEqual(order[-1], (True, False), "and the removal of the announcement is made durable too")
 
 
 if __name__ == "__main__":
