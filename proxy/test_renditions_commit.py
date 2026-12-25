@@ -1362,5 +1362,169 @@ class IndependentFindings(Published):
         self.assertEqual(order[-1], (True, False), "and the removal of the announcement is made durable too")
 
 
+class ListingsAndMarkers(Published):
+    """PROXY-RENDITION-17: a directory listing that fails is never an empty directory (no evidence is deleted that
+    the recovery could not see), and a reader never loses the proof that an epoch was committed while it is replaced."""
+
+    def partial_restore(self):
+        """The newer ledger `.ledger-2` is left behind while window, ledger and mark of the older state come back."""
+        write_window(self.root, 0, [0, 1, 2], 0)
+        self.assertEqual(self.publish(), 2)
+        folder = self.root / self.epoch
+        window = folder / renditions.WINDOW
+        ledger = folder / json.loads(window.read_bytes())["ledger"]["file"]
+        mark = self.root / renditions.STATE
+        snapshot = {path: path.read_bytes() for path in (window, ledger, mark)}
+        write_window(self.root, 0, [0, 1, 2, 3], 0)
+        self.assertEqual(self.publish(), 2)
+        uri = f"{self.epoch}/a0/000000002.ts"
+        before = answer(self.root, uri)
+        for path, data in snapshot.items():
+            path.write_bytes(data)
+        newer = sorted(p.name for p in folder.glob(".ledger-*") if p.name > ledger.name)
+        self.assertTrue(newer)
+        return folder, uri, before, newer
+
+    def tree(self, folder):
+        return sorted(str(p.relative_to(folder)) for p in folder.rglob("*"))
+
+    def test_a_listing_that_fails_during_recovery_deletes_nothing_and_the_retry_is_safe(self):
+        for where in ("epoch", "track", "root"):
+            for fault in (errno.EIO, errno.EACCES):
+                with self.subTest(where=where, errno=errno.errorcode[fault]):
+                    self.tearDown()
+                    self.setUp()
+                    folder, uri, before, newer = self.partial_restore()
+                    target = {"epoch": folder, "track": folder / "a0", "root": self.root}[where]
+                    seen_before = self.tree(folder)
+                    real, hits = os.scandir, []
+
+                    def failing(path, target=target, fault=fault):
+                        if isinstance(path, (str, os.PathLike)) and Path(path) == target and not hits:
+                            hits.append(path)
+                            raise OSError(fault, "injected listing failure")
+                        return real(path)
+
+                    with mock.patch.object(os, "scandir", failing):
+                        with self.assertRaises(renditions.RecoveryError):
+                            renditions.reap(self.root)
+                    self.assertEqual(len(hits), 1, "the listing was reached")
+                    if where == "root":
+                        # the root is listed after the repair: the newer ledgers may be gone by then, but only because
+                        # the uncertainty they stood for was already recorded durably in the mark
+                        marks = json.loads((self.root / renditions.STATE).read_text())
+                        self.assertGreaterEqual(marks[self.epoch], 3)
+                    else:  # nothing may be removed before a listing that failed
+                        for name in newer:
+                            self.assertTrue((folder / name).is_file(), f"{name} is evidence and stays")
+                        self.assertEqual(self.tree(folder), seen_before)
+                    renditions.reap(self.root)  # the retry works and is idempotent
+                    renditions.reap(self.root)
+                    write_window(self.root, 0, [0, 1, 2], lambda i: int(i == 2))
+                    self.assertEqual(self.publish(), 2)
+                    self.assertNotEqual(epoch_of(self.root), self.epoch, "the uncertainty was recorded: a new epoch")
+                    self.assertIn(answer(self.root, uri), ("FileNotFoundError", "Expired", before))
+
+    def test_a_reap_whose_epoch_listing_fails_is_a_recovery_error(self):
+        write_window(self.root, 0, [0, 1], 1)
+        self.assertEqual(self.publish(), 2)
+        old = self.root / self.epoch
+        real = os.scandir
+        failures = []
+
+        def failing(path):
+            frame, inside = sys._getframe(1), False
+            while frame is not None:
+                inside = inside or frame.f_code.co_name == "_reap"
+                frame = frame.f_back
+            if isinstance(path, (str, os.PathLike)) and Path(path) == self.root and inside and not failures:
+                failures.append(path)
+                raise OSError(errno.EIO, "injected")
+            return real(path)
+
+        with mock.patch.object(os, "scandir", failing):
+            with self.assertRaises(renditions.RecoveryError):
+                renditions._reap(self.root, 0)
+        self.assertTrue(old.is_dir())
+
+    def test_the_proof_of_a_commit_is_found_in_every_state_of_the_markers(self):
+        epoch = self.root / "ep-1-1"
+        epoch.mkdir()
+        fd = os.open(epoch, os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close, fd)
+        for retiring, retired, expected in ((False, False, False), (True, False, True), (True, True, True),
+                                            (False, True, True)):
+            for name, present in ((renditions.RETIRING, retiring), (renditions.RETIRED, retired)):
+                (epoch / name).unlink(missing_ok=True)
+                if present:
+                    (epoch / name).write_text("1")
+            self.assertEqual(renditions._was_committed(fd, "ep-1-1", None), expected, (retiring, retired))
+
+    def test_a_reader_never_loses_the_proof_between_the_two_markers(self):
+        """The writer is stopped before it writes `.retired`; the reader is stopped when it looks for `.retired` and
+        only then the writer goes on, so that `.retiring` disappears between the reader's two looks."""
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+
+        uri = f"{self.epoch}/a0/000000000.ts"
+        before = answer(self.root, uri)
+        write_window(self.root, 0, [0, 1], 1)
+        ready, resume = threading.Event(), threading.Event()
+        real_stat, real_retire = os.stat, renditions._retire
+
+        def wait_before(folder):
+            ready.set()
+            self.assertTrue(resume.wait(10))
+            real_retire(folder)
+
+        def pause(path, *args, **kwargs):
+            try:
+                return real_stat(path, *args, **kwargs)
+            except FileNotFoundError:
+                if path == renditions.RETIRED:  # the reader is looking for `.retired` right now: let the writer finish
+                    resume.set()
+                    self.assertEqual(future.result(timeout=10), 2)
+                raise
+
+        with ThreadPoolExecutor(1) as executor, mock.patch.object(renditions, "_retire", wait_before):
+            future = executor.submit(self.publish)
+            self.assertTrue(ready.wait(10))
+            self.assertEqual(answer(self.root, uri), before)
+            with mock.patch.object(os, "stat", pause):
+                try:
+                    self.assertEqual(answer(self.root, uri), before, "no gap between the two markers")
+                finally:
+                    resume.set()
+            self.assertEqual(future.result(timeout=10), 2)
+        self.assertEqual(answer(self.root, uri), before)
+
+    def test_a_reader_is_refused_the_new_epoch_while_the_pointer_has_not_moved(self):
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+
+        write_window(self.root, 0, [0, 1], 1)
+        ready, resume = threading.Event(), threading.Event()
+        real_swap = renditions._swap
+
+        def wait_before(root, epoch):
+            ready.set()
+            self.assertTrue(resume.wait(10))
+            return real_swap(root, epoch)
+
+        with ThreadPoolExecutor(1) as executor, mock.patch.object(renditions, "_swap", wait_before):
+            future = executor.submit(self.publish)
+            self.assertTrue(ready.wait(10))
+            try:
+                new = [p.name for p in self.root.iterdir() if p.name.startswith("ep-") and p.name != self.epoch]
+                self.assertEqual(len(new), 1)
+                for relative in (f"{new[0]}/v.m3u8", f"{new[0]}/a0/000000000.ts"):
+                    self.assertEqual(answer(self.root, relative), "FileNotFoundError", relative)
+                self.assertIsInstance(answer(self.root, "master.m3u8"), bytes)
+            finally:
+                resume.set()
+            self.assertEqual(future.result(timeout=10), 2)
+        self.assertEqual(epoch_of(self.root), new[0])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -623,6 +623,14 @@ def _sync_first(path):
         raise OSError(errno.EIO, str(error)) from error
 
 
+def _listing(directory, pattern=None):
+    """The sorted names in a directory (those matching the regular expression `pattern`). Unlike `Path.glob`, which
+    silently returns what it could read, a listing that fails raises `OSError`: an unreadable directory is never an
+    empty one (a recovery that mistook it for empty would delete evidence it could not see)."""
+    with os.scandir(directory) as entries:
+        return sorted(e.name for e in entries if pattern is None or re.fullmatch(pattern, e.name))
+
+
 def _commit(path, data):
     """The commit write: atomic replacement, then the directory is made durable. A failure of the replacement itself
     (`OSError`) leaves the old content; a failure of the durability step is `DurabilityError` and the new content is
@@ -702,10 +710,14 @@ def _announce_retirement(epoch):
 
 
 def _was_committed(epoch_fd, name, current):
-    """True for the current epoch and for an epoch that was current and has been replaced or withdrawn."""
+    """True for the current epoch and for an epoch that was current and has been replaced or withdrawn.
+
+    ORDER MATTERS: `_retire` writes `.retired` first and removes `.retiring` after it. A reader that looks at
+    `.retiring` first and `.retired` second therefore always finds at least one of them (if `.retiring` is gone,
+    `.retired` was written before it went); the reverse order can find neither between the two looks."""
     if name == current:
         return True
-    for marker in (RETIRED, RETIRING):
+    for marker in (RETIRING, RETIRED):
         try:
             os.stat(marker, dir_fd=epoch_fd, follow_symlinks=False)
             return True
@@ -1024,17 +1036,15 @@ def _prune(epoch, record):
     """A segment the committed window does not list leaves with the window, as in the Proxy's own playlist; ledger
     files other than the committed one are superseded."""
     listed = {name for name in (line.split("/")[1] for line in _window_lines(record["files"]["v.m3u8"]))}
-    for folder in _link_names(record["tracks"]):
+    doomed = []
+    for folder in _link_names(record["tracks"]):  # everything is listed BEFORE anything is removed
         directory = epoch / folder
         if directory.is_dir() and not directory.is_symlink():
-            for segment in directory.iterdir():
-                if segment.name not in listed:
-                    segment.unlink(missing_ok=True)
-    for ledger in epoch.glob(".ledger-*"):
-        if ledger.name != record["ledger"]["file"]:
-            ledger.unlink(missing_ok=True)
-    for stray in epoch.glob(f"{TEMP}*.part"):
-        stray.unlink(missing_ok=True)
+            doomed += [directory / name for name in _listing(directory) if name not in listed]
+    doomed += [epoch / name for name in _listing(epoch, r"\.ledger-.*") if name != record["ledger"]["file"]]
+    doomed += [epoch / name for name in _listing(epoch, re.escape(TEMP) + r".*\.part")]
+    for path in doomed:
+        path.unlink(missing_ok=True)
 
 
 def _repair(root, epoch, record):
@@ -1100,8 +1110,8 @@ def _withdraw(root, grace=None):
 def _settle_epochs(root, current):
     """An epoch that carries the announcement of its replacement: if it is still current the replacement never
     happened (the announcement is removed); otherwise it was replaced and retention starts from the announcement."""
-    for entry in sorted(root.glob("ep-*")):
-        if not EPOCH.match(entry.name) or entry.is_symlink() or not entry.is_dir():
+    for entry in [root / name for name in _listing(root, EPOCH.pattern)]:
+        if entry.is_symlink() or not entry.is_dir():
             continue
         if (entry / RETIRING).is_file() or (entry / RETIRING).is_symlink():
             if current is not None and entry == current:
@@ -1132,9 +1142,8 @@ def _recover(root):
                     epoch, record = hit
                     # A higher ledger is evidence of an interrupted or superseded window.
                     # Persist that uncertainty BEFORE pruning the only remaining evidence.
-                    later = [int(p.name.split("-")[1]) for p in epoch.glob(".ledger-*")
-                             if re.fullmatch(r"\.ledger-\d+", p.name)
-                             and int(p.name.split("-")[1]) > record["seq"]]
+                    later = [int(name.split("-")[1]) for name in _listing(epoch, r"\.ledger-\d+")
+                             if int(name.split("-")[1]) > record["seq"]]
                     if later and not record["ambiguous"]:
                         _mark(root, epoch.name, max(later))
                         hit = _committed(root)
@@ -1143,10 +1152,10 @@ def _recover(root):
                     else:
                         _repair(root, *hit)
         _settle_epochs(root, _current(root))
-        for stray in root.glob(f"{STAGE_PREFIX}*"):
-            shutil.rmtree(stray, ignore_errors=True)
-        for stray in [*root.glob(f"{TEMP}*.part"), *root.glob(f"{TEMP}*.tmp")]:
-            stray.unlink(missing_ok=True)
+        for name in _listing(root, re.escape(STAGE_PREFIX) + r".*"):
+            shutil.rmtree(root / name, ignore_errors=True)
+        for name in _listing(root, re.escape(TEMP) + r".*\.(?:part|tmp)"):
+            (root / name).unlink(missing_ok=True)
         _fsync_dir(root)
         current = _current(root)
         if current is not None:
@@ -1161,8 +1170,12 @@ def _reap(root, grace=None):
     grace_ns = int((GRACE_SECONDS if grace is None else grace) * 1_000_000_000)
     current = _current(root)
     now = time.time_ns()
-    for entry in sorted(root.glob("ep-*")):
-        if not EPOCH.match(entry.name) or entry == current or entry.is_symlink() or not entry.is_dir():
+    try:
+        names = _listing(root, EPOCH.pattern)
+    except OSError as error:
+        raise RecoveryError(f"the epochs of {root} cannot be listed: {error}") from error
+    for entry in [root / name for name in names]:
+        if entry == current or entry.is_symlink() or not entry.is_dir():
             continue
         retired = None
         try:

@@ -1,0 +1,18 @@
+intact after restore & reap, freshly read master withdrawn: the master is not served (a view that is not whole is not offered)
+intact same epoch False previous URI ep-1798209409609220532-103148/a0/000000002.ts d402fc1c7f81a941 now FileNotFoundError
+missing after restore & reap, freshly read master withdrawn: the master is not served (a view that is not whole is not offered)
+missing same epoch False previous URI ep-1798209410141797820-103148/a0/000000002.ts d402fc1c7f81a941 now FileNotFoundError
+lower after restore & reap, freshly read master withdrawn: the master is not served (a view that is not whole is not offered)
+lower same epoch False previous URI ep-1798209410668317049-103148/a0/000000002.ts d402fc1c7f81a941 now FileNotFoundError
+empty after restore & reap, freshly read master withdrawn: the master is not served (a view that is not whole is not offered)
+empty same epoch False previous URI ep-1798209411178659935-103148/a0/000000002.ts d402fc1c7f81a941 now FileNotFoundError
+intact after restore & reap, freshly read master withdrawn: the master is not served (a view that is not whole is not offered)
+intact same epoch False previous URI ep-1798209411710247305-103148/a0/000000002.ts d402fc1c7f81a941 now FileNotFoundError
+control reap result None faults []
+control old uri 28781cb6164b1138 after 28781cb6164b1138 exists True
+read-EIO reap result RecoveryError (reported, nothing removed) faults ['.retired']
+read-EIO old uri 28781cb6164b1138 after 28781cb6164b1138 exists True
+slow swap old uri 28781cb6164b1138 after Expired exists False
+read-EIO reap result RecoveryError (reported, nothing removed) faults ['.retired']
+read-EIO old uri 28781cb6164b1138 after 28781cb6164b1138 exists True
+exit 0
