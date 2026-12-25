@@ -2,7 +2,7 @@
 
 ## Implementacija i granica
 
-Prva verzija je namenski C proces nad libsrt 1.5.3. Direktan C callback i jedan proces po kanalu imaju manje FFI stanja, niti i životnog ciklusa od Go+cgo adaptera; Go control plane nije uslov za ingest. C kod ne implementira SRT protokol. Jedan proces poseduje samo svoj socket, konfiguraciju i ograničen testni izlaz. Nema Docker socket-a, pristupa PostgreSQL-u niti MediaMTX control API-ju.
+Prva verzija je namenski C proces nad libsrt (od GATEWAY-SEC-1 pinovan 1.5.7 iz izvora, vidi [gateway-sec-1-libsrt.md](gateway-sec-1-libsrt.md); do tada 1.5.3). Direktan C callback i jedan proces po kanalu imaju manje FFI stanja, niti i životnog ciklusa od Go+cgo adaptera; Go control plane nije uslov za ingest. C kod ne implementira SRT protokol. Jedan proces poseduje samo svoj socket, konfiguraciju i ograničen testni izlaz. Nema Docker socket-a, pristupa PostgreSQL-u niti MediaMTX control API-ju.
 
 Konfiguracija je JSON fajl koji sadrži `channel_id`, `enabled`, `mode`, `bind_host`, `bind_port`, `remote_host`, `remote_port`, `stream_id_policy`, `expected_stream_id`, `outgoing_stream_id`, `latency_ms`, `encryption`, `passphrase_file`, `allowed_cidrs`, `reconnect_policy`, `configuration_revision`, `test_output_path`, `max_output_bytes` i `health_path`. Secret je isključivo u montiranom fajlu; procesni argumenti sadrže samo putanju konfiguracije. Za Listener se politika proverava u `srt_listen_callback`, pre `srt_accept`. `disabled` prihvata efektivno prazan ID, `optional` efektivno prazan ili tačan, `required` samo tačan. Odsutan i prazan ID se tretiraju jednako. Konfiguracioni limit je 512 bajtova. Caller šalje samo zaseban `outgoing_stream_id`.
 

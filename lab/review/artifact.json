@@ -2,7 +2,8 @@
   "decision": "NO-GO",
   "source": "https://github.com/Hitman2002/kliper-media-engine",
   "reference_test_sha": "54f1515bcd57250a501fbb5cf139b48d6b782cf9",
-  "base_only": "alpine:3.20.3@sha256:1e42bbe2508154c9126d48c2b8a75420c3544343bf86fd041fb7527e017a4b4a",
+  "base_only": "alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf",
+  "base_only_note": "GATEWAY-SEC-1: the Gateway image is Alpine 3.24.4 with libsrt 1.5.7 built from pinned source (gateway/libsrt/pin.env); a reference to alpine:3.20.3 (libsrt 1.5.3-r0, vulnerable) must not be used for any new candidate",
   "platform": "linux/amd64",
   "io.kliper.test-hooks": "0",
   "approved_gateway_oci_manifest_digest": null,
@@ -26,6 +27,7 @@
     "elf_sha256": "fe7287f8e27ce9397f692afc011268b8f9e0aac22422b04767c9a9129e016d8b",
     "runtime_rootfs_sha256": "7aff1ed1fb11a1802b41e4ea153d5405de92e805ff3340e8d05db0b32e5fa956",
     "mediamtx_binary_sha256": "0ffb7f18210d08ee38cb16668c4f3a2c96622e69d401119c0026d078a2b89523",
-    "evidence": "docs/evidence/phase1b2.5/artifact-candidate.json"
+    "evidence": "docs/evidence/phase1b2.5/artifact-candidate.json",
+    "stale": "Built before GATEWAY-SEC-1 on Alpine 3.20.3 with libsrt 1.5.3-r0 (GHSA-m96h-3rc9-xx6h, CVE-2026-55868/55869). Not valid for any lab run: rebuild with lab/review/build_artifacts.sh from the accepted SHA; artifact_check.py now refuses an image whose libsrt is not the pinned 1.5.7 source build."
   }
 }

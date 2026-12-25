@@ -1,6 +1,6 @@
 # SRT transport metrics
 
-The gateway reads `srt_bistats()` on the active accepted or caller socket from libsrt 1.5.3. The pinned C header defines the exact field types: [srt.h v1.5.3](https://github.com/Haivision/srt/blob/v1.5.3/srtcore/srt.h). The [statistics reference](https://github.com/Haivision/srt/blob/v1.5.3/docs/API/statistics.md) explains their intent. `srt_bistats(sock, &stats, 0, 1)` does not clear interval counters.
+The gateway reads `srt_bistats()` on the active accepted or caller socket from libsrt (1.5.7 since GATEWAY-SEC-1; the field types below were written against 1.5.3 and the public `srt.h` differs between the two only in Windows export macros and integer typedefs). The pinned C header defines the exact field types: [srt.h v1.5.3](https://github.com/Haivision/srt/blob/v1.5.3/srtcore/srt.h). The [statistics reference](https://github.com/Haivision/srt/blob/v1.5.3/docs/API/statistics.md) explains their intent. `srt_bistats(sock, &stats, 0, 1)` does not clear interval counters.
 
 | Health field | libsrt field | Meaning |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ The older top-level `packet_loss` mirrors active `pktRcvLossTotal` for compatibi
 | `transport.sender_drop_events`, `transport.sender_dropped_bytes` | Accepted by libsrt and later discarded as too late (`pktSndDropTotal`, `byteSndDropTotal`). See the note below. |
 | `transport.confirmed_closes`, `incomplete_closes`, `unconfirmed_packets` | Whether the final statistics of each publish connection are known |
 
-In libsrt 1.5.3 the sender adds one "packet" per drop operation, not per discarded packet ([core.cpp `checkNeedDrop`](https://github.com/Haivision/srt/blob/v1.5.3/srtcore/core.cpp), `dropped.count(dbytes)`). `pktSndDropTotal` is therefore an event count and must not be read as lost packets. `byteSndDropTotal` measures the loss: it is the discarded payload plus 44 header bytes per event, and it matched the HLS timestamp gaps in the local pause tests.
+In libsrt 1.5.3 (not re-verified for 1.5.7) the sender adds one "packet" per drop operation, not per discarded packet ([core.cpp `checkNeedDrop`](https://github.com/Haivision/srt/blob/v1.5.3/srtcore/core.cpp), `dropped.count(dbytes)`). `pktSndDropTotal` is therefore an event count and must not be read as lost packets. `byteSndDropTotal` measures the loss: it is the discarded payload plus 44 header bytes per event, and it matched the HLS timestamp gaps in the local pause tests.
 
 `transport` also carries `sent_packets`, `sent_wire_bytes`, `lost_packets`, `retransmitted_packets`, `send_buffer_packets` and `send_buffer_bytes`, summed over publish connections since gateway start. The writer samples `srt_bstats` and `SRTO_SNDDATA` every 100 ms, also while idle. A connection is *confirmed* when its send buffer was seen empty after the last message; before a planned close the writer waits up to 1 s for that. A broken connection, a dead writer or a timeout makes it *incomplete*: packets may be lost that no counter shows. Any sender drop or incomplete close sets `continuity_ok` to false and reports the sink `Degraded`.
 

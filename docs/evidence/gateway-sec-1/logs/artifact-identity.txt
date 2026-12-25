@@ -1,0 +1,17 @@
+image ids (local tags kliper-sec1:*), checked 2026-12-23T21:17:48Z, git base 265d0fd
+release sha256:a903e20429f7696748af20201b8613befb163403704e31f4628e9ca8baa74c06
+hooks sha256:91131f9bd7210c61b0b87f5f51a661faf8545835d8e6320ec73847d287707257
+peer sha256:f7ed0fbe902cee69b68bab00528addd2a1cdfa029129261c36412417da8417d5
+asan sha256:e7a848614b5b92dcca2dfe63adfae403311653f9ea34f642896c79ae52417751
+asan-hooks sha256:3cd4922fae816c9a4f96f9be09987f0097fccd48f77f6738cdb5b1a623addced
+
+libsrt build record in release image:
+libsrt_version=1.5.7
+libsrt_commit=899348d8318eb9a3c5a5b6ec43c4a1114288773a
+libsrt_tree=95b14102dbc108629a4e6f0edfbb9e67ced984bb
+libsrt_manifest_sha256=b9f02b8c959fc14a350e6918c5346abe24274e6c26682c26c78517e303b99ea1
+libsrt_file=libsrt.so.1.5.7
+libsrt_sha256=4b43733495ef6b4bc93c143895d57df87ad462300d9e67da70e0d09bc3c38043
+cmake_options=Release shared-only no-apps no-unittests encryption=openssl
+alpine: 3.24.4
+ae4906439f0066305b37ab80b8ceaecaa4a0a35408f815bbf5f3825e6de4a13c  /usr/local/lib/libsrt.so.1.5.7

@@ -29,6 +29,24 @@ MAX_LINKS = 40
 PSEUDO = ("proc", "sys", "dev", "run")  # targets that may dangle inside a static rootfs
 LIB_DIRS = ("lib", "usr/local/lib", "usr/lib")
 MOUNT_POINTS = ("config", "output")
+# libsrt is built from pinned upstream source into /usr/local (gateway/libsrt/pin.env, GATEWAY-SEC-1): it is
+# not an apk package. These values are repeated here on purpose, so the verifier does not trust the source tree
+# it checks; control_plane/tests/test_artifact_check.py fails if they drift from pin.env.
+LIBSRT_PIN = {
+    "libsrt_version": "1.5.7",
+    "libsrt_commit": "899348d8318eb9a3c5a5b6ec43c4a1114288773a",
+    "libsrt_tree": "95b14102dbc108629a4e6f0edfbb9e67ced984bb",
+    "libsrt_manifest_sha256": "b9f02b8c959fc14a350e6918c5346abe24274e6c26682c26c78517e303b99ea1",
+}
+LIBSRT_DIR = "usr/local/lib"
+LIBSRT_RECORD = "usr/local/share/kliper/libsrt-build.txt"
+# Packages the runtime stage installs by exact version (gateway/Dockerfile, Alpine 3.24.4).
+APK_PINNED = {
+    "jansson": "2.15.0-r0",
+    "libcrypto3": "3.5.10-r0",
+    "libstdc++": "15.2.0-r5",
+    "libgcc": "15.2.0-r5",
+}
 DOCKER_SAVE = (
     "docker save archive refused. Convert it to an OCI layout from the same source: "
     "docker buildx build --output type=oci,dest=image.tar, or skopeo copy docker-archive:IN oci:DIR:TAG"
@@ -461,6 +479,50 @@ def apk_versions(model):
     return result
 
 
+# ---------------------------------------------------------------- libsrt
+
+
+def libsrt_evidence(model, versions, libs):
+    """The libsrt that the gateway loads is the pinned source build, and no other libsrt is in the image.
+
+    Refuses: a distribution package named libsrt, any libsrt file outside /usr/local/lib (musl would search
+    /lib first), a build record that differs from the pin, or a record whose hash is not the loaded file's.
+    """
+    if any(name.startswith("libsrt") or name.startswith("srt") for name in versions):
+        raise ValueError("a distribution libsrt package is installed")
+    stray = sorted(
+        path
+        for path, entry in model.entries.items()
+        if entry.kind in ("f", "l")
+        and re.fullmatch(r"libsrt.*\.(so(\..*)?|a)", PurePosixPath(path).name)
+        and str(PurePosixPath(path).parent) != LIBSRT_DIR
+    )
+    if stray:
+        raise ValueError(f"libsrt outside {LIBSRT_DIR}: {stray[0]}")
+    loaded = libs.get("libsrt.so.1.5")
+    if loaded is None or str(PurePosixPath(loaded).parent) != LIBSRT_DIR:
+        raise ValueError("the loaded libsrt is not the source build")
+    record_path = model.resolve(LIBSRT_RECORD)
+    if record_path not in model.entries or model.entries[record_path].kind != "f":
+        raise ValueError("libsrt build record missing")
+    record = {}
+    for line in model.read(record_path).decode().splitlines():
+        key, _, value = line.partition("=")
+        record[key] = value
+    for key, expected in LIBSRT_PIN.items():
+        if record.get(key) != expected:
+            raise ValueError(f"libsrt build record differs from the pin: {key}")
+    if PurePosixPath(loaded).name != record.get("libsrt_file") or model.entries[
+        loaded
+    ].content != record.get("libsrt_sha256"):
+        raise ValueError("libsrt build record does not describe the loaded file")
+    return {
+        **{k: record[k] for k in LIBSRT_PIN},
+        "file": loaded,
+        "sha256": model.entries[loaded].content,
+    }
+
+
 # ---------------------------------------------------------------- evidence
 
 
@@ -525,8 +587,10 @@ def evidence(layout, source):
     if not {"libsrt.so.1.5", "libjansson.so.4"} <= set(info["needed"]):
         raise ValueError("libsrt or jansson missing")
     versions = apk_versions(model)
-    if versions.get("libsrt") != "1.5.3-r0" or versions.get("jansson") != "2.14-r4":
-        raise ValueError("unexpected library versions")
+    for name, expected in APK_PINNED.items():
+        if versions.get(name) != expected:
+            raise ValueError(f"unexpected library version: {name}")
+    libsrt = libsrt_evidence(model, versions, libs)
     derived, normalized = derive_runtime(model)
     return dict(
         source=source,
@@ -540,7 +604,8 @@ def evidence(layout, source):
         interpreter=info["interp"],
         needed=info["needed"],
         libraries={n: derived.entries[p].content for n, p in sorted(libs.items())},
-        apk={k: versions[k] for k in ("musl", "libsrt", "jansson") if k in versions},
+        apk={k: versions[k] for k in ("musl", *APK_PINNED) if k in versions},
+        libsrt=libsrt,
         mount_points=list(MOUNT_POINTS),
         normalized_modes=normalized,
         setgid_directories=setgid,

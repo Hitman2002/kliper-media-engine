@@ -26,6 +26,7 @@ jobs:
         run: |
           docker build -t kliper-gateway:phase1a1-test gateway
           docker build -f gateway/tests/Dockerfile.sanitizer -t kliper-gateway:asan-ubsan-test gateway
+          docker build -f gateway/tests/Dockerfile.ffmpeg -t kliper-ffmpeg-srt:phase1a1-test gateway
       - name: DVR branch framing and isolation, normal and ASan/UBSan
         run: |
           for image in phase1a1-test asan-ubsan-test; do

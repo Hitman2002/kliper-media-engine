@@ -1,0 +1,9 @@
+test_stalled_writer_is_killed_and_reported (test_systemd_stop.SystemdStopTest.test_stalled_writer_is_killed_and_reported) ... ok
+test_stop_during_transfer (test_systemd_stop.SystemdStopTest.test_stop_during_transfer) ... ok
+test_stop_without_input (test_systemd_stop.SystemdStopTest.test_stop_without_input) ... ok
+test_unexpected_writer_exit_stays_an_error (test_systemd_stop.SystemdStopTest.test_unexpected_writer_exit_stays_an_error) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 13.896s
+
+OK

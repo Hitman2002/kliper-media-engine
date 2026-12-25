@@ -1,0 +1,12 @@
+### hooks image: test_gateway.py -k partial_disk_writes
+Ran 1 test in 4.277s
+OK
+### hooks image: test_gateway.py -k test_peer_gone -k test_fatal_option
+Ran 2 tests in 8.326s
+OK
+### hooks image: test_writer_lock.py
+Ran 8 tests in 111.991s
+OK
+### hooks image: test_remediation.py
+Ran 8 tests in 105.893s
+OK

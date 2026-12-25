@@ -17,7 +17,10 @@ except ImportError:  # run as a package rather than from the tests directory
 
 IMAGE = os.environ.get("KLIPER_TEST_GATEWAY_IMAGE", "kliper-gateway:phase1a1-test")
 PEER_IMAGE = os.environ.get("KLIPER_TEST_PEER_IMAGE", "kliper-srt-peer:phase1a1-test")
-MEDIA_IMAGE = "bluenviron/mediamtx:1.21.2-ffmpeg@sha256:c0feb4acc548d5f410d57d9046f62dfa355e2abc4098f5243de9e86430c77a95"
+# MediaMTX only (its SRT is the Go gosrt, not libsrt). Every FFmpeg/ffprobe role below uses FFMPEG_IMAGE: the
+# former bluenviron/mediamtx:*-ffmpeg image carried the vulnerable libsrt 1.5.3-r1 (GATEWAY-SEC-1.1).
+MEDIA_IMAGE = "bluenviron/mediamtx:1.21.2@sha256:c7540465f868a02652118bea5a0daab12a29ac0f6cb8485abd535939ecddf886"
+FFMPEG_IMAGE = os.environ.get("KLIPER_TEST_FFMPEG_IMAGE", "kliper-ffmpeg-srt:phase1a1-test")
 PORT = int(os.environ.get("KLIPER_TEST_PORT", "11020"))
 ALPINE_IMAGE = "alpine:3.20.3@sha256:1e42bbe2508154c9126d48c2b8a75420c3544343bf86fd041fb7527e017a4b4a"
 
@@ -34,7 +37,7 @@ def ffmpeg_sender_cmd(port, network, streamid=None, passphrase=None, seconds=2, 
     if passphrase:
         url += f"&passphrase={passphrase}&pbkeylen=16"
     return ["docker", "run", "--rm", "--network", network, "--entrypoint", "ffmpeg",
-            MEDIA_IMAGE, "-hide_banner", "-loglevel", "error", "-re",
+            FFMPEG_IMAGE, "-hide_banner", "-loglevel", "error", "-re",
                 "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=10",
                 "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
                 "-t", str(seconds), "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",
@@ -48,7 +51,7 @@ def ffmpeg_sender(port, network, streamid=None, passphrase=None, seconds=2, *, h
 def broadcast_sender_cmd(port, network, seconds=8, mbps=8):
     target = mbps * 1000000
     return ["docker", "run", "--rm", "--network", network, "--entrypoint", "ffmpeg",
-            MEDIA_IMAGE, "-hide_banner", "-loglevel", "error", "-re",
+            FFMPEG_IMAGE, "-hide_banner", "-loglevel", "error", "-re",
             "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=50",
             "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
             "-t", str(seconds), "-c:v", "libx264", "-preset", "ultrafast",
@@ -255,7 +258,7 @@ class GatewayTest(unittest.TestCase):
         self.assertGreater(self.health()["received_bytes"], 10000)
         self.assertGreater(self.health()["last_packet_epoch"], 0)
         probe = run(["docker", "run", "--rm", "-v", f"{self.path}:/probe:ro",
-                     "--entrypoint", "ffprobe", MEDIA_IMAGE, "-v", "error",
+                     "--entrypoint", "ffprobe", FFMPEG_IMAGE, "-v", "error",
                      "-show_entries", "stream=codec_type", "-of", "json", "/probe/pilot.ts"])
         self.assertEqual(probe.returncode, 0, probe.stderr)
         kinds = {s["codec_type"] for s in json.loads(probe.stdout)["streams"]}
@@ -825,7 +828,7 @@ class GatewayTest(unittest.TestCase):
             with self.subTest(outgoing=outgoing):
                 source = self.path / "source.ts"
                 make = run(["docker", "run", "--rm", "-v", f"{self.path}:/output",
-                            "--entrypoint", "ffmpeg", MEDIA_IMAGE, "-hide_banner",
+                            "--entrypoint", "ffmpeg", FFMPEG_IMAGE, "-hide_banner",
                             "-loglevel", "error", "-f", "lavfi", "-i",
                             "testsrc2=size=160x120:rate=10", "-f", "lavfi", "-i",
                             "sine=frequency=440", "-t", "2", "-c:v", "libx264",

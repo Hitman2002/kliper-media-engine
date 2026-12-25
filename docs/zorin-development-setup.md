@@ -138,7 +138,7 @@ Gateway regresija zahteva testni peer. Koristiti lokalni default kontekst bez Do
 python3 -m unittest discover -s dev -v
 python3 -m unittest discover -s tests -v
 python3 dev/broadcast_probe.py 8 60
-python3 dev/local_docker.py && docker --host unix:///var/run/docker.sock build --builder default -f gateway/tests/Dockerfile.peer -t kliper-srt-peer:phase1a1-test gateway/tests
+python3 dev/local_docker.py && docker --host unix:///var/run/docker.sock build --builder default -f gateway/tests/Dockerfile.peer -t kliper-srt-peer:phase1a1-test gateway
 python3 dev/local_docker.py && KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:phase1a2-local python3 -m unittest discover -s gateway/tests -p test_gateway.py -v
 KLIPER_TEST_GATEWAY_IMAGE=kliper-gateway:phase1a2-local python3 -m unittest discover -s gateway/tests -p test_broadcast.py -v
 ```
