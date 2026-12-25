@@ -1,5 +1,5 @@
 # PROXY-RENDITION-17: inspect() reports a withdrawn view instead of raising (the new code withdraws what is not whole).
-import os,json,hashlib,errno,sys,subprocess
+import os,json,hashlib,errno,sys,subprocess,time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -32,13 +32,17 @@ for mode in ('control','read-EIO','slow swap','read-EIO'):
  with TemporaryDirectory() as t:
   d=Path(t);write_window(d,0,[0,1],0);assert r.publish(d)==2;e=view(d)[0];uri=e+'/a0/000000000.ts'
   first=get(d,uri);write_window(d,0,[0,1],1);real=r._swap
+  clock=[time.time_ns()]  # ONE simulated clock for the whole run (a constant clock cannot tell +0 from +31 s)
   def wait(root,epoch):
-   global cut
-   cut=int((d/e/r.RETIRING).read_text())+31_000_000_000
-   with patch.object(r.time,'time_ns',return_value=cut):real(root,epoch)
+   clock[0]+=31_000_000_000  # the pointer moves 31 s after the announcement
+   real(root,epoch)
   if mode=='slow swap':
-   with patch.object(r,'_swap',wait):assert r.publish(d)==2
-   with patch.object(r.time,'time_ns',return_value=cut):r.reap(d,grace=30)
+   with patch.object(r.time,'time_ns',side_effect=lambda:clock[0]),patch.object(r,'_swap',wait):
+    assert r.publish(d,grace=30)==2
+    kept=[get(d,uri)==first]
+    for step in (29,2):  # +0 (above), +29 s, +31 s from the move
+     clock[0]+=step*10**9;r.reap(d,grace=30);kept.append(get(d,uri)==first)
+   print('slow swap retained at +0, +29 s, +31 s:',kept,'(expected [True, True, False])')
   else:
    assert r.publish(d)==2
    old=Path.read_text;calls=[]
