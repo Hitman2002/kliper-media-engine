@@ -4,7 +4,7 @@ Web panel Engine-a za deset kanala, u `frontend/`. API ugovor za metrike i playb
 
 ## Tehnologija
 
-React 19 i TypeScript uz Vite, `hls.js` (light) za reprodukciju, čist CSS sa promenljivama za tamnu i svetlu temu. Bez UI i chart biblioteke. Testovi: Vitest, Testing Library i Playwright. Verzije su pinovane u `package.json` i `package-lock.json`.
+React 19 i TypeScript uz Vite, `hls.js` (pun build) za reprodukciju, čist CSS sa promenljivama za tamnu i svetlu temu. Bez UI i chart biblioteke. Testovi: Vitest, Testing Library i Playwright. Verzije su pinovane u `package.json` i `package-lock.json`.
 
 Razlog: backend je JSON API bez server-side prikaza, panel je interna aplikacija bez SEO potreba, a statički build se može poslužiti sa istog porekla kao API.
 
@@ -95,7 +95,7 @@ KLIPER_E2E_TOKEN="$(cat ~/.local/state/kliper-admin-dev/token)" KLIPER_API_URL=h
 | `src/api/sanitize.ts` | fail-closed: `safeDetail` vraća samo poznatu poruku servera (fiksni prevod) ili `<polje>: <kategorija>` sa zatvorenih lista; sve ostalo se odbacuje. `errors.ts`: `isControlled`, `ApiError` prihvata samo kontrolisan tekst, `errorMessage` ne prikazuje tuđe izuzetke | `hardening-secrets.test.tsx`, `hardening-failclosed.test.tsx` |
 | `src/domain/lifecycle.ts` | `submit`, `poll`, `canRequest`; `sanitizeTracked`/`sanitizeOperations`: stanje operacije, identifikator i poruka grade se samo od poznatih polja; isto pri učitavanju iz `sessionStorage` | `hardening-secrets.test.tsx`, `domain.test.ts` |
 | `src/api/semantic.ts`, `proxy-snapshot.ts` | Semantička provera pojedinačnih merenja i Proxy monitoring snapshot-a (PR #22): opsezi, brojači, memorijski budžet, CPU/NVDEC, zastarelo, redosled | `proxy-monitoring.test.ts` |
-| `src/components/hlsEngine.ts` | `attachHls`: jedina tačka sa hls.js; bez `xhrSetup`, pa nijedno zaglavlje ne ide uz medijske zahteve | `player.test.tsx` (zamena), `demo.spec.ts` |
+| `src/components/hlsEngine.ts` | `attachHls`: jedina tačka sa hls.js (pun build, zbog alternativnih audio renditiona; native HLS u Safari/WebKit); bez `xhrSetup`, pa nijedno zaglavlje ne ide uz medijske zahteve | `player.test.tsx` (zamena), `demo.spec.ts` |
 | `src/components/Preview.tsx` | Kada kanal sme da prikaže Proxy preview | `ui.test.tsx` |
 | `src/components/ChannelTile.tsx`, `LifecycleControls.tsx` | Pločica kanala i Start/Stop sa operacijom | `ui.test.tsx` |
 | `src/components/ConfigForm.tsx`, `ExtrasForm.tsx` | Stvarna konfiguracija i mock postavke | `ui.test.tsx`, `api.spec.ts` |
@@ -268,3 +268,12 @@ Provera 2D.2.3: Vitest 502/502, `tsc -b`, Vite build; Playwright Chromium/Firefo
 - **CI:** uklonjen privremeni `push` trigger za ovu granu iz `frontend-ci.yml`; PR provere (`pull_request`) su nepromenjene.
 - **Otvoren rizik (WebKit):** zastoj na „Povezivanje…", 9 u 352 pokretanja (~2.6%), Chromium/Firefox 0/300, uzrok nije utvrđen — vidi odeljak iznad. Nije zatvoren ovim prihvatanjem.
 - **Gateway CI:** `test_aborted_and_rapid_disconnect_recovery` je pao 3/3 na `4d669fc` (SRT `error=1001`); uzrok nije utvrđen, kod/timeout-i nisu menjani. Rezultat na novom SHA-u je naveden u PR-u.
+
+## Izbor audio trake (STANDALONE-LAB-1.1, odluka vlasnika)
+
+Original i Proxy čuvaju sve ugovorene audio trake; plejer mora da dozvoli operateru izbor. `hls.js/light` nema API za audio trake (izmereno: Live fMP4 sa dve trake je nečujan, MPEG-TS daje samo traku 0), pa panel koristi pun `hls.js`.
+
+- `hlsEngine.ts` javlja `onAudio(options)` kad stream ima ≥ 2 trake; `Player` tada prikazuje `<select aria-label="Audio traka">` (ne u `compact` pločici). Ključ trake je `NAME`, pa `LANGUAGE`, pa redni broj, stabilan preko obnove tiketa i ponovnog povezivanja; `PlaybackSession` pamti operaterov izbor i primenjuje ga na svaki sledeći stream.
+- Fixture: `?fixture-audio=2` daje snimke sa dve trake (440 Hz i 880 Hz) kao `EXT-X-MEDIA` renditione (`public/synthetic/multi`, generiše `scripts/make-synthetic-hls.sh`). Fixture Live nema dve trake; Live sa dve trake se proverava u standalone labu (`docs/standalone-lab.md`).
+- Testovi: `tests/audio-tracks.test.tsx` (jedinični) i `e2e/audio-tracks.spec.ts` u Chromium-u, Firefox-u i WebKit-u: ponuda obe trake, prebacivanje, nastavak reprodukcije; u Chromium-u i čujni ton (440 → 880 Hz). Firefox/WebKit ne proveravaju ton (WebAudio u headless režimu), samo izbor i napredovanje slike.
+- Ne menja se DVR ugovor: trake stižu kako ih Proxy HLS lista.
